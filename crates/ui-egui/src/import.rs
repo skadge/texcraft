@@ -1721,13 +1721,22 @@ fn secret(ui: &mut egui::Ui, value: &mut String, show: &mut bool, label: egui::I
 fn overleaf_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut OverleafPage, info: &Info, focus: bool) -> (bool, bool) {
     let (narrow, now) = (info.narrow, info.now);
     let typed = texcraft_engine::typed_address(&p.address);
-    let address = row(ui, t, narrow, tl!("Clone address"), |ui, label| {
-        let edit =
-            egui::TextEdit::singleline(&mut p.address).hint_text("https://git.overleaf.com/…").desired_width(f32::INFINITY).margin(vec2(8.0, 6.0));
+    let address = row(ui, t, narrow, tl!("Project address"), |ui, label| {
+        let edit = egui::TextEdit::singleline(&mut p.address)
+            .hint_text("https://www.overleaf.com/project/…")
+            .desired_width(f32::INFINITY)
+            .margin(vec2(8.0, 6.0));
         let r = ui.add(edit).labelled_by(label);
         let typed = texcraft_engine::typed_address(&p.address);
         if !typed.is_empty() && !overleaf_address(&typed) {
-            hint(ui, t, tl!("This is not an Overleaf git address. It starts with https://git.overleaf.com/."), Tone::Bad);
+            hint(
+                ui,
+                t,
+                tl!(
+                    "This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address."
+                ),
+                Tone::Bad,
+            );
         } else {
             check_line(ui, t, &p.check.state, tl!("Project found"));
         }

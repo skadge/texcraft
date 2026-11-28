@@ -254,7 +254,24 @@ pub fn typed_address(text: &str) -> String {
         }
         _ => text,
     };
-    address.trim_matches(|c| matches!(c, '"' | '\'' | '<' | '>' | '`')).to_owned()
+    let address = address.trim_matches(|c| matches!(c, '"' | '\'' | '<' | '>' | '`'));
+    overleaf_git(address).unwrap_or_else(|| address.to_owned())
+}
+
+/// Overleaf's git address for an address of an Overleaf project: the project's page as the
+/// browser shows it (`https://www.overleaf.com/project/<id>`, with anything after the id), or the
+/// git address Overleaf gives with a user in it (`https://git@git.overleaf.com/<id>`).
+fn overleaf_git(address: &str) -> Option<String> {
+    let rest = address.strip_prefix("https://").or_else(|| address.strip_prefix("http://")).unwrap_or(address);
+    let (host, path) = rest.split_once('/')?;
+    let host = host.rsplit_once('@').map_or(host, |(_, h)| h).to_ascii_lowercase();
+    let id = match host.as_str() {
+        "www.overleaf.com" | "overleaf.com" => path.strip_prefix("project/")?,
+        "git.overleaf.com" => path,
+        _ => return None,
+    };
+    let id = id.split(['/', '?', '#']).next()?;
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())).then(|| format!("https://git.overleaf.com/{id}"))
 }
 
 /// Whether `address` is an SSH one (`git@host:owner/name.git`, `ssh://…`).
@@ -425,6 +442,22 @@ mod tests {
         assert_eq!(typed_address("git clone --branch main <https://example.org/lab/notes.git> notes"), "https://example.org/lab/notes.git");
         assert_eq!(typed_address("\"https://example.org/a.git\""), "https://example.org/a.git");
         assert!(is_ssh("git@gitlab.com:ada/paper.git") && is_ssh("ssh://git@host/x.git") && !is_ssh("https://host/x.git"));
+    }
+
+    #[test]
+    fn an_overleaf_project_s_page_gives_its_git_address() {
+        for typed in [
+            "https://www.overleaf.com/project/68dfd04b0b942aa2add35ae0",
+            "overleaf.com/project/68dfd04b0b942aa2add35ae0/",
+            "https://www.overleaf.com/project/68dfd04b0b942aa2add35ae0?tab=settings",
+            "https://git@git.overleaf.com/68dfd04b0b942aa2add35ae0",
+            "git clone https://git@git.overleaf.com/68dfd04b0b942aa2add35ae0",
+        ] {
+            assert_eq!(typed_address(typed), "https://git.overleaf.com/68dfd04b0b942aa2add35ae0", "{typed}");
+        }
+        // Not a project: left as typed.
+        assert_eq!(typed_address("https://www.overleaf.com/read/abcdef"), "https://www.overleaf.com/read/abcdef");
+        assert_eq!(typed_address("https://example.org/project/abc.git"), "https://example.org/project/abc.git");
     }
 
     #[test]

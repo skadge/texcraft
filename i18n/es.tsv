@@ -2829,3 +2829,5 @@ unit	{n} MB	{n} MB
 @msg	{value} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.	{value} cambió fuera de TeXCraft: se escribe en cuanto se incorpore ese cambio, para que no se pierda ninguno.
 @id	project.check_outside	Buscar cambios hechos fuera de TeXCraft
 @id	file.resolve_outside	Elegir qué conservar de un archivo cambiado fuera de TeXCraft
+@msg	Project address	Dirección del proyecto
+@msg	This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address.	Esta no es la dirección de un proyecto de Overleaf: cópiala de la barra de direcciones del navegador con el proyecto abierto (https://www.overleaf.com/project/…), o usa su dirección git.
