@@ -473,3 +473,19 @@ fn undo_brings_the_caret_into_view_where_it_goes_back_to() {
     let Some((caret, ..)) = crate::support::view_caret(&h, view) else { panic!("no caret") };
     assert!(caret.max.y > 0.0 && caret.min.y < 800.0, "the caret's line is at {caret:?}, out of the window: {:?}", text(&mut h));
 }
+
+#[test]
+fn the_caret_reads_after_what_is_typed_on_a_line_whose_formula_reads_as_latex() {
+    // A screen reader reads the formula as its LaTeX, several characters where the line draws
+    // one: the caret's place in what it reads counts each as what it reads (the window run took
+    // a word typed next to a reference chip here for a caret before it).
+    let mut h = formatted("Some $a^2 + b^2 = c^2$ text, see Section~\\ref{sec:a} and more.\n");
+    // (End goes to the end of a row: the line may wrap.)
+    key(&mut h, egui::Modifiers::COMMAND, egui::Key::End);
+    h.event(egui::Event::Text("Q".into()));
+    h.run();
+    assert!(text(&mut h).contains("more.Q"), "{:?}", text(&mut h));
+    let Some((_, value, at)) = crate::support::view_caret(&h, "main.tex formatted") else { panic!("no caret") };
+    let before: String = value.chars().take(at).collect();
+    assert!(before.contains("a^2") && before.ends_with("more.Q"), "the caret reads after {before:?}");
+}

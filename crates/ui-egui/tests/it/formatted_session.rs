@@ -79,13 +79,18 @@ const BIB: (&str, &str) = (
 );
 
 fn open(t: &Template) -> Harness<'static, App> {
+    open_files(t.name, t.files)
+}
+
+/// The window on `files` (the main file first) and the session's bibliography, shown formatted.
+fn open_files(name: &str, files: &[(&str, &str)]) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
-    for (i, (path, body)) in t.files.iter().chain(std::iter::once(&BIB)).enumerate() {
+    for (i, (path, body)) in files.iter().chain(std::iter::once(&BIB)).enumerate() {
         if i > 0 {
             let _ = s.execute("file.new", &json!({"path": path}));
         }
         let written = s.execute("file.write", &json!({"path": path, "text": body}));
-        assert!(written.is_ok(), "{}: {written:?}", t.name);
+        assert!(written.is_ok(), "{name}: {written:?}");
     }
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = crate::support::app(s);
@@ -520,4 +525,121 @@ fn chosen() -> Vec<&'static Template> {
 fn a_writers_session_on_each_template_keeps_the_view_and_the_source_sound() {
     let failed: Vec<String> = chosen().into_iter().filter_map(|t| session(t).err()).collect();
     assert!(failed.is_empty(), "{} of {} sessions went wrong:\n\n{}", failed.len(), chosen().len(), failed.join("\n\n"));
+}
+
+/// `t`'s main file made long: forty parts of the writer's own (a heading or a slide, paragraphs,
+/// a list, an equation) where the template's text ends; the first words of the last part's text.
+fn long(t: &Template) -> (String, &'static str) {
+    let main = t.files.first().map_or("", |(_, body)| *body);
+    let mut parts = String::new();
+    for k in 1..=40 {
+        let words = format!(
+            "Part {k} says what the kiln did on day {k}: the fire rose slowly, the glaze melted and the pots cooled overnight before the door was opened."
+        );
+        let part = match t.name {
+            "slides" => format!(
+                "\\begin{{frame}}{{Day {k}}}\n  {words}\n  \\begin{{itemize}}\n    \\item Heat {k}.\n    \\item Ash {k}.\n  \\end{{itemize}}\n\\end{{frame}}\n\n"
+            ),
+            "letter" => format!("{words}\n\n"),
+            _ => format!(
+                "\\section{{Day {k}}}\n{words}\n\nIt went on {k} hours.\n\\begin{{itemize}}\n  \\item Heat {k}.\n  \\item Ash {k}.\n\\end{{itemize}}\n\\begin{{equation}}\n  t_{{{k}}} = {k} h\n\\end{{equation}}\n\n"
+            ),
+        };
+        parts.push_str(&part);
+    }
+    parts.push_str("The last words are here.\n\n");
+    let at = match t.name {
+        "letter" => main.find("\\closing"),
+        _ => main.rfind("\\end{document}"),
+    };
+    let at = at.unwrap_or(main.len());
+    (format!("{}{parts}{}", &main[..at], &main[at..]), "The last words are here.")
+}
+
+/// The caret's line on screen, or why not.
+fn caret_on_screen(h: &Harness<'_, App>, at: &str) -> Result<egui::Rect, String> {
+    let Some((rect, ..)) = caret(h) else { return Err(format!("{at}: the caret is in no line of the view")) };
+    if rect.min.y < 0.0 || rect.max.y > SIZE.y {
+        return Err(format!("{at}: the caret's line is at {rect:?}, outside the window"));
+    }
+    Ok(rect)
+}
+
+/// A long document: far down and back. The caret stays on screen, typing does not move its line,
+/// an undo whose change is on screen does not scroll, and undo goes back to the template's text.
+fn long_session(t: &Template) -> Result<(), String> {
+    let (main, last) = long(t);
+    let files: Vec<(&str, &str)> = t.files.iter().map(|(p, b)| if *p == "main.tex" { (*p, main.as_str()) } else { (*p, *b) }).collect();
+    let mut h = open_files(t.name, &files);
+    let original = text(&mut h);
+    let baseline = empties(&original);
+    let n = t.name;
+    let step = |h: &mut Harness<'_, App>, name: &str, typed: Option<&str>| check(h, (n, name), typed, &baseline);
+
+    // To the end, and a word typed there, letter by letter: its line does not move.
+    key(&mut h, egui::Modifiers::COMMAND, egui::Key::End);
+    caret_on_screen(&h, &format!("{n}, long, Ctrl+End"))?;
+    if lines(&h).iter().any(|(_, r, v)| v.contains(t.anchor) && r.min.y >= 0.0 && r.max.y <= SIZE.y) {
+        return Err(format!("{n}, long: Ctrl+End left the view at the template's start"));
+    }
+    click_after(&mut h, last)?;
+    // (The first letter may bring a line at the window's edge into view, with a margin.)
+    caret_on_screen(&h, &format!("{n}, long, at the end"))?;
+    type_text(&mut h, " ");
+    let before = caret_on_screen(&h, &format!("{n}, long, typing at the end"))?;
+    for c in "Kiln".chars() {
+        type_text(&mut h, &c.to_string());
+        let now = caret_on_screen(&h, &format!("{n}, long, typing at the end"))?;
+        if (now.min.y - before.min.y).abs() > 1.0 {
+            return Err(format!("{n}, long: typing at the end moved the caret's line from y {} to {}", before.min.y, now.min.y));
+        }
+    }
+    step(&mut h, "a word typed at the end of a long document", Some("Kiln"))?;
+
+    // Far up with Page Up (the caret stays where it was, off screen), then typing brings it back.
+    for _ in 0..12 {
+        key(&mut h, egui::Modifiers::NONE, egui::Key::PageUp);
+    }
+    type_text(&mut h, "s");
+    caret_on_screen(&h, &format!("{n}, long, typing after Page Up"))?;
+    step(&mut h, "typing after scrolling far up", Some("Kilns"))?;
+
+    // An edit near the middle, reached by a click after scrolling there.
+    let middle = "Part 20 says";
+    click_after(&mut h, middle)?;
+    type_text(&mut h, " Middle");
+    step(&mut h, "a word typed in the middle", Some("Middle"))?;
+
+    // Undo with the change on screen: the view does not scroll.
+    let at_edit = caret_on_screen(&h, &format!("{n}, long, before undo"))?;
+    key(&mut h, egui::Modifiers::COMMAND, egui::Key::Z);
+    let undone = caret_on_screen(&h, &format!("{n}, long, after an undo on screen"))?;
+    if (undone.min.y - at_edit.min.y).abs() > at_edit.height() {
+        return Err(format!("{n}, long: an undo of a change on screen moved the caret's line from y {} to {}", at_edit.min.y, undone.min.y));
+    }
+    // Undo back to the template's text: each one leaves the caret on screen, at the change.
+    for _ in 0..40 {
+        if text(&mut h) == original {
+            break;
+        }
+        key(&mut h, egui::Modifiers::COMMAND, egui::Key::Z);
+        caret_on_screen(&h, &format!("{n}, long, undoing"))?;
+    }
+    if text(&mut h) != original {
+        return Err(format!("{n}, long: undo did not reach the text the document had"));
+    }
+    // To the top, and a word typed there.
+    key(&mut h, egui::Modifiers::COMMAND, egui::Key::Home);
+    let top = caret_on_screen(&h, &format!("{n}, long, Ctrl+Home"))?;
+    if lines(&h).first().is_some_and(|(_, r, _)| r.min.y < 0.0 && top.min.y > SIZE.y / 2.0) {
+        return Err(format!("{n}, long: Ctrl+Home did not scroll to the top"));
+    }
+    step(&mut h, "Ctrl+Home after undoing", None)?;
+    Ok(())
+}
+
+#[test]
+fn a_writers_session_in_a_long_document_keeps_the_caret_on_screen() {
+    let failed: Vec<String> = chosen().into_iter().filter_map(|t| long_session(t).err()).collect();
+    assert!(failed.is_empty(), "{} of {} long sessions went wrong:\n\n{}", failed.len(), chosen().len(), failed.join("\n\n"));
 }

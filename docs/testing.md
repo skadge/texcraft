@@ -45,8 +45,18 @@ look for what goes wrong:
   it picked by its label, a table with two cells filled, an equation, a footnote, undo and redo,
   Find and Replace, then undo back to the template's text and redo to the end. After each step
   the window harness's checks hold, and the source is still sound: nothing unclosed, no empty
-  style, item or heading other than the one the caret stands in. The default run takes the
-  article; `TEXCRAFT_SESSION_TEMPLATES=all` (or names with commas) takes the others too.
+  style, item or heading other than the one the caret stands in. A second session makes each
+  template long (forty parts of its own: headings or slides, paragraphs, lists, equations) and
+  goes far: Ctrl+End and a word typed letter by letter at the end (its line does not move once
+  in view), Page Up a dozen times and typing (the caret comes back into view), a word typed in
+  the middle after a click there, an undo whose change is on screen (the view does not scroll),
+  undo back to the document's text (the caret on screen after each), and Ctrl+Home. The default
+  run takes the article; `TEXCRAFT_SESSION_TEMPLATES=all` (or names with commas) takes the
+  others too.
+
+The window's checks read the caret's line as a screen reader does: a typeset formula reads as its
+LaTeX, several characters where the line draws one, so the caret's place in that text counts each
+character as what it reads (`support::view_caret`, through the text run's character lengths).
 
 The default run is short (a few hundred model cases, a few window cases). For a long run:
 
