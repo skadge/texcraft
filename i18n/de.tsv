@@ -2925,3 +2925,10 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… downloading the LaTeX package {name}	Die Satz-Engine wird vorbereitet… das LaTeX-Paket {name} wird heruntergeladen
 	Preparing the typesetting engine… building the pdfLaTeX format	Die Satz-Engine wird vorbereitet… das pdfLaTeX-Format wird erstellt
 	Preparing the typesetting engine… building the LaTeX format	Die Satz-Engine wird vorbereitet… das LaTeX-Format wird erstellt
+	Sync with {partner}	Mit {partner} synchronisieren
+	Syncing with {partner}…	Synchronisierung mit {partner}…
+	Not sent yet	Noch nicht gesendet
+@plural	{n} to send|{n} to send	{n} zu senden|{n} zu senden
+@plural	{n} change to send|{n} changes to send	{n} Änderung zu senden|{n} Änderungen zu senden
+@plural	{n} to receive|{n} to receive	{n} zu empfangen|{n} zu empfangen
+@plural	{n} change to receive|{n} changes to receive	{n} Änderung zu empfangen|{n} Änderungen zu empfangen

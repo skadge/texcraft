@@ -20,6 +20,12 @@ pub(crate) const PAUSE: f64 = 1.5;
 /// Seconds without typing before a version is made of the changes written since the latest one.
 pub(crate) const VERSION_PAUSE: f64 = 300.0;
 
+/// Seconds "All changes saved" stays after the save, before it fades (issue #61).
+pub(crate) const SAVED_SHOWN: f64 = 3.0;
+
+/// Seconds it takes to fade; none when the system asks for reduced motion.
+const SAVED_FADE: f64 = 0.4;
+
 /// Where writing the project stands.
 #[derive(Default)]
 pub(crate) struct Autosave {
@@ -33,6 +39,8 @@ pub(crate) struct Autosave {
     failed: Option<(String, (u64, u64))>,
     /// The revisions an automatic version was last tried at.
     version_tried: Option<(u64, u64)>,
+    /// When the top bar began saying "All changes saved" (egui's time), while it says so.
+    saved_since: Option<f64>,
 }
 
 /// What the top bar says of it.
@@ -59,6 +67,26 @@ impl Autosave {
     /// The shell could not keep what was written (the browser's storage refused it).
     pub(crate) fn not_kept(&mut self, why: String, revisions: (u64, u64)) {
         self.failed = Some((why, revisions));
+    }
+
+    /// How much of "All changes saved" shows at `now`, given whether the project is saved: whole
+    /// for [`SAVED_SHOWN`] seconds after it became so, then fading to nothing (at once with
+    /// `reduced` motion); and in how many seconds it changes, while it will. "Saving…" and "Not
+    /// saved" never fade: a change starts it over.
+    pub(crate) fn saved_shown(&mut self, saved: bool, now: f64, reduced: bool) -> (f32, Option<f64>) {
+        if !saved {
+            self.saved_since = None;
+            return (1.0, None);
+        }
+        let since = now - *self.saved_since.get_or_insert(now);
+        let fade = if reduced { 0.0 } else { SAVED_FADE };
+        if since < SAVED_SHOWN {
+            (1.0, Some(SAVED_SHOWN - since))
+        } else if since < SAVED_SHOWN + fade {
+            (1.0 - ((since - SAVED_SHOWN) / fade) as f32, Some(0.0))
+        } else {
+            (0.0, None)
+        }
     }
 }
 

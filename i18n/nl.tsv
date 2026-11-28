@@ -2925,3 +2925,10 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… downloading the LaTeX package {name}	De zetengine wordt voorbereid… het LaTeX-pakket {name} wordt gedownload
 	Preparing the typesetting engine… building the pdfLaTeX format	De zetengine wordt voorbereid… het pdfLaTeX-formaat wordt gebouwd
 	Preparing the typesetting engine… building the LaTeX format	De zetengine wordt voorbereid… het LaTeX-formaat wordt gebouwd
+	Sync with {partner}	Synchroniseren met {partner}
+	Syncing with {partner}…	Bezig met synchroniseren met {partner}…
+	Not sent yet	Nog niet verzonden
+@plural	{n} to send|{n} to send	{n} te verzenden|{n} te verzenden
+@plural	{n} change to send|{n} changes to send	{n} wijziging te verzenden|{n} wijzigingen te verzenden
+@plural	{n} to receive|{n} to receive	{n} te ontvangen|{n} te ontvangen
+@plural	{n} change to receive|{n} changes to receive	{n} wijziging te ontvangen|{n} wijzigingen te ontvangen

@@ -1,10 +1,13 @@
 //! Sync (docs/forges.md, step 6): beside the project's name in the top bar, for a project with a
 //! remote (its folder's git remote, or the forge branch it is linked to), one button that makes a
-//! version of the changes, takes in the remote's new commits and sends the project's. It says how
-//! many versions wait to be sent and received, as text (↑2 ↓1) and in its name, not by colour; a
-//! remote on a hosting service TeXCraft recognises (Overleaf) is named beside it. Files in conflict
-//! open the dialog that chooses which version of each to keep; a server that wants a token asks
-//! for one here (an Overleaf git token, a forge's personal access token).
+//! version of the changes, takes in the remote's new commits and sends the project's (issue #61).
+//! It names where it syncs with, inside the button with its mark ("Sync with Overleaf", "Sync
+//! with GitLab", "Sync with git.example.org"); a narrow window shows the mark and "Sync", the
+//! whole name staying in its accessible name and tooltip. What waits to be sent and received is
+//! said beside it in words ("1 change to send", "2 to send · 1 to receive"), not by colour, and
+//! nothing is said when nothing waits. Files in conflict open the dialog that chooses which
+//! version of each to keep; a server that wants a token asks for one here (an Overleaf git token,
+//! a forge's personal access token).
 //!
 //! Everything goes through `project.sync`, `git.remotes` and `forge.status`.
 
@@ -42,6 +45,47 @@ pub(crate) struct Counts {
     /// The remote's name and branch (`origin/main`), or the forge branch.
     pub place: String,
     pub url: String,
+    /// What the Sync button names: the service, the server's host, or the remote.
+    pub to: Partner,
+}
+
+/// Where a Sync goes, as the button names it, and its icon: a known service's mark (drawn in the
+/// text colour, as on the Import cards), ours for a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Partner {
+    pub name: String,
+    pub icon: &'static str,
+}
+
+impl Partner {
+    fn new(name: &str, icon: &'static str) -> Self {
+        Partner { name: name.to_owned(), icon }
+    }
+}
+
+/// The partner of a forge-linked project: GitLab or GitHub by name and mark on their public
+/// instances, a self-managed server by its host.
+fn forge_partner(address: &texcraft_engine::forge::Address) -> Partner {
+    use texcraft_engine::forge::Service;
+    let public = address.instance == texcraft_engine::forge::oauth::instance(address.service);
+    match (address.service, public) {
+        (Service::GitLab, true) => Partner::new(Service::GitLab.name(), "brand-gitlab"),
+        (Service::GitHub, true) => Partner::new(Service::GitHub.name(), "brand-github"),
+        _ => Partner::new(texcraft_engine::forge::servers::host_of(&address.instance), "server"),
+    }
+}
+
+/// The partner of a folder's remote, from `git.remotes`: the service it is on when known, else
+/// its host, else (a remote on this computer) its name.
+fn remote_partner(remote: &Value, name: &str) -> Partner {
+    use texcraft_engine::forge::Service;
+    match (remote["service"].as_str(), remote["host"].as_str()) {
+        (Some("overleaf"), _) => Partner::new(texcraft_engine::GitHosting::Overleaf.name(), "brand-overleaf"),
+        (Some("gitlab"), _) => Partner::new(Service::GitLab.name(), "brand-gitlab"),
+        (Some("github"), _) => Partner::new(Service::GitHub.name(), "brand-github"),
+        (_, Some(host)) => Partner::new(host, "server"),
+        _ => Partner::new(name, "git-commit-horizontal"),
+    }
 }
 
 /// Reads the folder's remote again when the project, its latest version or a transfer changed.
@@ -66,6 +110,7 @@ pub(crate) fn counts(app: &mut App) -> Option<Counts> {
             hosting: None,
             place: format!("{} · {}", link.address.path, link.branch),
             url: link.web_url.clone(),
+            to: forge_partner(&link.address),
         });
     }
     refresh(app);
@@ -81,6 +126,7 @@ pub(crate) fn counts(app: &mut App) -> Option<Counts> {
         hosting,
         place: format!("{name}/{}", remote["remote_branch"].as_str().unwrap_or_default()),
         url: remote["url"].as_str().unwrap_or_default().to_owned(),
+        to: remote_partner(remote, name),
     })
 }
 
@@ -103,8 +149,18 @@ pub(crate) fn arrows(c: &Counts) -> String {
     out
 }
 
-/// The counts in words, for the button's name and tooltip.
+/// The counts in words, with the service the remote is on, for the History panel's names.
 pub(crate) fn said(c: &Counts) -> String {
+    let mut out = counts_said(c);
+    if let Some(service) = c.hosting {
+        out.push_str(", ");
+        out.push_str(&tl!("on {service}").replace("{service}", service));
+    }
+    out
+}
+
+/// The counts in words, exactly (versions, or a forge branch's changed files).
+fn counts_said(c: &Counts) -> String {
     let mut parts = Vec::new();
     match (c.up, c.files) {
         (None, _) => parts.push(tl!("nothing sent to the remote yet").to_owned()),
@@ -118,26 +174,54 @@ pub(crate) fn said(c: &Counts) -> String {
     if parts.is_empty() {
         parts.push(tl!("up to date, as last synced").to_owned());
     }
-    let mut out = parts.join(", ");
-    if let Some(service) = c.hosting {
-        out.push_str(", ");
-        out.push_str(&tl!("on {service}").replace("{service}", service));
-    }
-    out
+    parts.join(", ")
 }
 
-/// The Sync button, and the hosting service's name beside it. `compact`: a narrow window's, the
-/// arrows and counts without the word.
-pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) {
-    let Some(c) = counts(app) else { return };
+/// What waits, in words, beside the Sync button: "1 change to send", "3 changes to receive", "2 to
+/// send · 1 to receive"; `short`, a narrow window's, always without "change". None when nothing
+/// waits. A change is what Sync sends or takes in: a version, or a forge branch's changed file;
+/// the button's name says which.
+pub(crate) fn pending(c: &Counts, short: bool) -> Option<String> {
+    let up = match c.up {
+        None => return Some(tl!("Not sent yet").to_owned()),
+        Some(n) => n,
+    };
+    let send = |n| trn(n, "{n} to send", "{n} to send");
+    let receive = |n| trn(n, "{n} to receive", "{n} to receive");
+    match (up, c.down) {
+        (0, 0) => None,
+        (n, 0) if short => Some(send(n)),
+        (n, 0) => Some(trn(n, "{n} change to send", "{n} changes to send")),
+        (0, n) if short => Some(receive(n)),
+        (0, n) => Some(trn(n, "{n} change to receive", "{n} changes to receive")),
+        (n, m) => Some(format!("{} · {}", send(n), receive(m))),
+    }
+}
+
+/// The width of a narrow window's Sync button (its mark and "Sync"), when the project has a
+/// remote: the top bar keeps that room beside the project's name.
+pub(crate) fn compact_width(app: &mut App, ui: &egui::Ui) -> Option<f32> {
+    counts(app)?;
+    let t = app.tokens;
+    let word = ui.painter().layout_no_wrap(tl!("Syncing…").to_owned(), t.body(), t.text).size().x;
+    Some(crate::widgets::framed_button_width(&t, word, true))
+}
+
+/// The Sync button, naming where it syncs with, and what waits beside it. `compact`: a narrow
+/// window's, the mark and the word only. Whether what waits was said.
+pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
+    let Some(c) = counts(app) else { return false };
     let t = app.tokens;
     let busy = app.session.git_busy() == Some("sync") || (app.sync.running && app.session.forge_busy().is_some());
     let can = texcraft_engine::cmd::find("project.sync").map_or(Ok(()), |s| (s.enabled)(&app.session));
-    let word = if busy { tl!("Syncing…") } else { tl!("Sync") };
-    let text = if compact && !busy { arrows(&c).trim().to_owned() } else { format!("{word}{}", arrows(&c)) };
-    let text = if text.is_empty() { word.to_owned() } else { text };
-    let name = format!("{word}: {} ({})", said(&c), c.place);
-    let r = crate::widgets::framed_button(ui, &t, Some("arrow-up-down"), &text, &name, can.is_ok() && !busy);
+    let full = if busy { tf!("Syncing with {partner}…", partner = c.to.name) } else { tf!("Sync with {partner}", partner = c.to.name) };
+    let text = match (compact, busy) {
+        (false, _) => full.clone(),
+        (true, false) => tl!("Sync").to_owned(),
+        (true, true) => tl!("Syncing…").to_owned(),
+    };
+    let name = format!("{full}: {} ({})", counts_said(&c), c.place);
+    let r = crate::widgets::framed_button(ui, &t, Some(c.to.icon), &text, &name, can.is_ok() && !busy);
     let r = match &can {
         Err(why) if !busy => r.on_disabled_hover_text(crate::i18n::msg(why)),
         _ => r,
@@ -145,9 +229,16 @@ pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) {
     if r.clicked() {
         start(app, json!({}));
     }
-    if let Some(service) = c.hosting {
-        hosting_label(ui, &t, service, &c.url);
+    // Narrow, only when it fits whole (the button's name says it all the same).
+    if let Some(words) = pending(&c, compact) {
+        let text = RichText::new(&words).font(t.small()).color(t.text_muted);
+        let width = ui.painter().layout_no_wrap(words.clone(), t.small(), t.text_muted).size().x;
+        if !compact || width <= ui.available_width() {
+            ui.add(egui::Label::new(text).sense(egui::Sense::hover())).on_hover_text(counts_said(&c));
+            return true;
+        }
     }
+    false
 }
 
 /// A remote's hosting service: our own small icon and its name, with the address on hover.
@@ -328,5 +419,29 @@ fn token_form(ui: &mut egui::Ui, t: &Tokens, form: &mut TokenForm, browser: bool
     match buttons(ui, t, action, false, ready) {
         Outcome::Open if enter && ready => Outcome::Run,
         o => o,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn counts(up: Option<usize>, down: usize) -> Counts {
+        Counts { up, down, files: false, hosting: None, place: String::new(), url: String::new(), to: Partner::new("GitLab", "brand-gitlab") }
+    }
+
+    #[test]
+    fn what_waits_is_said_in_words_with_plurals_and_nothing_when_nothing_waits() {
+        let said = |up, down, short| pending(&counts(up, down), short);
+        assert_eq!(said(Some(0), 0, false), None);
+        assert_eq!(said(Some(0), 0, true), None);
+        assert_eq!(said(Some(1), 0, false).as_deref(), Some("1 change to send"));
+        assert_eq!(said(Some(2), 0, false).as_deref(), Some("2 changes to send"));
+        assert_eq!(said(Some(0), 1, false).as_deref(), Some("1 change to receive"));
+        assert_eq!(said(Some(0), 3, false).as_deref(), Some("3 changes to receive"));
+        assert_eq!(said(Some(2), 0, true).as_deref(), Some("2 to send"), "a narrow window's words are not the short ones it has room for");
+        let both = said(Some(1), 2, false).unwrap_or_default();
+        assert!(both.contains("1 to send") && both.contains("2 to receive"), "{both}");
+        assert!(said(None, 0, false).is_some(), "a remote with nothing sent yet says nothing");
     }
 }
