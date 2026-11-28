@@ -217,8 +217,6 @@ fn composer(app: &mut App, ui: &mut egui::Ui, t: &Tokens, blocked: Option<&str>,
             }
         });
     }
-    quick_actions(app, ui, t, acts);
-    ui.add_space(t.unit);
     // What the message is about.
     ui.horizontal_wrapped(|ui| match &app.ai.chat.attached {
         Some(a) => {
@@ -294,6 +292,7 @@ fn composer(app: &mut App, ui: &mut egui::Ui, t: &Tokens, blocked: Option<&str>,
         if r.clicked() {
             send = true;
         }
+        quick_actions(app, ui, t, acts);
     });
     acts.send = send && ready;
     if send && !ready && busy {
@@ -301,8 +300,8 @@ fn composer(app: &mut App, ui: &mut egui::Ui, t: &Tokens, blocked: Option<&str>,
     }
 }
 
-/// The existing requests, one click each: on the selection, the rewrites; at the caret, a review,
-/// a grammar check, and Make with AI….
+/// The existing requests, in a menu beside Send: on the selection, the rewrites; at the caret, a
+/// review, a grammar check, and Make with AI….
 fn quick_actions(app: &App, ui: &mut egui::Ui, t: &Tokens, acts: &mut Acts) {
     let mut shown: Vec<(&'static str, &str, serde_json::Value)> = Vec::new();
     if app.ai.chat.attached.is_some() {
@@ -313,22 +312,14 @@ fn quick_actions(app: &App, ui: &mut egui::Ui, t: &Tokens, acts: &mut Acts) {
     shown.push(("edit.ai_review", tl!("Review This Section"), json!({})));
     shown.push(("edit.ai_grammar", tl!("Check Grammar"), json!({})));
     shown.push(("edit.ai_make", tl!("Make with AI…"), json!({})));
-    let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::Toolbar).accessibility_label(tl!("Quick actions"));
-    ui.scope_builder(group, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(t.unit, t.unit);
-            for (id, label, params) in shown {
-                let enabled = crate::ui_cmd::enabled(app, id);
-                let r = ui.add_enabled(enabled.is_ok(), egui::Button::new(RichText::new(label).font(t.small())).small().corner_radius(t.corner()));
-                let r = match &enabled {
-                    Err(why) => r.on_disabled_hover_text(crate::i18n::msg(why)),
-                    Ok(()) => r,
-                };
-                if r.clicked() {
-                    acts.run = Some((id, params));
-                }
+    let _ = ui.menu_image_text_button(crate::icons::image(crate::ai::ICON, 14.0, t.text_muted), tl!("Quick Actions"), |ui| {
+        ui.set_min_width(220.0);
+        for (id, label, params) in shown {
+            if crate::top_bar::item(ui, t, None, label, None, crate::ui_cmd::enabled(app, id)) {
+                acts.run = Some((id, params));
+                ui.close();
             }
-        });
+        }
     });
 }
 

@@ -213,6 +213,8 @@ fn a_quick_action_sends_its_request() -> Result<(), String> {
     ui_cmd::run(h.state_mut(), "edit.ai_edit");
     h.run();
     h.run();
+    h.get_by_label("Quick Actions").click();
+    h.run();
     h.get_by_role_and_label(Role::Button, "Shorter").click();
     h.run();
     assert!(settle(&mut h), "the rewrite did not end");
