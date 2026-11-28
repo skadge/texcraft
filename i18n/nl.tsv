@@ -2850,3 +2850,10 @@ unit	{n} MB	{n} MB
 	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	Het bureaublad deelt geen accentkleur: daarvoor is GNOME 47 of later nodig, of KDE Plasma, via het bureaubladportaal.
 	The desktop does not share an accent colour.	Het bureaublad deelt geen accentkleur.
 	Give the accent as desktop, texcraft or one of these colours: {names}.	Geef het accent als desktop, texcraft of een van deze kleuren: {names}.
+	Preparing the typesetting engine…	De zetengine wordt voorbereid…
+	Preparing the typesetting engine… downloading the engine	De zetengine wordt voorbereid… de engine wordt gedownload
+	Preparing the typesetting engine… loading the TeX files	De zetengine wordt voorbereid… de TeX-bestanden worden geladen
+	Preparing the typesetting engine… downloading the list of TeX Live packages	De zetengine wordt voorbereid… de lijst met TeX Live-pakketten wordt gedownload
+	Preparing the typesetting engine… downloading the LaTeX package {name}	De zetengine wordt voorbereid… het LaTeX-pakket {name} wordt gedownload
+	Preparing the typesetting engine… building the pdfLaTeX format	De zetengine wordt voorbereid… het pdfLaTeX-formaat wordt gebouwd
+	Preparing the typesetting engine… building the LaTeX format	De zetengine wordt voorbereid… het LaTeX-formaat wordt gebouwd

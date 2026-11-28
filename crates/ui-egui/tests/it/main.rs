@@ -78,4 +78,5 @@ mod touch;
 mod unsaved;
 mod updates;
 mod vim;
+mod warm_up;
 mod writing_aids;

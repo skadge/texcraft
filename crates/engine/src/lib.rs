@@ -56,6 +56,7 @@ pub use cmd::update::{Event as UpdateEvent, State as Updates};
 pub use texcraft_compile::engine_choice;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
+pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
     Diagnostic, Draft, Engine, Export, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, Status,
 };
@@ -275,6 +276,8 @@ pub struct Session {
     update: cmd::update::State,
     /// What a window asks about missing packages ([`Session::take_package_question`]).
     packages: PackageQuestion,
+    /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
+    preparing: Option<texcraft_compile::warm_up::Preparing>,
 }
 
 /// The question of what to do about missing packages, while the setting is Ask: only a window
@@ -361,6 +364,7 @@ impl Session {
             saved_outputs: std::collections::BTreeMap::new(),
             update: cmd::update::State::default(),
             packages: PackageQuestion::default(),
+            preparing: None,
         }
     }
 
@@ -372,6 +376,15 @@ impl Session {
         s.builder = Builder::Web(texcraft_compile::web::WebWorker::new(worker_url));
         s.library = Some(library::Library::default());
         s
+    }
+
+    /// Has the browser's engine prepare itself now (its warm-up: the LaTeX format made before the
+    /// first build), downloading what it lacks from `packages` as a build would.
+    #[cfg(target_arch = "wasm32")]
+    pub fn warm_up_engine(&mut self, packages: &texcraft_compile::packages::PackageServer) {
+        if let Builder::Web(w) = &mut self.builder {
+            w.warm_up(packages);
+        }
     }
 
     /// Keeps projects by name in `library` instead of folders (the browser; tests).
@@ -568,6 +581,22 @@ impl Session {
     /// Where the output of `kind` was last saved in this session.
     pub fn saved_output(&self, kind: &str) -> Option<&std::path::Path> {
         self.saved_outputs.get(kind).map(PathBuf::as_path)
+    }
+
+    /// The warm-up that `preparing` reports (the desktop's [`texcraft_compile::prepare_in_background`]),
+    /// for [`Session::preparing`].
+    pub fn set_preparing(&mut self, preparing: texcraft_compile::warm_up::Preparing) {
+        self.preparing = Some(preparing);
+    }
+
+    /// What the engine's warm-up is doing while it runs (the LaTeX format made before the first
+    /// build): the browser's worker, or the desktop's thread; `None` when none runs.
+    pub fn preparing(&self) -> Option<texcraft_compile::warm_up::Stage> {
+        #[cfg(target_arch = "wasm32")]
+        if let Builder::Web(w) = &self.builder {
+            return w.preparing();
+        }
+        self.preparing.as_ref().and_then(texcraft_compile::warm_up::Preparing::stage)
     }
 
     pub fn is_building(&self) -> bool {

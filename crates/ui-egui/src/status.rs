@@ -3,6 +3,7 @@
 
 use egui::{Align, Layout, Sense, vec2};
 use texcraft_engine::Status;
+use texcraft_engine::warm_up::Stage;
 
 use crate::i18n::trn;
 use crate::{App, icons, widgets};
@@ -24,6 +25,11 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = t.unit * 1.5;
         let (icon, color, text) = state(app);
+        // The warm-up says its stages from another thread (or the browser's worker): read again
+        // while it runs.
+        if app.session.preparing().is_some() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+        }
         // The start page has no build to speak of (nor the last project's): only messages.
         let build_state = app.view.status.is_none() && icon.is_some();
         if !(app.start && build_state) {
@@ -88,6 +94,13 @@ fn state(app: &App) -> (Option<&'static str>, egui::Color32, String) {
     if let Some(text) = crate::forge::busy_text(app) {
         return (None, t.text_muted, text);
     }
+    if let Some(stage) = app.session.preparing() {
+        // The browser's build waits for the warm-up; the desktop's runs beside it, and says its own
+        // progress.
+        if cfg!(target_arch = "wasm32") || !app.session.is_building() {
+            return (None, t.text_muted, preparing_text(&stage));
+        }
+    }
     if app.session.is_building() {
         let text = app.view.progress.as_ref().map_or_else(|| tl!("Compiling…").to_owned(), |(p, s)| progress_text(p, *s));
         return (None, t.text_muted, text);
@@ -118,6 +131,19 @@ fn state(app: &App) -> (Option<&'static str>, egui::Color32, String) {
             trn(app.session.warnings_shown(), "Compiled with {n} warning", "Compiled with {n} warnings") + &seconds(o.seconds),
         ),
         Status::Built => (Some("circle-check"), t.success, tl!("Compiled").to_owned() + &seconds(o.seconds)),
+    }
+}
+
+/// What the engine's warm-up is doing (the LaTeX format made before the first build).
+fn preparing_text(stage: &Stage) -> String {
+    match stage {
+        Stage::Starting => tl!("Preparing the typesetting engine…").to_owned(),
+        Stage::DownloadingEngine => tl!("Preparing the typesetting engine… downloading the engine").to_owned(),
+        Stage::LoadingTexFiles => tl!("Preparing the typesetting engine… loading the TeX files").to_owned(),
+        Stage::PackageList => tl!("Preparing the typesetting engine… downloading the list of TeX Live packages").to_owned(),
+        Stage::Package(name) => tl!("Preparing the typesetting engine… downloading the LaTeX package {name}").replace("{name}", name),
+        Stage::Format(name) if name == "pdflatex" => tl!("Preparing the typesetting engine… building the pdfLaTeX format").to_owned(),
+        Stage::Format(_) => tl!("Preparing the typesetting engine… building the LaTeX format").to_owned(),
     }
 }
 

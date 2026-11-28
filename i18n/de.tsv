@@ -2850,3 +2850,10 @@ unit	{n} MB	{n} MB
 	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	Der Desktop teilt keine Akzentfarbe mit: Dazu braucht es GNOME 47 oder neuer oder KDE Plasma, über das Desktop-Portal.
 	The desktop does not share an accent colour.	Der Desktop teilt keine Akzentfarbe mit.
 	Give the accent as desktop, texcraft or one of these colours: {names}.	Geben Sie den Akzent als desktop, texcraft oder eine dieser Farben an: {names}.
+	Preparing the typesetting engine…	Die Satz-Engine wird vorbereitet…
+	Preparing the typesetting engine… downloading the engine	Die Satz-Engine wird vorbereitet… die Engine wird heruntergeladen
+	Preparing the typesetting engine… loading the TeX files	Die Satz-Engine wird vorbereitet… die TeX-Dateien werden geladen
+	Preparing the typesetting engine… downloading the list of TeX Live packages	Die Satz-Engine wird vorbereitet… die Liste der TeX-Live-Pakete wird heruntergeladen
+	Preparing the typesetting engine… downloading the LaTeX package {name}	Die Satz-Engine wird vorbereitet… das LaTeX-Paket {name} wird heruntergeladen
+	Preparing the typesetting engine… building the pdfLaTeX format	Die Satz-Engine wird vorbereitet… das pdfLaTeX-Format wird erstellt
+	Preparing the typesetting engine… building the LaTeX format	Die Satz-Engine wird vorbereitet… das LaTeX-Format wird erstellt
