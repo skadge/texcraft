@@ -276,11 +276,13 @@ flatpak:
 
 # The browser build (apps/texcraft-web) with Trunk, in the size-optimised `web` profile. Its
 # public_url is "./", so the files work from any folder, a Pages subpath included. The site
-# carries its own TeX tree (`cargo xtask tree-site`), chosen with the TeX Live of the image, as
-# retex's Pages job does: Rust is installed into it (rust-toolchain.toml names the version).
+# carries its own TeX tree (`cargo xtask tree-site`): retex's bundle alone, taken from the crate
+# retex-data, so no TeX Live is needed in the image (packages the bundle lacks are downloaded by
+# the browser from the package server). The toolchains (rust-toolchain.toml's, Trunk's, the
+# nightly of retex's module) go in RUSTUP_HOME, kept in /ci-cache.
 web:
   stage: package
-  image: texlive/texlive:latest
+  image: rust:1.95-bookworm
   extends: .package-rules
   # A new retex version compiles it twice (the browser's module and the native one that builds the
   # tree's seed) before the tree is made: more than an hour on a busy runner.
@@ -295,9 +297,8 @@ web:
   before_script:
     - *persist
     - apt-get update -qq
-    - apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev git xz-utils
-    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-    - export PATH="$CARGO_HOME/bin:$PATH"
+    # tar with xz extracts the bundle; curl fetches wasi-sdk.
+    - apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev git xz-utils tar
     - *fetch-fonts
     - rustup show active-toolchain || rustup toolchain install
     - rustup target add wasm32-unknown-unknown
@@ -319,9 +320,9 @@ web:
     # The templates, which the page fetches from its own site (TeX Live's mirrors send no CORS
     # headers): after Trunk, which replaces dist/web.
     - cargo xtask templates-site dist/web
-    # The TeX tree and its seed (a native retex of the pinned version, built into
+    # The TeX tree (retex's bundle) and its seed (a native retex of the pinned version, built into
     # target/retex-native and cached with target/).
-    - cargo xtask tree-site dist/web --bundle
+    - cargo xtask tree-site dist/web
     - du -sh dist/web dist/web/tree
     - mkdir -p out
     - tar -C dist -czf "out/texcraft-web-$VERSION.tar.gz" web
