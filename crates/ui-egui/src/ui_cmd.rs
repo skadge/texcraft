@@ -148,7 +148,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.fit_page", "Fit Page", "View", None),
     ui("view.actual_size", "Actual Size", "View", Some("Cmd+0")),
     // Two pages across at least, the fits making room for both (more go across as the zoom goes
-    // down, with it or not); and the pages' miniatures beside them. Both switch on and off.
+    // down, with it or not); and the pages' miniatures beside them. Both switch on and off, or
+    // `{"on": true}` sets them; each is kept apart for the PDF beside the editor and in its own
+    // window (which starts with both on). The PDF pane's Page Layout menu has them.
     ui("view.two_pages", "Two Pages", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
     // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
@@ -476,6 +478,15 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
+/// `view.two_pages`, `view.thumbnails`: switched, or set by `{"on": bool}`, for where the PDF is
+/// (its own window, or beside the editor).
+fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
+    let mut layout = app.pdf_layout();
+    let switch = if id == "view.two_pages" { &mut layout.two_pages } else { &mut layout.thumbnails };
+    *switch = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!*switch);
+    app.set_pdf_layout(layout);
+}
+
 /// `view.accent`: the accent's `source`, or without one Settings › Appearance, where it is chosen.
 fn accent(app: &mut App, params: &serde_json::Value) {
     match params.get("source").and_then(serde_json::Value::as_str) {
@@ -503,7 +514,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
                 _ => Layout::PreviewOnly,
             };
             // A layout is the main window's: the PDF comes back into it.
-            app.view.pdf_window = false;
+            app.set_pdf_window(false);
         }
         "view.pane.source" => {
             app.view.pane = crate::Pane::Source;
@@ -520,7 +531,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.pdf_window" => match enabled(app, id) {
             Err(reason) => app.view.status = Some((reason, true)),
             Ok(()) => {
-                app.view.pdf_window = !app.view.pdf_window;
+                app.set_pdf_window(!app.view.pdf_window);
                 let said = if app.view.pdf_window {
                     tl!("The PDF is in its own window; close it to put the PDF back.")
                 } else {
@@ -583,14 +594,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),
-        "view.two_pages" => {
-            let on = !app.pdf.two_pages();
-            app.pdf.set_two_pages(on);
-        }
-        "view.thumbnails" => {
-            let on = !app.pdf.thumbnails();
-            app.pdf.set_thumbnails(on);
-        }
+        "view.two_pages" | "view.thumbnails" => page_layout(app, id, params),
         "edit.spelling.replace" | "edit.spelling.add" | "edit.spelling.ignore" | "edit.spelling.next" => crate::spell::run(app, id, params),
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),

@@ -230,8 +230,12 @@ pub(crate) struct PdfView {
     thumbnail_page: Option<usize>,
     /// The zoom used for the last frame.
     zoom: f32,
-    /// The first page in view, from 0.
+    /// The current page, from 0: the first in view, or the one chosen (a thumbnail, Previous or
+    /// Next Page, a click on it) while it stays in view. Framed in the accent when more than one
+    /// page is in view, so the one chosen is seen among them (issue #57).
     pub page: usize,
+    /// The current page was chosen, not scrolled to: it stays current while in view.
+    chosen: bool,
     /// Scroll so that this page is at the top, next frame.
     scroll_to: Option<usize>,
     /// A page double-clicked or Ctrl+clicked: its index and the point, in PDF points from its
@@ -292,6 +296,7 @@ impl Default for PdfView {
             thumbnail_page: None,
             zoom: 1.0,
             page: 0,
+            chosen: false,
             scroll_to: None,
             clicked: None,
             mark: None,
@@ -478,9 +483,13 @@ impl PdfView {
         self.set_fit(Fit::Zoom(self.zoom * factor));
     }
 
+    /// Scrolls to `page` and makes it the current one.
     pub fn go_to_page(&mut self, page: usize) {
         if !self.sizes.is_empty() {
-            self.scroll_to = Some(page.min(self.sizes.len() - 1));
+            let page = page.min(self.sizes.len() - 1);
+            self.scroll_to = Some(page);
+            self.page = page;
+            self.chosen = true;
         }
     }
 
@@ -630,15 +639,21 @@ impl PdfView {
             let near = viewport.expand2(egui::vec2(0.0, viewport.height() / 2.0));
             wanted.extend((0..places.len()).filter(|i| near.intersects(places[*i]) && !viewport.intersects(places[*i])));
             self.request(ui.ctx(), &wanted, pixels);
-            let mut first_visible = None;
-            for (i, place) in places.iter().enumerate() {
-                if !viewport.intersects(*place) {
-                    continue;
+            // The current page: the one chosen while it is in view, else the first in view.
+            let visible: Vec<usize> = (0..places.len()).filter(|i| viewport.intersects(places[*i])).collect();
+            if !(self.chosen && visible.contains(&self.page)) {
+                self.chosen = false;
+                let first = visible.iter().copied().find(|i| places[*i].center().y > viewport.top());
+                if let Some(i) = first.or_else(|| visible.first().copied()) {
+                    self.page = i;
                 }
+            }
+            let current = self.page;
+            let framed = visible.len() > 1;
+            let mut chose = None;
+            for i in visible.iter().copied() {
+                let Some(place) = places.get(i) else { continue };
                 let page = place.translate(outer.min.to_vec2());
-                if first_visible.is_none() && place.center().y > viewport.top() {
-                    first_visible = Some(i);
-                }
                 ui.painter().add(shadow.as_shape(page, 2));
                 ui.painter().rect_filled(page, 2, self.paper);
                 // Until the page is drawn: as drawn before (another zoom, the last PDF), or blank.
@@ -650,6 +665,11 @@ impl PdfView {
                 let r = ui.interact(page, ui.scope_id().with(("pdf-page", i)), egui::Sense::click_and_drag());
                 let name = tl!("Page {n} of {count}").replace("{n}", &(i + 1).to_string()).replace("{count}", &count.to_string());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &name));
+                // The current page is the selected one, for screen readers as for the eye.
+                ui.ctx().accesskit_node_builder(r.id, |node| node.set_selected(i == current));
+                if r.clicked() {
+                    chose = Some(i);
+                }
                 if (r.double_clicked() || (r.clicked() && command))
                     && let Some(p) = r.interact_pointer_pos()
                 {
@@ -673,8 +693,15 @@ impl PdfView {
                     ui.ctx().request_repaint();
                 }
             }
-            if let Some(i) = first_visible {
+            // Among several pages in view, the current one framed in the accent (drawn last, over
+            // its neighbours' shadows).
+            if framed && let Some(place) = places.get(current) {
+                let page = place.translate(outer.min.to_vec2());
+                ui.painter().rect_stroke(page.expand(1.0), 3, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
+            }
+            if let Some(i) = chose {
                 self.page = i;
+                self.chosen = true;
             }
         });
         if clicked.is_some() {
@@ -760,7 +787,6 @@ impl PdfView {
         if let Some(i) = go {
             self.go_to_page(i);
             // Followed already: the list stays where it was clicked.
-            self.page = i;
             self.thumbnail_page = Some(i);
         }
     }

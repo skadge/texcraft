@@ -92,16 +92,23 @@ pub(crate) const WINDOW: &str = "texcraft-pdf";
 
 /// The PDF pane in its own window (`view.pdf_window`): an immediate viewport on the desktop, a
 /// floating window inside the main one where the shell cannot open another (tests). The window's
-/// keys run the same shortcuts; closing it puts the PDF back in the main window.
+/// keys run the same shortcuts; closing it puts the PDF back in the main window. Its frame is the
+/// main window's (issue #58): the system's title bar when the preferences ask for it, otherwise
+/// none, the toolbar then moving the window and holding its buttons, its edges resizing it.
 pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
     let title = tl!("{project}: PDF").replace("{project}", &app.project_name());
-    let builder = egui::ViewportBuilder::default().with_title(title).with_inner_size([720.0, 900.0]).with_min_inner_size([320.0, 240.0]);
+    let builder = egui::ViewportBuilder::default()
+        .with_title(title)
+        .with_inner_size([720.0, 900.0])
+        .with_min_inner_size([320.0, 240.0])
+        .with_decorations(!app.own_frame());
     let closed = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(WINDOW), builder, |ui, _class| {
         for id in app.keys.dispatch(ui.ctx()) {
             ui_cmd::run(app, &id);
         }
         let frame = egui::Frame::new().fill(app.tokens.frame);
         egui::CentralPanel::default().frame(frame).show(ui, |ui| show(app, ui));
+        crate::window::edges(app, ui.ctx());
         ui.input(|i| i.viewport().close_requested())
     });
     if closed && app.view.pdf_window {
@@ -171,6 +178,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     // before them leave no room (longer languages).
     let second_row = ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.frame);
+        // In the PDF's own window, the toolbar is its title bar: its empty space moves the window.
+        if app.view.pdf_window {
+            crate::window::bar_space(app, ui, ui.max_rect());
+        }
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(t.unit * 2.0);
         let building = app.session.is_building();
@@ -257,6 +268,13 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
                 page_tools(app, ui);
             }
             window_button(app, ui);
+            // The PDF's own window's buttons, as the main window has them on its top bar.
+            if app.view.pdf_window && app.own_frame() {
+                ui.add_space(t.unit);
+                ui.add(egui::Separator::default().vertical().shrink(t.unit * 3.0));
+                ui.add_space(t.unit);
+                crate::window::controls_closing(app, ui, "view.pdf_window");
+            }
             // The margin at the bar's end, counted in the controls' width.
             ui.allocate_space(vec2(t.unit * 2.0 - ui.spacing().item_spacing.x, 1.0));
         });
@@ -287,18 +305,11 @@ fn window_button(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The pages and the zoom of the PDF's toolbar. In the PDF's own window, the switches for the
-/// thumbnails and two pages across come first (in the pane, the zoom menu has them).
+/// The pages and the zoom of the PDF's toolbar, after the Page Layout menu.
 fn page_tools(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
-    if app.view.pdf_window {
-        for (id, icon, on) in [("view.thumbnails", "thumbnails", app.pdf.thumbnails()), ("view.two_pages", "columns-2", app.pdf.two_pages())] {
-            if widgets::icon_toggle(ui, &t, icon, ui_cmd::menu_entry(app, id).0, on).clicked() {
-                ui_cmd::run(app, id);
-            }
-        }
-        ui.add_space(t.unit * 2.0);
-    }
+    layout_menu(app, ui);
+    ui.add_space(t.unit * 2.0);
     let (page, count) = (app.pdf.page, app.pdf.page_count());
     if widgets::icon_button(ui, &t, "chevron-left", tl!("Previous Page"), page > 0).clicked() {
         app.pdf.go_to_page(page.saturating_sub(1));
@@ -440,6 +451,33 @@ fn export_menu(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+/// The Page Layout menu (issue #59): the thumbnails beside the pages, and one or two pages side by
+/// side, each a command. What is chosen is kept for where the PDF is: beside the editor, or in its
+/// own window.
+fn layout_menu(app: &mut App, ui: &mut egui::Ui) {
+    let t = app.tokens;
+    let r = widgets::icon_menu_button(ui, &t, "columns-2", tl!("Page Layout"));
+    crate::widgets::keyboard_menu(ui, &r);
+    egui::Popup::menu(&r).show(|ui| {
+        ui.set_min_width(200.0);
+        let where_ = if app.view.pdf_window { tl!("In the PDF's own window") } else { tl!("Beside the editor") };
+        ui.label(RichText::new(where_).font(t.small()).color(t.text_muted));
+        let layout = app.pdf_layout();
+        let thumbnails = ui_cmd::menu_entry(app, "view.thumbnails").0;
+        // Ticked when on: the switch, and the choice made for the pages.
+        let mut entry = |ui: &mut egui::Ui, label: &str, on: bool, id: &str, params: serde_json::Value| {
+            if ui.add(egui::Button::selectable(on, label)).clicked() {
+                ui_cmd::run_with(app, id, &params);
+                ui.close();
+            }
+        };
+        entry(ui, thumbnails, layout.thumbnails, "view.thumbnails", json!({"on": !layout.thumbnails}));
+        ui.separator();
+        entry(ui, tl!("One Page"), !layout.two_pages, "view.two_pages", json!({"on": false}));
+        entry(ui, tl!("Two Pages Side by Side"), layout.two_pages, "view.two_pages", json!({"on": true}));
+    });
+}
+
 /// The zoom menu: the zoom now, and the fits and fixed zooms, each a command.
 fn zoom_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
@@ -472,14 +510,6 @@ fn zoom_menu(app: &mut App, ui: &mut egui::Ui) {
                 choose(ui, &text, Fit::Zoom(1.0), "view.actual_size", serde_json::Value::Null);
             } else {
                 choose(ui, &text, Fit::Zoom(z as f32 / 100.0), "view.zoom", json!({"percent": z}));
-            }
-        }
-        ui.separator();
-        // The page layout's switches, ticked when on.
-        for (id, on) in [("view.two_pages", app.pdf.two_pages()), ("view.thumbnails", app.pdf.thumbnails())] {
-            if ui.add(egui::Button::selectable(on, ui_cmd::menu_entry(app, id).0)).clicked() {
-                ui_cmd::run(app, id);
-                ui.close();
             }
         }
         ui.separator();

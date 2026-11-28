@@ -2,6 +2,8 @@
 //! Regions): the window's controls at the right of the top bar, the bar's empty space to move the
 //! window (a double-click maximizes or restores it), and the window's edges to resize it.
 //!
+//! The PDF's own window has the same frame, on its toolbar: its Close puts the PDF back.
+//!
 //! The browser has no window to control: there the shell leaves the frame off.
 
 use egui::{Align, Layout, ResizeDirection, Sense, ViewportCommand, vec2};
@@ -18,7 +20,8 @@ fn maximized(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().maximized.unwrap_or(false))
 }
 
-/// Runs a window command (`window.minimize`, `window.maximize`, `window.close`); false for others.
+/// Runs a window command (`window.minimize`, `window.maximize`, `window.close`) on the window being
+/// drawn; false for others.
 pub(crate) fn run(app: &mut App, id: &str) -> bool {
     let ctx = app.ctx.clone();
     match id {
@@ -48,6 +51,11 @@ pub(crate) fn bar_space(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) {
 /// The minimize, maximize (or restore) and close buttons, in reading order (close last, at the
 /// bar's end).
 pub(crate) fn controls(app: &mut App, ui: &mut egui::Ui) {
+    controls_closing(app, ui, "window.close");
+}
+
+/// The window's buttons, its Close running command `close` (the PDF's own window puts the PDF back).
+pub(crate) fn controls_closing(app: &mut App, ui: &mut egui::Ui, close: &str) {
     if !app.own_frame() {
         return;
     }
@@ -67,8 +75,12 @@ pub(crate) fn controls(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     });
-    if let Some(id) = chosen {
-        run(app, id);
+    match chosen {
+        Some("window.close") => crate::ui_cmd::run(app, close),
+        Some(id) => {
+            run(app, id);
+        }
+        None => {}
     }
 }
 
