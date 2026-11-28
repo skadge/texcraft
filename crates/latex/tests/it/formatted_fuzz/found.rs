@@ -673,3 +673,20 @@ fn a_letters_signature_and_address_are_edited_where_they_are_set() {
         assert!(before_caret(&e).ends_with(&format!("{word}x")), "{:?}", before_caret(&e));
     }
 }
+
+#[test]
+fn a_style_on_a_word_of_a_table_cell_keeps_that_word_selected() {
+    // The selection's start, inside the command put around the word, was found in the caption's
+    // line, which spans the cells: the selection ran from the caption to the cell.
+    let text = "\\begin{table}\\caption{Sizes}\\begin{tabular}{ll}a & .9 kg\\\\\\end{tabular}\\label{t}\\end{table}";
+    let mut e = Editor::new(text);
+    let at = text.find("9 kg").unwrap_or_default();
+    (e.anchor, e.head) = (at, at + 1);
+    assert!(e.run(&Op::Bar("code")).is_ok());
+    assert!(e.text.contains(".\\texttt{9} kg"), "{:?}", e.text);
+    let shown = e.shown();
+    let Some((a, h)) = e.selection(&shown.doc()) else { panic!("no selection") };
+    let selected: Option<String> =
+        shown.lines.get(a.line).filter(|_| a.line == h.line).map(|l| l.chars.iter().skip(a.at).take(h.at.saturating_sub(a.at)).collect());
+    assert_eq!(selected.as_deref(), Some("9"), "the selection runs from {a:?} to {h:?}");
+}

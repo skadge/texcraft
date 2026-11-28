@@ -250,7 +250,14 @@ impl Doc {
         // A line it is just after, nothing shown between, before one that spans it (a table's
         // caption line above it and its label below span its cells).
         let line = line.or_else(|| hint.filter(|h| spans(*h)));
-        let line = line.or_else(|| (0..self.lines.len()).find(|i| next_to(*i))).or_else(|| (0..self.lines.len()).find(|i| spans(*i)));
+        // Of the lines that span it, the narrowest: a table cell's, not its float's caption line
+        // that spans the cells (a style just put around a cell's word leaves the selection inside
+        // the command, between the cell's stops).
+        let narrowest = || {
+            let width = |i: &usize| self.lines.get(*i).and_then(Line::span).map_or(usize::MAX, |s| s.len());
+            (0..self.lines.len()).filter(|i| spans(*i)).min_by_key(width)
+        };
+        let line = line.or_else(|| (0..self.lines.len()).find(|i| next_to(*i))).or_else(narrowest);
         let line = line.or_else(|| {
             let after = (0..self.lines.len()).filter(|i| self.lines.get(*i).and_then(Line::span).is_some_and(|s| s.start > byte));
             after.min_by_key(|i| self.lines.get(*i).and_then(Line::span).map_or(usize::MAX, |s| s.start))
