@@ -96,14 +96,18 @@ pub struct Block {
 pub enum BlockKind {
     /// Everything before `\begin{document}`.
     Preamble,
-    /// `\maketitle`, with the arguments of `\title`, `\author` and `\date` (empty when missing).
+    /// `\maketitle` (beamer's `\titlepage`), with the arguments of `\title`, `\author` and
+    /// `\date`, and of `\subtitle` and `\institute` (beamer, KOMA-Script, llncs), each empty when
+    /// missing.
     Title {
         title: Vec<Inline>,
         author: Vec<Inline>,
         date: Vec<Inline>,
-        /// Inside the braces of the last `\title`, `\author` and `\date`: where the text of one
-        /// with none yet goes.
-        slots: [Option<Range<usize>>; 3],
+        subtitle: Vec<Inline>,
+        institute: Vec<Inline>,
+        /// Inside the braces of the last of each, in the order of [`TITLE_PARTS`]: where the text
+        /// of one with none yet goes.
+        slots: [Option<Range<usize>>; 5],
     },
     /// `\part` (level 0) to `\subparagraph` (level 6), with the `\label` that follows it.
     Heading {
@@ -125,7 +129,8 @@ pub enum BlockKind {
     Container {
         name: String,
         /// Its text arguments, shown as lines of their own: a frame's title (its argument or
-        /// `\frametitle`) and subtitle, a block's title, a letter's recipient.
+        /// `\frametitle`) and subtitle, a block's title; a letter's recipient, after the sender's
+        /// address (`\address`) when one is set, as the page prints them.
         titles: Vec<Field>,
         blocks: Vec<Block>,
     },
@@ -303,6 +308,7 @@ pub(crate) const CONTAINERS: &[&str] = &[
 
 /// Commands that print what the view names ([`ChipKind::Placeholder`]).
 const PLACEHOLDERS: &[&str] = &[
+    "maketitle",
     "tableofcontents",
     "listoffigures",
     "listoftables",
@@ -378,6 +384,9 @@ pub fn overlay_parts(spec: &str) -> Option<Vec<OverlayPart>> {
         })
         .collect()
 }
+
+/// The commands whose argument a title block shows, in the order of its slots.
+pub const TITLE_PARTS: [&str; 5] = ["title", "author", "date", "subtitle", "institute"];
 
 /// The parts of a letter (the letter class) shown as paragraphs of their text.
 const LETTER_PARTS: &[&str] = &["opening", "closing", "ps", "encl", "cc"];
@@ -586,9 +595,15 @@ fn build_with(text: &str, tree: &[Node], declared: &[TheoremKind]) -> Vec<Block>
 
 struct View<'a> {
     text: &'a str,
-    /// The arguments of `\title`, `\author` and `\date`: the last one of each, and of `\author`
+    /// The arguments of the commands of [`TITLE_PARTS`]: the last one of each, and of `\author`
     /// all of them (classes such as revtex, amsart and acmart take an `\author` per author).
-    titles: [Vec<&'a Arg>; 3],
+    titles: [Vec<&'a Arg>; 5],
+    /// The letter class's `\address` and `\signature` set in the document, in order: a letter
+    /// shows the last of each set before its end.
+    senders: Vec<(&'a str, &'a Arg)>,
+    /// Whether it has a `letter`: its `\address` and `\signature` are shown there, not where they
+    /// stand.
+    letters: bool,
     /// The theorem-like environments declared.
     theorems: Vec<TheoremKind>,
     /// A `\maketitle` shows the title block: the `\title`, `\author` and `\date` of the body
@@ -710,7 +725,9 @@ pub fn inlines_of(b: &Block) -> Vec<&Inline> {
     }
     let mut out = Vec::new();
     match &b.kind {
-        BlockKind::Title { title, author, date, .. } => [title, author, date].into_iter().for_each(|i| add(i, &mut out)),
+        BlockKind::Title { title, author, date, subtitle, institute, .. } => {
+            [title, subtitle, author, institute, date].into_iter().for_each(|i| add(i, &mut out));
+        }
         BlockKind::Heading { content, label, .. } => {
             add(content, &mut out);
             out.extend(label.iter());
@@ -1042,7 +1059,7 @@ impl Flow {
 
 impl<'a> View<'a> {
     fn new(text: &'a str, top: &'a [Node], body: &'a [Node], theorems: Vec<TheoremKind>) -> Self {
-        let mut titles: [Vec<&'a Arg>; 3] = Default::default();
+        let mut titles: [Vec<&'a Arg>; 5] = Default::default();
         // What `\maketitle` prints is what was set before it: the preamble's, and the body's up to
         // it (an `\author` after it, or after `\end{document}`, prints nothing there).
         let maketitle = |n: &&Node| matches!(&n.kind, Kind::Command { name, .. } if name == "maketitle" || name == "titlepage");
@@ -1062,9 +1079,25 @@ impl<'a> View<'a> {
         for n in preamble.chain(body.iter().take_while(|n| !maketitle(n))) {
             nested(n, &mut before);
         }
+        // A letter's sender: what `\address` and `\signature` set anywhere (the class prints them
+        // in each letter after).
+        let mut all = Vec::new();
+        for n in top.iter().take_while(|n| !document(n)).chain(body) {
+            nested(n, &mut all);
+        }
+        let letters = all.iter().any(|n| matches!(&n.kind, Kind::Environment { name, .. } if name == "letter"));
+        let senders = all
+            .into_iter()
+            .filter_map(|n| match &n.kind {
+                Kind::Command { name, args, .. } if matches!(name.as_str(), "address" | "signature") => {
+                    required(args).filter(|a| a.closed).map(|a| (name.as_str(), a))
+                }
+                _ => None,
+            })
+            .collect();
         for n in before {
             if let Kind::Command { name, args, .. } = &n.kind
-                && let Some(slot) = ["title", "author", "date"].iter().position(|t| t == name)
+                && let Some(slot) = TITLE_PARTS.iter().position(|t| t == name)
                 && let Some(arg) = required(args)
                 && let Some(kept) = titles.get_mut(slot)
             {
@@ -1075,7 +1108,12 @@ impl<'a> View<'a> {
             }
         }
         let macros = known_macros(text).into_iter().filter(Macro::shown).collect();
-        View { text, titles, theorems, shows_title, macros, names: std::cell::OnceCell::new() }
+        View { text, titles, senders, letters, theorems, shows_title, macros, names: std::cell::OnceCell::new() }
+    }
+
+    /// The argument of the last `\address` or `\signature` (`which`) set before `before`.
+    fn sender(&self, which: &str, before: usize) -> Option<&'a Arg> {
+        self.senders.iter().rev().find(|(name, a)| *name == which && a.range.end <= before).map(|(_, a)| *a)
     }
 
     fn src(&self, range: &Range<usize>) -> &'a str {
@@ -1129,6 +1167,11 @@ impl<'a> View<'a> {
         let kind = match &n.kind {
             Kind::Command { name, star, args } => {
                 if name == "maketitle" || name == "titlepage" {
+                    // With nothing set to print (no `\title`, or empty ones: an emptied talk), a
+                    // chip in the text (text typed before it stays on its line).
+                    if self.titles.iter().flatten().all(|a| self.src(&a.inner).trim().is_empty()) {
+                        return None;
+                    }
                     self.title()
                 } else if LETTER_PARTS.contains(&name.as_str())
                     && let Some(arg) = required(args).filter(|a| a.closed)
@@ -1145,6 +1188,14 @@ impl<'a> View<'a> {
                     if let Some(label) = label {
                         let at = arg.inner.start;
                         inlines.insert(0, text_inline(&format!("{label}: "), style, at..at));
+                    }
+                    // The closing, then the signature under it (edited where it is set).
+                    if name == "closing"
+                        && let Some(sig) = self.sender("signature", n.range.start)
+                    {
+                        let at = sig.inner.start;
+                        inlines.push(Inline { kind: InlineKind::LineBreak, range: at..at });
+                        inlines.extend(self.inlines(&sig.body, style));
                     }
                     return Some(Block { kind: BlockKind::Paragraph(inlines), range: arg.inner.clone() });
                 } else {
@@ -1237,7 +1288,7 @@ impl<'a> View<'a> {
     fn title(&self) -> BlockKind {
         // Each `\author` on a line of its own, as `\and` puts them: the break stands for the source
         // from one's closing brace to the next one's opening brace, so deleting it joins the two.
-        let [title, author, date] = self.titles.each_ref().map(|args| {
+        let [title, author, date, subtitle, institute] = self.titles.each_ref().map(|args| {
             let mut out = Vec::new();
             for (k, arg) in args.iter().enumerate() {
                 if k > 0
@@ -1256,7 +1307,7 @@ impl<'a> View<'a> {
             out
         });
         let slots = self.titles.each_ref().map(|args| args.last().map(|a| a.inner.clone()));
-        BlockKind::Title { title, author, date, slots }
+        BlockKind::Title { title, author, date, subtitle, institute, slots }
     }
 
     fn environment(&self, name: &str, args: &[Arg], body: &[Node], closed: bool) -> BlockKind {
@@ -1298,7 +1349,14 @@ impl<'a> View<'a> {
                 }
                 Some(BlockKind::Container { name: name.to_owned(), titles, blocks: self.flow(&rest) })
             }
-            "letter" | "block" | "alertblock" | "exampleblock" => {
+            "letter" => {
+                // The sender's address first, as the page prints it, when it has a recipient.
+                let end = body.last().map_or(0, |n| n.range.end);
+                let mut titles: Vec<Field> = required.first().and_then(|_| self.sender("address", end)).map(field).into_iter().collect();
+                titles.extend(required);
+                Some(BlockKind::Container { name: name.to_owned(), titles, blocks: self.flow(body) })
+            }
+            "block" | "alertblock" | "exampleblock" => {
                 Some(BlockKind::Container { name: name.to_owned(), titles: required, blocks: self.flow(body) })
             }
             "figure" | "figure*" if closed => self.figure(body),
@@ -1623,15 +1681,22 @@ impl<'a> View<'a> {
             out.push(chip);
             return i + 1;
         }
-        if let Some(slot) = ["title", "author", "date"].iter().position(|t| *t == name)
+        if let Some(slot) = TITLE_PARTS.iter().position(|t| *t == name)
             && self.shows_title
             && let Some(arg) = required(args)
             && self.titles.get(slot).is_some_and(|kept| kept.iter().any(|a| a.inner == arg.inner))
         {
             return i + 1;
         }
+        // A letter shows its sender's address and signature in their places.
+        if matches!(name, "address" | "signature")
+            && self.letters
+            && required(args).is_some_and(|a| self.senders.iter().any(|(_, s)| s.inner == a.inner))
+        {
+            return i + 1;
+        }
         // An empty `\title{}`, `\author{}` or `\date{}` sets nothing to print.
-        if matches!(name, "title" | "author" | "date") && required(args).is_some_and(|a| a.closed && self.src(&a.inner).trim().is_empty()) {
+        if TITLE_PARTS.contains(&name) && required(args).is_some_and(|a| a.closed && self.src(&a.inner).trim().is_empty()) {
             return i + 1;
         }
         if PLACEHOLDERS.contains(&name) {

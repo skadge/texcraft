@@ -645,3 +645,31 @@ fn text_typed_at_the_start_of_a_paragraph_after_a_comment_line_joins_its_first_w
     assert!(e.text.contains("\nNewText"), "{:?}", e.text);
     assert_eq!(before_caret(&e), "New");
 }
+
+#[test]
+fn text_typed_before_a_lone_title_page_stays_on_its_line() {
+    // With nothing set to print (an emptied talk keeps its empty `\title{}`), the title page is a
+    // chip: the text went on a line above it.
+    for preamble in ["", "\\title{}\\author{}\\institute{}"] {
+        let text = format!("\\documentclass{{beamer}}{preamble}\\begin{{document}}\\begin{{frame}}\\titlepage\\end{{frame}}\\end{{document}}");
+        let mut e = after(&text, &[]);
+        typed(&mut e, "Hello");
+        assert_eq!(before_caret(&e), "Hello", "the caret is not after the text typed");
+        let shown = e.shown();
+        let line = shown.lines.iter().find(|l| l.chars.iter().collect::<String>().starts_with("Hello"));
+        assert!(line.is_some_and(|l| l.chars.len() > "Hello".len()), "the chip is not on the line typed in, with {preamble:?}");
+    }
+}
+
+#[test]
+fn a_letters_signature_and_address_are_edited_where_they_are_set() {
+    let text = "\\documentclass{letter}\\signature{Ann}\\address{Lane}\\begin{document}\\begin{letter}{Sam}\\opening{Dear Sam,}\n\nText.\n\n\\closing{Yours,}\\end{letter}\\end{document}";
+    for (word, set) in [("Ann", "\\signature{Ann"), ("Lane", "\\address{Lane")] {
+        let mut e = Editor::new(text);
+        let at = text.find(set).unwrap_or_default() + set.len();
+        (e.anchor, e.head) = (at, at);
+        typed(&mut e, "x");
+        assert!(e.text.contains(&format!("{set}x}}")), "typed after {word:?}: {:?}", e.text);
+        assert!(before_caret(&e).ends_with(&format!("{word}x")), "{:?}", before_caret(&e));
+    }
+}

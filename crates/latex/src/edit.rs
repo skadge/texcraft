@@ -671,6 +671,15 @@ pub fn deleted_caret(text: &str, doc: &Doc, (a, b): (Pos, Pos), changes: &[Chang
     let tree = tree::parse(text);
     let mut frames = Vec::new();
     path(&tree, changes.first()?.range.start, &mut frames);
+    // From a title's text, emptying every part of the title block: the block goes (a chip in the
+    // text stands for it), and with it the line the caret stood in.
+    if let Some(Frame::Command { name, .. }) = frames.last()
+        && view::TITLE_PARTS.contains(name)
+    {
+        let mut titled = false;
+        view::walk(&view::view(&apply(text, changes)), &mut |b| titled |= matches!(b.kind, BlockKind::Title { .. }));
+        return (!titled).then(|| doc.source(hi).map(|h| map_offset(changes, h))).flatten();
+    }
     if !frames.iter().all(|f| matches!(f, Frame::Environment { name: "document", .. })) {
         return None;
     }
@@ -988,7 +997,22 @@ pub fn ellipsis(text: &str, at: usize) -> Option<Change> {
     let text_arg = |name: &str| {
         view::heading_level(name).is_some()
             || view::styled(name, Style::default()).is_some()
-            || matches!(name, "footnote" | "caption" | "thanks" | "title" | "author" | "date" | "tnotetext" | "cortext" | "fntext")
+            || matches!(
+                name,
+                "footnote"
+                    | "caption"
+                    | "thanks"
+                    | "title"
+                    | "author"
+                    | "date"
+                    | "subtitle"
+                    | "institute"
+                    | "address"
+                    | "signature"
+                    | "tnotetext"
+                    | "cortext"
+                    | "fntext"
+            )
     };
     let in_text = frames.iter().all(|f| match f {
         Frame::Math => false,

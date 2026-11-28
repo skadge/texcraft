@@ -1003,7 +1003,9 @@ fn draw_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, block: &Block, depth: usize) {
     let range = &block.range;
     match &block.kind {
         BlockKind::Preamble => preamble(ui, cx, range),
-        BlockKind::Title { title, author, date, slots } => title_block(ui, cx, range, [title, author, date], slots),
+        BlockKind::Title { title, author, date, subtitle, institute, slots } => {
+            title_block(ui, cx, range, [title, author, date, subtitle, institute], slots);
+        }
         BlockKind::Heading { level, content, label, .. } => heading(ui, cx, range, *level, content, label.as_ref()),
         BlockKind::Paragraph(inlines) => {
             let size = cx.t.reading_size;
@@ -1898,23 +1900,20 @@ fn code(ui: &mut egui::Ui, cx: &mut Cx<'_>, src: &str, offset: usize, corner: Op
     r
 }
 
-fn title_block(
-    ui: &mut egui::Ui,
-    cx: &mut Cx<'_>,
-    range: &Range<usize>,
-    [title, author, date]: [&Vec<Inline>; 3],
-    slots: &[Option<Range<usize>>; 3],
-) {
+fn title_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, parts: TitleParts<'_>, slots: &[Option<Range<usize>>; 5]) {
     let t = cx.t;
     let align = std::mem::replace(&mut cx.align, Align::Center);
     ui.add_space(t.reading_size);
-    // An empty title or author shows while the caret is in it (its text just deleted).
-    let caret_in = |slot: &Option<Range<usize>>| cx.caret.filter(|c| slot.as_ref().is_some_and(|s| s.start <= *c && *c <= s.end));
-    let (title_at, author_at) = (caret_in(&slots[0]).filter(|_| title.is_empty()), caret_in(&slots[1]).filter(|_| author.is_empty()));
-    let date_at = caret_in(&slots[2]).filter(|_| date.is_empty());
-    let (title_here, author_here) = (title_at.is_some(), author_at.is_some());
-    // Nothing set to print: the block is a chip (a date alone shows as its line).
-    if title.is_empty() && author.is_empty() && date.is_empty() && !title_here && !author_here && date_at.is_none() {
+    // An empty part shows while the caret is in it (its text just deleted).
+    let caret_in = |part: &Vec<Inline>, slot: &Option<Range<usize>>| {
+        cx.caret.filter(|c| part.is_empty() && slot.as_ref().is_some_and(|s| s.start <= *c && *c <= s.end))
+    };
+    // As the page sets them: the title, the subtitle, the authors, their institute, the date.
+    let [title, author, date, subtitle, institute] = parts;
+    let lines = [(title, &slots[0]), (subtitle, &slots[3]), (author, &slots[1]), (institute, &slots[4]), (date, &slots[2])]
+        .map(|(part, slot)| (part, caret_in(part, slot)));
+    // Nothing set to print: the block is a chip.
+    if lines.iter().all(|(part, at)| part.is_empty() && at.is_none()) {
         let tip = [Inline {
             kind: InlineKind::Chip { kind: ChipKind::Placeholder, command: "maketitle".into(), key: String::new() },
             range: range.clone(),
@@ -1927,41 +1926,29 @@ fn title_block(
             &Para { size: t.reading_size, bold: false, color: t.text_muted, role: egui::Role::Paragraph, empty_at: None, cell: None },
         );
     }
-    if !title.is_empty() || title_here {
-        let empty_at = title_at;
-        let r = paragraph(
-            ui,
-            cx,
-            title,
-            range,
-            &Para { size: t.heading_sizes[0], bold: true, color: t.text, role: egui::Role::Heading, empty_at, cell: None },
-        );
-        ui.ctx().accesskit_node_builder(r.id, |node| node.set_level(1));
-    }
-    if !author.is_empty() || author_here {
-        ui.add_space(t.reading_size * 0.75);
-        let empty_at = author_at;
-        let _ = paragraph(
-            ui,
-            cx,
-            author,
-            range,
-            &Para { size: t.reading_size * 1.1, bold: false, color: t.text_muted, role: egui::Role::Paragraph, empty_at, cell: None },
-        );
-    }
-    if !date.is_empty() || date_at.is_some() {
-        ui.add_space(t.reading_size * 0.25);
-        let _ = paragraph(
-            ui,
-            cx,
-            date,
-            range,
-            &Para { size: t.reading_size, bold: false, color: t.text_muted, role: egui::Role::Paragraph, empty_at: date_at, cell: None },
-        );
+    let looks = [
+        (0.0, t.heading_sizes[0], true, t.text, egui::Role::Heading),
+        (0.25, t.heading_sizes[3], false, t.text, egui::Role::Paragraph),
+        (0.75, t.reading_size * 1.1, false, t.text_muted, egui::Role::Paragraph),
+        (0.25, t.reading_size, false, t.text_muted, egui::Role::Paragraph),
+        (0.25, t.reading_size, false, t.text_muted, egui::Role::Paragraph),
+    ];
+    for (k, ((part, empty_at), (space, size, bold, color, role))) in lines.into_iter().zip(looks).enumerate() {
+        if part.is_empty() && empty_at.is_none() {
+            continue;
+        }
+        ui.add_space(t.reading_size * space);
+        let r = paragraph(ui, cx, part, range, &Para { size, bold, color, role, empty_at, cell: None });
+        if k == 0 {
+            ui.ctx().accesskit_node_builder(r.id, |node| node.set_level(1));
+        }
     }
     ui.add_space(t.reading_size * 0.75);
     cx.align = align;
 }
+
+/// A title block's parts, in the order of [`texcraft_latex::view::TITLE_PARTS`].
+type TitleParts<'a> = [&'a Vec<Inline>; 5];
 
 /// A raised mark the view adds at source offset `at` (it stands for no source: no caret stop).
 fn mark(text: String, at: usize) -> Inline {
@@ -2399,10 +2386,22 @@ fn container(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (name, ti
             aligned(ui, cx, blocks, depth, align);
             ui.add_space(t.reading_size);
         }
-        // The recipient's address, then the letter.
+        // The sender's address at the right (when set), the recipient's at the left, then the
+        // letter.
         "letter" => {
-            if let Some(address) = titles.first()
-                && field(ui, cx, address, (t.reading_size, false, t.text, egui::Role::Paragraph)).is_some()
+            let (sender, recipient) = match titles {
+                [sender, recipient] => (Some(sender), Some(recipient)),
+                _ => (None, titles.first()),
+            };
+            if let Some(sender) = sender {
+                let outer = std::mem::replace(&mut cx.align, Align::Max);
+                if field(ui, cx, sender, (t.reading_size, false, t.text, egui::Role::Paragraph)).is_some() {
+                    ui.add_space(t.reading_size);
+                }
+                cx.align = outer;
+            }
+            if let Some(recipient) = recipient
+                && field(ui, cx, recipient, (t.reading_size, false, t.text, egui::Role::Paragraph)).is_some()
             {
                 ui.add_space(t.reading_size);
             }

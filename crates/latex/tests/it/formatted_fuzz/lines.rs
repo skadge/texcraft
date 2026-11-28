@@ -130,18 +130,19 @@ impl Builder<'_> {
     fn block(&mut self, block: &Block) {
         let range = &block.range;
         match &block.kind {
-            BlockKind::Title { title, author, date, slots } => {
+            BlockKind::Title { title, author, date, subtitle, institute, slots } => {
                 let caret = self.caret;
                 let here = |part: &Vec<Inline>, slot: &Option<Range<usize>>| {
                     caret.filter(|c| part.is_empty() && slot.as_ref().is_some_and(|s| s.start <= *c && *c <= s.end))
                 };
-                let (title_at, author_at) = (here(title, &slots[0]), here(author, &slots[1]));
-                let date_at = here(date, &slots[2]);
-                if title.is_empty() && author.is_empty() && date.is_empty() && title_at.is_none() && author_at.is_none() && date_at.is_none() {
+                // In the order the window sets them.
+                let parts = [(title, &slots[0]), (subtitle, &slots[3]), (author, &slots[1]), (institute, &slots[4]), (date, &slots[2])]
+                    .map(|(part, slot)| (part, here(part, slot)));
+                if parts.iter().all(|(part, at)| part.is_empty() && at.is_none()) {
                     let chip = InlineKind::Chip { kind: ChipKind::Placeholder, command: "maketitle".to_owned(), key: String::new() };
                     self.paragraph(&[Inline { kind: chip, range: range.clone() }], range, None, None);
                 }
-                for (part, at) in [(title, title_at), (author, author_at), (date, date_at)] {
+                for (part, at) in parts {
                     if !part.is_empty() || at.is_some() {
                         self.paragraph(part, range, at, None);
                     }

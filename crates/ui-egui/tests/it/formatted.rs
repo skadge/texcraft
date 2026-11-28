@@ -110,3 +110,32 @@ fn a_title_block_with_a_date_alone_shows_the_date_and_no_title_chip() {
     assert!(h.query_by_label_contains("Spring").is_some(), "the date does not show");
     assert!(h.query_by_label("Title").is_none(), "a title block with a date shows the chip of an empty one");
 }
+/// The rect of the line of the formatted view that reads `words`.
+fn line_of(h: &Harness<'_, App>, words: &str) -> Option<egui::Rect> {
+    crate::support::view_lines(h, "main.tex formatted").into_iter().find(|(_, _, v)| v.contains(words)).map(|(_, r, _)| r)
+}
+
+#[test]
+fn a_talks_title_page_shows_its_subtitle_and_institute_where_the_slide_does() {
+    let talk = "\\documentclass{beamer}\n\\title{Kilns}\n\\subtitle{A survey}\n\\author{Ann}\n\\institute{Clay School}\n\\date{May}\n\\begin{document}\n\\begin{frame}\n\\titlepage\n\\end{frame}\n\\end{document}\n";
+    let h = formatted_of(talk);
+    let rows: Vec<Option<f32>> = ["Kilns", "A survey", "Ann", "Clay School", "May"].iter().map(|w| line_of(&h, w).map(|r| r.top())).collect();
+    assert!(rows.iter().all(Option::is_some), "a part of the title page does not show: {rows:?}");
+    assert!(rows.windows(2).all(|w| w[0] < w[1]), "the title page's parts are not in the slide's order: {rows:?}");
+    assert!(h.query_by_label_contains("\\subtitle").is_none() && h.query_by_label_contains("\\institute").is_none(), "their commands show");
+}
+
+#[test]
+fn a_letter_shows_the_senders_address_at_the_right_and_the_signature_under_the_closing() {
+    let letter = "\\documentclass{letter}\n\\signature{Ann Potter}\n\\address{1 Kiln Lane}\n\\begin{document}\n\\begin{letter}{Sam Clay}\n\\opening{Dear Sam,}\n\nThe glaze is ready.\n\n\\closing{Yours,}\n\\end{letter}\n\\end{document}\n";
+    let h = formatted_of(letter);
+    let (Some(address), Some(recipient)) = (line_of(&h, "1 Kiln Lane"), line_of(&h, "Sam Clay")) else {
+        panic!("the sender's or the recipient's address does not show")
+    };
+    assert!(
+        address.top() < recipient.top() && address.left() > recipient.right(),
+        "the sender's address is not above at the right: {address:?}, {recipient:?}"
+    );
+    // On the line after the closing's.
+    assert!(line_of(&h, "Yours,\nAnn Potter").is_some(), "the signature does not show under the closing");
+}
