@@ -1,6 +1,7 @@
 //! Text keeps 4.5:1 against the surfaces it is drawn on; control outlines and the accent keep
 //! 3:1 (standards/accessibility.md, docs/design.md).
 
+use texcraft_ui_egui::accent;
 use texcraft_ui_egui::theme::{Tokens, blend, contrast};
 
 #[test]
@@ -70,5 +71,117 @@ fn badge_tints_keep_their_text_readable_and_show_in_both_themes() {
             seen(&dark),
             seen(&light)
         );
+    }
+}
+
+/// Accents a desktop may give that are hard to serve: too pale, too dark, too loud, or grey.
+const HOSTILE: [(&str, u32); 8] = [
+    ("pale yellow", 0xFFF3A0),
+    ("near-white", 0xFAFAFA),
+    ("near-black", 0x0A0A0C),
+    ("pure red", 0xFF0000),
+    ("pure green", 0x00FF00),
+    ("saturated blue", 0x0000FF),
+    ("mid grey", 0x808080),
+    ("this desktop's purple", 0x9141AC),
+];
+
+fn hex(c: u32) -> egui::Color32 {
+    egui::Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+/// Every rule an accent's tokens keep, said by the one that fails.
+fn accent_rules(t: &Tokens, what: &str) {
+    let accent = egui::Color32::from_rgb(t.accent.r(), t.accent.g(), t.accent.b());
+    for surface in accent::text_surfaces(t) {
+        assert!(contrast(accent, surface) >= 4.5, "{what} {:?}: the accent as text on {surface:?} is {:.2}:1", t.scheme, contrast(accent, surface));
+        assert!(
+            contrast(t.accent_muted, surface) >= 4.5,
+            "{what} {:?}: accent_muted on {surface:?} is {:.2}:1",
+            t.scheme,
+            contrast(t.accent_muted, surface)
+        );
+    }
+    for black in [0, 20, 40] {
+        let button = accent::over(accent, egui::Color32::BLACK, black);
+        assert!(
+            contrast(t.on_accent, button) >= 4.5,
+            "{what} {:?}: text on the accent button ({black} of black) is {:.2}:1",
+            t.scheme,
+            contrast(t.on_accent, button)
+        );
+    }
+    for (name, bg) in [
+        ("a selected row", accent::over(t.frame, accent, t.accent_soft.a())),
+        ("selected text", accent::over(t.surface, accent, t.selection.a())),
+        ("the accent's badge", t.tint(accent)),
+    ] {
+        assert!(contrast(t.text, bg) >= 4.5, "{what} {:?}: text on {name} is {:.2}:1", t.scheme, contrast(t.text, bg));
+    }
+    // The focus ring and an active field's outline, beside the controls' own outline.
+    assert!(contrast(accent, t.surface) >= 3.0 && contrast(t.control_border, t.surface) >= 3.0, "{what} {:?}: the ring", t.scheme);
+}
+
+#[test]
+fn texcraft_s_own_tokens_keep_the_accent_rules() {
+    for t in [Tokens::dark(), Tokens::light()] {
+        accent_rules(&t, "TeXCraft's");
+    }
+}
+
+#[test]
+fn hostile_desktop_accents_are_derived_and_keep_every_rule() {
+    for (name, c) in HOSTILE {
+        for own in [Tokens::dark(), Tokens::light()] {
+            let t = accent::derive(&own, hex(c)).unwrap_or_else(|| panic!("{name} {:?}: no lightness serves it", own.scheme));
+            accent_rules(&t, name);
+        }
+    }
+}
+
+#[test]
+fn the_palette_keeps_every_rule_and_needs_little_change_in_the_light_theme() {
+    for n in accent::PALETTE {
+        for own in [Tokens::dark(), Tokens::light()] {
+            let t = accent::derive(&own, n.base).unwrap_or_else(|| panic!("{} {:?}: no lightness serves it", n.key, own.scheme));
+            accent_rules(&t, n.key);
+        }
+        // Chosen so that the light theme takes it as it is, or nearly.
+        let light = accent::derive(&Tokens::light(), n.base).map(|t| t.accent);
+        let moved = light.map_or(f64::INFINITY, |a| (accent::Lch::of(a).l - accent::Lch::of(n.base).l).abs());
+        assert!(moved < 0.03, "{}: the light theme moved its lightness by {moved:.3}", n.key);
+    }
+}
+
+#[test]
+fn texcraft_s_blue_comes_out_of_the_derivation_as_it_went_in() {
+    let near = |a: egui::Color32, b: egui::Color32| {
+        [a.r().abs_diff(b.r()), a.g().abs_diff(b.g()), a.b().abs_diff(b.b()), a.a().abs_diff(b.a())].iter().all(|d| *d <= 1)
+    };
+    for own in [Tokens::dark(), Tokens::light()] {
+        let t = accent::derive(&own, Tokens::light().accent).expect("TeXCraft's blue derives");
+        for (name, a, b) in [
+            ("accent", t.accent, own.accent),
+            ("accent_muted", t.accent_muted, own.accent_muted),
+            ("on_accent", t.on_accent, own.on_accent),
+            ("accent_soft", t.accent_soft, own.accent_soft),
+            ("selection", t.selection, own.selection),
+        ] {
+            assert!(near(a, b), "{:?}: {name} became {a:?}, from {b:?}", own.scheme);
+        }
+    }
+}
+
+/// Distinct choices stay distinct: two palette colours do not derive to the same accent.
+#[test]
+fn the_palette_s_colours_stay_apart_in_both_themes() {
+    for own in [Tokens::dark(), Tokens::light()] {
+        let accents: Vec<_> = accent::PALETTE.iter().filter_map(|n| accent::derive(&own, n.base)).map(|t| accent::Lch::of(t.accent)).collect();
+        for (i, a) in accents.iter().enumerate() {
+            for b in &accents[i + 1..] {
+                let apart = (a.l - b.l).abs() + (a.c - b.c).abs() + (a.c.min(b.c) * ((a.h - b.h).to_radians() / 2.0).sin().abs() * 2.0);
+                assert!(apart > 0.03, "{:?}: two palette colours derive to nearly one ({a:?}, {b:?})", own.scheme);
+            }
+        }
     }
 }

@@ -9,6 +9,7 @@
 
 #[macro_use]
 pub mod i18n;
+pub mod accent;
 pub mod theme;
 
 mod accounts;
