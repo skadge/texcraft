@@ -11,7 +11,7 @@ use texcraft_engine::project::ProjectPath;
 const URL: &str = "https://gitlab.example/group/paper";
 const TOKEN: &str = "glpat-engine-test";
 
-fn fake() -> FakeGitLab {
+pub(super) fn fake() -> FakeGitLab {
     FakeGitLab::new(
         "https://gitlab.example",
         "group/paper",
@@ -195,10 +195,10 @@ fn conflicts(s: &mut Session) -> Result<Vec<String>, String> {
         .collect())
 }
 
-const PAPER: &str = "\\documentclass{article}\n\\begin{document}\nOne.\n\nTwo.\n\nThree.\n\\end{document}\n";
+pub(super) const PAPER: &str = "\\documentclass{article}\n\\begin{document}\nOne.\n\nTwo.\n\nThree.\n\\end{document}\n";
 
 /// A session on the fake's branch, with `main.tex` holding [`PAPER`].
-fn on_paper(fake: &FakeGitLab) -> Result<Session, String> {
+pub(super) fn on_paper(fake: &FakeGitLab) -> Result<Session, String> {
     let mut s = session(fake);
     s.execute("forge.open", &json!({"url": URL, "token": TOKEN}))?;
     write(&mut s, "main.tex", PAPER)?;

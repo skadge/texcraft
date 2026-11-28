@@ -115,12 +115,16 @@ pub struct MergeRequest {
 }
 
 /// What to do with a file in conflict.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Choice {
     /// Keep the project's version: it is committed over the branch's.
     Mine,
     /// Take the branch's version, dropping the changes made here.
     Theirs,
+    /// The project's version was settled against the branch's version with this blob id (passage
+    /// by passage): kept while the branch still has that version, else the branch's newer change
+    /// is merged into it with that version as the base.
+    Merged(String),
 }
 
 impl Choice {
@@ -141,6 +145,26 @@ pub type Choices = BTreeMap<String, Choice>;
 pub struct Conflict {
     pub path: String,
     pub kind: ConflictKind,
+    /// The file's base and the other side's version, when both sides are text: what settling it
+    /// passage by passage starts from.
+    pub sides: Option<Sides>,
+}
+
+/// A text file in conflict as it was on the other side, and at the base (none: added on both
+/// sides).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sides {
+    pub base: Option<Vec<u8>>,
+    pub theirs: Vec<u8>,
+    /// The blob id of `theirs`: what a choice settled against it names ([`Choice::Merged`]).
+    pub theirs_id: String,
+}
+
+impl Conflict {
+    /// A conflict with no sides to settle passage by passage.
+    pub fn whole(path: impl Into<String>, kind: ConflictKind) -> Self {
+        Self { path: path.into(), kind, sides: None }
+    }
 }
 
 /// Why a file does not merge.
@@ -336,32 +360,45 @@ async fn catch_up(client: &impl Forge, link: &Link, head: &str, files: &[(String
         }
         match (choices.get(path), base, there, here) {
             (Some(Choice::Mine), ..) => {}
+            (Some(Choice::Merged(id)), _, Some(t), _) if t == id => {}
+            // Settled against a version the branch has changed again: that version is the base.
+            (Some(Choice::Merged(id)), _, Some(t), Some(_)) => merge.push((path.clone(), Some(id.clone()), t.clone())),
             (Some(Choice::Theirs), ..) => take.push((path.clone(), there.cloned())),
-            (None, Some(b), Some(t), Some(_)) => merge.push((path.clone(), b.clone(), t.clone())),
-            (None, _, None, _) => conflicts.push(Conflict { path: path.clone(), kind: ConflictKind::DeletedThere }),
-            (None, _, _, None) => conflicts.push(Conflict { path: path.clone(), kind: ConflictKind::DeletedHere }),
-            (None, None, ..) => conflicts.push(Conflict { path: path.clone(), kind: ConflictKind::AddedBoth }),
+            (None, Some(b), Some(t), Some(_)) => merge.push((path.clone(), Some(b.clone()), t.clone())),
+            (_, _, None, _) => conflicts.push(Conflict::whole(path.clone(), ConflictKind::DeletedThere)),
+            (_, _, _, None) => conflicts.push(Conflict::whole(path.clone(), ConflictKind::DeletedHere)),
+            // Added on both sides: compared as they are.
+            (_, None, Some(t), Some(_)) => merge.push((path.clone(), None, t.clone())),
         }
     }
     // The files changed on both sides, merged.
-    let ids: Vec<String> = merge.iter().flat_map(|(_, b, t)| [b.clone(), t.clone()]).collect::<BTreeSet<_>>().into_iter().collect();
+    let ids: Vec<String> = merge.iter().flat_map(|(_, b, t)| b.iter().cloned().chain([t.clone()])).collect::<BTreeSet<_>>().into_iter().collect();
     let blobs = blobs(client, &ids).await?;
     let mut merged = Vec::new();
     for (path, b, t) in merge {
-        let (Some(Some(base)), Some(Some(there)), Some(here)) = (blobs.get(&b), blobs.get(&t), now.get(&path)) else {
-            conflicts.push(Conflict { path, kind: ConflictKind::TooLarge });
+        let base = match &b {
+            Some(b) => blobs.get(b).cloned().flatten(),
+            None => Some(Vec::new()),
+        };
+        let (Some(base), Some(Some(there)), Some(here)) = (base, blobs.get(&t), now.get(&path)) else {
+            conflicts.push(Conflict::whole(path, ConflictKind::TooLarge));
             continue;
         };
-        if ![base, there, here].iter().all(|b| crate::merge::is_text(b)) {
-            conflicts.push(Conflict { path, kind: ConflictKind::Binary });
+        if ![&base, there, here].iter().all(|b| crate::merge::is_text(b)) {
+            conflicts.push(Conflict::whole(path, ConflictKind::Binary));
             continue;
         }
-        match crate::merge::merge3(base, here, there) {
+        let sides = || Some(Sides { base: b.as_ref().map(|_| base.clone()), theirs: there.clone(), theirs_id: t.clone() });
+        if b.is_none() {
+            conflicts.push(Conflict { path, kind: ConflictKind::AddedBoth, sides: sides() });
+            continue;
+        }
+        match crate::merge::merge3(&base, here, there) {
             Some(bytes) => {
                 now.insert(path.clone(), bytes);
                 merged.push(path);
             }
-            None => conflicts.push(Conflict { path, kind: ConflictKind::Overlap }),
+            None => conflicts.push(Conflict { path, kind: ConflictKind::Overlap, sides: sides() }),
         }
     }
     if !conflicts.is_empty() {

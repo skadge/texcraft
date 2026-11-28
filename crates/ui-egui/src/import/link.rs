@@ -290,7 +290,7 @@ fn clash_rows(ui: &mut egui::Ui, t: &Tokens, rows: &mut [Clash], enabled: bool) 
                 for (choice, label) in
                     [(Choice::Mine, crate::i18n::tc("file", "Keep mine")), (Choice::Theirs, crate::i18n::tc("file", "Take theirs"))]
                 {
-                    let on = row.choice == Some(choice);
+                    let on = row.choice.as_ref() == Some(&choice);
                     let r = ui.add_enabled(enabled, egui::RadioButton::new(on, label));
                     let name = format!("{label}: {}", row.path);
                     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, on, &name));
@@ -387,9 +387,9 @@ pub(super) fn start(app: &mut App) {
             .clashes
             .iter()
             .filter_map(|c| {
-                let side = match c.choice? {
-                    Choice::Mine => "mine",
+                let side = match c.choice.as_ref()? {
                     Choice::Theirs => "theirs",
+                    Choice::Mine | Choice::Merged(_) => "mine",
                 };
                 Some((c.path.clone(), json!(side)))
             })

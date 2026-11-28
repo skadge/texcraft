@@ -2,7 +2,7 @@
 //! resolutions, a new branch with a merge request, and the review threads on the branch.
 
 use texcraft_forge::fake::Fake;
-use texcraft_forge::{Choice, Choices, Conflict, ConflictKind, Error, Link, Loaded, Service, changes, commit, commit_to_new_branch, open, pull};
+use texcraft_forge::{Choice, Choices, ConflictKind, Error, Link, Loaded, Service, changes, commit, commit_to_new_branch, open, pull};
 
 use crate::{block_on, both, client};
 
@@ -116,13 +116,9 @@ fn overlapping_changes_are_conflicts_and_nothing_is_taken() {
         let err = block_on(pull(&client(&fake).unwrap(), &link, &files, &no_choices())).unwrap_err();
         let Error::Conflict { branch, files: conflicts, .. } = err else { panic!("not a conflict: {err:?}") };
         assert_eq!(branch, "main");
-        assert_eq!(
-            conflicts,
-            [
-                Conflict { path: "fig.png".to_owned(), kind: ConflictKind::Binary },
-                Conflict { path: "main.tex".to_owned(), kind: ConflictKind::Overlap }
-            ]
-        );
+        let kinds: Vec<(&str, ConflictKind)> = conflicts.iter().map(|c| (c.path.as_str(), c.kind)).collect();
+        assert_eq!(kinds, [("fig.png", ConflictKind::Binary), ("main.tex", ConflictKind::Overlap)]);
+        assert!(conflicts[0].sides.is_none() && conflicts[1].sides.is_some(), "only the text has sides: {conflicts:?}");
     }
 }
 

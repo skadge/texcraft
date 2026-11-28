@@ -34,8 +34,8 @@ pub use github::GitHub;
 pub use gitlab::{Branch, GitLab, ProjectInfo, TreeEntry};
 pub use http::{Request, Response, Sending, Transport, transport};
 pub use sync::{
-    ChangeKind, Choice, Choices, Committed, Conflict, ConflictKind, FileChange, Link, Loaded, MergeRequest, Pulled, REVIEW_DIR, Skipped, Update,
-    changes, check_branch_name, commit, commit_to_new_branch, is_review, open, pull,
+    ChangeKind, Choice, Choices, Committed, Conflict, ConflictKind, FileChange, Link, Loaded, MergeRequest, Pulled, REVIEW_DIR, Sides, Skipped,
+    Update, changes, check_branch_name, commit, commit_to_new_branch, is_review, open, pull,
 };
 
 /// Files larger than this are not loaded (datasets, videos): the project opens without them. The

@@ -51,12 +51,24 @@ pub struct Compared {
 }
 
 /// Which side's version of a file in conflict a merge keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Side {
     /// The branch checked out: the version here.
     Ours,
     /// The commit merged in: the remote's.
     Theirs,
+    /// The version here, settled against the remote's blob with this id (hex): kept while the
+    /// remote's file is still that blob, else merged with the remote's newer one, that blob as
+    /// the base.
+    Merged(String),
+}
+
+/// A file in conflict at the merge base and in the commit merged in ([`History::merge_sides`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeSides {
+    pub base: Option<Vec<u8>>,
+    /// Theirs, with its blob id (hex).
+    pub theirs: Option<(Vec<u8>, String)>,
 }
 
 /// Which side to keep for a file in conflict, by path; none leaves it a conflict.
@@ -354,6 +366,26 @@ impl History {
         self.merge_choosing(theirs, message, author, time, merge_text, &|_| None)
     }
 
+    /// The file `path` at the merge base of HEAD and commit `theirs` (none: not there, or no
+    /// base), and in `theirs` with its blob id (hex): what a file a merge found in conflict is
+    /// settled passage by passage from.
+    pub fn merge_sides(&self, theirs: &str, path: &str) -> Result<MergeSides> {
+        let theirs = self.commit_id(theirs)?;
+        let head = self.head_id()?.ok_or("The project has no commit yet to merge into.")?;
+        let base = self.merge_base(head, theirs)?;
+        let key = BString::from(path);
+        let at = |commit: Option<ObjectId>| -> Result<Option<(Vec<u8>, ObjectId)>> {
+            let flat = self.flat(commit.map(|c| self.commit_tree(c)).transpose()?)?;
+            match flat.get(&key) {
+                Some((mode, id)) if mode.is_blob() => Ok(Some((self.blob(*id)?, *id))),
+                _ => Ok(None),
+            }
+        };
+        let base = at(base)?.map(|(bytes, _)| bytes);
+        let theirs = at(Some(theirs))?.map(|(bytes, id)| (bytes, id.to_string()));
+        Ok(MergeSides { base, theirs })
+    }
+
     /// [`History::merge`], keeping for each file in conflict the side `choose` names (a file it
     /// names none for stays a conflict).
     pub fn merge_choosing(
@@ -378,14 +410,20 @@ impl History {
         for path in paths {
             let (b, o, t) = (base_files.get(path), ours.get(path), their_files.get(path));
             let chosen = choose(&path.to_str_lossy());
+            // Settled against a version of theirs: that version is the base.
+            let settled = match (&chosen, o) {
+                (Some(Side::Merged(id)), Some(o)) => ObjectId::from_hex(id.as_bytes()).ok().map(|id| (o.0, id)),
+                _ => None,
+            };
+            let b = settled.as_ref().or(b);
             let entry = if o == t || t == b {
                 o.copied()
             } else if o == b {
                 t.copied()
-            } else if let Some(side) = chosen {
+            } else if let Some(side @ (Side::Ours | Side::Theirs)) = &chosen {
                 match side {
-                    Side::Ours => o.copied(),
                     Side::Theirs => t.copied(),
+                    _ => o.copied(),
                 }
             } else {
                 match (b, o, t) {

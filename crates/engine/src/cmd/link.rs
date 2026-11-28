@@ -340,7 +340,7 @@ fn read_done(s: &mut Session, read: Read, key: Key, add: Option<texcraft_forge::
                 .clashes
                 .iter()
                 .filter(|p| !choices.contains_key(*p))
-                .map(|p| texcraft_forge::Conflict { path: p.clone(), kind: texcraft_forge::ConflictKind::AddedBoth })
+                .map(|p| texcraft_forge::Conflict::whole(p.clone(), texcraft_forge::ConflictKind::AddedBoth))
                 .collect();
             if !open.is_empty() {
                 let names: Vec<&str> = open.iter().map(|c| c.path.as_str()).collect();

@@ -15,6 +15,7 @@ pub(crate) mod accounts;
 mod ai;
 mod build;
 pub(crate) mod clone;
+pub(crate) mod conflict;
 mod file;
 mod floats;
 pub(crate) mod forge;
@@ -98,6 +99,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(review::specs());
         v.extend(history::specs());
         v.extend(outside::specs());
+        v.extend(conflict::specs());
         v.extend(forge::specs());
         v.extend(forge_auth::specs());
         v.extend(accounts::specs());

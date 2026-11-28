@@ -5,6 +5,7 @@ mod browser_sign_ins;
 mod build_options;
 mod clone;
 mod command_sweep;
+mod conflicts;
 mod connections;
 mod deleted;
 mod document_outline;

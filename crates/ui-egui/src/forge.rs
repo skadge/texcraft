@@ -386,9 +386,9 @@ fn conflict_rows(app: &App) -> Vec<ConflictRow> {
 fn resolve(rows: &[ConflictRow]) -> Value {
     rows.iter()
         .filter_map(|r| {
-            let choice = match r.choice? {
-                Choice::Mine => "mine",
+            let choice = match r.choice.as_ref()? {
                 Choice::Theirs => "theirs",
+                Choice::Mine | Choice::Merged(_) => "mine",
             };
             Some((r.path.clone(), json!(choice)))
         })
@@ -775,7 +775,7 @@ fn conflicts(ui: &mut egui::Ui, t: &Tokens, rows: &mut [ConflictRow], enabled: b
                 for (choice, label) in
                     [(Choice::Mine, crate::i18n::tc("file", "Keep mine")), (Choice::Theirs, crate::i18n::tc("file", "Take theirs"))]
                 {
-                    let on = row.choice == Some(choice);
+                    let on = row.choice.as_ref() == Some(&choice);
                     let r = ui.add_enabled(enabled, egui::RadioButton::new(on, label));
                     let name = format!("{label}: {}", row.path);
                     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, on, &name));
