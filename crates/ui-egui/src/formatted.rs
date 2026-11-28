@@ -96,6 +96,19 @@ type Misspelled = Arc<Vec<Range<usize>>>;
 /// An image a figure shows: its texture and natural size, or why it cannot be shown.
 type Picture = Result<(egui::TextureHandle, Vec2), String>;
 
+/// A line of the view and where it stood in the window, at a scroll offset, with so many formulas
+/// typeset: when more are, the lines after them move, and the view scrolls by as much, so that the
+/// text being read or written does not jump (a long document's formulas come over seconds).
+#[derive(Clone, Debug)]
+struct ScrollAnchor {
+    path: ProjectPath,
+    typeset: usize,
+    offset: f32,
+    /// The line's first byte and its top below the window's.
+    line: usize,
+    top: f32,
+}
+
 #[derive(Default)]
 pub(crate) struct Formatted {
     /// Files shown formatted.
@@ -121,6 +134,10 @@ pub(crate) struct Formatted {
     pub bar: crate::formatted_bar::State,
     /// The source editor open in the view (a part shown as source, a formula).
     pub in_place: Option<InPlace>,
+    /// The line the view keeps in place while formulas above it are typeset, and the scroll
+    /// offset that does it, for the next frame.
+    anchor: Option<ScrollAnchor>,
+    scroll_set: Option<f32>,
     /// The new formula dialog.
     pub new_formula: Option<in_place::NewFormula>,
 }
@@ -441,6 +458,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         typeset_files.entry(f.file).or_default().insert(f.range.start, f.state);
     }
     let typeset = typeset_files.remove(path).unwrap_or_default();
+    let typeset_done = typeset.values().filter(|s| !matches!(s, FormulaState::Pending)).count();
     let preview = match app.editor.formatted.in_place.as_ref() {
         Some(InPlace { what: What::Formula { display, env }, buffer, .. }) if !buffer.trim().is_empty() => {
             let (math, display, env) = (buffer.clone(), *display, env.clone());
@@ -512,68 +530,71 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
-    let (painter, doc_r) = egui::ScrollArea::vertical()
-        .id_salt(("formatted", path.as_str()))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let avail = ui.available_width();
-            let measure = measure(ui, &t).min(avail - 2.0 * page).max(120.0);
-            ui.add_space(page * 1.5);
-            let left = ((avail - measure) / 2.0).max(0.0);
-            ui.horizontal(|ui| {
-                ui.add_space(left);
-                ui.vertical(|ui| {
-                    ui.set_width(measure);
-                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                    if vim {
-                        let note = tl!("Vim's keys work in the source; here the standard keys edit the text.");
-                        ui.label(egui::RichText::new(note).font(t.small()).color(t.text_muted));
-                        ui.add_space(t.reading_size);
+    let mut area = egui::ScrollArea::vertical().id_salt(("formatted", path.as_str())).auto_shrink([false, false]);
+    if let Some(offset) = app.editor.formatted.scroll_set.take() {
+        area = area.vertical_scroll_offset(offset);
+    }
+    let scrolled = area.show(ui, |ui| {
+        let avail = ui.available_width();
+        let measure = measure(ui, &t).min(avail - 2.0 * page).max(120.0);
+        ui.add_space(page * 1.5);
+        let left = ((avail - measure) / 2.0).max(0.0);
+        ui.horizontal(|ui| {
+            ui.add_space(left);
+            ui.vertical(|ui| {
+                ui.set_width(measure);
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                if vim {
+                    let note = tl!("Vim's keys work in the source; here the standard keys edit the text.");
+                    ui.label(egui::RichText::new(note).font(t.small()).color(t.text_muted));
+                    ui.add_space(t.reading_size);
+                }
+                draw_blocks(ui, &mut cx, &blocks, 0);
+                // A text with nothing to type in (everything deleted, or only what is shown as
+                // source): a line for the caret, so that typing has a place and the keyboard
+                // stays.
+                if cx.lines.is_empty() {
+                    let at = edit::empty_view_caret(cx.text, cx.edit_caret.unwrap_or(cx.text.len()));
+                    empty_line(ui, &mut cx, at, true);
+                }
+                // A finger's drag on the text scrolls the view (#26).
+                for d in &cx.lines {
+                    crate::touch::scroll(ui, &d.response);
+                }
+                // The caret on a line no paragraph drew (a formula's, an empty one), or between
+                // lines (in spaces a line does not show, where an undo can leave it): the line
+                // holding it, else the nearest, comes into view.
+                if let Some(byte) = cx.reveal.take() {
+                    let distance = |d: &DrawnLine| d.line.span().map_or(usize::MAX, |s| s.start.saturating_sub(byte).max(byte.saturating_sub(s.end)));
+                    let holding = cx.lines.iter().rev().find(|d| distance(d) == 0);
+                    if let Some(d) = holding.or_else(|| cx.lines.iter().min_by_key(|d| distance(d))) {
+                        ui.scroll_to_rect(d.response.rect.expand(t.reading_size), None);
                     }
-                    draw_blocks(ui, &mut cx, &blocks, 0);
-                    // A text with nothing to type in (everything deleted, or only what is shown as
-                    // source): a line for the caret, so that typing has a place and the keyboard
-                    // stays.
-                    if cx.lines.is_empty() {
-                        let at = edit::empty_view_caret(cx.text, cx.edit_caret.unwrap_or(cx.text.len()));
-                        empty_line(ui, &mut cx, at, true);
-                    }
-                    // A finger's drag on the text scrolls the view (#26).
-                    for d in &cx.lines {
-                        crate::touch::scroll(ui, &d.response);
-                    }
-                    // The caret on a line no paragraph drew (a formula's, an empty one), or between
-                    // lines (in spaces a line does not show, where an undo can leave it): the line
-                    // holding it, else the nearest, comes into view.
-                    if let Some(byte) = cx.reveal.take() {
-                        let distance =
-                            |d: &DrawnLine| d.line.span().map_or(usize::MAX, |s| s.start.saturating_sub(byte).max(byte.saturating_sub(s.end)));
-                        let holding = cx.lines.iter().rev().find(|d| distance(d) == 0);
-                        if let Some(d) = holding.or_else(|| cx.lines.iter().min_by_key(|d| distance(d))) {
-                            ui.scroll_to_rect(d.response.rect.expand(t.reading_size), None);
-                        }
-                    }
-                });
+                }
             });
-            ui.add_space(page * 4.0);
-            keyboard_scroll(ui, cx.focused, focused);
-            // The editable text: it takes the keyboard, the lines take the pointer.
-            let had = ui.memory(|m| m.has_focus(doc_id));
-            let r = ui.interact(ui.min_rect(), doc_id, Sense::focusable_noninteractive());
-            // A click on the text keeps the keyboard there: egui gives it up when a click lands
-            // on a widget other than the focused one, and the text's lines are other widgets
-            // (#24: the caret showed while the button was down, then went away).
-            // So does a press on a line released elsewhere: the press moved the caret, and the
-            // view changed under the pointer (an empty line the caret stood in went).
-            let released = pressed_on_line && ui.input(|i| i.pointer.primary_released());
-            if had && (released || cx.lines.iter().any(|d| d.response.clicked())) {
-                r.request_focus();
-            }
-            (ui.painter().clone(), r)
-        })
-        .inner;
+        });
+        ui.add_space(page * 4.0);
+        keyboard_scroll(ui, cx.focused, focused);
+        // The editable text: it takes the keyboard, the lines take the pointer.
+        let had = ui.memory(|m| m.has_focus(doc_id));
+        let r = ui.interact(ui.min_rect(), doc_id, Sense::focusable_noninteractive());
+        // A click on the text keeps the keyboard there: egui gives it up when a click lands
+        // on a widget other than the focused one, and the text's lines are other widgets
+        // (#24: the caret showed while the button was down, then went away).
+        // So does a press on a line released elsewhere: the press moved the caret, and the
+        // view changed under the pointer (an empty line the caret stood in went).
+        let released = pressed_on_line && ui.input(|i| i.pointer.primary_released());
+        if had && (released || cx.lines.iter().any(|d| d.response.clicked())) {
+            r.request_focus();
+        }
+        (ui.painter().clone(), r)
+    });
+    let (painter, doc_r) = scrolled.inner;
     cx.ink.end();
     let (jump, toggle, first, lines) = (cx.jump.take(), cx.toggle_preamble, cx.first, std::mem::take(&mut cx.lines));
+    let now = (path, typeset_done, caret);
+    app.editor.formatted.scroll_set =
+        keep_in_place(ui, &mut app.editor.formatted.anchor, (scrolled.state.clamped_offset().y, scrolled.inner_rect), &lines, now);
     let (table_action, edit_figure, toolbar_focused) = (cx.table_action.take(), cx.edit_figure, cx.toolbar_focused);
     let toolbar_missed = cx.toolbar_missed;
     let table_prompt = cx.table_prompt.take();
@@ -2504,6 +2525,38 @@ fn container(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (name, ti
             cx.align = outer;
         }
     }
+}
+
+/// Keeps the line read or written in place while formulas above it are typeset ([`ScrollAnchor`]):
+/// the caret's line when it shows, else the first line in the window.
+fn keep_in_place(
+    ui: &egui::Ui,
+    anchor: &mut Option<ScrollAnchor>,
+    (offset, window): (f32, Rect),
+    lines: &[DrawnLine],
+    (path, typeset, caret): (&ProjectPath, usize, usize),
+) -> Option<f32> {
+    let shown = |d: &&DrawnLine| d.response.rect.top() >= window.top() && d.response.rect.bottom() <= window.bottom();
+    let holds_caret = |d: &&DrawnLine| d.line.span().is_some_and(|s| s.start <= caret && caret <= s.end);
+    let line = lines.iter().filter(shown).find(holds_caret).or_else(|| lines.iter().find(shown));
+    // Formulas typeset since, the scroll the same: the line moved by what they changed above it (an
+    // edit before the line moves its first byte, and it is not found).
+    if let Some(p) = anchor.take().filter(|p| &p.path == path && p.typeset != typeset && (p.offset - offset).abs() < 0.5)
+        && let Some(now) = lines.iter().find(|d| d.line.span().is_some_and(|s| s.start == p.line))
+    {
+        let moved = now.response.rect.top() - window.top() - p.top;
+        if moved.abs() >= 0.5 {
+            let offset = (offset + moved).max(0.0);
+            ui.ctx().request_repaint();
+            *anchor = Some(ScrollAnchor { offset, typeset, ..p });
+            return Some(offset);
+        }
+    }
+    *anchor = line.and_then(|d| {
+        let start = d.line.span()?.start;
+        Some(ScrollAnchor { path: path.clone(), typeset, offset, line: start, top: d.response.rect.top() - window.top() })
+    });
+    None
 }
 
 /// Blocks inset by `inset` on both sides, with a rule on the left when `rule`.
