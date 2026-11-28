@@ -82,6 +82,8 @@ pub(crate) enum Dialog {
     AiReference(Box<crate::ai_make::ReferenceForm>),
     /// Ask AI to Change This: how to change the selection, in the user's words.
     AiInstruct(Box<crate::ai::InstructForm>),
+    /// Agree to Send: a kind of AI request not agreed to yet, before it goes.
+    AiAgree(Box<crate::ai::AgreeForm>),
     /// A dropped zip file, or files already in the project: what to do with them.
     Drop(Box<crate::drop::DropForm>),
     /// What's New: the latest release, its notes and how to update.
@@ -116,6 +118,7 @@ impl Dialog {
             Dialog::AiMake(_) => "ai_make",
             Dialog::AiReference(_) => "ai_reference",
             Dialog::AiInstruct(_) => "ai_instruct",
+            Dialog::AiAgree(_) => "ai_agree",
             Dialog::Drop(_) => "drop",
             Dialog::Updates => "updates",
             Dialog::MissingPackages(_) => "missing_packages",
@@ -131,6 +134,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::AiMake(_)) => crate::ai_make::make_dialog,
         Some(Dialog::AiReference(_)) => crate::ai_make::reference_dialog,
         Some(Dialog::AiInstruct(_)) => crate::ai::instruct_dialog,
+        Some(Dialog::AiAgree(_)) => crate::ai::agree_dialog,
         Some(Dialog::Drop(_)) => crate::drop::dialog,
         Some(Dialog::Updates) => crate::updates::dialog,
         Some(Dialog::MissingPackages(_)) => crate::missing_packages::dialog,
@@ -186,6 +190,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::AiMake(_)
         | Dialog::AiReference(_)
         | Dialog::AiInstruct(_)
+        | Dialog::AiAgree(_)
         | Dialog::Drop(_)
         | Dialog::MissingPackages(_)
         | Dialog::Updates => {}

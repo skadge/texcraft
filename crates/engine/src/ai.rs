@@ -664,6 +664,13 @@ impl Session {
         }
     }
 
+    /// Whether the open project turned AI off for itself, as last read ([`Session::ai_project_off`]
+    /// reads it again when the project changed): for the window's menus, drawn without `&mut`.
+    pub fn ai_project_off_read(&self) -> bool {
+        let dir = self.dir.clone().filter(|_| self.library.is_none());
+        matches!(&self.ai.project_off, Some((d, true)) if *d == dir)
+    }
+
     /// Whether the user left AI features on (`ai.enabled`); off, nothing is offered or sent.
     pub fn ai_enabled(&self) -> bool {
         !self.ai.saved.disabled

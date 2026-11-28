@@ -1426,7 +1426,6 @@
 	{i} of {n}+	{i} van {n}+
 	{key}, {n} of {total}	{key}, {n} van {total}
 	{kind} (changed)	{kind} (gewijzigd)
-	{kind} is not agreed to for this connection and model: agree in Settings › AI.	Voor {kind} is niet ingestemd voor deze koppeling en dit model: stem in via Instellingen › AI.
 	{kind} is switched off: switch it on in Settings › AI.	{kind} is uitgeschakeld: schakel het in via Instellingen › AI.
 	{matches} in {files}	{matches} in {files}
 	{name} (needed): {means}	{name} (nodig): {means}
@@ -2925,3 +2924,13 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… downloading the LaTeX package {name}	De zetengine wordt voorbereid… het LaTeX-pakket {name} wordt gedownload
 	Preparing the typesetting engine… building the pdfLaTeX format	De zetengine wordt voorbereid… het pdfLaTeX-formaat wordt gebouwd
 	Preparing the typesetting engine… building the LaTeX format	De zetengine wordt voorbereid… het LaTeX-formaat wordt gebouwd
+
+# AI: agreeing before sending, and the AI chat (issue #60)
+	AI is turned off for this project: turn it on in Settings › AI (Use AI in this project).	AI staat uit voor dit project: zet het aan in Instellingen › AI (AI gebruiken in dit project).
+	{kind} is not agreed to for {destination} yet: agree to send it, or cancel.	{kind} is nog niet toegestaan voor {destination}: sta het versturen toe, of annuleer.
+	{kind} is not agreed to for {destination} ({model}) yet.	{kind} is nog niet toegestaan voor {destination} ({model}).
+	It sends	Wat er wordt verstuurd
+	On this computer: nothing leaves it.	Op deze computer: er verlaat niets de computer.
+	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	De toestemming wordt bewaard in Instellingen › AI, waar elk soort verzoek weer kan worden uitgezet.
+	Agree and Send	Toestaan en versturen
+	Nothing was sent.	Er is niets verstuurd.

@@ -1426,7 +1426,6 @@
 	{i} of {n}+	{i} de {n}+
 	{key}, {n} of {total}	{key}, {n} de {total}
 	{kind} (changed)	{kind} (cambiado)
-	{kind} is not agreed to for this connection and model: agree in Settings › AI.	{kind} no está aceptado para esta conexión y modelo: acéptelo en Ajustes › IA.
 	{kind} is switched off: switch it on in Settings › AI.	{kind} está desactivado: actívelo en Ajustes › IA.
 	{matches} in {files}	{matches} en {files}
 	{name} (needed): {means}	{name} (necesario): {means}
@@ -2925,3 +2924,13 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… downloading the LaTeX package {name}	Preparando el motor de composición… descargando el paquete LaTeX {name}
 	Preparing the typesetting engine… building the pdfLaTeX format	Preparando el motor de composición… creando el formato de pdfLaTeX
 	Preparing the typesetting engine… building the LaTeX format	Preparando el motor de composición… creando el formato de LaTeX
+
+# AI: agreeing before sending, and the AI chat (issue #60)
+	AI is turned off for this project: turn it on in Settings › AI (Use AI in this project).	La IA está desactivada para este proyecto: actívela en Ajustes › IA (Usar IA en este proyecto).
+	{kind} is not agreed to for {destination} yet: agree to send it, or cancel.	{kind} aún no está aceptado para {destination}: acepte enviarlo o cancele.
+	{kind} is not agreed to for {destination} ({model}) yet.	{kind} aún no está aceptado para {destination} ({model}).
+	It sends	Envía
+	On this computer: nothing leaves it.	En este ordenador: nada sale de él.
+	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	La aceptación se guarda en Ajustes › IA, donde cada tipo de petición puede volver a desactivarse.
+	Agree and Send	Aceptar y enviar
+	Nothing was sent.	No se envió nada.

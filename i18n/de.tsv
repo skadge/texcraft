@@ -1426,7 +1426,6 @@
 	{i} of {n}+	{i} von {n}+
 	{key}, {n} of {total}	{key}, {n} von {total}
 	{kind} (changed)	{kind} (geändert)
-	{kind} is not agreed to for this connection and model: agree in Settings › AI.	{kind} ist für diese Verbindung und dieses Modell nicht zugestimmt: Stimmen Sie unter Einstellungen › KI zu.
 	{kind} is switched off: switch it on in Settings › AI.	{kind} ist ausgeschaltet: Schalten Sie es unter Einstellungen › KI ein.
 	{matches} in {files}	{matches} in {files}
 	{name} (needed): {means}	{name} (benötigt): {means}
@@ -2925,3 +2924,13 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… downloading the LaTeX package {name}	Die Satz-Engine wird vorbereitet… das LaTeX-Paket {name} wird heruntergeladen
 	Preparing the typesetting engine… building the pdfLaTeX format	Die Satz-Engine wird vorbereitet… das pdfLaTeX-Format wird erstellt
 	Preparing the typesetting engine… building the LaTeX format	Die Satz-Engine wird vorbereitet… das LaTeX-Format wird erstellt
+
+# AI: agreeing before sending, and the AI chat (issue #60)
+	AI is turned off for this project: turn it on in Settings › AI (Use AI in this project).	KI ist für dieses Projekt ausgeschaltet: Schalten Sie sie unter Einstellungen › KI ein (KI in diesem Projekt verwenden).
+	{kind} is not agreed to for {destination} yet: agree to send it, or cancel.	{kind} ist für {destination} noch nicht zugestimmt: Stimmen Sie dem Senden zu oder brechen Sie ab.
+	{kind} is not agreed to for {destination} ({model}) yet.	{kind} ist für {destination} ({model}) noch nicht zugestimmt.
+	It sends	Gesendet wird
+	On this computer: nothing leaves it.	Auf diesem Computer: nichts verlässt ihn.
+	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	Die Zustimmung wird unter Einstellungen › KI gespeichert, wo jede Art von Anfrage wieder ausgeschaltet werden kann.
+	Agree and Send	Zustimmen und senden
+	Nothing was sent.	Es wurde nichts gesendet.
