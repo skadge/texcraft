@@ -17,7 +17,7 @@ use serde_json::json;
 use texcraft_latex::table::{Align as ColumnAlign, Borders, RuleKind, Table, Unsupported};
 use texcraft_latex::view::{Float, Inline, InlineKind, Style, TableBlock};
 
-use super::{Cx, Para, code, paragraph, plain};
+use super::{Cx, Para, code, paragraph};
 use crate::widgets;
 
 /// Where a line of the view stands in a grid: the table (by its first byte), the cell's row and
@@ -52,18 +52,16 @@ pub(super) fn table_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usiz
         ui.add_space(2.0 * t.unit);
     }
     let caret = cx.edit_caret.filter(|c| table.range.start < *c && *c < table.range.end);
-    if let Some(at) = caret {
-        // Floating over what is above the table: the grid does not move under the pointer when
-        // a click in it shows the toolbar.
-        let width = ui.available_width();
-        let top = ui.cursor().top();
-        let left = ui.cursor().left();
-        let clip = ui.clip_rect();
-        let area = egui::Area::new(toolbar_id(table.range.start).with("area"))
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::LEFT_BOTTOM)
-            .fixed_pos(pos2(left, top - t.unit))
-            .constrain_to(clip);
+    // Floating over what is above the table: the grid does not move under the pointer when a
+    // click in it shows the toolbar. Under it when there is no room above (the table at the top
+    // of the view): pushed down into the view, it covered the table's first rows.
+    let id = toolbar_id(table.range.start).with("area");
+    let height = egui::AreaState::load(ui.ctx(), id).and_then(|s| s.size).map_or(2.0 * t.toolbar_height, |s| s.y);
+    let above = ui.cursor().top() - t.unit - height >= ui.clip_rect().top();
+    let width = ui.available_width();
+    let left = ui.cursor().left();
+    let show = |ui: &mut egui::Ui, cx: &mut Cx<'_>, at: usize, (pivot, y): (egui::Align2, f32)| {
+        let area = egui::Area::new(id).order(egui::Order::Foreground).pivot(pivot).fixed_pos(pos2(left, y)).constrain_to(ui.clip_rect());
         area.show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
                 ui.set_max_width(width);
@@ -71,8 +69,14 @@ pub(super) fn table_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usiz
                 toolbar(ui, cx, table, cell_at(table, at), anchor);
             });
         });
+    };
+    if let Some(at) = caret.filter(|_| above) {
+        show(ui, cx, at, (egui::Align2::LEFT_BOTTOM, ui.cursor().top() - t.unit));
     }
     grid(ui, cx, tb, caret.is_some());
+    if let Some(at) = caret.filter(|_| !above) {
+        show(ui, cx, at, (egui::Align2::LEFT_TOP, ui.cursor().top() + t.unit));
+    }
     if let Some(f) = tb.float.as_ref().filter(|f| !f.caption_above) {
         ui.add_space(2.0 * t.unit);
         caption(ui, cx, range, f);
@@ -214,6 +218,12 @@ fn toolbar(ui: &mut egui::Ui, cx: &mut Cx<'_>, table: &Table, cell: Option<(usiz
         ui.ctx().memory_mut(|m| m.request_focus(first));
     }
     cx.toolbar_focused |= focused;
+    // A click there that did nothing (on a disabled button, between buttons) leaves the keyboard
+    // in the text.
+    let clicked_here = ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| rect.contains(p)));
+    if clicked_here && action.is_none() && cx.table_prompt.is_none() {
+        cx.toolbar_missed = true;
+    }
     if let Some(mut a) = action {
         a["at"] = json!(at);
         cx.table_action = Some(a);
@@ -272,22 +282,27 @@ fn grid(ui: &mut egui::Ui, cx: &mut Cx<'_>, tb: &TableBlock, selected: bool) {
     let table = &tb.table;
     let columns = table.columns.len().max(1);
     let size = t.reading_size * 0.95;
-    let pad = vec2(2.5 * t.unit, 1.5 * t.unit);
+    // Rows as close as a tabular's: the text's leading and a little.
+    let pad = vec2(2.5 * t.unit, 0.75 * t.unit);
     let width = ui.available_width();
-    // Each column as wide as its widest cell, scaled down to the measure when they are too wide.
+    // Each column as wide as its widest cell, narrowed to the measure when they are too wide, not
+    // below its longest word (a number is not broken) while the measure has room for those.
     let mut natural = vec![size * 2.0; columns];
-    // Formulas and chips take more room than their words: some to spare.
+    let mut least = vec![size * 2.0; columns];
+    // As the cell sets its text (chips and formulas too), with its padding and a little to spare.
     let measure = |inlines: &[Inline]| {
-        let words = plain(cx.text, inlines);
-        let shown = ui.painter().layout_no_wrap(words, t.reading(size, false, false), t.text).size().x;
-        shown * 1.15 + 2.0 * pad.x + 2.0
+        let (line, word) = super::widths(ui, cx, inlines, size);
+        let room = 2.0 * pad.x + t.unit;
+        (line + room, word + room)
     };
     for (row, cells) in table.rows.iter().zip(&tb.cells) {
         for (cell, inlines) in row.cells.iter().zip(cells) {
             if cell.span == 1
-                && let Some(w) = natural.get_mut(cell.column)
+                && let (Some(w), Some(l)) = (natural.get_mut(cell.column), least.get_mut(cell.column))
             {
-                *w = w.max(measure(inlines));
+                let (line, word) = measure(inlines);
+                *w = w.max(line);
+                *l = l.max(word);
             }
         }
     }
@@ -297,14 +312,22 @@ fn grid(ui: &mut egui::Ui, cx: &mut Cx<'_>, tb: &TableBlock, selected: bool) {
             let span = cell.column..(cell.column + cell.span).min(columns);
             if cell.span > 1 && !span.is_empty() {
                 let have: f32 = natural.get(span.clone()).map_or(0.0, |w| w.iter().sum());
-                let extra = (measure(inlines) - have).max(0.0) / span.len() as f32;
+                let extra = (measure(inlines).0 - have).max(0.0) / span.len() as f32;
                 natural.get_mut(span).into_iter().flatten().for_each(|w| *w += extra);
             }
         }
     }
     let total: f32 = natural.iter().sum();
-    let scale = if total > width { width / total } else { 1.0 };
-    let widths: Vec<f32> = natural.iter().map(|w| w * scale).collect();
+    let floor: f32 = least.iter().zip(&natural).map(|(l, n)| l.min(*n)).sum();
+    let widths: Vec<f32> = if total <= width {
+        natural
+    } else if floor < width {
+        // What each column has over its longest word, shared out of the room left.
+        let share = (width - floor) / (total - floor).max(1.0);
+        least.iter().zip(&natural).map(|(l, n)| l.min(*n) + (n - l.min(*n)) * share).collect()
+    } else {
+        natural.iter().map(|w| w * width / total).collect()
+    };
     let left = ui.cursor().left();
     let xs: Vec<f32> = std::iter::once(left)
         .chain(widths.iter().scan(left, |x, w| {

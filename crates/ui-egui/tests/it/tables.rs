@@ -232,3 +232,41 @@ fn add_caption_puts_the_caret_in_a_new_caption() {
     h.run();
     assert_eq!(text(&mut h), bare.replace("{plot}\n", "{plot}\n  \\caption{A plot.}\n"));
 }
+
+#[test]
+fn a_click_on_a_disabled_toolbar_button_leaves_the_keyboard_in_the_cell() {
+    let mut h = formatted("Before.\n\n\\begin{tabular}{l}\n  alpha \\\\\n\\end{tabular}\n\nAfter.\n");
+    h.get_by_role_and_label(Role::Cell, "alpha").click();
+    h.run();
+    h.get_by_label("main.tex formatted").focus();
+    h.run();
+    key(&mut h, egui::Modifiers::NONE, egui::Key::End);
+    // A table keeps one row: Delete row is disabled. A click on it, with the pointer.
+    let at = h.get_by_role_and_label(Role::Button, "Delete row").rect().center();
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run();
+    assert!(h.get_by_label("main.tex formatted").is_focused(), "the click took the keyboard from the text");
+    h.event(egui::Event::Text("!".to_owned()));
+    h.run();
+    assert!(text(&mut h).contains("alpha! \\\\"), "typing after the click did not go in the cell: {:?}", text(&mut h));
+}
+
+#[test]
+fn the_toolbar_of_a_table_at_the_top_of_the_view_leaves_its_cells_uncovered() {
+    // With no room above the table, the toolbar was pushed down into the view, over its first
+    // rows: a click there went to the toolbar.
+    let mut h = formatted("\\begin{tabular}{ll}\n  alpha & beta \\\\\n  gamma & delta \\\\\n\\end{tabular}\n\nAfter.\n");
+    h.get_by_role_and_label(Role::Cell, "gamma").click();
+    h.run();
+    let buttons: Vec<egui::Rect> =
+        ["Row above", "Row below", "Delete row", "Caption…"].iter().map(|b| h.get_by_role_and_label(Role::Button, b).rect()).collect();
+    for cell in ["alpha", "beta", "gamma", "delta"] {
+        let r = h.get_by_role_and_label(Role::Cell, cell).rect();
+        assert!(buttons.iter().all(|b| !b.intersects(r)), "the toolbar covers the cell {cell}");
+    }
+}
