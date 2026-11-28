@@ -678,14 +678,24 @@ pub fn deleted_caret(text: &str, doc: &Doc, (a, b): (Pos, Pos), changes: &[Chang
     let tree = tree::parse(text);
     let mut frames = Vec::new();
     path(&tree, changes.first()?.range.start, &mut frames);
-    // From a title's text, emptying every part of the title block: the block goes (a chip in the
-    // text stands for it), and with it the line the caret stood in.
+    // From a title's text, emptying every part of the title block: the block goes, and with it
+    // the line the caret stood in; a chip in the text stands for it, and the caret goes before it.
     if let Some(Frame::Command { name, .. }) = frames.last()
         && view::TITLE_PARTS.contains(name)
     {
         let mut titled = false;
-        view::walk(&view::view(&apply(text, changes)), &mut |b| titled |= matches!(b.kind, BlockKind::Title { .. }));
-        return (!titled).then(|| doc.source(hi).map(|h| map_offset(changes, h))).flatten();
+        let mut chip = None;
+        view::walk(&view::view(&apply(text, changes)), &mut |b| {
+            titled |= matches!(b.kind, BlockKind::Title { .. });
+            for i in view::inlines_of(b) {
+                if let view::InlineKind::Chip { command, .. } = &i.kind
+                    && matches!(command.as_str(), "maketitle" | "titlepage")
+                {
+                    chip = chip.or(Some(i.range.start));
+                }
+            }
+        });
+        return chip.filter(|_| !titled);
     }
     if !frames.iter().all(|f| matches!(f, Frame::Environment { name: "document", .. })) {
         return None;

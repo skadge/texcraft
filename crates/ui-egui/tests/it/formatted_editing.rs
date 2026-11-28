@@ -489,3 +489,15 @@ fn the_caret_reads_after_what_is_typed_on_a_line_whose_formula_reads_as_latex() 
     let before: String = value.chars().take(at).collect();
     assert!(before.contains("a^2") && before.ends_with("more.Q"), "the caret reads after {before:?}");
 }
+
+#[test]
+fn typing_over_everything_selected_keeps_the_keyboard_in_the_text() {
+    let mut h = formatted(include_str!("../../../../templates/builtin/article/main.tex"));
+    key(&mut h, egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text(".".into()));
+    h.run();
+    h.run();
+    let holder = h.query_all_by(|n| n.is_focused()).last().and_then(|n| n.accesskit_node().label()).unwrap_or_default();
+    let focused = h.query_by_label("main.tex formatted").is_some_and(|n| n.is_focused());
+    assert!(focused, "the keyboard went to {holder:?}: {:?}", text(&mut h));
+}
