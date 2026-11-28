@@ -512,18 +512,27 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
                             None => crate::widgets::state_badge(ui, &t, Some("circle-exclamation-point"), tl!("Not settled"), t.warning),
                         }
                     });
-                    context(ui, &t, &v.before);
+                    // Whole lines around the passage muted; the rest of its own line with each side.
+                    let (lines_before, tail) = v.before.rsplit_once('\n').map_or(("", v.before.as_str()), |(l, t)| (l, t));
+                    let whole_lines = v.passage.ours_text.ends_with('\n') && v.passage.theirs_text.ends_with('\n');
+                    let (head, lines_after) = match v.after.split_once('\n') {
+                        _ if whole_lines => ("", v.after.as_str()),
+                        Some((h, l)) => (h, l),
+                        None => (v.after.as_str(), ""),
+                    };
+                    let line = (tail, head);
+                    context(ui, &t, lines_before);
                     let base_or_other = |other: &str| if c.has_base() { v.passage.base_text.clone() } else { other.to_owned() };
                     let yours = (tl!("Yours"), &v.passage.ours_text, base_or_other(&v.passage.theirs_text));
                     let label_theirs = tl!("Theirs: {theirs}").replace("{theirs}", &who);
                     let theirs_side = (label_theirs.as_str(), &v.passage.theirs_text, base_or_other(&v.passage.ours_text));
                     if narrow {
-                        side(ui, &t, yours.0, yours.1, &yours.2);
-                        side(ui, &t, theirs_side.0, theirs_side.1, &theirs_side.2);
+                        side(ui, &t, yours.0, yours.1, &yours.2, line);
+                        side(ui, &t, theirs_side.0, theirs_side.1, &theirs_side.2, line);
                     } else {
                         ui.columns(2, |cols| {
-                            side(&mut cols[0], &t, yours.0, yours.1, &yours.2);
-                            side(&mut cols[1], &t, theirs_side.0, theirs_side.1, &theirs_side.2);
+                            side(&mut cols[0], &t, yours.0, yours.1, &yours.2, line);
+                            side(&mut cols[1], &t, theirs_side.0, theirs_side.1, &theirs_side.2, line);
                         });
                     }
                     match &mut editing {
@@ -558,7 +567,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
                         _ => {
                             if matches!(v.settled, Some(Settled::Both | Settled::Text(_))) {
                                 ui.label(RichText::new(tl!("Becomes")).font(t.small()).color(t.text_muted));
-                                ui.add(egui::Label::new(RichText::new(&v.text).font(t.code_font()).color(t.text)).wrap());
+                                ui.add(
+                                    egui::Label::new(RichText::new(format!("{}{}{}", line.0, v.text, line.1)).font(t.code_font()).color(t.text))
+                                        .wrap(),
+                                );
                             }
                             ui.horizontal_wrapped(|ui| {
                                 let choices: [(&str, Option<Settled>); 4] = [
@@ -587,7 +599,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
                             });
                         }
                     }
-                    context(ui, &t, &v.after);
+                    context(ui, &t, lines_after);
                 });
         }
         ui.add_space(t.unit * 4.0);
@@ -644,11 +656,14 @@ fn context(ui: &mut egui::Ui, t: &Tokens, text: &str) {
 }
 
 /// One side of a passage: its label, then its words as they differ from `from`: what it added
-/// underlined on a tint, what it removed struck through.
-fn side(ui: &mut egui::Ui, t: &Tokens, label: &str, text: &str, from: &str) {
+/// underlined on a tint, what it removed struck through; within the rest of its line (`line`:
+/// before and after it).
+fn side(ui: &mut egui::Ui, t: &Tokens, label: &str, text: &str, from: &str, line: (&str, &str)) {
     ui.label(RichText::new(label).font(t.strong()).color(t.text));
     let mut job = LayoutJob::default();
     let font = t.code_font();
+    let plain = TextFormat { font_id: font.clone(), color: t.text, ..Default::default() };
+    job.append(line.0, 0.0, plain.clone());
     let (mut added, mut removed) = (Vec::new(), Vec::new());
     for (change, words) in word_changes(from, text) {
         let format = match change {
@@ -673,9 +688,10 @@ fn side(ui: &mut egui::Ui, t: &Tokens, label: &str, text: &str, from: &str) {
     if text.is_empty() && from.is_empty() {
         job.append(tl!("(nothing)"), 0.0, TextFormat { font_id: font, color: t.text_muted, italics: true, ..Default::default() });
     }
+    job.append(line.1, 0.0, plain);
     job.wrap.max_width = ui.available_width();
     let r = ui.add(egui::Label::new(job).wrap());
-    let mut name = format!("{label}: {text}");
+    let mut name = format!("{label}: {}{text}{}", line.0, line.1);
     let words = |list: &[String]| list.iter().filter(|w| !w.is_empty()).cloned().collect::<Vec<_>>().join(", ");
     let (added, removed) = (words(&added), words(&removed));
     if !added.is_empty() {
