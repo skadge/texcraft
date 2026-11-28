@@ -2930,3 +2930,10 @@ unit	{n} MB	{n} MB
 	Beside the editor	Junto al editor
 	One Page	Una página
 	Two Pages Side by Side	Dos páginas una al lado de otra
+	Sync with {partner}	Sincronizar con {partner}
+	Syncing with {partner}…	Sincronizando con {partner}…
+	Not sent yet	Aún no enviado
+@plural	{n} to send|{n} to send	{n} por enviar|{n} por enviar
+@plural	{n} change to send|{n} changes to send	{n} cambio por enviar|{n} cambios por enviar
+@plural	{n} to receive|{n} to receive	{n} por recibir|{n} por recibir
+@plural	{n} change to receive|{n} changes to receive	{n} cambio por recibir|{n} cambios por recibir

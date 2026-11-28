@@ -70,7 +70,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             } else {
                 bar
             };
-            if let Some(title) = project_title(app, ui, room) {
+            // Narrow, the Sync button keeps its room: a long name is cut short first.
+            let sync = if app.view.narrow { crate::sync::compact_width(app, ui).map_or(0.0, |w| w + 2.5 * t.unit) } else { 0.0 };
+            let title_room = egui::Rect::from_min_max(room.min, egui::pos2((room.right() - sync).max(room.left()), room.bottom()));
+            if let Some(title) = project_title(app, ui, title_room) {
                 beside_title(app, ui, title, room);
             }
         }
@@ -481,6 +484,11 @@ fn project_title(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) -> Option<eg
         (true, false) => tl!("rename the project"),
     };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}: {action}")));
+    // How saving stands, for screen readers also once the words beside the title have faded.
+    if let Some(state) = crate::autosave::state(app) {
+        let said = saving_words(&state);
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(said));
+    }
     if response.hovered() || response.has_focus() {
         ui.painter().rect_filled(name_rect, t.corner(), fill);
     }
@@ -540,9 +548,19 @@ fn project_title(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) -> Option<eg
     Some(rect)
 }
 
-/// After the project's name: Sync, when the project has a remote, and how saving stands, dim
-/// ("All changes saved", "Saving…", or why the last write failed), where the window saves by
-/// itself. Kept to the room before the controls at the bar's end.
+/// How saving stands, in words: "All changes saved", "Saving…", "Not saved: why".
+fn saving_words(state: &crate::autosave::State) -> String {
+    match state {
+        crate::autosave::State::Saved => tl!("All changes saved").to_owned(),
+        crate::autosave::State::Saving => tl!("Saving…").to_owned(),
+        crate::autosave::State::Failed(why) => format!("{}: {why}", tl!("Not saved")),
+    }
+}
+
+/// After the project's name: Sync, when the project has a remote, with what waits, and how saving
+/// stands, dim ("All changes saved", "Saving…", or why the last write failed), where the window
+/// saves by itself. "All changes saved" fades a few seconds after the save (issue #61); the
+/// others stay while they are true. Kept to the room before the controls at the bar's end.
 fn beside_title(app: &mut App, ui: &mut egui::Ui, title: egui::Rect, bar: egui::Rect) {
     let t = app.tokens;
     let controls: f32 = ui.data(|d| d.get_temp(ui.scope_id().with("bar-end"))).unwrap_or(0.0);
@@ -554,8 +572,23 @@ fn beside_title(app: &mut App, ui: &mut egui::Ui, title: egui::Rect, bar: egui::
     let narrow = app.view.narrow;
     ui.scope_builder(egui::UiBuilder::new().max_rect(room).layout(EguiLayout::left_to_right(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 1.5 * t.unit;
-        crate::sync::button(app, ui, narrow);
-        let Some(state) = crate::autosave::state(app) else { return };
+        if crate::sync::button(app, ui, narrow) {
+            // The saving state apart from what waits to be sent.
+            ui.add_space(t.unit * 2.0);
+        }
+        let now = ui.input(|i| i.time);
+        let reduced = ui.ctx().global_style().animation_time <= 0.0;
+        let Some(state) = crate::autosave::state(app) else {
+            app.autosave.saved_shown(false, now, reduced);
+            return;
+        };
+        let (shown, again) = app.autosave.saved_shown(state == crate::autosave::State::Saved, now, reduced);
+        if let Some(seconds) = again {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(seconds));
+        }
+        if shown <= 0.0 {
+            return;
+        }
         let (text, color) = match &state {
             crate::autosave::State::Saved => (tl!("All changes saved").to_owned(), t.text_muted),
             crate::autosave::State::Saving => (tl!("Saving…").to_owned(), t.text_muted),
@@ -564,6 +597,7 @@ fn beside_title(app: &mut App, ui: &mut egui::Ui, title: egui::Rect, bar: egui::
         if narrow && !matches!(state, crate::autosave::State::Failed(_)) {
             return;
         }
+        let color = color.gamma_multiply(shown);
         let label = ui.add(egui::Label::new(RichText::new(&text).font(t.small()).color(color)).truncate().sense(Sense::hover()));
         if let crate::autosave::State::Failed(why) = &state {
             let said = format!("{text}: {why}");

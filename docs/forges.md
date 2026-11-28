@@ -513,7 +513,9 @@ What it does:
   server (`git@github.com:owner/name.git`, `ssh://…`) is reached over HTTPS at the same path;
   plain HTTP only on this computer. `git.remotes` gives the remotes, the upstream, and how many
   commits the branch has that the remote's branch (as last fetched or pushed) has not, and the
-  other way.
+  other way; with the remote's host (`host`) and the service it is on when TeXCraft knows it
+  (`service`: `overleaf`, `gitlab` for gitlab.com, `github` for github.com), which name the Sync
+  button.
 - **The History panel** shows the remote (its page as a link), "2 commits to push", "1 commit to
   pull", "Up to date with the remote, as last pushed or pulled" or "Not pushed yet", and Push and
   Pull, each off with why when it cannot run; a live region says what runs.

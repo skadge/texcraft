@@ -121,7 +121,7 @@ pub fn framed_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, na
     let font = t.body();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), t.text);
     let icon_room = if icon.is_some() { t.icon_size + t.unit } else { 0.0 };
-    let size = vec2(galley.size().x + icon_room + 5.0 * t.unit, t.toolbar_height - 3.0 * t.unit);
+    let size = vec2(framed_button_width(t, galley.size().x, icon.is_some()), t.toolbar_height - 3.0 * t.unit);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(size, sense);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
@@ -141,6 +141,12 @@ pub fn framed_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, na
         focus_ring(ui, t, &r, rect, t.corner());
     }
     if name == text { r } else { r.on_hover_text(name) }
+}
+
+/// The width of a [`framed_button`] whose text is `text` wide, with an icon or not.
+pub fn framed_button_width(t: &Tokens, text: f32, icon: bool) -> f32 {
+    let icon_room = if icon { t.icon_size + t.unit } else { 0.0 };
+    text + icon_room + 5.0 * t.unit
 }
 
 /// A rail section: an 18 px icon in a 36 px square, with an accent bar on its inner edge when

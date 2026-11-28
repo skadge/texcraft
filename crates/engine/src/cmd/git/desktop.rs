@@ -164,6 +164,10 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         "web_url": url.as_deref().and_then(|u| https_url(u).ok()).as_deref().and_then(web_url),
         "hosting": url.as_deref().and_then(hosting).map(|h| h.id()),
         "hosting_name": url.as_deref().and_then(hosting).map(|h| h.name()),
+        // The service the remote is on when it is a known one (`overleaf`, `gitlab`, `github`),
+        // and its host, to name it on the Sync button.
+        "service": url.as_deref().and_then(remote_service),
+        "host": url.as_deref().and_then(super::remote_host),
         "tracking": tracking,
         "ahead": ahead,
         "behind": behind,

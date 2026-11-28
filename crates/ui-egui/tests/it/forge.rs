@@ -265,9 +265,12 @@ fn after_a_sync_the_top_bar_has_no_change_pending() {
     }
     h.run();
     assert!(h.query_by_label_contains("group/paper · main · 1 changed file").is_some(), "the top bar does not count the change");
-    h.query_by_label_contains("Sync: 1 changed file to send").expect("the Sync button does not count the change").click();
+    // A self-managed server is named by its host (issue #61), what waits in words beside it.
+    assert!(h.query_by_label("1 change to send").is_some(), "what waits is not said beside the button");
+    h.query_by_label_contains("Sync with gitlab.example: 1 changed file to send").expect("the Sync button does not count the change").click();
     assert!(settle(&mut h), "the Sync did not end");
     assert_eq!(fake.files("main")["intro.tex"], b"Better intro\n", "the Sync did not send the change");
     assert!(h.query_by_label_contains("group/paper · main · up to date").is_some(), "the top bar still counts a change");
     assert!(h.query_by_label_contains("changed file to send").is_none(), "the Sync button still counts a change");
+    assert!(h.query_by_label("1 change to send").is_none(), "a change is still said to wait");
 }

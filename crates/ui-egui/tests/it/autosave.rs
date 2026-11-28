@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use serde_json::{Value, json};
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
@@ -193,17 +193,20 @@ fn sync_sends_a_version_of_the_changes_and_counts_what_waits() {
     s.execute("git.set_remote", &json!({"name": "origin", "url": "https://github.com/ada/paper.git"})).unwrap();
     s.execute("git.push", &json!({"token": TOKEN})).unwrap();
     let mut h = harness(s);
-    assert!(h.query_by_label_contains("Sync: up to date").is_some(), "no Sync beside the name, or not up to date");
+    assert!(h.query_by_label_contains("Sync with GitHub: up to date").is_some(), "no Sync beside the name, or not up to date");
+    assert!(h.query_by_label_contains("to send").is_none(), "nothing waits, yet something is said to");
 
     edit(&mut h, "two\n");
     steps(&mut h, 8);
-    assert!(h.query_by_label_contains("Sync: 1 version to send").is_some(), "the change waiting is not counted");
-    h.query_by_label_contains("Sync: 1 version to send").unwrap().click();
+    assert!(h.query_by_label_contains("Sync with GitHub: 1 version to send").is_some(), "the change waiting is not counted");
+    assert!(h.query_by_label("1 change to send").is_some(), "what waits is not said beside the button");
+    h.query_by_label_contains("Sync with GitHub: 1 version to send").unwrap().click();
     assert!(until_done(&mut h), "the transfer did not end");
     let sent = server.get("refs/heads/main").map(|id| id.to_string());
     assert_eq!(sent.as_deref(), head(&mut h).as_str(), "the version was not sent");
     assert!(h.query_by_label_contains("Synced with origin/main").is_some(), "the status line does not say it");
-    assert!(h.query_by_label_contains("Sync: up to date").is_some());
+    assert!(h.query_by_label_contains("Sync with GitHub: up to date").is_some());
+    assert!(h.query_by_label("1 change to send").is_none(), "what was sent is still said to wait");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -224,7 +227,7 @@ fn a_sync_in_conflict_opens_the_conflict_view_and_settling_syncs() {
     let mut h = harness(a);
     edit(&mut h, "mine\n");
     steps(&mut h, 8);
-    h.query_by_label_contains("Sync:").unwrap().click();
+    h.query_by_label_contains("Sync with").unwrap().click();
     assert!(until_done(&mut h), "the transfer did not end");
     // The file in conflict is shown passage by passage, in the editor's place.
     let shown = h.state_mut().control("ui.inspect", &json!({}))["result"]["conflict_view"]["open"].clone();
@@ -262,12 +265,14 @@ fn an_overleaf_remote_is_named_and_its_token_asked_for() {
     let mut s = reaching(saved(&dir.join("p")).unwrap(), &server);
     s.execute("git.set_remote", &json!({"name": "origin", "url": "https://git@git.overleaf.com/69cb8d545624606190d85c57"})).unwrap();
     let mut h = harness(s);
-    assert!(h.query_by_label("Overleaf").is_some(), "the service is not named beside Sync");
+    let sync = h.query_by_label_contains("Sync with Overleaf:").map(|n| n.accesskit_node().role());
+    assert_eq!(sync, Some(egui::accesskit::Role::Button), "the Sync button does not name the service");
+    assert!(h.query_by_label("Overleaf").is_none(), "the service is still named beside Sync, outside it");
     texcraft_ui_egui::ui_cmd::run(h.state_mut(), "view.side.history");
     h.step();
-    assert!(h.query_all_by_label("Overleaf").count() >= 2, "the History panel does not name the service");
+    assert!(h.query_by_label("Overleaf").is_some(), "the History panel does not name the service");
 
-    h.query_by_label_contains("Sync:").unwrap().click();
+    h.query_by_label_contains("Sync with").unwrap().click();
     steps(&mut h, 3);
     assert_eq!(dialog(&mut h), "git_token", "no token is asked for");
     h.get_by_label("Token").type_text(OVERLEAF);
@@ -294,5 +299,97 @@ fn the_history_panel_offers_push_and_pull_as_buttons_and_no_commit() {
     assert!(h.query_by_label("Commit…").is_none(), "the greyed Commit… is still there");
     assert!(h.query_by_label_contains("git repository of its own").is_none(), "the long explanation is still there");
     assert!(h.query_by_role_and_label(button, "Name This Version…").is_some());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The accessible description of the project's name in the top bar: how saving stands.
+fn saving_said(h: &Harness<'_, App>) -> String {
+    h.get_by_label_contains(": rename the project").accesskit_node().description().unwrap_or_default()
+}
+
+#[test]
+fn all_changes_saved_fades_after_the_save_and_comes_back_with_a_change() {
+    let dir = temp("fade").unwrap();
+    let mut h = harness(saved(&dir).unwrap());
+    edit(&mut h, "two\n");
+    steps(&mut h, 8);
+    assert!(!h.state().session().is_dirty(), "not written after the pause");
+    assert!(h.query_by_label("All changes saved").is_some(), "not said right after the save");
+    later(&mut h, 2.0);
+    assert!(h.query_by_label("All changes saved").is_some(), "gone before a few seconds");
+    later(&mut h, 2.0);
+    assert!(h.query_by_label("All changes saved").is_none(), "still shown long after the save");
+    assert_eq!(saving_said(&h), "All changes saved", "screen readers lose how saving stands once the words fade");
+
+    edit(&mut h, "three\n");
+    h.step();
+    assert!(h.query_by_label("Saving…").is_some(), "a change does not bring the state back");
+    steps(&mut h, 8);
+    assert!(h.query_by_label("All changes saved").is_some(), "the next save is not said");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// An edit, then frames until it is written: "All changes saved" begins in that frame.
+fn until_saved(h: &mut Harness<'_, App>, text: &str) {
+    edit(h, text);
+    for _ in 0..40 {
+        h.step();
+        if !h.state().session().is_dirty() {
+            break;
+        }
+    }
+    assert!(h.query_by_label("All changes saved").is_some(), "the save is not said");
+}
+
+/// Seconds "All changes saved" stays whole (issue #61: about three).
+fn autosave_shown() -> f64 {
+    3.0
+}
+
+#[test]
+fn with_reduced_motion_all_changes_saved_goes_without_fading() {
+    let dir = temp("fade-reduced").unwrap();
+    let mut h = harness(saved(&dir).unwrap());
+    until_saved(&mut h, "two\n");
+    // Just after its time, it is fading when motion is allowed...
+    later(&mut h, autosave_shown() + 0.05);
+    assert!(h.query_by_label("All changes saved").is_some(), "gone at once, without the fade");
+    // ...and gone at once when it is not.
+    h.ctx.all_styles_mut(|s| s.animation_time = 0.0);
+    until_saved(&mut h, "three\n");
+    later(&mut h, autosave_shown() + 0.05);
+    assert!(h.query_by_label("All changes saved").is_none(), "faded although motion is reduced");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn not_saved_does_not_fade() {
+    let dir = temp("fails-stay").unwrap();
+    let folder = dir.join("paper");
+    let mut h = harness(saved(&folder).unwrap());
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::write(&folder, "in the way").unwrap();
+    edit(&mut h, "two\n");
+    steps(&mut h, 8);
+    later(&mut h, 30.0);
+    assert!(h.query_by_label("Not saved").is_some(), "the failure faded");
+    assert!(saving_said(&h).starts_with("Not saved: "), "the project's name does not say why it is not saved");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn on_a_phone_the_sync_button_stays_whole_beside_the_title() {
+    let dir = temp("phone").unwrap();
+    let mut s = saved(&dir).unwrap();
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "https://git@git.overleaf.com/69cb8d545624606190d85c57"})).unwrap();
+    let width = 400.0;
+    let mut h = Harness::builder().with_size(egui::vec2(width, 820.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    steps(&mut h, 4);
+    let sync = h.get_by_label_contains("Sync with Overleaf:").rect();
+    let title = h.get_by_label_contains(": rename the project").rect();
+    assert!(sync.left() >= title.right(), "the button overlaps the project's name");
+    assert!(sync.right() <= width, "the button is cut by the window's edge");
+    // The mark and a word at least.
+    assert!(sync.width() > sync.height(), "the button is squeezed to less than its icon and word");
     std::fs::remove_dir_all(&dir).unwrap();
 }
