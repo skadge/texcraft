@@ -79,7 +79,9 @@ impl Editor {
         }
         if self.revision != session.revision() {
             if let Some(shown) = self.path.as_ref().filter(|p| project.get(p).is_some()) {
-                catch_up(&mut self.source.doc, shown, self.revision, &self.mine, session);
+                // Edits made elsewhere (an agent, a change outside TeXCraft) do not move the view.
+                let (since, mine) = (self.revision, &self.mine);
+                self.source.keep_view(|doc| catch_up(doc, shown, since, mine, session));
             }
             self.mine.clear();
             self.revision = session.revision();
@@ -264,6 +266,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         tabs(app, ui);
         widgets::hairline(ui, &t);
+        crate::outside::bars(app, ui);
         let current = app.session.current().cloned();
         if send_edits(app) {
             app.view.last_edit = Some(ui.ctx().input(|i| i.time));

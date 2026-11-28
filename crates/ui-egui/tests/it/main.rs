@@ -51,6 +51,7 @@ mod narrow;
 mod new_project;
 mod outline;
 mod output_log;
+mod outside;
 mod paste;
 mod pdf_preview;
 mod pdf_window;
