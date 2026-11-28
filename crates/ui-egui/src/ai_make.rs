@@ -20,7 +20,8 @@ use crate::dialogs::{Dialog, actions, title};
 use crate::theme::Tokens;
 
 /// The kinds offered, with their names and an example description.
-const KINDS: [(MakeKind, &str, &str); 4] = [
+const KINDS: [(MakeKind, &str, &str); 5] = [
+    (MakeKind::Text, tn!("Text"), tn!("a paragraph on why the method needs no training data")),
     (MakeKind::Table, tn!("Table"), tn!("a table of the three methods' accuracy and speed")),
     (MakeKind::Equation, tn!("Equation"), tn!("the equation for the normal distribution's density")),
     (MakeKind::Tikz, tn!("TikZ Diagram"), tn!("a diagram of three boxes joined by arrows, left to right")),
@@ -74,7 +75,7 @@ pub(crate) fn open_make(app: &mut App) {
     crate::editor::send_edits(app);
     let Some(path) = app.session.current().cloned() else { return };
     let at = crate::suggest::to_source(app, &path, app.editor.source.caret());
-    let form = MakeForm { kind: MakeKind::Table, description: String::new(), path, at, focus: true, sent: false, preview: None };
+    let form = MakeForm { kind: MakeKind::Text, description: String::new(), path, at, focus: true, sent: false, preview: None };
     app.view.dialog = Some(Dialog::AiMake(Box::new(form)));
 }
 

@@ -985,3 +985,51 @@ fn a_grammar_check_sends_what_was_disclosed_and_places_problems_on_the_words_the
     assert!(replacements.contains(&&json!([])) && replacements.contains(&&json!(["is on the left."])), "{v}");
     Ok(())
 }
+
+/// Issue #60: a message of the AI chat sends the open file with numbered lines and the
+/// conversation so far; a change the model proposes is a suggested change, never an edit, and one
+/// whose text is not in the file is not offered and is said; the whole project is sent by choice.
+#[test]
+fn a_chat_message_sends_the_conversation_and_its_changes_are_suggestions() -> R {
+    let seen = Seen::default();
+    let mut s = session(20, "", &seen)?;
+    connect_remote(&mut s)?;
+    seen.answer("Line 7 reads better shorter.\n\n<<<CHANGE main.tex\nLine 7 of the body.\n=====\nLine seven.\nCHANGE>>>\n\n<<<CHANGE main.tex\nwords not in the file\n=====\nother words\nCHANGE>>>");
+    let before = text(&s);
+    let turn = s.execute("ai.chat", &json!({"message": "Shorten line 7.", "path": "main.tex"}))?;
+    let reply = &turn["reply"];
+    assert_eq!(reply["proposals"].as_array().map(Vec::len), Some(1), "{turn}");
+    assert_eq!(reply["dropped"].as_array().map(Vec::len), Some(1), "{turn}");
+    assert!(!reply["text"].as_str().unwrap_or_default().contains("<<<CHANGE"), "the change block is in the answer's text");
+    assert_eq!(text(&s), before, "the change was made, not suggested");
+    let open = s.execute("review.list", &json!({"kind": "suggestion", "author": "AI (small)"}))?;
+    assert_eq!(open["openSuggestions"], 1, "{open}");
+    let first = seen.prompts();
+    assert!(first[0].contains("7| Line 7 of the body.") && !first[0].contains("OTHER-FILE-TEXT"), "not the open file alone, numbered");
+    // The next message carries the conversation; the whole project, by choice, every text file.
+    seen.answer("Both files are short.");
+    s.execute("ai.chat", &json!({"message": "And the project?", "scope": "project"}))?;
+    let second = seen.prompts();
+    assert!(second[1].contains("<<<CONVERSATION") && second[1].contains("Shorten line 7."), "the conversation was not sent");
+    assert!(second[1].contains("OTHER-FILE-TEXT"), "the project's other file was not sent");
+    assert_eq!(s.execute("ai.chat_history", &json!({}))?["turns"].as_array().map(Vec::len), Some(2));
+    s.execute("ai.chat_clear", &json!({}))?;
+    assert_eq!(s.execute("ai.chat_history", &json!({}))?["turns"].as_array().map(Vec::len), Some(0), "a new conversation kept the old one");
+    Ok(())
+}
+
+/// A selection is sent as the message's subject, and a change that drops a label is not offered.
+#[test]
+fn a_chat_message_about_a_selection_sends_it_and_a_change_dropping_a_label_is_refused() -> R {
+    let seen = Seen::default();
+    let mut s = session(20, "", &seen)?;
+    connect_remote(&mut s)?;
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\begin{document}\nSee \\ref{fig:a} here.\n\\end{document}\n"}))?;
+    seen.answer("<<<CHANGE main.tex\nSee \\ref{fig:a} here.\n=====\nSee the figure here.\nCHANGE>>>");
+    let turn = s.execute("ai.chat", &json!({"message": "Simplify this.", "path": "main.tex", "start": 17, "end": 38}))?;
+    assert!(seen.prompts()[0].contains("<<<SELECTION\nSee \\ref{fig:a} here.\nSELECTION>>>"), "{}", seen.prompts()[0]);
+    assert_eq!(turn["about"]["scope"], "selection");
+    assert_eq!(turn["reply"]["proposals"].as_array().map(Vec::len), Some(0), "a change dropping a reference was offered: {turn}");
+    assert_eq!(turn["reply"]["dropped"].as_array().map(Vec::len), Some(1));
+    Ok(())
+}

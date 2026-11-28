@@ -87,9 +87,11 @@ pub(crate) fn drawer(app: &mut App, ctx: &egui::Context) {
     } else if modal.should_close() {
         app.view.side = None;
     } else if first {
-        // Drawn once: its first control takes the keyboard, as a dialog's does.
+        // Drawn once: its first control takes the keyboard, as a dialog's does; the AI Chat's
+        // message when it was opened to write one (Edit with AI…).
         let focused = ctx.memory(egui::Memory::focused);
-        if focused.is_none() || focused == return_to {
+        let message = app.view.side == Some(Side::Ask) && crate::ai_chat::wants_focus(app);
+        if !message && (focused.is_none() || focused == return_to) {
             app.view.focus_into_modal = true;
             ctx.request_repaint();
         }
@@ -116,7 +118,7 @@ fn content(app: &mut App, ui: &mut egui::Ui) {
             app.view.side = None;
             return;
         }
-        crate::ai_ask::panel(app, ui);
+        crate::ai_chat::panel(app, ui);
         return;
     }
     if app.view.side == Some(Side::Symbols) {

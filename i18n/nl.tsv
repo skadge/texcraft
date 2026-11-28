@@ -1732,7 +1732,7 @@ unit	{n} s	{n} s
 @id	view.text_smaller	Kleinere tekst
 @id	view.text_default	Standaardtekstgrootte
 @id	view.show_output	Builduitvoer in map tonen
-@id	view.side.ask	AI vragen
+@id	view.side.ask	AI-chat
 @id	view.side.files	Projectbestanden
 @id	view.side.hide	Zijpaneel verbergen
 @id	view.side.history	Geschiedenis
@@ -2934,3 +2934,48 @@ unit	{n} MB	{n} MB
 	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	De toestemming wordt bewaard in Instellingen › AI, waar elk soort verzoek weer kan worden uitgezet.
 	Agree and Send	Toestaan en versturen
 	Nothing was sent.	Er is niets verstuurd.
+	AI Chat	AI-chat
+	Chat	Chat
+	Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one.	Uw berichten en het gesprek tot nu toe, met het geopende bestand of elk tekstbestand van het project, en de selectie als die er is.
+	Edit with AI…	Bewerken met AI…
+	Text	Tekst
+	a paragraph on why the method needs no training data	een alinea over waarom de methode geen trainingsgegevens nodig heeft
+	The model answered in the AI Chat panel.	Het model heeft geantwoord in het AI-chatpaneel.
+	The model answered the question.	Het model heeft de vraag beantwoord.
+	A new conversation: the last one is gone.	Een nieuw gesprek: het vorige is weg.
+	AI Settings…	AI-instellingen…
+	About the whole project	Over het hele project
+	About {file}	Over {file}
+	About {place}	Over {place}
+	Applied: Undo takes it out.	Toegepast: Ongedaan maken haalt het weg.
+	Apply: proposed change in {file}	Toepassen: voorgestelde wijziging in {file}
+	Dismiss: proposed change in {file}	Negeren: voorgestelde wijziging in {file}
+	Dismissed: the text is as it was.	Genegeerd: de tekst blijft zoals hij was.
+	Ask about the document, or ask for a change	Vraag iets over het document, of vraag om een wijziging
+	Ask about the document, or ask for a change: the model proposes each change as a suggestion you apply or dismiss. Select text first to ask about it.	Vraag iets over het document, of vraag om een wijziging: het model stelt elke wijziging voor als een suggestie die u toepast of negeert. Selecteer eerst tekst om daarover te vragen.
+	Check Grammar	Grammatica controleren
+	Enter sends; Shift+Enter starts a new line.	Enter verstuurt; Shift+Enter begint een nieuwe regel.
+	Here are the changes.	Hier zijn de wijzigingen.
+	Message to the model	Bericht aan het model
+	New Chat	Nieuw gesprek
+	No messages yet	Nog geen berichten
+	Proposed change in {file}	Voorgestelde wijziging in {file}
+	Quick actions	Snelle acties
+	Remove the selection from the message	De selectie uit het bericht halen
+	Replaces	Vervangt
+	Start a new conversation	Een nieuw gesprek beginnen
+	The text changed since: this change no longer fits it.	De tekst is sindsdien veranderd: deze wijziging past er niet meer bij.
+	This selection: {place}	Deze selectie: {place}
+	This suggested change is gone from the Review panel.	Deze voorgestelde wijziging staat niet meer in het paneel Review.
+	Whole project	Hele project
+	With	Door
+	You	U
+	AI ({model})	AI ({model})
+	{file}, line {line}	{file}, regel {line}
+	{file}, lines {from}–{to}	{file}, regels {from}–{to}
+@plural	{n} change proposed.|{n} changes proposed.	{n} wijziging voorgesteld.|{n} wijzigingen voorgesteld.
+@plural	The model answered in the AI Chat panel, proposing {n} change: apply or dismiss it there.|The model answered in the AI Chat panel, proposing {n} changes: apply or dismiss each there.	Het model heeft geantwoord in het AI-chatpaneel en stelt {n} wijziging voor: pas die daar toe of negeer die.|Het model heeft geantwoord in het AI-chatpaneel en stelt {n} wijzigingen voor: pas elk daar toe of negeer die.
+@plural	{n} change it proposed is not offered: the panel says why.|{n} changes it proposed are not offered: the panel says why.	{n} voorgestelde wijziging wordt niet aangeboden: het paneel zegt waarom.|{n} voorgestelde wijzigingen worden niet aangeboden: het paneel zegt waarom.
+@id	edit.ai_edit	Bewerken met AI…
+	Select the text to edit with AI first.	Selecteer eerst de tekst die u met AI wilt bewerken.
+	Messages go to {destination} ({model}).	Berichten gaan naar {destination} ({model}).

@@ -1158,7 +1158,15 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
         entries.push(Some(("edit.quick_fix", tl!("Quick Fix"))));
     }
     entries.push(Some(("view.show_in_pdf", tl!("Show in PDF"))));
+    // AI (issue #60): on a selection, Edit with AI… opens the AI Chat panel with it, no submenu
+    // (the rewrites are in the Edit menu and the panel's quick actions); elsewhere, Make with AI….
     if crate::ai::offered(app) {
+        entries.push(None);
+        if app.editor.source.selected().is_some() || kept.is_some() {
+            entries.push(Some(("edit.ai_edit", tl!("Edit with AI…"))));
+        } else {
+            entries.push(Some(("edit.ai_make", tl!("Make with AI…"))));
+        }
         entries.push(Some(("edit.ai_grammar", tl!("Check Grammar with AI"))));
     }
     // On a grammar problem: its message, its replacements, Ignore and Turn Off This Rule.
@@ -1168,8 +1176,6 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
     let spelling = misspelled.map(|w| crate::spell::suggestions(app, &w));
     let mut chosen = None;
     let mut spell_choice: Option<(&'static str, serde_json::Value)> = None;
-    let rewrite_offered = app.editor.source.selected().is_some() && crate::ai::offered(app);
-    let mut rewrite = None;
     let shown = menu.show(|ui| {
         ui.set_min_width(220.0);
         let mut focus = keyed == Some(true);
@@ -1232,28 +1238,15 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
                 chosen = Some(id);
             }
         }
-        if rewrite_offered {
-            ui.separator();
-            ui.menu_image_text_button(crate::icons::image(crate::ai::ICON, 14.0, t.text_muted), tl!("Rewrite with AI"), |ui| {
-                ui.set_min_width(220.0);
-                rewrite = crate::ai::rewrite_menu(app, ui);
-            });
-        }
-        if chosen.is_some() || spell_choice.is_some() || rewrite.is_some() {
+        if chosen.is_some() || spell_choice.is_some() {
             ui.close();
         }
     });
     if keyed == Some(true) {
         ui.data_mut(|d| d.insert_temp(by_key, false));
     }
-    if shown.is_none() || chosen.is_some() || spell_choice.is_some() || rewrite.is_some() {
+    if shown.is_none() || chosen.is_some() || spell_choice.is_some() {
         ui.data_mut(|d| d.remove::<(usize, usize)>(kept_id));
-    }
-    if let Some(choice) = rewrite {
-        ui.data_mut(|d| d.remove::<bool>(by_key));
-        app.editor.focus = true;
-        crate::ai::run_rewrite_choice(app, &choice);
-        return;
     }
     if shown.is_none() || chosen.is_some() || spell_choice.is_some() {
         ui.data_mut(|d| d.remove::<bool>(by_key));
@@ -1267,7 +1260,7 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
         crate::ui_cmd::run_with(app, id, &params);
     }
     if let Some(id) = chosen {
-        if id != "edit.comment" {
+        if !matches!(id, "edit.comment" | "edit.ai_edit") {
             app.editor.focus = true;
         } else if let Some((start, end)) = kept
             && app.editor.source.selected().is_none()

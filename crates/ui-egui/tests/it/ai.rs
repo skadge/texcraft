@@ -282,8 +282,8 @@ fn rewrite_shorter_on_a_selection_sends_at_once_without_a_dialog_and_makes_a_sug
     h.run();
     ui_cmd::run(h.state_mut(), "edit.select_all");
     h.run();
-    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
-    h.run();
+    // The Edit menu's Rewrite with AI (the text's context menu has Edit with AI… instead, #60).
+    h.get_by_label("Edit").click();
     h.run();
     h.get_by_label("Rewrite with AI").click();
     h.run();
@@ -300,7 +300,7 @@ fn rewrite_shorter_on_a_selection_sends_at_once_without_a_dialog_and_makes_a_sug
     Ok(())
 }
 
-/// Issue #14: bullet points selected, Ask AI to Change This… in the context menu, an instruction:
+/// Issue #14: bullet points selected, Ask AI to Change This… in the Edit menu, an instruction:
 /// the longer text arrives as a suggestion, and the instruction is offered again next time.
 #[test]
 fn ask_ai_to_change_this_sends_the_instruction_and_the_change_is_a_suggestion() -> Result<(), String> {
@@ -313,8 +313,8 @@ fn ask_ai_to_change_this_sends_the_instruction_and_the_change_is_a_suggestion() 
     h.run();
     ui_cmd::run(h.state_mut(), "edit.select_all");
     h.run();
-    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
-    h.run();
+    // The Edit menu's Rewrite with AI (the text's context menu has Edit with AI… instead, #60).
+    h.get_by_label("Edit").click();
     h.run();
     h.get_by_label("Rewrite with AI").click();
     h.run();

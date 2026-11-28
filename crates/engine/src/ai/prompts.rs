@@ -47,7 +47,7 @@ const AFTER: Placeholder =
 const PASSAGE: Placeholder = p("passage", true, "The selected text.");
 
 /// Every kind's prompt, in the order of [`super::REQUESTS`].
-pub const PROMPTS: [PromptSpec; 9] = [
+pub const PROMPTS: [PromptSpec; 10] = [
     PromptSpec {
         kind: "explain",
         default: "You help someone writing a LaTeX document understand a message from building it. \
@@ -144,6 +144,26 @@ with a blank line between mistakes. Give at most 20; when there is no mistake, a
         placeholders: &[
             p("passage", true, "The selected text, or the paragraph at the caret."),
             p("language", false, "The document's language, as a tag (en-GB, fr): from babel or polyglossia, else the spelling language."),
+        ],
+    },
+    PromptSpec {
+        kind: "chat",
+        default: "You help the author of a LaTeX project, in a conversation about its files, shown below with their lines numbered. \
+Answer in plain language, briefly, in the language of the author's message. When you refer to a place in a file, write it as path:line (such as main.tex:12), with the numbers shown. \
+When the author asks you to change the text, propose each change as a block:\n\
+<<<CHANGE path\nthe exact text to replace, copied from the file without its line numbers\n=====\nthe text to put in its place\nCHANGE>>>\n\
+Keep every \\label, \\ref and \\cite key and every formula you do not mean to change exactly as written. Propose changes only when asked, at most 8, each as small as it can be; \
+the author applies or dismisses each one.\n\n\
+{history}\n\n{selection}\n\n{files}\n\nThe author's message: {message}\n",
+        placeholders: &[
+            p("message", true, "Your message."),
+            p(
+                "history",
+                false,
+                "The conversation so far, its last turns, between <<<CONVERSATION and CONVERSATION>>> (left out for the first message).",
+            ),
+            p("selection", false, "The selected text, between <<<SELECTION and SELECTION>>>, when the message is about a selection."),
+            p("files", true, "The open file, or every text file of the project, each between <<<FILE path and FILE>>>, its lines numbered."),
         ],
     },
 ];

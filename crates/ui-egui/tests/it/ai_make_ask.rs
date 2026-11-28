@@ -1,6 +1,6 @@
 //! AI4 and AI5 in the window: Make with AI previews the model's LaTeX typeset and inserts it at the
 //! caret; Add a Reference with AI says models invent references and suggests the entry in a
-//! `.bib`; the Ask panel shows answers with links to the lines they name; Review This Section
+//! `.bib`; the AI Chat panel shows answers with links to the lines they name; Review This Section
 //! leaves comments. A fake model answers; nothing reaches a network.
 
 use std::sync::{Arc, Mutex};
@@ -131,18 +131,20 @@ fn add_a_reference_warns_that_models_invent_them_and_suggests_the_entry_in_a_new
     Ok(())
 }
 
+/// The AI Chat panel (which took the Ask panel's place, issue #60) sends the open file with
+/// numbered lines, and a place its answer names is a link to the line.
 #[test]
-fn the_ask_panel_shows_the_answer_and_its_link_goes_to_the_line() -> Result<(), String> {
+fn the_chat_panel_shows_the_answer_and_its_link_goes_to_the_line() -> Result<(), String> {
     let prompts = Arc::new(Mutex::new(Vec::new()));
     let mut h = editor("The section starts at main.tex:3 of the file.", DOC, &prompts, false, false)?;
     h.run();
     ui_cmd::run(h.state_mut(), "view.side.ask");
     h.run();
-    h.get_by_label("Your question").click();
+    h.get_by_label("Message to the model").click();
     h.run();
-    h.get_by_label("Your question").type_text("Where are the results?");
+    h.get_by_label("Message to the model").type_text("Where are the results?");
     h.run();
-    h.get_by_label("Ask").click();
+    h.key_press(egui::Key::Enter);
     h.run();
     h.step();
     assert!(settle(&mut h), "no answer");

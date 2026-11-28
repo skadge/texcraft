@@ -1,5 +1,5 @@
 //! Issue #43: Settings › AI › Use AI features, turned off, hides every AI entry point (the menus
-//! and the system's menu bar, the text's context menu, the build log's Explain, the rail's Ask AI,
+//! and the system's menu bar, the text's context menu, the build log's Explain, the rail's AI Chat,
 //! All Commands, the tip of the day) and sends nothing; turned on again, they come back.
 
 use std::sync::{Arc, Mutex};
@@ -48,8 +48,8 @@ fn ai_shown(h: &mut Harness<'_, App>) -> Vec<String> {
     let mut found = Vec::new();
     let ai = |label: &str| label.contains("AI") || label.contains("ai.");
     // The rail.
-    if h.query_by_label("Ask AI").is_some() {
-        found.push("the rail's Ask AI".to_owned());
+    if h.query_by_label("AI Chat").is_some() {
+        found.push("the rail's AI Chat".to_owned());
     }
     // The build log's cards.
     h.state_mut().control("engine.execute", &json!({"command": "view.logs"}));
@@ -119,7 +119,7 @@ fn turned_off_every_ai_entry_point_is_hidden_and_turned_on_they_return() -> Resu
     let mut h = harness(connected(&prompts)?);
     h.run();
     let on = ai_shown(&mut h);
-    for place in ["the rail's Ask AI", "the build log's Explain", "All Commands: edit.ai_make", "the text's context menu"] {
+    for place in ["the rail's AI Chat", "the build log's Explain", "All Commands: edit.ai_make", "the text's context menu"] {
         assert!(on.iter().any(|p| p == place), "with AI on, {place} is missing: {on:?}");
     }
     assert!(on.iter().any(|p| p.starts_with("the system menu")), "with AI on, the system menu has no AI entry: {on:?}");

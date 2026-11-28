@@ -1732,7 +1732,7 @@ unit	{n} s	{n} s
 @id	view.text_smaller	Kleinerer Text
 @id	view.text_default	Standardgröße des Texts
 @id	view.show_output	Build-Ausgabe im Ordner anzeigen
-@id	view.side.ask	KI fragen
+@id	view.side.ask	KI-Chat
 @id	view.side.files	Projektdateien
 @id	view.side.hide	Seitenleiste ausblenden
 @id	view.side.history	Verlauf
@@ -2934,3 +2934,48 @@ unit	{n} MB	{n} MB
 	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	Die Zustimmung wird unter Einstellungen › KI gespeichert, wo jede Art von Anfrage wieder ausgeschaltet werden kann.
 	Agree and Send	Zustimmen und senden
 	Nothing was sent.	Es wurde nichts gesendet.
+	AI Chat	KI-Chat
+	Chat	Chat
+	Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one.	Ihre Nachrichten und das bisherige Gespräch, mit der geöffneten Datei oder jeder Textdatei des Projekts, und die Auswahl, wenn es eine gibt.
+	Edit with AI…	Mit KI bearbeiten…
+	Text	Text
+	a paragraph on why the method needs no training data	ein Absatz darüber, warum die Methode keine Trainingsdaten braucht
+	The model answered in the AI Chat panel.	Das Modell hat im KI-Chat geantwortet.
+	The model answered the question.	Das Modell hat die Frage beantwortet.
+	A new conversation: the last one is gone.	Ein neues Gespräch: das vorige ist weg.
+	AI Settings…	KI-Einstellungen…
+	About the whole project	Zum ganzen Projekt
+	About {file}	Zu {file}
+	About {place}	Zu {place}
+	Applied: Undo takes it out.	Übernommen: Rückgängig nimmt es wieder heraus.
+	Apply: proposed change in {file}	Übernehmen: vorgeschlagene Änderung in {file}
+	Dismiss: proposed change in {file}	Verwerfen: vorgeschlagene Änderung in {file}
+	Dismissed: the text is as it was.	Verworfen: der Text bleibt, wie er war.
+	Ask about the document, or ask for a change	Fragen Sie zum Dokument oder bitten Sie um eine Änderung
+	Ask about the document, or ask for a change: the model proposes each change as a suggestion you apply or dismiss. Select text first to ask about it.	Fragen Sie zum Dokument oder bitten Sie um eine Änderung: Das Modell schlägt jede Änderung als Vorschlag vor, den Sie übernehmen oder verwerfen. Wählen Sie zuerst Text aus, um danach zu fragen.
+	Check Grammar	Grammatik prüfen
+	Enter sends; Shift+Enter starts a new line.	Eingabe sendet; Umschalt+Eingabe beginnt eine neue Zeile.
+	Here are the changes.	Hier sind die Änderungen.
+	Message to the model	Nachricht an das Modell
+	New Chat	Neues Gespräch
+	No messages yet	Noch keine Nachrichten
+	Proposed change in {file}	Vorgeschlagene Änderung in {file}
+	Quick actions	Schnellaktionen
+	Remove the selection from the message	Die Auswahl aus der Nachricht entfernen
+	Replaces	Ersetzt
+	Start a new conversation	Ein neues Gespräch beginnen
+	The text changed since: this change no longer fits it.	Der Text hat sich seitdem geändert: diese Änderung passt nicht mehr.
+	This selection: {place}	Diese Auswahl: {place}
+	This suggested change is gone from the Review panel.	Diese vorgeschlagene Änderung ist nicht mehr im Überprüfen-Bereich.
+	Whole project	Ganzes Projekt
+	With	Durch
+	You	Sie
+	AI ({model})	KI ({model})
+	{file}, line {line}	{file}, Zeile {line}
+	{file}, lines {from}–{to}	{file}, Zeilen {from}–{to}
+@plural	{n} change proposed.|{n} changes proposed.	{n} Änderung vorgeschlagen.|{n} Änderungen vorgeschlagen.
+@plural	The model answered in the AI Chat panel, proposing {n} change: apply or dismiss it there.|The model answered in the AI Chat panel, proposing {n} changes: apply or dismiss each there.	Das Modell hat im KI-Chat geantwortet und schlägt {n} Änderung vor: übernehmen oder verwerfen Sie sie dort.|Das Modell hat im KI-Chat geantwortet und schlägt {n} Änderungen vor: übernehmen oder verwerfen Sie jede dort.
+@plural	{n} change it proposed is not offered: the panel says why.|{n} changes it proposed are not offered: the panel says why.	{n} vorgeschlagene Änderung wird nicht angeboten: der Bereich sagt, warum.|{n} vorgeschlagene Änderungen werden nicht angeboten: der Bereich sagt, warum.
+@id	edit.ai_edit	Mit KI bearbeiten…
+	Select the text to edit with AI first.	Wählen Sie zuerst den Text aus, der mit KI bearbeitet werden soll.
+	Messages go to {destination} ({model}).	Nachrichten gehen an {destination} ({model}).

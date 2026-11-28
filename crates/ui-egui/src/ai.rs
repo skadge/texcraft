@@ -33,8 +33,8 @@ pub(crate) struct AiView {
     asked: Option<f64>,
     /// The suggested next words last announced.
     announced: Option<String>,
-    /// The Ask panel's question and scope.
-    pub(crate) ask: crate::ai_ask::AskForm,
+    /// The AI Chat panel's message and what it is about.
+    pub(crate) chat: crate::ai_chat::ChatView,
     /// The request whose text the request log shows, and that text (or why it cannot).
     shown: Option<(String, String)>,
     /// The token box hides what is typed.
@@ -55,12 +55,23 @@ pub(crate) enum Kind {
     Ask,
     Review,
     Grammar,
+    Chat,
 }
 
 impl Kind {
     /// Every kind, in the order Settings › AI lists them.
-    const ALL: [Kind; 9] =
-        [Kind::Explain, Kind::Rewrite, Kind::Instruct, Kind::Complete, Kind::Make, Kind::Reference, Kind::Ask, Kind::Review, Kind::Grammar];
+    const ALL: [Kind; 10] = [
+        Kind::Chat,
+        Kind::Explain,
+        Kind::Rewrite,
+        Kind::Instruct,
+        Kind::Complete,
+        Kind::Make,
+        Kind::Reference,
+        Kind::Ask,
+        Kind::Review,
+        Kind::Grammar,
+    ];
 
     /// Its name, in Settings › AI's list and in the reasons it is refused.
     pub(crate) fn label(self) -> &'static str {
@@ -74,6 +85,7 @@ impl Kind {
             Kind::Ask => tl!("Ask"),
             Kind::Review => tl!("Review"),
             Kind::Grammar => tl!("Check grammar"),
+            Kind::Chat => tl!("Chat"),
         }
     }
 
@@ -89,6 +101,9 @@ impl Kind {
             Kind::Ask => tl!("Your question and the open file, or every text file of the project when you choose it."),
             Kind::Review => tl!("The section at the caret."),
             Kind::Grammar => tl!("The selected text, or the paragraph at the caret, and the document's language."),
+            Kind::Chat => tl!(
+                "Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one."
+            ),
         }
     }
 
@@ -103,6 +118,7 @@ impl Kind {
             Kind::Ask => "ask",
             Kind::Review => "review",
             Kind::Grammar => "grammar",
+            Kind::Chat => "chat",
         }
     }
 
@@ -118,6 +134,7 @@ impl Kind {
             Kind::Ask => "ai.ask",
             Kind::Review => "ai.review",
             Kind::Grammar => "ai.grammar",
+            Kind::Chat => "ai.chat",
         }
     }
 }
@@ -231,7 +248,31 @@ pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
             app.view.status = Some((tl!("No reference was drafted: {error}").replace("{error}", &crate::i18n::msg(&e)), true));
         }
         Some(texcraft_engine::ai::Event::Answered(Ok(_))) => {
-            app.view.status = Some((tl!("The answer is in the Ask panel.").to_owned(), false));
+            app.view.status = Some((tl!("The model answered the question.").to_owned(), false));
+        }
+        Some(texcraft_engine::ai::Event::Chatted(Ok((proposed, dropped)))) => {
+            let mut said = if proposed == 0 {
+                tl!("The model answered in the AI Chat panel.").to_owned()
+            } else {
+                crate::i18n::trn(
+                    proposed,
+                    "The model answered in the AI Chat panel, proposing {n} change: apply or dismiss it there.",
+                    "The model answered in the AI Chat panel, proposing {n} changes: apply or dismiss each there.",
+                )
+                .replace("{n}", &proposed.to_string())
+            };
+            if dropped > 0 {
+                let lost = crate::i18n::trn(
+                    dropped,
+                    "{n} change it proposed is not offered: the panel says why.",
+                    "{n} changes it proposed are not offered: the panel says why.",
+                );
+                said = format!("{said} {}", lost.replace("{n}", &dropped.to_string()));
+            }
+            app.view.status = Some((said, false));
+        }
+        Some(texcraft_engine::ai::Event::Chatted(Err(e))) => {
+            app.view.status = Some((tl!("No answer: {error}").replace("{error}", &crate::i18n::msg(&e)), true));
         }
         Some(texcraft_engine::ai::Event::Answered(Err(e))) => {
             app.view.status = Some((tl!("No answer: {error}").replace("{error}", &crate::i18n::msg(&e)), true));
@@ -404,7 +445,8 @@ pub(crate) fn agree_dialog(app: &mut App, ctx: &egui::Context) {
 pub(crate) fn can_rewrite(app: &App, kind: Kind) -> Result<(), String> {
     allowed(app, kind)?;
     if app.editor.source.selected().is_none() {
-        return Err(tl!("Select the text to rewrite first.").to_owned());
+        let said = if kind == Kind::Chat { tl!("Select the text to edit with AI first.") } else { tl!("Select the text to rewrite first.") };
+        return Err(said.to_owned());
     }
     Ok(())
 }
@@ -539,6 +581,10 @@ fn start(app: &mut App, kind: Kind, mut target: Value) {
         Kind::Ask => app.view.side = Some(crate::Side::Ask),
         Kind::Review => app.view.status = Some((tl!("The model is reviewing the section…").to_owned(), false)),
         Kind::Grammar => app.view.status = Some((tl!("The model is checking the grammar…").to_owned(), false)),
+        Kind::Chat => {
+            app.view.side = Some(crate::Side::Ask);
+            crate::ai_chat::started(app);
+        }
         Kind::Complete => {}
     }
     // The person's prompt was set aside for the app's own: said over the rest.

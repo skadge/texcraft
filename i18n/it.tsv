@@ -1732,7 +1732,7 @@ unit	{n} s	{n} s
 @id	view.text_smaller	Testo più piccolo
 @id	view.text_default	Dimensione predefinita del testo
 @id	view.show_output	Mostra output di compilazione nella cartella
-@id	view.side.ask	Chiedi all'IA
+@id	view.side.ask	Chat con l'IA
 @id	view.side.files	File del progetto
 @id	view.side.hide	Nascondi pannello laterale
 @id	view.side.history	Cronologia
@@ -2934,3 +2934,48 @@ unit	{n} MB	{n} MB
 	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	L'accordo resta in Impostazioni › IA, dove ogni tipo di richiesta può essere di nuovo disattivato.
 	Agree and Send	Accetta e invia
 	Nothing was sent.	Non è stato inviato nulla.
+	AI Chat	Chat con l'IA
+	Chat	Chat
+	Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one.	I tuoi messaggi e la conversazione finora, con il file aperto o ogni file di testo del progetto, e la selezione quando c'è.
+	Edit with AI…	Modifica con l'IA…
+	Text	Testo
+	a paragraph on why the method needs no training data	un paragrafo sul perché il metodo non ha bisogno di dati di addestramento
+	The model answered in the AI Chat panel.	Il modello ha risposto nel pannello Chat con l'IA.
+	The model answered the question.	Il modello ha risposto alla domanda.
+	A new conversation: the last one is gone.	Una nuova conversazione: la precedente non c'è più.
+	AI Settings…	Impostazioni IA…
+	About the whole project	Su tutto il progetto
+	About {file}	Su {file}
+	About {place}	Su {place}
+	Applied: Undo takes it out.	Applicato: Annulla lo toglie.
+	Apply: proposed change in {file}	Applica: modifica proposta in {file}
+	Dismiss: proposed change in {file}	Scarta: modifica proposta in {file}
+	Dismissed: the text is as it was.	Scartata: il testo resta com'era.
+	Ask about the document, or ask for a change	Chiedi del documento, o chiedi una modifica
+	Ask about the document, or ask for a change: the model proposes each change as a suggestion you apply or dismiss. Select text first to ask about it.	Chiedi del documento, o chiedi una modifica: il modello propone ogni modifica come un suggerimento che applichi o scarti. Seleziona prima del testo per chiedere di quello.
+	Check Grammar	Controlla la grammatica
+	Enter sends; Shift+Enter starts a new line.	Invio invia; Maiusc+Invio inizia una nuova riga.
+	Here are the changes.	Ecco le modifiche.
+	Message to the model	Messaggio al modello
+	New Chat	Nuova chat
+	No messages yet	Ancora nessun messaggio
+	Proposed change in {file}	Modifica proposta in {file}
+	Quick actions	Azioni rapide
+	Remove the selection from the message	Togli la selezione dal messaggio
+	Replaces	Sostituisce
+	Start a new conversation	Inizia una nuova conversazione
+	The text changed since: this change no longer fits it.	Il testo è cambiato nel frattempo: questa modifica non vi si adatta più.
+	This selection: {place}	Questa selezione: {place}
+	This suggested change is gone from the Review panel.	Questa modifica suggerita non è più nel pannello Revisione.
+	Whole project	Tutto il progetto
+	With	Con
+	You	Tu
+	AI ({model})	IA ({model})
+	{file}, line {line}	{file}, riga {line}
+	{file}, lines {from}–{to}	{file}, righe {from}–{to}
+@plural	{n} change proposed.|{n} changes proposed.	{n} modifica proposta.|{n} modifiche proposte.
+@plural	The model answered in the AI Chat panel, proposing {n} change: apply or dismiss it there.|The model answered in the AI Chat panel, proposing {n} changes: apply or dismiss each there.	Il modello ha risposto nel pannello Chat con l'IA proponendo {n} modifica: applicala o scartala lì.|Il modello ha risposto nel pannello Chat con l'IA proponendo {n} modifiche: applica o scarta ognuna lì.
+@plural	{n} change it proposed is not offered: the panel says why.|{n} changes it proposed are not offered: the panel says why.	{n} modifica proposta non è offerta: il pannello dice perché.|{n} modifiche proposte non sono offerte: il pannello dice perché.
+@id	edit.ai_edit	Modifica con l'IA…
+	Select the text to edit with AI first.	Seleziona prima il testo da modificare con l'IA.
+	Messages go to {destination} ({model}).	I messaggi vanno a {destination} ({model}).

@@ -31,6 +31,8 @@ const MAX_IMAGES: usize = 200;
 /// What to make.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MakeKind {
+    /// Prose for the document's body.
+    Text,
     Table,
     Equation,
     Tikz,
@@ -38,19 +40,20 @@ pub enum MakeKind {
 }
 
 impl MakeKind {
-    pub const ALL: [MakeKind; 4] = [MakeKind::Table, MakeKind::Equation, MakeKind::Tikz, MakeKind::Figure];
+    pub const ALL: [MakeKind; 5] = [MakeKind::Text, MakeKind::Table, MakeKind::Equation, MakeKind::Tikz, MakeKind::Figure];
 
     /// From `ai.make`'s `kind`.
     pub fn parse(kind: &str) -> Result<Self> {
         Self::ALL
             .into_iter()
             .find(|k| k.id() == kind)
-            .ok_or_else(|| format!("There is no `{kind}` to make: there are table, equation, tikz and figure."))
+            .ok_or_else(|| format!("There is no `{kind}` to make: there are text, table, equation, tikz and figure."))
     }
 
     /// The name `ai.make` takes.
     pub fn id(self) -> &'static str {
         match self {
+            Self::Text => "text",
             Self::Table => "table",
             Self::Equation => "equation",
             Self::Tikz => "tikz",
@@ -60,6 +63,9 @@ impl MakeKind {
 
     fn instruction(self) -> &'static str {
         match self {
+            Self::Text => {
+                "Write text for the document's body: paragraphs of prose, in the document's language, with LaTeX markup only where the text needs it, and no sectioning command unless the description asks for one."
+            }
             Self::Table => "Write a table: a table environment holding a centred tabular, with a \\caption and a \\label.",
             Self::Equation => "Write the equation: an equation environment (align for several lines) with a \\label.",
             Self::Tikz => "Write a diagram drawn with TikZ: a tikzpicture inside a figure environment, with a \\caption and a \\label.",
