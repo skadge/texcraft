@@ -41,6 +41,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.30.0" date="2026-11-28" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.30.0</url>
+      <description>
+        <p>AI Chat, the PDF's page layout, and a clearer Sync button.</p>
+        <ul>
+          <li>AI Chat: a conversation whose proposed changes are suggestions</li>
+          <li>Page thumbnails and two pages, beside the editor or in the PDF's own window</li>
+          <li>Sync with Overleaf, GitLab or GitHub, and what waits in words</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.29.0" date="2026-11-28" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.29.0</url>
       <description>

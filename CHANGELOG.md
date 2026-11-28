@@ -5,6 +5,34 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.30.0 (2026-11-28)
+
+### AI Chat
+
+- The AI panel is a conversation: your messages and the model's replies, the message box at the
+  bottom (Enter sends). With text selected it is about the selection, otherwise about the file or
+  the whole project. The changes the model proposes are suggestions to Apply or Dismiss, each one
+  undoable. Quick Actions beside Send: Clearer, Shorter, More Formal, Fix Grammar and Spelling,
+  Review This Section, Check Grammar.
+- A right-click offers Make with AI… (with Text, to write prose at the caret, first) and, on a
+  selection, Edit with AI…, which opens the chat with it.
+- AI entries were greyed out, without a word, for a kind of request not yet agreed to (a
+  connection from before 0.12.1, or another model chosen): it now asks to agree before it sends,
+  and an entry that cannot run says why (skadge/texcraft#60).
+
+### The PDF
+
+- A Page Layout menu on the PDF's toolbar, beside the editor and in the PDF's own window: page
+  thumbnails, one page or two side by side, kept apart for each place. The current page is framed
+  in the accent colour when more than one is in view. The PDF's own window opens with thumbnails
+  and two pages, and has the main window's frame and buttons (skadge/texcraft#57, #58, #59).
+
+### Sync
+
+- The button says where it syncs, with the service's mark: "Sync with Overleaf", "Sync with
+  GitLab", "Sync with git.example.org". What waits is said beside it ("1 change to send"), and
+  "All changes saved" fades a few seconds after the save (skadge/texcraft#61).
+
 ## 0.29.0 (2026-11-28)
 
 ### Conflicts, passage by passage
