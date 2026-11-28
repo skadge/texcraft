@@ -278,7 +278,10 @@ fn two_pages_and_zooming_out_put_the_pages_side_by_side() {
 
     harness.get_by_label("Fit Width").click();
     settle(&mut harness);
-    harness.get_by_label("Two Pages").click();
+    // Issue #59: the Page Layout menu has the choice.
+    harness.get_by_label("Page Layout").click();
+    settle(&mut harness);
+    harness.get_by_label("Two Pages Side by Side").click();
     settle(&mut harness);
     assert_eq!(preview(&mut harness)["two_pages"], true);
     let (one, two) = (page(&harness, 1), page(&harness, 2));

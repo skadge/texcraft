@@ -83,6 +83,10 @@ pub struct Prefs {
     pub show_tips: bool,
     /// The PDF's pages are dimmed in the dark theme (Settings › Appearance).
     pub dim_pdf: bool,
+    /// The PDF's page layout beside the editor (in the main window), and in its own window: each
+    /// kept apart, so the own window's thumbnails do not follow the PDF back (issue #59).
+    pub pdf_pane: PdfLayout,
+    pub pdf_window: PdfLayout,
     /// The first-steps hint above the editor was dismissed (it shows with the first project).
     pub first_steps_seen: bool,
     /// The kinds of build message hidden in every project (Hide Messages Like This).
@@ -108,6 +112,21 @@ pub struct Prefs {
     pub new_project_place: Option<String>,
     /// The daily update check, and when it last answered.
     pub updates: texcraft_engine::update::Saved,
+}
+
+/// How the PDF's pages are laid out: the thumbnails beside them, and two pages side by side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PdfLayout {
+    pub thumbnails: bool,
+    pub two_pages: bool,
+}
+
+impl PdfLayout {
+    /// Beside the editor, where room is short: one page across, no thumbnails.
+    pub const PANE: Self = Self { thumbnails: false, two_pages: false };
+    /// In its own window: the thumbnails and two pages side by side (issue #57).
+    pub const WINDOW: Self = Self { thumbnails: true, two_pages: true };
 }
 
 /// The name and key a person's comments carry (docs/collaboration-roadmap.md, R1). No accounts:
@@ -173,6 +192,8 @@ impl Default for Prefs {
             ai_instructions: Vec::new(),
             show_tips: true,
             dim_pdf: false,
+            pdf_pane: PdfLayout::PANE,
+            pdf_window: PdfLayout::WINDOW,
             first_steps_seen: false,
             clone_folder: None,
             git_hosts: Vec::new(),

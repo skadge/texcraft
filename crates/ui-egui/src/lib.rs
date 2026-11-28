@@ -468,6 +468,7 @@ impl App {
             token_replace: None,
             package_question: None,
         };
+        app.apply_pdf_layout();
         app.remember_project();
         app
     }
@@ -497,6 +498,36 @@ impl App {
     /// The tokens in use (the theme and the accent chosen).
     pub fn tokens(&self) -> &Tokens {
         &self.tokens
+    }
+
+    /// The PDF's page layout where it is now: in its own window, or beside the editor.
+    pub(crate) fn pdf_layout(&self) -> prefs::PdfLayout {
+        if self.view.pdf_window { self.prefs.pdf_window } else { self.prefs.pdf_pane }
+    }
+
+    /// Sets the PDF's page layout where it is now, kept with the preferences.
+    pub(crate) fn set_pdf_layout(&mut self, layout: prefs::PdfLayout) {
+        if self.pdf_layout() != layout {
+            if self.view.pdf_window {
+                self.prefs.pdf_window = layout;
+            } else {
+                self.prefs.pdf_pane = layout;
+            }
+            self.prefs_changed = true;
+        }
+        self.apply_pdf_layout();
+    }
+
+    /// Puts the PDF in its own window, or back in the main one, with that place's page layout.
+    pub(crate) fn set_pdf_window(&mut self, on: bool) {
+        self.view.pdf_window = on;
+        self.apply_pdf_layout();
+    }
+
+    fn apply_pdf_layout(&mut self) {
+        let layout = self.pdf_layout();
+        self.pdf.set_thumbnails(layout.thumbnails);
+        self.pdf.set_two_pages(layout.two_pages);
     }
 
     /// Whether the app draws the window's frame: its controls, moving and resizing.

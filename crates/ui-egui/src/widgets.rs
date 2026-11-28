@@ -50,6 +50,27 @@ pub fn icon_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, enabled: bo
     r.on_hover_text(label)
 }
 
+/// An icon button that opens a menu: the icon, and a small chevron after it that says so. `label`
+/// is its tooltip and accessible name.
+pub fn icon_menu_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str) -> Response {
+    let side = t.toolbar_height - 2.0 * t.unit;
+    let chevron = t.icon_size - 4.0;
+    let (rect, r) = ui.allocate_exact_size(vec2(side + chevron, side), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    if ui.is_rect_visible(rect) {
+        let fill = state_fill(t, &r, t.frame);
+        if fill != t.frame {
+            ui.painter().rect_filled(rect, t.corner(), fill);
+        }
+        let color = if r.hovered() { t.text } else { t.text_muted };
+        icons::paint(ui, Rect::from_min_size(rect.min, Vec2::splat(side)), icon, t.icon_size, color);
+        let at = Rect::from_center_size(egui::pos2(rect.right() - chevron / 2.0 - 1.0, rect.center().y), Vec2::splat(chevron));
+        icons::paint(ui, at, "chevron-down", chevron, t.text_muted);
+        focus_ring(ui, t, &r, rect, t.corner());
+    }
+    r.on_hover_text(label)
+}
+
 /// A square icon button that stays highlighted while `on`.
 pub fn icon_toggle(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, on: bool) -> Response {
     let side = t.toolbar_height - 2.0 * t.unit;

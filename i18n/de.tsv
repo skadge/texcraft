@@ -2925,3 +2925,8 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… downloading the LaTeX package {name}	Die Satz-Engine wird vorbereitet… das LaTeX-Paket {name} wird heruntergeladen
 	Preparing the typesetting engine… building the pdfLaTeX format	Die Satz-Engine wird vorbereitet… das pdfLaTeX-Format wird erstellt
 	Preparing the typesetting engine… building the LaTeX format	Die Satz-Engine wird vorbereitet… das LaTeX-Format wird erstellt
+	Page Layout	Seitenlayout
+	In the PDF's own window	Im eigenen Fenster der PDF
+	Beside the editor	Neben dem Editor
+	One Page	Eine Seite
+	Two Pages Side by Side	Zwei Seiten nebeneinander
