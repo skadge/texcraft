@@ -231,7 +231,7 @@ pub struct Swatch<'a> {
 /// Space or Enter chooses. A gap follows the first `lead` swatches. Returns the index chosen.
 pub fn swatches(ui: &mut Ui, t: &Tokens, id: &str, items: &[Swatch<'_>], selected: usize, lead: usize) -> Option<usize> {
     let d = 6.0 * t.unit;
-    let pad = 2.0 * t.unit;
+    let pad = 1.5 * t.unit;
     let caption_h = if items.iter().any(|s| s.caption.is_some()) { t.small_size + t.unit } else { 0.0 };
     let mut chosen = None;
     let mut responses = Vec::with_capacity(items.len());
