@@ -5,6 +5,21 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.27.1 (2026-11-28)
+
+### Files changed outside TeXCraft (desktop)
+
+- **A save no longer overwrites a file changed outside TeXCraft.** Every save wrote every file
+  of the project, so an edit made meanwhile by another program (an editor, an agent, a git
+  command) was lost at the next automatic save, in any file. A save now writes only the files
+  TeXCraft changed, and never one that changed outside since TeXCraft last read or wrote it.
+- Changes made outside are noticed while the project is open: a file with no unsaved edits is
+  reloaded in place, the caret and the lines on screen staying where they were, and Undo still
+  undoes only your own edits; with unsaved edits, the two are merged word by word (a version of
+  yours is made first); when both changed the same words, a bar above the editor offers Keep Mine,
+  Take Theirs or Show Both, and the side not kept stays in a version. Files added or deleted
+  outside join or leave the project.
+
 ## 0.27.0 (2026-11-28)
 
 ### Web
