@@ -214,6 +214,8 @@ fn folder_of(path: &ProjectPath) -> &str {
 
 enum Action {
     Open(ProjectPath),
+    /// A file in conflict: its conflict view.
+    OpenConflict(ProjectPath),
     InsertImage(ProjectPath),
     SetMain(ProjectPath),
     Rename(ProjectPath),
@@ -259,6 +261,7 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         Some(Action::Open(p)) => {
             app.run("file.open", json!({"path": p.as_str()}));
         }
+        Some(Action::OpenConflict(p)) => crate::conflicts::open(app, &p),
         Some(Action::InsertImage(p)) => crate::editor::insert_image(app, &p, None),
         Some(Action::SetMain(p)) => {
             app.run("file.set_main", json!({"path": p.as_str()}));
@@ -354,14 +357,16 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
     let current = app.session.current();
     for path in &node.files {
         let is_main = main == Some(path);
+        // A file in conflict says so, in words and with its icon.
+        let conflict = app.session.conflict(path).is_some();
         let row = Row {
             depth,
-            icon: file_icon(path),
+            icon: if conflict { "triangle-exclamation-point" } else { file_icon(path) },
             label: path.file_name(),
             selected: current == Some(path),
             disclosure: None,
-            tag: is_main.then(|| tl!("main")),
-            icon_color: is_main.then_some(t.accent),
+            tag: if conflict { Some(tl!("in conflict")) } else { is_main.then(|| tl!("main")) },
+            icon_color: if conflict { Some(t.warning) } else { is_main.then_some(t.accent) },
             muted: false,
         };
         let image = texcraft_engine::cmd::is_image(path);
@@ -379,13 +384,19 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             drag_label(ui, &t, row.icon, path.file_name());
         }
         let comments = crate::review::open_in(app, path);
+        let mut described = Vec::new();
+        if conflict {
+            described.push(tl!("In conflict").to_owned());
+        }
         if comments > 0 {
             widgets::badge(ui, &t, egui::pos2(r.rect.right() - 4.0 * t.unit, r.rect.center().y), comments, t.text_muted);
-            let said = crate::i18n::trn(comments, "{n} open comment", "{n} open comments");
-            ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(said));
+            described.push(crate::i18n::trn(comments, "{n} open comment", "{n} open comments"));
+        }
+        if !described.is_empty() {
+            ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(described.join(", ")));
         }
         if r.clicked() {
-            *action = Some(Action::Open(path.clone()));
+            *action = Some(if conflict { Action::OpenConflict(path.clone()) } else { Action::Open(path.clone()) });
         }
         context_menu(ui, &r, |ui| {
             if crate::top_bar::item(ui, &t, Some("file-text"), tl!("Open"), None, Ok(())) {

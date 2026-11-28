@@ -14,16 +14,16 @@ use texcraft_engine::project::ProjectPath;
 
 type R = Result<(), Box<dyn std::error::Error>>;
 
-const TOKEN: &str = "ghp-engine-git-test";
+pub(super) const TOKEN: &str = "ghp-engine-git-test";
 
-fn temp(name: &str) -> std::io::Result<PathBuf> {
+pub(super) fn temp(name: &str) -> std::io::Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!("texcraft-it-{}-git-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
 }
 
-fn session(fake: &Fake, server: &Server) -> Session {
+pub(super) fn session(fake: &Fake, server: &Server) -> Session {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     let fake = fake.clone();
     s.set_forge_transport(move || fake.transport());
@@ -32,21 +32,21 @@ fn session(fake: &Fake, server: &Server) -> Session {
     s
 }
 
-fn write(s: &mut Session, path: &str, text: &str) -> Result<Value, String> {
+pub(super) fn write(s: &mut Session, path: &str, text: &str) -> Result<Value, String> {
     s.execute("file.write", &json!({"path": path, "text": text}))
 }
 
-fn text(s: &Session, path: &str) -> Option<String> {
+pub(super) fn text(s: &Session, path: &str) -> Option<String> {
     let path = ProjectPath::new(path).ok()?;
     s.project().text(&path).ok().map(str::to_owned)
 }
 
-fn head(s: &mut Session) -> Result<String, String> {
+pub(super) fn head(s: &mut Session) -> Result<String, String> {
     s.execute("history.status", &json!({}))?["head"].as_str().map(str::to_owned).ok_or_else(|| "no head".to_owned())
 }
 
 /// A server whose pushes need GitHub's token as basic authentication, over a new bare repository.
-fn server(dir: &Path) -> Result<Server, String> {
+pub(super) fn server(dir: &Path) -> Result<Server, String> {
     let bare = dir.join("server.git");
     std::fs::create_dir_all(&bare).map_err(|e| e.to_string())?;
     let out = bare_init(&bare)?;
@@ -285,7 +285,7 @@ fn in_the_browser_saving_to_gitlab_commits_the_files_and_links_the_project() -> 
 }
 
 /// A clone of `a_dir` (a project pushed to `server`) opened in a new session.
-fn clone_of(a_dir: &Path, b_dir: &Path, fake: &Fake, server: &Server) -> Result<Session, Box<dyn std::error::Error>> {
+pub(super) fn clone_of(a_dir: &Path, b_dir: &Path, fake: &Fake, server: &Server) -> Result<Session, Box<dyn std::error::Error>> {
     copy(a_dir, b_dir)?;
     let mut b = session(fake, server);
     b.execute("project.open", &json!({"path": b_dir.display().to_string()}))?;

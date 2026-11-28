@@ -96,8 +96,16 @@ What it does:
     lists the files (`conflicts`, with why) until a pull or commit gets through.
 - **Conflicts** are settled per file with `resolve: {path: "mine" | "theirs"}` on a pull or a
   commit: keep mine commits the project's version over the branch's, take theirs drops the change
-  made here. The commit dialog lists the files in conflict with Keep mine and Take theirs for each;
-  a pull that finds conflicts opens the same choices. No conflict markers in the editor.
+  made here. The commit dialog lists the files in conflict with Keep mine and Take theirs for each.
+  No conflict markers in the editor. Since C12's step 2 (docs/design/conflicts.md), a text file in
+  conflict is also settled **passage by passage**: the refusal carries its base and the branch's
+  version (`Conflict::sides`), the session makes a file in conflict of it (`conflict.list`), and
+  settling every passage (`conflict.resolve`) makes the project's text the merge and records
+  `Choice::Merged(blob)` for the next pull or commit: the project's version is kept while the
+  branch still has that blob, and a newer one is merged into it with that blob as the base. A
+  Sync or Update that finds conflicts opens the conflict view (the dialog only for files that
+  cannot be compared, binary or deleted on a side). A git remote's pull does the same
+  (`History::merge_sides`, `Side::Merged`).
 - **A new branch with a merge request** (`forge.commit {message, new_branch}`; the commit dialog's
   "Commit to a new branch and open a merge request"): the changes since the base are committed to a
   new branch started from the base (`POST …/repository/commits` with `start_sha`, so no merge is
@@ -612,5 +620,5 @@ asking first) removes the remote, its tracking refs and the upstream, or the bro
 ## Step 6: more
 
 - Files over the limits fetched when the engine reads them; a diff of the changes before
-  committing; conflict markers or a side-by-side view to merge a file by hand.
+  committing.
 - Several branches of a folder: switching, and pushing a new one.

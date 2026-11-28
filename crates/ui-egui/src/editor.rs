@@ -266,8 +266,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         tabs(app, ui);
         widgets::hairline(ui, &t);
-        crate::outside::bars(app, ui);
+        crate::conflicts::bars(app, ui);
         let current = app.session.current().cloned();
+        let in_view = current.as_ref().is_some_and(|p| crate::conflicts::shows(app, p));
         if send_edits(app) {
             app.view.last_edit = Some(ui.ctx().input(|i| i.time));
         }
@@ -278,7 +279,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         let is_text = current.as_ref().is_some_and(|p| matches!(app.session.project().get(p), Some(Contents::Text(_))));
         let as_image = current.as_ref().is_some_and(|p| crate::figure_view::is_svg(p) && !app.figure.as_text.contains(p));
         let formatted = current.as_ref().is_some_and(|p| app.editor.formatted.shows(p));
-        if is_text && !as_image {
+        if is_text && !as_image && !in_view {
             toolbar(app, ui);
             widgets::hairline(ui, &t);
             if app.editor.suggest && !formatted {
@@ -288,6 +289,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             crate::find_bar::show(app, ui);
         }
         match current {
+            // The file in conflict, passage by passage, whatever the editor's mode.
+            Some(path) if in_view => crate::conflicts::show(app, ui, &path),
             None => empty(ui, &t, "file-text", tl!("No file is open"), tl!("Choose a file in the project files to edit it.")),
             Some(path) if crate::figure_view::is_svg(&path) && !app.figure.as_text.contains(&path) => crate::figure_view::show(app, ui, &path),
             Some(path) if !is_text && crate::figure_view::is_figure(&path) => crate::figure_view::show(app, ui, &path),
@@ -422,6 +425,16 @@ fn wrap_for(id: &str) -> Option<Wrap> {
 /// Runs an `edit.*` command with its parameters: `{key}` for a citation or a cross-reference, `{url,
 /// text?}` for a link, `{text}` for a footnote, `{latex}` for a formula, `{image}` for a figure.
 pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> bool {
+    // Undo and Redo in the conflict view take back and make again its choices.
+    if let Some(path) = app.session.current().cloned()
+        && crate::conflicts::shows(app, &path)
+    {
+        match id {
+            "edit.undo" | "edit.redo" => crate::conflicts::undo(app, id == "edit.redo"),
+            _ => app.view.status = Some((tl!("Settle the conflicts first, or go back to the text.").to_owned(), true)),
+        }
+        return true;
+    }
     let shown_text = app.session.current().is_some_and(|p| matches!(app.session.project().get(p), Some(Contents::Text(_))));
     if !shown_text {
         return false;

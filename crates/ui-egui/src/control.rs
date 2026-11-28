@@ -95,6 +95,8 @@ impl App {
             "narrow": self.view.narrow,
             "pane": if self.view.pane == crate::Pane::Pdf { "pdf" } else { "source" },
             "dialog": dialog,
+            // The conflict view: the file it shows and its current passage (from 1).
+            "conflict_view": crate::conflicts::state(self),
             "theme": if self.tokens.scheme == crate::theme::Scheme::Dark { "dark" } else { "light" },
             // The accent chosen (`view.accent`), the colour in use, and the desktop's.
             "accent": {

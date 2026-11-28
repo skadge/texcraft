@@ -107,8 +107,8 @@ Agents settle a conflict with `file.resolve_outside {path, keep: "mine" | "their
 `project.check_outside` answers what it took in and what is in conflict, and `project.inspect`
 lists the files in conflict.
 
-The state of a conflict holds the passages the merge found (`texcraft_forge::merge::Passage`), so
-C12's next step, settling a conflict passage by passage, plugs in where Show Both is.
+The bar also offers Choose Passage by Passage: the conflict view of docs/design/conflicts.md,
+which settles the file passage by passage with the same model as a Sync's conflicts.
 
 ## Agents and builds
 

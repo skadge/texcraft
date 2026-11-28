@@ -163,6 +163,39 @@ impl Disk {
         }
     }
 
+    /// The files in conflict, each with the folder's file (none: deleted there).
+    pub(crate) fn conflict_sides(&self) -> impl Iterator<Item = (&ProjectPath, Option<&Contents>)> {
+        self.conflicts.iter().map(|(p, c)| (p, c.theirs.as_ref()))
+    }
+
+    /// The baseline's text of `path`, the base of a merge.
+    pub(crate) fn base_text(&self, path: &ProjectPath) -> Option<String> {
+        self.files.get(path).and_then(|b| b.text.clone())
+    }
+
+    pub(crate) fn base(&self, path: &ProjectPath) -> Option<Base> {
+        self.files.get(path).cloned()
+    }
+
+    /// `path`'s conflict is settled (passage by passage).
+    pub(crate) fn settled(&mut self, path: &ProjectPath) {
+        self.conflicts.remove(path);
+    }
+
+    /// `path` in conflict again, as before it was settled: its baseline `base`, the folder's file
+    /// `theirs`.
+    pub(crate) fn reopen(&mut self, path: &ProjectPath, base: Option<Base>, theirs: Option<Contents>, passages: Vec<Passage>) {
+        match base {
+            Some(base) => {
+                self.files.insert(path.clone(), base);
+            }
+            None => {
+                self.files.remove(path);
+            }
+        }
+        self.conflicts.insert(path.clone(), Conflict { theirs, passages });
+    }
+
     pub(crate) fn in_conflict(&self, path: &ProjectPath) -> bool {
         self.conflicts.contains_key(path)
     }
@@ -564,6 +597,7 @@ impl Session {
             }
         }
         self.disk.conflicts.remove(path);
+        self.conflicts_settled_outside(path);
         Ok(result)
     }
 }

@@ -411,7 +411,7 @@ fn start_pull(s: &mut Session, p: &Value, sync: Option<Box<Syncing>>) -> Result<
     let h = history(s)?;
     allowed(s, h, Access::Write)?;
     let target = target(s, p, false)?;
-    let choices = super::super::forge::choices(p)?;
+    let choices = s.choices_with_settled(super::super::forge::choices(p)?);
     check_committed(s, "a pull changes the files on disk")?;
     let h = history(s)?;
     let tips: Vec<String> = [h.head()?, h.ref_id(&format!("refs/remotes/{}/{}", target.remote, target.branch))?].into_iter().flatten().collect();
@@ -531,6 +531,7 @@ pub(super) fn fetched(
                 choices.get(path).map(|c| match c {
                     texcraft_forge::Choice::Mine => texcraft_history::Side::Ours,
                     texcraft_forge::Choice::Theirs => texcraft_history::Side::Theirs,
+                    texcraft_forge::Choice::Merged(id) => texcraft_history::Side::Merged(id.clone()),
                 })
             };
             match h.merge_choosing(&tip, &message, author.as_ref(), now, &merge, &choose)? {
@@ -541,8 +542,25 @@ pub(super) fn fetched(
                 }
                 Merged::Conflicts(files) => {
                     let list: Vec<String> = files.iter().map(|(p, why)| format!("{p} ({why})")).collect();
-                    let conflicts =
-                        files.iter().map(|(path, why)| texcraft_forge::Conflict { path: path.clone(), kind: conflict_kind(why) }).collect();
+                    let conflicts: Vec<texcraft_forge::Conflict> = files
+                        .iter()
+                        .map(|(path, why)| {
+                            let kind = conflict_kind(why);
+                            let sides = match kind {
+                                texcraft_forge::ConflictKind::Overlap | texcraft_forge::ConflictKind::AddedBoth => match h.merge_sides(&tip, path) {
+                                    Ok(texcraft_history::MergeSides { base, theirs: Some((theirs, theirs_id)) }) => {
+                                        Some(texcraft_forge::Sides { base, theirs, theirs_id })
+                                    }
+                                    _ => None,
+                                },
+                                _ => None,
+                            };
+                            texcraft_forge::Conflict { path: path.clone(), kind, sides }
+                        })
+                        .collect();
+                    let url = h.remotes().ok().and_then(|r| r.into_iter().find(|r| r.name == remote)).map(|r| r.url).unwrap_or_default();
+                    let source = crate::conflicts::Source::Remote { service: remote_service(&url), place: format!("{remote}/{branch}") };
+                    s.remote_conflicts(&conflicts, &source);
                     s.forge_problem = Some(super::super::forge::Problem::Conflicts(conflicts));
                     return Err(format!(
                         "The remote's branch {branch} and this project changed the same files in ways that do not merge: {}. Nothing was changed: choose which version of each to keep, then try again.",
@@ -562,7 +580,20 @@ pub(super) fn fetched(
     result["changed"] = json!(changed.iter().map(|(p, k)| json!({"path": p, "change": k.as_str()})).collect::<Vec<_>>());
     apply(s, &changed)?;
     s.forge_problem = None;
+    s.remote_done();
     Ok(result)
+}
+
+/// The service a remote's address is on, when it is a known one.
+fn remote_service(url: &str) -> Option<&'static str> {
+    if super::hosting(url).is_some() {
+        return Some("overleaf");
+    }
+    match super::remote_host(url).as_deref() {
+        Some("github.com") => Some("github"),
+        Some("gitlab.com") => Some("gitlab"),
+        _ => None,
+    }
 }
 
 /// A conflict's reason, as the merge words it, as the forges' conflicts have it.

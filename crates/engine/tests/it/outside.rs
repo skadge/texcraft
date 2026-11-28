@@ -79,7 +79,7 @@ fn text(s: &Session, file: &str) -> String {
 
 /// Looks at the folder until nothing is settling any more (at most a few looks): a change is taken
 /// in at the second look that sees it the same.
-fn settle(s: &mut Session) -> Result<serde_json::Value, String> {
+pub(super) fn settle(s: &mut Session) -> Result<serde_json::Value, String> {
     let mut all = json!({"reloaded": [], "merged": [], "conflicts": [], "added": [], "deleted": []});
     for _ in 0..5 {
         let done = s.execute("project.check_outside", &json!({}))?;
@@ -96,13 +96,13 @@ fn settle(s: &mut Session) -> Result<serde_json::Value, String> {
 }
 
 /// Whether some version of the project holds `file` as `want`.
-fn a_version_holds(s: &mut Session, file: &str, want: &str) -> bool {
+pub(super) fn a_version_holds(s: &mut Session, file: &str, want: &str) -> bool {
     let Ok(list) = s.execute("history.list", &json!({"limit": 200})) else { return false };
     let ids: Vec<String> = list["commits"].as_array().into_iter().flatten().filter_map(|c| c["id"].as_str().map(str::to_owned)).collect();
     ids.iter().any(|id| s.execute("history.show", &json!({"commit": id, "path": file})).is_ok_and(|v| v["text"] == want))
 }
 
-fn paragraphs(first: &str, third: &str) -> String {
+pub(super) fn paragraphs(first: &str, third: &str) -> String {
     format!("{first} is the first paragraph.\n\nThe second one stays.\n\n{third} is the third paragraph.\n")
 }
 

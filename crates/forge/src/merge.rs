@@ -67,39 +67,127 @@ pub fn merge3(base: &[u8], ours: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
 
 /// `base` merged with the changes `ours` and `theirs` made to it, or the passages in conflict.
 pub fn merge_text(base: &[u8], ours: &[u8], theirs: &[u8]) -> Merge {
+    let Some(pieces) = merge_pieces(base, ours, theirs) else { return Merge::NotText };
+    let mut out = String::new();
+    let mut conflicts = Vec::new();
+    for piece in pieces {
+        match piece {
+            Piece::Same(text) => out.push_str(&text),
+            Piece::Conflict(p) => conflicts.push(p),
+        }
+    }
+    if conflicts.is_empty() { Merge::Clean(out.into_bytes()) } else { Merge::Conflicts(conflicts) }
+}
+
+/// A part of a merge ([`merge_pieces`]): text both sides agree on, or a passage in conflict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    /// The merged text: unchanged, changed by one side, or the same way by both.
+    Same(String),
+    Conflict(Passage),
+}
+
+/// The whole merge of `base`, `ours` and `theirs`, in the order of the file: the merged text
+/// between the passages in conflict, and the passages. Put together with each passage as ours
+/// has it, it is ours with theirs' other changes in it; with none, it is [`merge_text`]'s clean
+/// file. None when a side is not text.
+pub fn merge_pieces(base: &[u8], ours: &[u8], theirs: &[u8]) -> Option<Vec<Piece>> {
     let (Ok(base), Ok(ours), Ok(theirs)) = (std::str::from_utf8(base), std::str::from_utf8(ours), std::str::from_utf8(theirs)) else {
-        return Merge::NotText;
+        return None;
     };
     if [base, ours, theirs].iter().any(|t| t.contains('\0')) {
-        return Merge::NotText;
+        return None;
     }
     let texts = [base, ours, theirs];
     let [b, o, t] = texts.map(lines);
     let [bk, ok, tk] = [&b, &o, &t].map(|l| l.iter().map(key).collect::<Vec<_>>());
     let [bs, os, ts] = [&b, &o, &t].map(|l| starts(l));
     let ending = ending(ours);
-    let mut out = String::with_capacity(ours.len().max(theirs.len()));
-    let mut conflicts = Vec::new();
+    let mut out = Pieces::default();
     for c in chunks(&bk, &ok, &tk, &line_matches(&bk, &ok), &line_matches(&bk, &tk)) {
         let spans = [bs[c.base.start]..bs[c.base.end], os[c.ours.start]..os[c.ours.end], ts[c.theirs.start]..ts[c.theirs.end]];
         match c.take {
-            Take::Ours => out.push_str(&ours[spans[1].clone()]),
-            Take::Theirs => t[c.theirs].iter().for_each(|line| push_line(&mut out, line, ending)),
+            Take::Ours => out.text(&ours[spans[1].clone()]),
+            Take::Theirs => t[c.theirs].iter().for_each(|line| push_line(out.buffer(), line, ending)),
             Take::Conflict => {
                 let [sb, so, st] = [0, 1, 2].map(|i| &texts[i][spans[i].clone()]);
-                match merge_words(sb, so, st, ending) {
-                    Ok(merged) => out.push_str(&merged),
-                    Err(within) => {
-                        for ranges in within {
+                for part in merge_words(sb, so, st, ending) {
+                    match part {
+                        Word::Text(text) => out.text(&text),
+                        Word::Conflict(ranges) => {
                             let ranges: [Range<usize>; 3] = [0, 1, 2].map(|i| spans[i].start + ranges[i].start..spans[i].start + ranges[i].end);
-                            conflicts.push(passage(texts, ranges));
+                            out.conflict(passage(texts, ranges));
                         }
                     }
                 }
             }
         }
     }
-    if conflicts.is_empty() { Merge::Clean(out.into_bytes()) } else { Merge::Conflicts(conflicts) }
+    Some(out.done())
+}
+
+/// The two texts compared by line, for a file with no base (added on both sides): the lines they
+/// share, and each place they differ as a passage whose base is empty. Ours' line endings.
+pub fn two_way_pieces(ours: &str, theirs: &str) -> Vec<Piece> {
+    let (o, t) = (lines(ours), lines(theirs));
+    let (ok, tk) = (o.iter().map(key).collect::<Vec<_>>(), t.iter().map(key).collect::<Vec<_>>());
+    let (os, ts) = (starts(&o), starts(&t));
+    let mut out = Pieces::default();
+    for op in capture_diff_slices(Algorithm::Myers, &ok, &tk) {
+        let (tag, ro, rt) = op.as_tag_tuple();
+        let (so, st) = (os[ro.start]..os[ro.end], ts[rt.start]..ts[rt.end]);
+        if tag == similar::DiffTag::Equal {
+            out.text(&ours[so]);
+        } else {
+            out.conflict(Passage {
+                base: 0..0,
+                base_text: String::new(),
+                ours_text: ours[so.clone()].to_owned(),
+                theirs_text: theirs[st.clone()].to_owned(),
+                ours: so,
+                theirs: st,
+            });
+        }
+    }
+    out.done()
+}
+
+/// Pieces being put together, neighbouring texts joined.
+#[derive(Default)]
+struct Pieces {
+    done: Vec<Piece>,
+    text: String,
+}
+
+impl Pieces {
+    fn buffer(&mut self) -> &mut String {
+        &mut self.text
+    }
+
+    fn text(&mut self, text: &str) {
+        self.text.push_str(text);
+    }
+
+    fn conflict(&mut self, p: Passage) {
+        if !self.text.is_empty() {
+            self.done.push(Piece::Same(std::mem::take(&mut self.text)));
+        }
+        self.done.push(Piece::Conflict(p));
+    }
+
+    fn done(mut self) -> Vec<Piece> {
+        if !self.text.is_empty() {
+            self.done.push(Piece::Same(self.text));
+        }
+        self.done
+    }
+}
+
+/// A part of a passage both sides changed, merged token by token: merged text, or where it still
+/// conflicts (byte ranges within base, ours and theirs).
+enum Word {
+    Text(String),
+    Conflict([Range<usize>; 3]),
 }
 
 fn passage(texts: [&str; 3], [base, ours, theirs]: [Range<usize>; 3]) -> Passage {
@@ -113,12 +201,12 @@ fn passage(texts: [&str; 3], [base, ours, theirs]: [Range<usize>; 3]) -> Passage
     }
 }
 
-/// A passage both sides changed, merged token by token, or where it still conflicts (byte
-/// ranges within base, ours and theirs).
-fn merge_words(base: &str, ours: &str, theirs: &str, ending: Option<&str>) -> Result<String, Vec<[Range<usize>; 3]>> {
-    let whole = || vec![[0..base.len(), 0..ours.len(), 0..theirs.len()]];
+/// A passage both sides changed, merged token by token, in order: the merged text and where it
+/// still conflicts. Too large or too changed a passage is one conflict, whole.
+fn merge_words(base: &str, ours: &str, theirs: &str, ending: Option<&str>) -> Vec<Word> {
+    let whole = || vec![Word::Conflict([0..base.len(), 0..ours.len(), 0..theirs.len()])];
     if [base, ours, theirs].iter().any(|t| t.len() > MAX_PASSAGE) {
-        return Err(whole());
+        return whole();
     }
     let texts = [base, ours, theirs];
     let bounds = texts.map(words::bounds);
@@ -136,26 +224,34 @@ fn merge_words(base: &str, ours: &str, theirs: &str, ending: Option<&str>) -> Re
             .collect::<Vec<u32>>()
     });
     let (Some(in_ours), Some(in_theirs)) = (diff::matches(&b, &o, MAX_EDITS), diff::matches(&b, &t, MAX_EDITS)) else {
-        return Err(whole());
+        return whole();
     };
     let span = |side: usize, r: &Range<usize>| bounds[side][r.start]..bounds[side][r.end];
-    let mut out = String::with_capacity(ours.len().max(theirs.len()));
-    let mut conflicts = Vec::new();
+    let mut out = Vec::new();
+    let mut text = String::new();
     for c in chunks(&b, &o, &t, &in_ours, &in_theirs) {
         match c.take {
-            Take::Ours => out.push_str(&ours[span(1, &c.ours)]),
+            Take::Ours => text.push_str(&ours[span(1, &c.ours)]),
             Take::Theirs => {
                 for i in c.theirs {
                     match (token(2, i), ending) {
-                        (tok, Some(ending)) if words::is_line_end(tok) => out.push_str(ending),
-                        (tok, _) => out.push_str(tok),
+                        (tok, Some(ending)) if words::is_line_end(tok) => text.push_str(ending),
+                        (tok, _) => text.push_str(tok),
                     }
                 }
             }
-            Take::Conflict => conflicts.push([span(0, &c.base), span(1, &c.ours), span(2, &c.theirs)]),
+            Take::Conflict => {
+                if !text.is_empty() {
+                    out.push(Word::Text(std::mem::take(&mut text)));
+                }
+                out.push(Word::Conflict([span(0, &c.base), span(1, &c.ours), span(2, &c.theirs)]));
+            }
         }
     }
-    if conflicts.is_empty() { Ok(out) } else { Err(conflicts) }
+    if !text.is_empty() {
+        out.push(Word::Text(text));
+    }
+    out
 }
 
 /// Which side a chunk of the merge is taken from.

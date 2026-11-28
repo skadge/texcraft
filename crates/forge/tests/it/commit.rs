@@ -1,7 +1,7 @@
 //! What changed since the base, and committing it back as one commit.
 
 use serde_json::Value;
-use texcraft_forge::{ChangeKind, Choices, Conflict, ConflictKind, Error, Loaded, changes, commit, open};
+use texcraft_forge::{ChangeKind, Choices, ConflictKind, Error, Loaded, changes, commit, open};
 
 use crate::{block_on, client, paper, papers};
 
@@ -116,14 +116,12 @@ fn overlapping_changes_on_the_branch_refuse_the_commit() {
         let head = fake.head("main");
         set(&mut files, "main.tex", b"mine\n");
         let err = block_on(commit(&client(&fake).unwrap(), &link, &files, "Mine", &Choices::new())).unwrap_err();
-        assert_eq!(
-            err,
-            Error::Conflict {
-                forge: fake.address().service,
-                branch: "main".to_owned(),
-                files: vec![Conflict { path: "main.tex".to_owned(), kind: ConflictKind::Overlap }]
-            }
-        );
+        let Error::Conflict { forge, branch, files: conflicts } = err else { panic!("not a conflict: {err:?}") };
+        assert_eq!((forge, branch.as_str()), (fake.address().service, "main"));
+        let kinds: Vec<(&str, ConflictKind)> = conflicts.iter().map(|c| (c.path.as_str(), c.kind)).collect();
+        assert_eq!(kinds, [("main.tex", ConflictKind::Overlap)]);
+        // With both sides, to settle it passage by passage.
+        assert!(conflicts[0].sides.as_ref().is_some_and(|s| s.theirs == b"theirs\n"), "{conflicts:?}");
         assert_eq!(fake.head("main"), head, "something was committed");
     }
 }

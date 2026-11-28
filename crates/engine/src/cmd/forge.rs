@@ -408,7 +408,7 @@ fn commit(s: &mut Session, p: &Value) -> Result<Value> {
             grant.service.name()
         ));
     }
-    let choices = choices(p)?;
+    let choices = s.choices_with_settled(choices(p)?);
     let new_branch = p.get("new_branch").and_then(Value::as_str).map(str::trim).map(str::to_owned);
     if let Some(name) = &new_branch {
         texcraft_forge::check_branch_name(name).map_err(|e| e.to_string())?;
@@ -453,7 +453,7 @@ pub(super) fn run_commit(s: &mut Session, p: &Value) -> Result<Value> {
 fn pull(s: &mut Session, p: &Value) -> Result<Value> {
     let link = s.forge.clone().ok_or("This project was not opened from GitLab or GitHub.")?;
     let key = key_for(s, p, &link.address)?;
-    let choices = choices(p)?;
+    let choices = s.choices_with_settled(choices(p)?);
     let files = s.forge_files(false)?;
     let (connect, sent, snapshot) = (s.forge_transport.clone(), key.clone(), files.clone());
     let (clients, slot) = (s.forge_auth_clients(), Renewed::default());
@@ -547,6 +547,7 @@ fn keep_link(s: &mut Session, link: Link) -> Result<()> {
 /// The branch's new commits taken in.
 fn pulled(s: &mut Session, done: Pulled, key: Key, files: &[(String, Vec<u8>)]) -> Result<Value> {
     s.keep_key(&done.link.address.instance, key);
+    s.remote_done();
     let TakenIn { taken, removed, kept } = take_in(s, &done.updates, files)?;
     let result = json!({
         "operation": "pull",
@@ -565,6 +566,7 @@ fn pulled(s: &mut Session, done: Pulled, key: Key, files: &[(String, Vec<u8>)]) 
 /// The commit made: the link moves to it, and what others committed meanwhile is taken in.
 fn committed(s: &mut Session, done: Committed, key: Key, files: &[(String, Vec<u8>)]) -> Result<Value> {
     s.keep_key(&done.link.address.instance, key);
+    s.remote_done();
     let TakenIn { taken, removed, kept } = take_in(s, &done.updates, files)?;
     let web_url = done.link.web_url.clone();
     let changes: Vec<Value> = done.changes.iter().map(change_json).collect();
@@ -662,7 +664,11 @@ impl Session {
     /// Keeps what the interface offers for `e` and puts it in words.
     pub(crate) fn forge_failed(&mut self, e: texcraft_forge::Error) -> String {
         match &e {
-            texcraft_forge::Error::Conflict { files, .. } => self.forge_problem = Some(Problem::Conflicts(files.clone())),
+            texcraft_forge::Error::Conflict { files, branch, .. } => {
+                let service = self.forge.as_ref().map(|l| l.address.service.id());
+                self.remote_conflicts(files, &crate::conflicts::Source::Remote { service, place: branch.clone() });
+                self.forge_problem = Some(Problem::Conflicts(files.clone()));
+            }
             texcraft_forge::Error::CannotPush { .. } => self.forge_problem = Some(Problem::CannotPush),
             _ => {}
         }

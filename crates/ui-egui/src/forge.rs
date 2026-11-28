@@ -367,7 +367,7 @@ pub(crate) fn label(app: &App, id: &str) -> Option<&'static str> {
 }
 
 /// A conflict's reason, in words.
-fn why(kind: ConflictKind) -> &'static str {
+pub(crate) fn why(kind: ConflictKind) -> &'static str {
     match kind {
         ConflictKind::Overlap => tl!("changed on the same lines here and on the branch"),
         ConflictKind::Binary => tl!("not text, and changed here and on the branch"),
@@ -386,9 +386,9 @@ fn conflict_rows(app: &App) -> Vec<ConflictRow> {
 fn resolve(rows: &[ConflictRow]) -> Value {
     rows.iter()
         .filter_map(|r| {
-            let choice = match r.choice? {
-                Choice::Mine => "mine",
+            let choice = match r.choice.as_ref()? {
                 Choice::Theirs => "theirs",
+                Choice::Mine | Choice::Merged(_) => "mine",
             };
             Some((r.path.clone(), json!(choice)))
         })
@@ -498,16 +498,25 @@ pub(crate) fn pull(app: &mut App) {
     }
 }
 
-/// Opens the dialog of the files a pull found in conflict.
+/// Opens the conflict view of the files a pull found in conflict, or, when none can be compared
+/// passage by passage, the dialog that settles them per file.
 fn ask_resolve(app: &mut App) {
+    if crate::conflicts::open_first(app) {
+        return;
+    }
     let Some(link) = app.session.forge() else { return };
     let (service, branch) = (link.address.service, link.branch.clone());
     app.view.dialog =
         Some(Dialog::ForgeResolve(ResolveForm { service: Some(service), branch, conflicts: conflict_rows(app), command: "forge.pull" }));
 }
 
-/// Opens the dialog of the files a Sync found in conflict: choosing syncs again.
+/// Opens the conflict view of the files a Sync found in conflict (settling them all offers to
+/// Sync again), or, when none can be compared passage by passage, the dialog that settles them per
+/// file and syncs again.
 pub(crate) fn ask_resolve_sync(app: &mut App) {
+    if crate::conflicts::open_first(app) {
+        return;
+    }
     let (service, branch) = match app.session.forge() {
         Some(link) => (Some(link.address.service), link.branch.clone()),
         None => {
@@ -775,7 +784,7 @@ fn conflicts(ui: &mut egui::Ui, t: &Tokens, rows: &mut [ConflictRow], enabled: b
                 for (choice, label) in
                     [(Choice::Mine, crate::i18n::tc("file", "Keep mine")), (Choice::Theirs, crate::i18n::tc("file", "Take theirs"))]
                 {
-                    let on = row.choice == Some(choice);
+                    let on = row.choice.as_ref() == Some(&choice);
                     let r = ui.add_enabled(enabled, egui::RadioButton::new(on, label));
                     let name = format!("{label}: {}", row.path);
                     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, on, &name));

@@ -2850,3 +2850,71 @@ unit	{n} MB	{n} MB
 	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	Het bureaublad deelt geen accentkleur: daarvoor is GNOME 47 of later nodig, of KDE Plasma, via het bureaubladportaal.
 	The desktop does not share an accent colour.	Het bureaublad deelt geen accentkleur.
 	Give the accent as desktop, texcraft or one of these colours: {names}.	Geef het accent als desktop, texcraft of een van deze kleuren: {names}.
+	added	toegevoegd
+	removed	verwijderd
+	Back to the Text	Terug naar de tekst
+	Becomes	Wordt
+	changed outside TeXCraft	buiten TeXCraft gewijzigd
+	Choose Passage by Passage	Per passage kiezen
+	Compare yours and theirs passage by passage, and keep one, both or an edit of them	Vergelijk de uwe en de andere per passage, en houd er één, beide of een bewerking
+	Conflict {k} of {n}	Conflict {k} van {n}
+	Conflict {k} of {n}: {done}	Conflict {k} van {n}: {done}
+	Conflict {k} of {n} in {file}	Conflict {k} van {n} in {file}
+	Ctrl+Enter	Ctrl+Enter
+	Delete the file, as it was deleted there; yours stays in a version	Het bestand verwijderen, zoals daar; het uwe blijft in een versie
+	edited	bewerkt
+	Edited	Bewerkt
+	Edit…	Bewerken…
+	Editing {where}: {keys} when done, Escape to cancel	{where} bewerken: {keys} als u klaar bent, Esc om te annuleren
+	every conflict in {file} is settled.	alle conflicten in {file} zijn opgelost.
+	Every conflict is settled: Sync sends your text with theirs merged in.	Alle conflicten zijn opgelost: Synchroniseren stuurt uw tekst met de andere samengevoegd.
+	{file} cannot be compared passage by passage: keep yours or take theirs.	{file} kan niet per passage worden vergeleken: houd het uwe of neem het andere.
+	{file} changed here and on {theirs} ({why}): it is not sent until you choose.	{file} is hier en op {theirs} gewijzigd ({why}): het wordt pas verzonden als u kiest.
+	Keep All Mine	Alles van mij houden
+	Keep Yours	Het uwe houden
+	Keep your text; theirs stays in a version	Uw tekst houden; de andere blijft in een versie
+	Kept all of your {file}; theirs is in the history	Uw hele {file} gehouden; de andere staat in de geschiedenis
+	kept both	beide gehouden
+	Kept both	Beide gehouden
+	kept yours	het uwe gehouden
+	Kept yours	Het uwe gehouden
+	Next Conflict	Volgend conflict
+	No file is in conflict.	Geen bestand is in conflict.
+	(nothing)	(niets)
+	Not settled	Niet opgelost
+	Previous Conflict	Vorig conflict
+	Redone: {where}	Opnieuw gedaan: {where}
+	Save to keep it.	Sla op om het te bewaren.
+	{service} ({branch})	{service} ({branch})
+	Sync Now	Nu synchroniseren
+	Sync to send it.	Synchroniseer om het te verzenden.
+	Take All Theirs	Alles van de ander nemen
+	Take the file as theirs; yours stays in a version	Het bestand nemen zoals het andere; het uwe blijft in een versie
+	The conflict view is not open.	De conflictweergave is niet open.
+	The file is not saved or sent until every passage is settled. Undo takes back a choice.	Het bestand wordt pas opgeslagen of verzonden als elke passage is opgelost. Ongedaan maken neemt een keuze terug.
+	The file shown is not in conflict.	Het getoonde bestand is niet in conflict.
+	Theirs: {theirs}	De andere: {theirs}
+	Took all of their {file}; yours is in the history	Het hele andere {file} genomen; het uwe staat in de geschiedenis
+	took theirs	de andere genomen
+	Took theirs	De andere genomen
+	Undone: {where}	Ongedaan gemaakt: {where}
+	Your edit of {where}	Uw bewerking van {where}
+	Yours	Het uwe
+	in conflict	in conflict
+	In conflict	In conflict
+	Conflicts	Conflicten
+	Settle the conflicts first, or go back to the text.	Los eerst de conflicten op, of ga terug naar de tekst.
+@plural	{n} file is still in conflict.|{n} files are still in conflict.	{n} bestand is nog in conflict.|{n} bestanden zijn nog in conflict.
+@plural	{n} settled|{n} settled	{n} opgelost|{n} opgelost
+@plural	{n} passage of {file} changed here and on {theirs}: it is not sent until you choose.|{n} passages of {file} changed here and on {theirs}: it is not sent until you choose.	{n} passage van {file} is hier en op {theirs} gewijzigd: het wordt pas verzonden als u kiest.|{n} passages van {file} zijn hier en op {theirs} gewijzigd: het wordt pas verzonden als u kiest.
+@id	conflict.open	Per passage kiezen
+@id	conflict.next	Volgend conflict
+@id	conflict.previous	Vorig conflict
+@id	conflict.keep_all_mine	Alles van mij houden
+@id	conflict.take_all_theirs	Alles van de ander nemen
+@id	conflict.close	Terug naar de tekst
+@id	conflict.list	Bestanden in conflict tonen
+@id	conflict.resolve	Een passage in conflict oplossen
+@id	conflict.resolve_file	Een bestand in conflict oplossen
+@id	conflict.undo	Laatste keuze in een conflict ongedaan maken
+@id	conflict.redo	Laatste keuze in een conflict opnieuw doen

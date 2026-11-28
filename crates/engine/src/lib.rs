@@ -8,6 +8,7 @@
 pub mod ai;
 pub mod browser_secrets;
 pub mod cmd;
+pub mod conflicts;
 pub mod describe;
 mod edits;
 pub mod file_access;
@@ -219,6 +220,8 @@ pub struct Session {
     /// (deleted, renamed, moved; issue #2), and no other.
     #[cfg(not(target_arch = "wasm32"))]
     disk: outside::Disk,
+    /// The files in conflict, settled passage by passage (docs/design/conflicts.md).
+    conflicts: conflicts::Conflicts,
     /// The git repository the project's folder is in (docs/ROADMAP.md, C8): found when the project
     /// is opened, made on its first save when there is none.
     history: Option<texcraft_history::History>,
@@ -332,6 +335,7 @@ impl Session {
             folders: std::collections::BTreeSet::new(),
             #[cfg(not(target_arch = "wasm32"))]
             disk: outside::Disk::default(),
+            conflicts: conflicts::Conflicts::default(),
             history: None,
             own_version: None,
             formulas: formulas::State::default(),
@@ -898,6 +902,7 @@ impl Session {
             self.review.review.follow(path.as_str(), &changes)
         };
         self.edits.push(FileEdit { revision: self.revision, path: path.clone(), changes: tx.clone(), origin });
+        self.conflict_after_edit(path, origin);
         // Suggestions the edit outdated, reopened or accepted again: the edit is made either way,
         // and a review file that could not be written is reported with the review's problems.
         for id in changed {
@@ -984,6 +989,7 @@ impl Session {
     }
 
     pub(crate) fn replace_project(&mut self, project: Project, dir: Option<PathBuf>) {
+        self.forget_conflicts();
         self.current = project.main().cloned();
         self.open = self.current.iter().cloned().collect();
         self.project = project;

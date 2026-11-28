@@ -208,7 +208,7 @@ fn sync_sends_a_version_of_the_changes_and_counts_what_waits() {
 }
 
 #[test]
-fn a_sync_in_conflict_opens_the_choice_and_choosing_syncs() {
+fn a_sync_in_conflict_opens_the_conflict_view_and_settling_syncs() {
     let dir = temp("conflict").unwrap();
     let server = Server::new(&bare(&dir.join("server.git")).unwrap()).with_auth("x-access-token", TOKEN);
     let mut a = reaching(saved(&dir.join("a")).unwrap(), &server);
@@ -226,10 +226,13 @@ fn a_sync_in_conflict_opens_the_choice_and_choosing_syncs() {
     steps(&mut h, 8);
     h.query_by_label_contains("Sync:").unwrap().click();
     assert!(until_done(&mut h), "the transfer did not end");
-    assert_eq!(dialog(&mut h), "forge_resolve", "the files in conflict are not offered");
-    h.get_by_label("Keep mine: main.tex").click();
+    // The file in conflict is shown passage by passage, in the editor's place.
+    let shown = h.state_mut().control("ui.inspect", &json!({}))["result"]["conflict_view"]["open"].clone();
+    assert_eq!(shown, "main.tex", "the files in conflict are not offered");
+    h.get_by_label_contains("Keep All Mine").click();
     h.step();
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Sync").click();
+    h.step();
+    h.get_by_label("Sync Now").click();
     assert!(until_done(&mut h), "the transfer did not end");
     b.execute("project.sync", &json!({})).unwrap();
     let path = texcraft_engine::project::ProjectPath::new("main.tex").unwrap();

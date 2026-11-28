@@ -228,3 +228,36 @@ fn hostile_inputs_end_and_stay_bounded() {
         }
     }
 }
+
+/// The pieces put together with each passage as one side has it.
+fn joined(pieces: &[texcraft_forge::merge::Piece], theirs: bool) -> String {
+    use texcraft_forge::merge::Piece;
+    pieces
+        .iter()
+        .map(|p| match p {
+            Piece::Same(t) => t.clone(),
+            Piece::Conflict(c) if theirs => c.theirs_text.clone(),
+            Piece::Conflict(c) => c.ours_text.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn the_pieces_with_one_side_in_every_passage_are_that_side_with_the_other_changes_merged() {
+    let base = file(PARAGRAPH);
+    // A conflict in the first sentence, and a change of theirs in the next paragraph.
+    let ours = file(&PARAGRAPH.replace("slow", "costly"));
+    let theirs = file(&PARAGRAPH.replace("slow", "expensive")).replace("The next", "Their next");
+    let Some(pieces) = texcraft_forge::merge::merge_pieces(base.as_bytes(), ours.as_bytes(), theirs.as_bytes()) else { panic!("text") };
+    assert_eq!(joined(&pieces, false), ours.replace("The next", "Their next"), "yours with their other change");
+    assert_eq!(joined(&pieces, true), theirs, "theirs whole");
+}
+
+#[test]
+fn files_with_no_base_differ_by_the_lines_that_are_not_shared() {
+    let (ours, theirs) = ("same\nmine\nsame too\n", "same\ntheirs\nsame too\nmore\n");
+    let pieces = texcraft_forge::merge::two_way_pieces(ours, theirs);
+    assert_eq!((joined(&pieces, false), joined(&pieces, true)), (ours.to_owned(), theirs.to_owned()));
+    let conflicts = pieces.iter().filter(|p| matches!(p, texcraft_forge::merge::Piece::Conflict(_))).count();
+    assert_eq!(conflicts, 2, "the changed line and the added one: {pieces:?}");
+}

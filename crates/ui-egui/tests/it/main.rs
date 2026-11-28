@@ -10,6 +10,7 @@ mod carets;
 mod catalogs;
 mod closing;
 mod completion;
+mod conflicts;
 mod connections;
 mod consistency;
 mod contrast;
