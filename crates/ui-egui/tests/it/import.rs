@@ -402,12 +402,15 @@ fn an_overleaf_project_is_cloned_with_its_git_token() {
     let server = published(&dir, url, Some(("git", TOKEN))).unwrap();
     let mut h = window(over(&server), &dir, WIDE);
     open(&mut h, Some("overleaf"));
-    type_into(&mut h, "Clone address", "https://example.org/x");
-    assert!(said(&h, "This is not an Overleaf git address. It starts with https://git.overleaf.com/."));
-    // A whole clone command pasted is read as its address.
+    type_into(&mut h, "Project address", "https://example.org/x");
+    assert!(said(
+        &h,
+        "This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address."
+    ));
+    // The project's page, as the browser's address bar shows it, is read as its git address.
     let mut h = window(over(&server), &dir, WIDE);
     open(&mut h, Some("overleaf"));
-    type_into(&mut h, "Clone address", &format!("git clone {url}"));
+    type_into(&mut h, "Project address", "https://www.overleaf.com/project/6f2c1a9e4b7d");
     type_into(&mut h, "Git token", TOKEN);
     settle(&mut h);
     assert!(said(&h, "Project found"), "the address and token are not checked");
