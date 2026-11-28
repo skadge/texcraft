@@ -92,16 +92,23 @@ pub(crate) const WINDOW: &str = "texcraft-pdf";
 
 /// The PDF pane in its own window (`view.pdf_window`): an immediate viewport on the desktop, a
 /// floating window inside the main one where the shell cannot open another (tests). The window's
-/// keys run the same shortcuts; closing it puts the PDF back in the main window.
+/// keys run the same shortcuts; closing it puts the PDF back in the main window. Its frame is the
+/// main window's (issue #58): the system's title bar when the preferences ask for it, otherwise
+/// none, the toolbar then moving the window and holding its buttons, its edges resizing it.
 pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
     let title = tl!("{project}: PDF").replace("{project}", &app.project_name());
-    let builder = egui::ViewportBuilder::default().with_title(title).with_inner_size([720.0, 900.0]).with_min_inner_size([320.0, 240.0]);
+    let builder = egui::ViewportBuilder::default()
+        .with_title(title)
+        .with_inner_size([720.0, 900.0])
+        .with_min_inner_size([320.0, 240.0])
+        .with_decorations(!app.own_frame());
     let closed = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(WINDOW), builder, |ui, _class| {
         for id in app.keys.dispatch(ui.ctx()) {
             ui_cmd::run(app, &id);
         }
         let frame = egui::Frame::new().fill(app.tokens.frame);
         egui::CentralPanel::default().frame(frame).show(ui, |ui| show(app, ui));
+        crate::window::edges(app, ui.ctx());
         ui.input(|i| i.viewport().close_requested())
     });
     if closed && app.view.pdf_window {
@@ -171,6 +178,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     // before them leave no room (longer languages).
     let second_row = ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.frame);
+        // In the PDF's own window, the toolbar is its title bar: its empty space moves the window.
+        if app.view.pdf_window {
+            crate::window::bar_space(app, ui, ui.max_rect());
+        }
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(t.unit * 2.0);
         let building = app.session.is_building();
@@ -257,6 +268,13 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
                 page_tools(app, ui);
             }
             window_button(app, ui);
+            // The PDF's own window's buttons, as the main window has them on its top bar.
+            if app.view.pdf_window && app.own_frame() {
+                ui.add_space(t.unit);
+                ui.add(egui::Separator::default().vertical().shrink(t.unit * 3.0));
+                ui.add_space(t.unit);
+                crate::window::controls_closing(app, ui, "view.pdf_window");
+            }
             // The margin at the bar's end, counted in the controls' width.
             ui.allocate_space(vec2(t.unit * 2.0 - ui.spacing().item_spacing.x, 1.0));
         });
