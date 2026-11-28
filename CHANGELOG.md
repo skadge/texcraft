@@ -5,6 +5,24 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.29.0 (2026-11-28)
+
+### Conflicts, passage by passage
+
+- When your version and another's changed the same passage (a Sync with GitLab, GitHub or
+  Overleaf, a Pull, a link to a repository, or a file changed outside TeXCraft), the conflict
+  view shows each such passage with Yours and Theirs, the words each changed marked, and Keep
+  Yours, Take Theirs, Keep Both or Edit for each; F9 and Shift+F9 go between them. Keep All Mine
+  and Take All Theirs stay one click away. The file changes only when its last passage is
+  settled, as one step to undo, and nothing is sent until then.
+
+### A quicker first build
+
+- The typesetting engine is prepared while the window or the page opens (the LaTeX format, the
+  TeX files), and the status bar says so ("Preparing the typesetting engine… building the LaTeX
+  format"): the first build then takes the time of the next. In the browser, a first build a few
+  seconds after the page opens took 14 to 17 s, and now about 3 s.
+
 ## 0.28.0 (2026-11-28)
 
 ### Accent colour
