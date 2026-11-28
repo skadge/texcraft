@@ -5,6 +5,31 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.28.0 (2026-11-28)
+
+### Accent colour
+
+- Settings › Appearance › Accent colour: the desktop's (GNOME's and KDE's through the desktop
+  portal, Windows', macOS'; followed when it changes), TeXCraft's blue, or one of ten colours of
+  ours. Whichever it is, buttons, selections, links and the keyboard's focus keep their contrast
+  in the light and dark themes.
+
+### Overleaf
+
+- The Overleaf card takes the project's address as the browser shows it
+  (https://www.overleaf.com/project/…), and the git address Overleaf offers to copy, with its
+  `git@`, which it refused.
+
+### Formatted view
+
+- A title page shows its subtitle and institute; a letter its sender's address and signature.
+- The view no longer moves while formulas are typeset after a document opens, nor when typing
+  near the end of a long document.
+- The table toolbar keeps the keyboard in the cell, and no longer covers a table at the top of
+  the view; Bold in a table cell styles that word only.
+- A formula at a line's start, a numbered list in a bulleted one, a proof's ∎, and tables on a
+  phone read as they should.
+
 ## 0.27.1 (2026-11-28)
 
 ### Files changed outside TeXCraft (desktop)
