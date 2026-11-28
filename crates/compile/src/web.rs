@@ -2,12 +2,14 @@
 //! [`WebWorker`] has the desktop [`Worker`](crate)'s interface: one build at a time, a newer
 //! submission replacing a waiting one, progress and drafts while it runs, polled each frame.
 //!
-//! Messages to the worker: `{type: "build", id, main, dir, names, contents, args, project}` (the
+//! Messages to the worker: `{type: "prepare", packages}` (the warm-up, sent first:
+//! [`WebWorker::warm_up`]), `{type: "build", id, main, dir, names, contents, args, project}` (the
 //! main document's name and folder, the project's files as their paths in the project and their
 //! bytes, retex's extra arguments, which project it is: [`Job::project`], where missing packages
 //! come from: [`Job::packages`]). From it: `{type: "line", id, text}` (a progress record), `{type: "draft", id,
 //! pass, pdf}`, `{type: "done", id, code, output, pdf?, synctex?, seconds}` or `{type: "done",
-//! id, error}`.
+//! id, error}`; `{type: "preparing", stage}` as the warm-up goes ([`Stage::code`]) and
+//! `{type: "prepared"}` once it ended, however it did.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -20,6 +22,7 @@ use wasm_bindgen::prelude::*;
 use web_sys::{MessageEvent, Worker};
 
 use crate::records::{self, Record};
+use crate::warm_up::Stage;
 use crate::{Diagnostic, Draft, Engine, Event, Exported, Job, Outcome, Progress, Severity};
 
 fn get(obj: &JsValue, key: &str) -> JsValue {
@@ -58,6 +61,9 @@ pub struct WebWorker {
     next_export: f64,
     /// The worker stopped: why.
     crashed: Option<String>,
+    /// What the warm-up does, from when it was sent until it ended (set as its messages arrive):
+    /// a build started meanwhile waits for it.
+    preparing: Rc<RefCell<Option<Stage>>>,
     _onmessage: Option<Closure<dyn FnMut(MessageEvent)>>,
 }
 
@@ -65,8 +71,21 @@ impl WebWorker {
     /// Starts the engine's worker from the script at `url` (the worker build's loader).
     pub fn new(url: &str) -> WebWorker {
         let inbox: Rc<RefCell<VecDeque<JsValue>>> = Rc::default();
-        let sink = inbox.clone();
-        let onmessage = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| sink.borrow_mut().push_back(e.data()));
+        let preparing: Rc<RefCell<Option<Stage>>> = Rc::default();
+        let (sink, stage) = (inbox.clone(), preparing.clone());
+        let onmessage = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
+            let msg = e.data();
+            // The warm-up's stages, as they come, for the status bar; the rest waits for a poll.
+            match get(&msg, "type").as_string().as_deref() {
+                Some("preparing") => *stage.borrow_mut() = Some(Stage::parse(&get(&msg, "stage").as_string().unwrap_or_default())),
+                Some("prepared") => *stage.borrow_mut() = None,
+                Some("crash") => {
+                    *stage.borrow_mut() = None;
+                    sink.borrow_mut().push_back(msg);
+                }
+                _ => sink.borrow_mut().push_back(msg),
+            }
+        });
         let (worker, error) = match Worker::new(url) {
             Ok(w) => {
                 w.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
@@ -90,6 +109,7 @@ impl WebWorker {
             export: None,
             next_export: 0.0,
             crashed: None,
+            preparing,
             _onmessage: Some(onmessage),
         }
     }
@@ -109,6 +129,25 @@ impl WebWorker {
         } else {
             self.start(job);
         }
+    }
+
+    /// Has the engine prepare itself now, before the first build ([`crate::warm_up`]), with
+    /// `packages` as a build's: the worker's first message. A build started before it ends waits
+    /// for it. What it does shows in the status bar ([`WebWorker::preparing`]); a failure is only
+    /// logged.
+    pub fn warm_up(&mut self, packages: &crate::packages::PackageServer) {
+        let msg = Object::new();
+        let _ = Reflect::set(&msg, &"type".into(), &"prepare".into());
+        let _ = Reflect::set(&msg, &"packages".into(), &String::from(packages.clone()).into());
+        if self.worker.is_some() {
+            *self.preparing.borrow_mut() = Some(Stage::Starting);
+        }
+        self.send(msg.into());
+    }
+
+    /// What the warm-up is doing, while it runs.
+    pub fn preparing(&self) -> Option<Stage> {
+        self.preparing.borrow().clone()
     }
 
     /// Drops a waiting job; the running one can't be stopped yet.

@@ -39,6 +39,7 @@ use std::rc::Rc;
 
 use crate::packages::{self, Answer, Downloads, PackageServer, Plan, Reply};
 use crate::prefetch::{self, Reported};
+use crate::warm_up::Stage;
 use js_sys::{Array, Object, Reflect, Uint8Array, WebAssembly};
 use texcraft_wasi::web::{Ended, Image, Instance};
 use texcraft_wasi::{FileSystem, Missing, Platform, Wasi};
@@ -68,6 +69,12 @@ const ENV: [(&str, &str); 7] = [
 
 /// Where the project's files are in the module's file system.
 const PROJECT: &str = "/project";
+
+/// The id of the warm-up's messages ([`Engine::warm_up`]): no build's (they count up from 1) nor
+/// an export's (down from -1).
+const WARM_UP: f64 = f64::MIN;
+/// Where the warm-up's run starts: a folder of its own, removed after it.
+const WARM_UP_DIR: &str = "/warm-up";
 
 /// The exit status of a resumed run whose snapshot no longer fits the files (`snapshot_wasm.rs`).
 const STALE: u32 = 75;
@@ -133,6 +140,14 @@ fn post(kind: &str, id: f64, fields: &[(&str, JsValue)], transfer: &[JsValue]) {
     let list: Array = transfer.iter().collect();
     if let Err(e) = scope().post_message_with_transfer(&msg, &list) {
         log::error!("posting {kind}: {e:?}");
+    }
+}
+
+/// Tells the editor what the warm-up is doing now (`{type: "preparing", stage}`): from a job that
+/// is the warm-up's only.
+fn say_stage(id: f64, stage: &Stage) {
+    if id == WARM_UP {
+        post("preparing", WARM_UP, &[("stage", stage.code().into())], &[]);
     }
 }
 
@@ -256,6 +271,15 @@ impl Platform for Web {
         let mut lines: Vec<&str> = joined.split('\n').collect();
         out.partial = lines.pop().unwrap_or_default().to_owned();
         for line in lines {
+            // The warm-up's: retex's note that it builds a format, as its stage.
+            if out.job == WARM_UP {
+                if let Some(crate::records::Record::Event(crate::Event::Step { what })) = crate::records::parse(line, None)
+                    && let Some(stage) = Stage::of_step(&what)
+                {
+                    say_stage(WARM_UP, &stage);
+                }
+                continue;
+            }
             if (line.starts_with("{\"type\":\"progress\"")
                 || line.starts_with("{\"type\":\"pass\"")
                 || line.starts_with("{\"type\":\"package-download\""))
@@ -669,6 +693,7 @@ impl Engine {
         }
         post("line", id, &[("text", "{\"type\":\"progress\",\"note\":\"loading the typesetting engine\"}".into())], &[]);
         log::info!("loading retex.wasm and the tree's index");
+        say_stage(id, &Stage::DownloadingEngine);
         let retex = retex_url();
         // Gone from the site: the site was updated since this page was loaded, and its engine with it.
         let wasm = fetch_bytes(&retex).await.map_err(|e| {
@@ -679,6 +704,7 @@ impl Engine {
             }
         })?;
         let module = JsFuture::from(WebAssembly::compile(&Uint8Array::from(wasm.as_slice()).into())).await.map_err(|e| format!("{retex}: {e:?}"))?;
+        say_stage(id, &Stage::LoadingTexFiles);
         let index = String::from_utf8(fetch_fresh(&format!("{TREE_SITE}tree/index.txt")).await?).map_err(|_| "tree/index.txt is not UTF-8")?;
         self.web.fetched.borrow_mut().version = format!("?v={:016x}", fnv(index.as_bytes()));
         // The tree's TeX Live year: retex reads it from the tree's `release-texlive.txt` (else
@@ -893,6 +919,81 @@ impl Engine {
         }
         post("done", id, &fields, &transfer);
         self.keep().await;
+        Ok(())
+    }
+
+    /// The warm-up (a `{type: "prepare", packages}` message, sent when the editor starts the
+    /// worker): for each format the engine's cache lacks, retex's module run once on a short
+    /// document ([`crate::warm_up`]), with a build's environment and caches, so that the format is
+    /// made and kept before the first build. Its records go to an id no build has; it says only
+    /// its stages ([`say_stage`]), and how it ended to the console. Neither a run resumed from a
+    /// snapshot nor one taken: this is no project's preamble.
+    async fn warm_up(&mut self, msg: &JsValue) -> Result<(), String> {
+        self.init(WARM_UP).await?;
+        let cached: Vec<String> = self.fs.files("/cache").into_iter().map(|(p, _)| p).collect();
+        let runs = crate::warm_up::runs(cached.iter().map(String::as_str));
+        if runs.is_empty() {
+            log::info!("warm-up: the format is kept from an earlier visit");
+            return Ok(());
+        }
+        self.fs.mkdirs(WARM_UP_DIR, now_ns());
+        self.fs.add(&format!("{WARM_UP_DIR}/{}", crate::warm_up::DOCUMENT_NAME), crate::warm_up::DOCUMENT.as_bytes().to_vec(), now_ns());
+        let mut result = Ok(());
+        for (format, args) in runs {
+            result = self.warm_up_run(msg, format, &args).await;
+            if result.is_err() {
+                break;
+            }
+        }
+        self.fs.remove(WARM_UP_DIR);
+        // What it fetched and made, kept for later visits, as after a build (and no project's read
+        // list touched: it opened nothing of a project).
+        self.web.fetched.borrow_mut().opened.clear();
+        self.keep().await;
+        result
+    }
+
+    /// One run of the warm-up: `args` makes `format`.
+    async fn warm_up_run(&mut self, msg: &JsValue, format: &str, args: &[String]) -> Result<(), String> {
+        let Some(module) = self.module.clone() else { return Err("the engine did not load".into()) };
+        let (mut env, _) = self.environment(msg, args, WARM_UP_DIR).await;
+        env.push(("RETEX_NO_SNAPSHOT".to_owned(), "1".to_owned()));
+        let started = js_sys::Date::now();
+        let mut stops = 0;
+        let code = loop {
+            say_stage(WARM_UP, &Stage::Format(format.to_owned()));
+            *self.web.out.borrow_mut() = Out { job: WARM_UP, ..Out::default() };
+            self.web.fetched.borrow_mut().run_started = js_sys::Date::now();
+            let wasi = Wasi::new(self.fs.clone(), self.web.clone(), args.to_vec(), env.clone());
+            let instance = Instance::new(&module, wasi, false).map_err(|e| format!("instantiating retex: {e:?}"))?;
+            match instance.start().0 {
+                Ended::Exit(code) => break code,
+                Ended::Fetch(source) => {
+                    stops += 1;
+                    if stops > MAX_FETCH_STOPS {
+                        return Err("it needed more TeX files than it could fetch".into());
+                    }
+                    let file = source.strip_prefix(REPOSITORY_SOURCE).and_then(packages::repository_file).map(|(_, f)| f);
+                    let stage = match file {
+                        Some(f) => packages::package_of(f).map_or(Stage::PackageList, |p| Stage::Package(p.to_owned())),
+                        None => Stage::LoadingTexFiles,
+                    };
+                    say_stage(WARM_UP, &stage);
+                    self.fetch_for(WARM_UP, &source).await?;
+                }
+                Ended::Crashed(why) => return Err(crashed(&why, &std::mem::take(&mut self.web.out.borrow_mut().text))),
+            }
+        };
+        let mut out = std::mem::take(&mut *self.web.out.borrow_mut());
+        self.after_downloads(&mut out.text);
+        let seconds = (js_sys::Date::now() - started) / 1000.0;
+        // The PDF need not be written (a missing package of the document's): the format must.
+        let made = self.fs.files("/cache").iter().any(|(p, _)| p.ends_with(&format!("/{format}.fmt")));
+        if !made {
+            let last: Vec<&str> = out.text.lines().filter(|l| !l.starts_with('{') && !l.trim().is_empty()).collect();
+            return Err(format!("{format}'s format was not made ({code}, {seconds:.1} s, {stops} stops): {}", last.join(" / ")));
+        }
+        log::info!("warm-up: {format}'s format made in {seconds:.1} s ({stops} stops)");
         Ok(())
     }
 
@@ -1203,6 +1304,16 @@ pub fn worker_main() {
                 let Some(msg) = next else { break };
                 let id = get(&msg, "id").as_f64().unwrap_or(0.0);
                 let Some(mut e) = engine.borrow_mut().take() else { break };
+                if get(&msg, "type").as_string().as_deref() == Some("prepare") {
+                    // Failures to the console only: the first build makes the format then, and
+                    // says why when it cannot.
+                    if let Err(why) = e.warm_up(&msg).await {
+                        log::info!("warm-up: the engine was not prepared ahead: {why}");
+                    }
+                    *engine.borrow_mut() = Some(e);
+                    post("prepared", WARM_UP, &[], &[]);
+                    continue;
+                }
                 let result = e.build(&msg).await;
                 *engine.borrow_mut() = Some(e);
                 if let Err(e) = result {
