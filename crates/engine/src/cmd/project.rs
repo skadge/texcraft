@@ -450,8 +450,13 @@ fn save_dir(s: &mut Session, dir: &Path) -> Result<Value> {
         }
     }
     if !refused.is_empty() {
-        let names: Vec<&str> = refused.iter().map(|p| p.as_str()).collect();
-        return Err(format!("{} changed outside TeXCraft since it was last read: it was not written, so that change is kept.", names.join(", ")));
+        let (conflicts, later): (Vec<_>, Vec<_>) = refused.iter().partition(|p| s.disk.in_conflict(p));
+        let names = |paths: &[&texcraft_project::ProjectPath]| paths.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ");
+        return Err(if conflicts.is_empty() {
+            format!("{} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.", names(&later))
+        } else {
+            format!("{} changed here and outside TeXCraft: not saved until you choose what to keep.", names(&conflicts))
+        });
     }
     Ok(json!({"deleted": deleted, "trashed": trashed, "left": left}))
 }
@@ -465,6 +470,10 @@ fn write_changed(s: &mut Session, dir: &Path) -> Result<Vec<texcraft_project::Pr
     let mut refused = Vec::new();
     for path in changed {
         let Some(contents) = s.project.get(&path) else { continue };
+        if s.disk.in_conflict(&path) {
+            refused.push(path);
+            continue;
+        }
         let target = dir.join(path.as_str());
         let now = crate::outside::read(&target).map_err(|e| format!("reading {}: {e}", target.display()))?;
         if now.as_deref() == Some(contents.as_bytes()) {
@@ -584,5 +593,6 @@ fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
         "current": s.current.as_ref().map(|p| p.as_str()),
         "unsaved": s.dirty,
         "revision": s.revision,
+        "outside_conflicts": s.outside_conflicts().iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
     }))
 }

@@ -452,6 +452,13 @@ impl Session {
         self.dirty
     }
 
+    /// The files in conflict with a change made outside TeXCraft (none in the browser, where
+    /// nothing changes a project outside it).
+    #[cfg(target_arch = "wasm32")]
+    pub fn outside_conflicts(&self) -> Vec<(ProjectPath, bool)> {
+        Vec::new()
+    }
+
     /// Whether the project changed since its latest version (or since it was opened): saved or
     /// not, those changes are in no version of its history yet.
     pub fn unversioned(&self) -> bool {
