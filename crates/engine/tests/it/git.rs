@@ -228,6 +228,9 @@ fn a_pull_or_a_push_waits_for_the_project_to_be_saved_and_runs_in_the_background
     write(&mut s, "main.tex", "one\n")?;
     s.execute("project.save_as", &json!({"path": dir.join("p").display().to_string()}))?;
     s.execute("git.set_remote", &json!({"name": "origin", "url": "git@github.com:ada/paper.git"}))?;
+    // An SSH address names its service and host as its HTTPS one does (the Sync button's words).
+    let remotes = s.execute("git.remotes", &json!({}))?;
+    assert_eq!((remotes["service"].as_str(), remotes["host"].as_str()), (Some("github"), Some("github.com")), "{remotes}");
     write(&mut s, "main.tex", "two\n")?;
     assert!(s.execute("git.push", &json!({"token": TOKEN})).unwrap_err().contains("Save the project first"));
     assert!(s.execute("git.pull", &json!({"token": TOKEN})).unwrap_err().contains("Save the project first"));
@@ -417,6 +420,7 @@ fn an_overleaf_remote_is_named_and_reached_with_its_git_token() -> R {
     s.execute("git.set_remote", &json!({"name": "origin", "url": "https://git@git.overleaf.com/69cb8d545624606190d85c57"}))?;
     let remotes = s.execute("git.remotes", &json!({}))?;
     assert_eq!((remotes["hosting"].as_str(), remotes["hosting_name"].as_str()), (Some("overleaf"), Some("Overleaf")), "{remotes}");
+    assert_eq!(remotes["service"], "overleaf", "{remotes}");
 
     // No token yet: asked for, in words, with nothing sent.
     let asked = s.execute("project.sync", &json!({})).unwrap_err();
