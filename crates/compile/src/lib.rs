@@ -32,6 +32,7 @@ pub mod records;
 pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod scratch;
+pub mod warm_up;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 #[cfg(target_arch = "wasm32")]
@@ -614,31 +615,50 @@ pub fn use_this_program_as_worker() {
 
 /// Builds the LaTeX format and the TeX tree before the first build (retex's `Retex::prepare`:
 /// the bundle extracted or the TeX Live found, the format of `engine`, LaTeX's default fonts), on
-/// a thread of its own, so that the first build after starting takes the time of a later one. The
-/// same cache as the build worker's; packages are downloaded only when `missing` says so. Nothing
-/// is said when it fails: the first build then does that work and says why it fails.
+/// a thread of its own, so that the first build after starting takes the time of a later one. For
+/// [`Engine::Auto`], whose builds run a document written for pdflatex as pdflatex, both formats:
+/// lualatex's first (about 5 s), then pdflatex's (about 30 s). The same cache as the build
+/// worker's; packages are downloaded only when `missing` says so. What it does is said through
+/// the [`warm_up::Preparing`] it returns, for the status bar; a failure is only logged: the first
+/// build then does that work and says why it fails.
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
-pub fn prepare_in_background(engine: Engine, missing: missing::MissingPackages) {
+pub fn prepare_in_background(engine: Engine, missing: missing::MissingPackages) -> warm_up::Preparing {
     let identity = match engine {
         Engine::PdfLatex => retex::Identity::PdfLatex,
-        Engine::Auto | Engine::LuaLatex => retex::Identity::LuaLatex,
+        Engine::LuaLatex => retex::Identity::LuaLatex,
+        Engine::Auto => retex::Identity::Auto,
     };
     let downloads = if missing.downloads() { retex::Downloads::Always } else { retex::Downloads::Never };
+    let preparing = warm_up::Preparing::started();
+    let (says, ends) = (preparing.clone(), preparing.clone());
     let spawned = std::thread::Builder::new().name("retex-prepare".into()).spawn(move || {
         let started = std::time::Instant::now();
-        match retex::Retex::new().identity(identity).downloads(downloads).prepare() {
+        // retex's note when it starts on a format (`building the pdflatex format`).
+        let tex = retex::Retex::new().identity(identity).downloads(downloads).on_progress(move |p| {
+            if let retex::Progress::Step { what } = p
+                && let Some(stage) = warm_up::Stage::of_step(&what)
+            {
+                says.set(stage);
+            }
+        });
+        match tex.prepare() {
             Ok(()) => log::info!("the engine is ready ({:.1} s)", started.elapsed().as_secs_f64()),
             Err(e) => log::info!("the engine was not prepared ahead: {e}"),
         }
+        ends.end();
     });
     if let Err(e) = spawned {
         log::info!("the engine was not prepared ahead: {e}");
+        preparing.end();
     }
+    preparing
 }
 
 /// No engine to prepare in this build.
 #[cfg(not(all(feature = "retex", not(target_arch = "wasm32"))))]
-pub fn prepare_in_background(_engine: Engine, _missing: missing::MissingPackages) {}
+pub fn prepare_in_background(_engine: Engine, _missing: missing::MissingPackages) -> warm_up::Preparing {
+    warm_up::Preparing::default()
+}
 
 /// The best backend this build has.
 pub fn default_backend(cache_dir: Option<std::path::PathBuf>) -> Box<dyn Backend> {

@@ -763,6 +763,10 @@ mod web {
                 prefs = store.prefs().await.ok().flatten().and_then(|json| serde_json::from_str(&json).ok());
                 thumbnails = store.thumbnails().await.unwrap_or_default();
             }
+            // The engine makes its format now, while the user picks a project (a build started
+            // meanwhile waits for it), downloading as builds will.
+            let packages: Option<&texcraft_ui_egui::prefs::Prefs> = prefs.as_ref();
+            session.warm_up_engine(&packages.map(|p| p.package_server.clone()).unwrap_or_default());
             let mut app = match prefs {
                 Some(prefs) => App::with_prefs(session, prefs),
                 None => App::new(session),

@@ -2918,3 +2918,10 @@ unit	{n} MB	{n} Mo
 @id	conflict.resolve_file	Régler un fichier en conflit
 @id	conflict.undo	Annuler le dernier choix d'un conflit
 @id	conflict.redo	Rétablir le dernier choix d'un conflit
+	Preparing the typesetting engine…	Préparation du moteur de composition…
+	Preparing the typesetting engine… downloading the engine	Préparation du moteur de composition… téléchargement du moteur
+	Preparing the typesetting engine… loading the TeX files	Préparation du moteur de composition… chargement des fichiers TeX
+	Preparing the typesetting engine… downloading the list of TeX Live packages	Préparation du moteur de composition… téléchargement de la liste des paquets TeX Live
+	Preparing the typesetting engine… downloading the LaTeX package {name}	Préparation du moteur de composition… téléchargement du paquet LaTeX {name}
+	Preparing the typesetting engine… building the pdfLaTeX format	Préparation du moteur de composition… construction du format pdfLaTeX
+	Preparing the typesetting engine… building the LaTeX format	Préparation du moteur de composition… construction du format LaTeX

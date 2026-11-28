@@ -2918,3 +2918,10 @@ unit	{n} MB	{n} MB
 @id	conflict.resolve_file	Een bestand in conflict oplossen
 @id	conflict.undo	Laatste keuze in een conflict ongedaan maken
 @id	conflict.redo	Laatste keuze in een conflict opnieuw doen
+	Preparing the typesetting engine…	De zetengine wordt voorbereid…
+	Preparing the typesetting engine… downloading the engine	De zetengine wordt voorbereid… de engine wordt gedownload
+	Preparing the typesetting engine… loading the TeX files	De zetengine wordt voorbereid… de TeX-bestanden worden geladen
+	Preparing the typesetting engine… downloading the list of TeX Live packages	De zetengine wordt voorbereid… de lijst met TeX Live-pakketten wordt gedownload
+	Preparing the typesetting engine… downloading the LaTeX package {name}	De zetengine wordt voorbereid… het LaTeX-pakket {name} wordt gedownload
+	Preparing the typesetting engine… building the pdfLaTeX format	De zetengine wordt voorbereid… het pdfLaTeX-formaat wordt gebouwd
+	Preparing the typesetting engine… building the LaTeX format	De zetengine wordt voorbereid… het LaTeX-formaat wordt gebouwd

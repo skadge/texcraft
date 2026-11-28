@@ -2918,3 +2918,10 @@ unit	{n} MB	{n} MB
 @id	conflict.resolve_file	Eine Datei in Konflikt klären
 @id	conflict.undo	Letzte Wahl in einem Konflikt rückgängig machen
 @id	conflict.redo	Letzte Wahl in einem Konflikt wiederherstellen
+	Preparing the typesetting engine…	Die Satz-Engine wird vorbereitet…
+	Preparing the typesetting engine… downloading the engine	Die Satz-Engine wird vorbereitet… die Engine wird heruntergeladen
+	Preparing the typesetting engine… loading the TeX files	Die Satz-Engine wird vorbereitet… die TeX-Dateien werden geladen
+	Preparing the typesetting engine… downloading the list of TeX Live packages	Die Satz-Engine wird vorbereitet… die Liste der TeX-Live-Pakete wird heruntergeladen
+	Preparing the typesetting engine… downloading the LaTeX package {name}	Die Satz-Engine wird vorbereitet… das LaTeX-Paket {name} wird heruntergeladen
+	Preparing the typesetting engine… building the pdfLaTeX format	Die Satz-Engine wird vorbereitet… das pdfLaTeX-Format wird erstellt
+	Preparing the typesetting engine… building the LaTeX format	Die Satz-Engine wird vorbereitet… das LaTeX-Format wird erstellt
