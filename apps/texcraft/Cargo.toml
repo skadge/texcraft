@@ -36,3 +36,14 @@ egui = { workspace = true }
 # The system menu bar (craft-menu's AppKit backend, through muda).
 [target.'cfg(target_os = "macos")'.dependencies]
 craft-menu = { workspace = true }
+# The desktop's accent colour (`accent.rs`); already in the build through winit and the dialogs.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSColor", "NSColorSpace", "objc2-core-foundation"] }
+
+# The desktop's accent colour through the desktop portal (`accent.rs`); already in the build
+# through the keychain and the accessibility bridge.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
+# The desktop's accent colour (`accent.rs`); already in the build through wgpu and the trash.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["UI_ViewManagement"] }

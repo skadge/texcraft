@@ -5,6 +5,7 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod accent;
 mod control;
 #[cfg(target_os = "macos")]
 mod mac_menu;
@@ -36,6 +37,8 @@ struct Shell {
     control: Option<control::Control>,
     /// The last save of the preferences failed (and was said).
     save_failed: bool,
+    /// The desktop's accent colour, followed.
+    accent: accent::DesktopAccent,
 }
 
 fn file_dialog(req: PickRequest) -> FileDialog {
@@ -120,6 +123,9 @@ impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if let Some(control) = &self.control {
             control.answer(&mut self.app, ui.ctx());
+        }
+        if let Some(color) = self.accent.poll(ui.ctx()) {
+            self.app.set_desktop_accent(color);
         }
         let app = &mut self.app;
         if let Err(e) = texcraft_engine::guard::catch_panic(|| app.frame(ui)) {
@@ -355,7 +361,8 @@ fn run() -> eframe::Result {
                 }),
                 None => None,
             };
-            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false }))
+            let accent = accent::DesktopAccent::start(cc.egui_ctx.clone());
+            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent }))
         }),
     )
 }
