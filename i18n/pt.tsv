@@ -2800,3 +2800,22 @@ unit	{n} MB	{n} MB
 	Kept in this browser's storage for this site, for every tab.	Guardado no armazenamento deste navegador para este site, para todos os separadores.
 	Remember in this browser	Lembrar neste navegador
 	Kept in this browser's storage for this site, for every tab. Settings › Accounts lists it, with Replace… and Disconnect….	Guardado no armazenamento deste navegador para este site, para todos os separadores. Definições › Contas mostra-o, com Substituir… e Desligar….
+	Accent colour	Cor de destaque
+	Accent Colour	Cor de destaque
+	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	A cor dos botões, das seleções, das ligações e do foco do teclado: a do ambiente de trabalho, que acompanha, o azul do TeXCraft ou uma das nossas.
+	Desktop	Ambiente de trabalho
+	TeXCraft	TeXCraft
+	Blue	Azul
+	Teal	Azul-petróleo
+	Green	Verde
+	Yellow	Amarelo
+	Orange	Laranja
+	Red	Vermelho
+	Pink	Rosa
+	Purple	Roxo
+	Slate	Ardósia
+	Brown	Castanho
+	A web page cannot read the desktop's accent colour.	Uma página web não consegue ler a cor de destaque do ambiente de trabalho.
+	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	O ambiente de trabalho não partilha uma cor de destaque: é preciso o GNOME 47 ou posterior, ou o KDE Plasma, através do portal do ambiente de trabalho.
+	The desktop does not share an accent colour.	O ambiente de trabalho não partilha uma cor de destaque.
+	Give the accent as desktop, texcraft or one of these colours: {names}.	Indique o destaque como desktop, texcraft ou uma destas cores: {names}.

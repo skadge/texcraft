@@ -1,7 +1,7 @@
 //! The Settings dialog: appearance, the editor, building and the keyboard. Each change applies at
 //! once and is kept in the preferences; engine settings change through engine commands.
 
-use egui::{Align, Layout, RichText};
+use egui::{Align, Color32, Layout, RichText};
 use serde_json::json;
 use texcraft_engine::{Engine, Output, PdfX};
 
@@ -400,6 +400,66 @@ pub(crate) fn setting(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, con
     });
 }
 
+/// A setting whose control is too wide to stand beside its explanation (a row of swatches): its
+/// name and explanation, and the control under them.
+pub(crate) fn setting_below(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, control: impl FnOnce(&mut egui::Ui)) {
+    if !wanted(ui, t, name, help) {
+        return;
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.label(RichText::new(name).font(t.strong()));
+        ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
+        ui.add_space(t.unit);
+        control(ui);
+    });
+}
+
+/// Accent colour: the desktop's, TeXCraft's, or a colour of the palette, each swatch showing the
+/// accent it gives in the theme in use (`accent.rs`).
+fn accent(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    use crate::accent;
+    let desktop = app.desktop_accent();
+    let help =
+        tl!("The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.");
+    let help = match desktop {
+        Some(_) => help.to_owned(),
+        None => format!("{help} {}", accent::unavailable()),
+    };
+    setting_below(ui, t, tl!("Accent colour"), &help, |ui| {
+        let own = Tokens::for_scheme(t.scheme);
+        let shown = |base: Color32| accent::derive(&own, base).map_or(own.accent, |d| d.accent);
+        let mut items = vec![
+            widgets::Swatch {
+                name: tl!("Desktop"),
+                color: desktop.map(shown),
+                caption: Some(tl!("Desktop")),
+                disabled: desktop.is_none().then(accent::unavailable),
+            },
+            widgets::Swatch { name: tl!("TeXCraft"), color: Some(own.accent), caption: Some(tl!("TeXCraft")), disabled: None },
+        ];
+        items.extend(accent::PALETTE.iter().map(|n| widgets::Swatch {
+            name: crate::i18n::t(n.label),
+            color: Some(shown(n.base)),
+            caption: None,
+            disabled: None,
+        }));
+        let source = app.prefs.accent.as_str();
+        let selected = match source {
+            accent::DESKTOP if desktop.is_some() => 0,
+            _ => accent::PALETTE.iter().position(|n| n.key == source).map_or(1, |i| i + 2),
+        };
+        if let Some(i) = widgets::swatches(ui, t, "settings-accent", &items, selected, 2) {
+            let key = match i {
+                0 => accent::DESKTOP,
+                1 => accent::TEXCRAFT,
+                _ => accent::PALETTE.get(i - 2).map_or(accent::TEXCRAFT, |n| n.key),
+            };
+            crate::ui_cmd::run_with(app, "view.accent", &json!({"source": key}));
+        }
+    });
+}
+
 fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Theme"), tl!("Light or dark, or as the system is set."), |ui| {
         let themes = [ThemePref::System, ThemePref::Light, ThemePref::Dark];
@@ -411,6 +471,7 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         None
     });
+    accent(app, ui, t);
     setting(
         ui,
         t,

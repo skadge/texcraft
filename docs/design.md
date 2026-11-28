@@ -45,10 +45,38 @@ Hover is the text colour at 6 % over the surface, and pressed is 10 %. Selection
 
 Contrast is checked by a test:
 - Text tokens reach 4.5:1 on `frame`, `surface` and `raised`.
-- `control_border` and the accent reach 3:1.
+- The accent, which is also the links' colour, reaches 4.5:1, on `canvas` too.
+- `control_border` reaches 3:1.
 - `separator` is decorative and exempt.
 
 Syntax colours are tuned per theme and reach 4.5:1 on `surface`.
+
+### The accent from another colour
+
+The values above are TeXCraft's. Settings › Appearance › Accent colour can give another base colour
+instead: the desktop's (the default, when the desktop shares one), or one of a palette of our own
+(`accent::PALETTE`, kept by name in the preferences so it can be retuned). `accent::derive` makes
+every accent token from it, for each theme:
+
+1. In OKLCH, each of `accent` and `accent_muted` takes the base's hue (turned as far as TeXCraft's
+   token is from TeXCraft's blue), its chroma in the same proportion as TeXCraft's token to the
+   blue, and TeXCraft's token's lightness moved by as much as the base is lighter or darker than
+   the blue. Colours sRGB cannot show lose chroma, never hue or lightness.
+2. The lightness then moves, the least it can, until the rules hold:
+   - the accent, as text and links, 4.5:1 on `frame`, `surface`, `raised`, `canvas`, a hovered row
+     and a selected one;
+   - `on_accent` (white, or a deep shade of the accent, whichever reads better) 4.5:1 on the
+     accent, also hovered and pressed;
+   - `text` 4.5:1 on a selected row (`accent_soft`), selected text (`selection`) and the accent's
+     badge tint;
+   - the focus ring and an active field's outline 3:1;
+   - `accent_muted` 4.5:1 on the same surfaces as the accent.
+3. `accent_soft` and `selection` are the accent at TeXCraft's alphas.
+
+When no lightness serves (none has been found yet), TeXCraft's tokens are kept. TeXCraft's blue
+goes through the same steps and comes out as the table's values. A test runs hostile colours
+(pale yellow, near-white, near-black, pure red, green and blue, mid grey) and the palette through
+every rule in both themes.
 
 ## Type
 
@@ -147,7 +175,9 @@ setting looks and behaves as the others do (docs/ux-review-2.md).
 - **Settings** (`settings::setting`). One row per setting: its name (sentence case) and one
   line or two of help on the left, its control on the right (under the help on a phone), the
   control named after the row. On or off: a checkbox. Two or three short choices: a segmented
-  control; more, or long names: a drop-down. A number: a slider with its value before it. The
+  control; more, or long names: a drop-down. A choice of colours: a row of round swatches under
+  the help (`widgets::swatches`, `settings::setting_below`), each a radio button named by its
+  colour, the chosen one ringed and checked, the arrows between them. A number: a slider with its value before it. The
   most used setting of a section first. A feature's quick choices elsewhere (the Compile button's
   menu, the status bar's spelling language) are the same settings, not copies, and their menu
   ends with "… Settings…", which opens the section (`settings::menu_link`).

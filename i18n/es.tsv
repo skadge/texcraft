@@ -2800,3 +2800,22 @@ unit	{n} MB	{n} MB
 	Kept in this browser's storage for this site, for every tab.	Se guarda en el almacenamiento de este navegador para este sitio, para todas las pestañas.
 	Remember in this browser	Recordar en este navegador
 	Kept in this browser's storage for this site, for every tab. Settings › Accounts lists it, with Replace… and Disconnect….	Se guarda en el almacenamiento de este navegador para este sitio, para todas las pestañas. Ajustes › Cuentas lo muestra, con Sustituir… y Desconectar….
+	Accent colour	Color de acento
+	Accent Colour	Color de acento
+	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	El color de los botones, las selecciones, los enlaces y el foco del teclado: el del escritorio, al que sigue, el azul de TeXCraft o uno de los nuestros.
+	Desktop	Escritorio
+	TeXCraft	TeXCraft
+	Blue	Azul
+	Teal	Verde azulado
+	Green	Verde
+	Yellow	Amarillo
+	Orange	Naranja
+	Red	Rojo
+	Pink	Rosa
+	Purple	Morado
+	Slate	Pizarra
+	Brown	Marrón
+	A web page cannot read the desktop's accent colour.	Una página web no puede leer el color de acento del escritorio.
+	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	El escritorio no comparte un color de acento: hace falta GNOME 47 o posterior, o KDE Plasma, a través del portal del escritorio.
+	The desktop does not share an accent colour.	El escritorio no comparte un color de acento.
+	Give the accent as desktop, texcraft or one of these colours: {names}.	Indique el acento como desktop, texcraft o uno de estos colores: {names}.

@@ -27,6 +27,10 @@ pub const TEXT_SIZE_MAX: f32 = 22.0;
 #[serde(default)]
 pub struct Prefs {
     pub theme: ThemePref,
+    /// Where the accent colour comes from (Settings › Appearance › Accent colour): `desktop` (the
+    /// desktop's, or TeXCraft's while it has none), `texcraft`, or a colour of the palette by its
+    /// name (`teal`), so that the palette can be retuned (`accent::PALETTE`).
+    pub accent: String,
     /// An interface language code, or `auto` for the system's.
     pub language: String,
     /// The source text's size, in points, from [`TEXT_SIZE_MIN`] to [`TEXT_SIZE_MAX`]; the
@@ -140,6 +144,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: ThemePref::System,
+            accent: crate::accent::DESKTOP.to_owned(),
             language: "auto".to_owned(),
             editor_font_size: TEXT_SIZE_DEFAULT,
             auto_compile: true,
