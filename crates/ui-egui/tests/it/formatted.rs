@@ -1,5 +1,5 @@
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
@@ -109,4 +109,96 @@ fn a_title_block_with_a_date_alone_shows_the_date_and_no_title_chip() {
     let h = formatted_of("\\documentclass{article}\n\\begin{document}\n\\date{Spring}\n\\maketitle\n\nText.\n\\end{document}\n");
     assert!(h.query_by_label_contains("Spring").is_some(), "the date does not show");
     assert!(h.query_by_label("Title").is_none(), "a title block with a date shows the chip of an empty one");
+}
+
+/// The rect of the line of the formatted view that reads `words`.
+fn line_of(h: &Harness<'_, App>, words: &str) -> Option<egui::Rect> {
+    crate::support::view_lines(h, "main.tex formatted").into_iter().find(|(_, _, v)| v.contains(words)).map(|(_, r, _)| r)
+}
+
+#[test]
+fn a_talks_title_page_shows_its_subtitle_and_institute_where_the_slide_does() {
+    let talk = "\\documentclass{beamer}\n\\title{Kilns}\n\\subtitle{A survey}\n\\author{Ann}\n\\institute{Clay School}\n\\date{May}\n\\begin{document}\n\\begin{frame}\n\\titlepage\n\\end{frame}\n\\end{document}\n";
+    let h = formatted_of(talk);
+    let rows: Vec<Option<f32>> = ["Kilns", "A survey", "Ann", "Clay School", "May"].iter().map(|w| line_of(&h, w).map(|r| r.top())).collect();
+    assert!(rows.iter().all(Option::is_some), "a part of the title page does not show: {rows:?}");
+    assert!(rows.windows(2).all(|w| w[0] < w[1]), "the title page's parts are not in the slide's order: {rows:?}");
+    assert!(h.query_by_label_contains("\\subtitle").is_none() && h.query_by_label_contains("\\institute").is_none(), "their commands show");
+}
+
+#[test]
+fn a_letter_shows_the_senders_address_at_the_right_and_the_signature_under_the_closing() {
+    let letter = "\\documentclass{letter}\n\\signature{Ann Potter}\n\\address{1 Kiln Lane}\n\\begin{document}\n\\begin{letter}{Sam Clay}\n\\opening{Dear Sam,}\n\nThe glaze is ready.\n\n\\closing{Yours,}\n\\end{letter}\n\\end{document}\n";
+    let h = formatted_of(letter);
+    let (Some(address), Some(recipient)) = (line_of(&h, "1 Kiln Lane"), line_of(&h, "Sam Clay")) else {
+        panic!("the sender's or the recipient's address does not show")
+    };
+    assert!(
+        address.top() < recipient.top() && address.left() > recipient.right(),
+        "the sender's address is not above at the right: {address:?}, {recipient:?}"
+    );
+    // On the line after the closing's.
+    assert!(line_of(&h, "Yours,\nAnn Potter").is_some(), "the signature does not show under the closing");
+}
+
+#[test]
+fn a_numbered_list_in_a_bulleted_one_is_numbered_as_a_first_level_and_its_marks_are_read() {
+    // LaTeX counts the levels of each kind of list apart: it was shown "(a)", one level down.
+    let doc = "\\begin{itemize}\n\\item Tools:\n\\begin{enumerate}\n\\item Kiln.\n\\item Wheel.\n\\end{enumerate}\n\\end{itemize}\n";
+    let h = formatted_of(doc);
+    let marks: Vec<String> = h.query_all_by_role(egui::accesskit::Role::ListMarker).filter_map(|n| n.accesskit_node().label()).collect();
+    assert!(marks.ends_with(&["1.".to_owned(), "2.".to_owned()]) && marks.len() == 3, "the marks read {marks:?}");
+}
+
+#[test]
+fn a_typeset_formula_a_paragraph_starts_with_takes_its_width() {
+    // The space held for a typeset formula was laid before its glyph, which a line's first glyph
+    // does not get: a paragraph that starts with a formula drew it left of the text, over nothing,
+    // and the words after it came under it.
+    let text = "\\documentclass{article}\n\\begin{document}\n$a + b + c + d + e + f + g + h + i + j$ and more.\n\nSo $a + b + c + d + e + f + g + h + i + j$ and more.\n\n\\[ y \\]\n\\end{document}\n";
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": text})).unwrap();
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run_steps(3);
+    h.get_by_label("Formatted").click();
+    h.run_steps(3);
+    // The display formula drawn typeset: the batch with the inline ones is done.
+    let typeset = |h: &Harness<'_, App>| h.query_by_role_and_label(egui::accesskit::Role::Image, "y").is_some();
+    let started = std::time::Instant::now();
+    while !typeset(&h) && started.elapsed() < std::time::Duration::from_secs(120) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run_steps(2);
+    }
+    assert!(typeset(&h), "the formulas were not typeset");
+    h.run_steps(2);
+    let lines = crate::support::view_lines(&h, "main.tex formatted");
+    let width = |starts: bool| lines.iter().find(|(_, _, v)| v.ends_with("and more.") && v.starts_with("So") != starts).map(|(_, r, _)| r.width());
+    let (Some(first), Some(within)) = (width(true), width(false)) else { panic!("the paragraphs are not shown") };
+    // The same formula and words, one word more: nearly as wide.
+    assert!(first > within * 0.9 && first < within, "a formula first is {first} wide, after a word {within}");
+}
+
+#[test]
+fn a_right_aligned_cell_ending_in_a_typeset_formula_stays_in_its_column() {
+    // A row is aligned without the spaces at its ends, and a formula's place was held by spaces:
+    // it stood out of its cell, over the next column.
+    let text = "\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{rl}\nLayers $2^n + 1$ & Thickness \\\\\n\\end{tabular}\n\n\\[ y \\]\n\\end{document}\n";
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": text})).unwrap();
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run_steps(3);
+    h.get_by_label("Formatted").click();
+    h.run_steps(3);
+    let typeset = |h: &Harness<'_, App>| h.query_by_role_and_label(egui::accesskit::Role::Image, "y").is_some();
+    let started = std::time::Instant::now();
+    while !typeset(&h) && started.elapsed() < std::time::Duration::from_secs(120) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run_steps(2);
+    }
+    assert!(typeset(&h), "the formulas were not typeset");
+    h.run_steps(2);
+    let (Some(left), Some(right)) = (line_of(&h, "Layers"), line_of(&h, "Thickness")) else { panic!("the cells are not shown") };
+    assert!(left.right() <= right.left(), "the first cell's text, to {}, runs into the next from {}", left.right(), right.left());
 }

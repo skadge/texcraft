@@ -96,6 +96,19 @@ type Misspelled = Arc<Vec<Range<usize>>>;
 /// An image a figure shows: its texture and natural size, or why it cannot be shown.
 type Picture = Result<(egui::TextureHandle, Vec2), String>;
 
+/// A line of the view and where it stood in the window, at a scroll offset, with so many formulas
+/// typeset: when more are, the lines after them move, and the view scrolls by as much, so that the
+/// text being read or written does not jump (a long document's formulas come over seconds).
+#[derive(Clone, Debug)]
+struct ScrollAnchor {
+    path: ProjectPath,
+    typeset: usize,
+    offset: f32,
+    /// The line's first byte and its top below the window's.
+    line: usize,
+    top: f32,
+}
+
 #[derive(Default)]
 pub(crate) struct Formatted {
     /// Files shown formatted.
@@ -121,6 +134,10 @@ pub(crate) struct Formatted {
     pub bar: crate::formatted_bar::State,
     /// The source editor open in the view (a part shown as source, a formula).
     pub in_place: Option<InPlace>,
+    /// The line the view keeps in place while formulas above it are typeset, and the scroll
+    /// offset that does it, for the next frame.
+    anchor: Option<ScrollAnchor>,
+    scroll_set: Option<f32>,
     /// The new formula dialog.
     pub new_formula: Option<in_place::NewFormula>,
 }
@@ -307,6 +324,12 @@ struct Cx<'a> {
     focus_toolbar: bool,
     /// Out: a table's toolbar holds the keyboard.
     toolbar_focused: bool,
+    /// Out: a click on a table's toolbar that did nothing (a disabled button, the space between
+    /// its buttons): the keyboard goes back to the text.
+    toolbar_missed: bool,
+    /// How deep in bulleted and in numbered lists the list drawn is: LaTeX counts each kind's
+    /// levels apart (a numbered list in a bulleted one is numbered 1., 2.).
+    list_levels: [usize; 2],
     /// Out: a table toolbar's `table.edit` (its `at` a byte of the text).
     table_action: Option<serde_json::Value>,
     /// Out: a figure's Edit button was pressed (its first byte).
@@ -435,6 +458,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         typeset_files.entry(f.file).or_default().insert(f.range.start, f.state);
     }
     let typeset = typeset_files.remove(path).unwrap_or_default();
+    let typeset_done = typeset.values().filter(|s| !matches!(s, FormulaState::Pending)).count();
     let preview = match app.editor.formatted.in_place.as_ref() {
         Some(InPlace { what: What::Formula { display, env }, buffer, .. }) if !buffer.trim().is_empty() => {
             let (math, display, env) = (buffer.clone(), *display, env.clone());
@@ -485,6 +509,8 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         table_prompt: None,
         focus_toolbar: std::mem::take(&mut app.editor.formatted.editing.focus_toolbar),
         toolbar_focused: false,
+        toolbar_missed: false,
+        list_levels: [0; 2],
         table_action: None,
         edit_figure: None,
         figure_action: None,
@@ -504,69 +530,73 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
-    let (painter, doc_r) = egui::ScrollArea::vertical()
-        .id_salt(("formatted", path.as_str()))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let avail = ui.available_width();
-            let measure = measure(ui, &t).min(avail - 2.0 * page).max(120.0);
-            ui.add_space(page * 1.5);
-            let left = ((avail - measure) / 2.0).max(0.0);
-            ui.horizontal(|ui| {
-                ui.add_space(left);
-                ui.vertical(|ui| {
-                    ui.set_width(measure);
-                    ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                    if vim {
-                        let note = tl!("Vim's keys work in the source; here the standard keys edit the text.");
-                        ui.label(egui::RichText::new(note).font(t.small()).color(t.text_muted));
-                        ui.add_space(t.reading_size);
+    let mut area = egui::ScrollArea::vertical().id_salt(("formatted", path.as_str())).auto_shrink([false, false]);
+    if let Some(offset) = app.editor.formatted.scroll_set.take() {
+        area = area.vertical_scroll_offset(offset);
+    }
+    let scrolled = area.show(ui, |ui| {
+        let avail = ui.available_width();
+        let measure = measure(ui, &t).min(avail - 2.0 * page).max(120.0);
+        ui.add_space(page * 1.5);
+        let left = ((avail - measure) / 2.0).max(0.0);
+        ui.horizontal(|ui| {
+            ui.add_space(left);
+            ui.vertical(|ui| {
+                ui.set_width(measure);
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                if vim {
+                    let note = tl!("Vim's keys work in the source; here the standard keys edit the text.");
+                    ui.label(egui::RichText::new(note).font(t.small()).color(t.text_muted));
+                    ui.add_space(t.reading_size);
+                }
+                draw_blocks(ui, &mut cx, &blocks, 0);
+                // A text with nothing to type in (everything deleted, or only what is shown as
+                // source): a line for the caret, so that typing has a place and the keyboard
+                // stays.
+                if cx.lines.is_empty() {
+                    let at = edit::empty_view_caret(cx.text, cx.edit_caret.unwrap_or(cx.text.len()));
+                    empty_line(ui, &mut cx, at, true);
+                }
+                // A finger's drag on the text scrolls the view (#26).
+                for d in &cx.lines {
+                    crate::touch::scroll(ui, &d.response);
+                }
+                // The caret on a line no paragraph drew (a formula's, an empty one), or between
+                // lines (in spaces a line does not show, where an undo can leave it): the line
+                // holding it, else the nearest, comes into view.
+                if let Some(byte) = cx.reveal.take() {
+                    let distance = |d: &DrawnLine| d.line.span().map_or(usize::MAX, |s| s.start.saturating_sub(byte).max(byte.saturating_sub(s.end)));
+                    let holding = cx.lines.iter().rev().find(|d| distance(d) == 0);
+                    if let Some(d) = holding.or_else(|| cx.lines.iter().min_by_key(|d| distance(d))) {
+                        ui.scroll_to_rect(d.response.rect.expand(t.reading_size), None);
                     }
-                    draw_blocks(ui, &mut cx, &blocks, 0);
-                    // A text with nothing to type in (everything deleted, or only what is shown as
-                    // source): a line for the caret, so that typing has a place and the keyboard
-                    // stays.
-                    if cx.lines.is_empty() {
-                        let at = edit::empty_view_caret(cx.text, cx.edit_caret.unwrap_or(cx.text.len()));
-                        empty_line(ui, &mut cx, at, true);
-                    }
-                    // A finger's drag on the text scrolls the view (#26).
-                    for d in &cx.lines {
-                        crate::touch::scroll(ui, &d.response);
-                    }
-                    // The caret on a line no paragraph drew (a formula's, an empty one), or between
-                    // lines (in spaces a line does not show, where an undo can leave it): the line
-                    // holding it, else the nearest, comes into view.
-                    if let Some(byte) = cx.reveal.take() {
-                        let distance =
-                            |d: &DrawnLine| d.line.span().map_or(usize::MAX, |s| s.start.saturating_sub(byte).max(byte.saturating_sub(s.end)));
-                        let holding = cx.lines.iter().rev().find(|d| distance(d) == 0);
-                        if let Some(d) = holding.or_else(|| cx.lines.iter().min_by_key(|d| distance(d))) {
-                            ui.scroll_to_rect(d.response.rect.expand(t.reading_size), None);
-                        }
-                    }
-                });
+                }
             });
-            ui.add_space(page * 4.0);
-            keyboard_scroll(ui, cx.focused, focused);
-            // The editable text: it takes the keyboard, the lines take the pointer.
-            let had = ui.memory(|m| m.has_focus(doc_id));
-            let r = ui.interact(ui.min_rect(), doc_id, Sense::focusable_noninteractive());
-            // A click on the text keeps the keyboard there: egui gives it up when a click lands
-            // on a widget other than the focused one, and the text's lines are other widgets
-            // (#24: the caret showed while the button was down, then went away).
-            // So does a press on a line released elsewhere: the press moved the caret, and the
-            // view changed under the pointer (an empty line the caret stood in went).
-            let released = pressed_on_line && ui.input(|i| i.pointer.primary_released());
-            if had && (released || cx.lines.iter().any(|d| d.response.clicked())) {
-                r.request_focus();
-            }
-            (ui.painter().clone(), r)
-        })
-        .inner;
+        });
+        ui.add_space(page * 4.0);
+        keyboard_scroll(ui, cx.focused, focused);
+        // The editable text: it takes the keyboard, the lines take the pointer.
+        let had = ui.memory(|m| m.has_focus(doc_id));
+        let r = ui.interact(ui.min_rect(), doc_id, Sense::focusable_noninteractive());
+        // A click on the text keeps the keyboard there: egui gives it up when a click lands
+        // on a widget other than the focused one, and the text's lines are other widgets
+        // (#24: the caret showed while the button was down, then went away).
+        // So does a press on a line released elsewhere: the press moved the caret, and the
+        // view changed under the pointer (an empty line the caret stood in went).
+        let released = pressed_on_line && ui.input(|i| i.pointer.primary_released());
+        if had && (released || cx.lines.iter().any(|d| d.response.clicked())) {
+            r.request_focus();
+        }
+        (ui.painter().clone(), r)
+    });
+    let (painter, doc_r) = scrolled.inner;
     cx.ink.end();
     let (jump, toggle, first, lines) = (cx.jump.take(), cx.toggle_preamble, cx.first, std::mem::take(&mut cx.lines));
+    let now = (path, typeset_done, caret);
+    app.editor.formatted.scroll_set =
+        keep_in_place(ui, &mut app.editor.formatted.anchor, (scrolled.state.clamped_offset().y, scrolled.inner_rect), &lines, now);
     let (table_action, edit_figure, toolbar_focused) = (cx.table_action.take(), cx.edit_figure, cx.toolbar_focused);
+    let toolbar_missed = cx.toolbar_missed;
     let table_prompt = cx.table_prompt.take();
     let (figure_action, figure_label) = (cx.figure_action.take(), cx.figure_label);
     let follow = cx.follow.take();
@@ -576,6 +606,9 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     // Escape on a table's toolbar gives the keyboard back to the cell.
     let e = &mut app.editor.formatted.editing;
     if std::mem::replace(&mut e.toolbar_focused, toolbar_focused) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        e.focus = true;
+    }
+    if toolbar_missed {
         e.focus = true;
     }
     crate::formatted_edit::finish(app, ui, (path, &text), &lines, (&painter, &doc_r), edits);
@@ -1003,7 +1036,9 @@ fn draw_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, block: &Block, depth: usize) {
     let range = &block.range;
     match &block.kind {
         BlockKind::Preamble => preamble(ui, cx, range),
-        BlockKind::Title { title, author, date, slots } => title_block(ui, cx, range, [title, author, date], slots),
+        BlockKind::Title { title, author, date, subtitle, institute, slots } => {
+            title_block(ui, cx, range, [title, author, date, subtitle, institute], slots);
+        }
         BlockKind::Heading { level, content, label, .. } => heading(ui, cx, range, *level, content, label.as_ref()),
         BlockKind::Paragraph(inlines) => {
             let size = cx.t.reading_size;
@@ -1160,8 +1195,12 @@ impl Builder<'_> {
         self.pieces.push(Piece { chars: start..self.chars, range, kind, offsets: None, math: None });
     }
 
-    /// A no-break space as wide as typeset formula `b`, in a line tall enough for its height above
-    /// and depth below the baseline it shares with the text.
+    /// Two unseen glyphs as wide as typeset formula `b`, in a line tall enough for its height
+    /// above and depth below the baseline it shares with the text. The width the second one adds
+    /// before itself: a layout drops the spacing before a row's first glyph (a formula a line
+    /// starts with, or a paragraph), never between two glyphs that cannot be broken apart. Not
+    /// spaces: a centred or right-aligned row is aligned without its spaces at either end, and
+    /// a formula there stood out of the measure (a table cell's touched the next column).
     fn typeset_space(&mut self, b: &FormulaBox, range: Range<usize>) {
         let (advance, below_middle) = self.probe;
         let (w, h, d) = (b.width_pt * self.scale, b.height_pt * self.scale, b.depth_pt * self.scale);
@@ -1171,11 +1210,14 @@ impl Builder<'_> {
             font_id: self.t.reading(self.size, false, false),
             color: Color32::TRANSPARENT,
             line_height: Some(line.ceil()),
-            extra_letter_spacing: w - advance,
             valign: Align::Center,
             ..TextFormat::default()
         };
-        self.append("\u{a0}", format, range, PieceKind::Typeset(b.clone()));
+        let start = self.chars;
+        self.job.append(FORMULA_GLYPH, 0.0, format.clone());
+        self.job.append(FORMULA_GLYPH, 0.0, TextFormat { extra_letter_spacing: w - 2.0 * advance, ..format });
+        self.chars += 2;
+        self.pieces.push(Piece { chars: start..self.chars, range, kind: PieceKind::Typeset(b.clone()), offsets: None, math: None });
     }
 
     fn atom_format(&self, font: FontId, color: Color32) -> TextFormat {
@@ -1508,6 +1550,38 @@ fn piece_tip(kind: &PieceKind, text: &str, range: &Range<usize>, cited: &HashMap
     })
 }
 
+/// How wide `inlines` are set at `size` as a paragraph sets them: on one line, and their widest
+/// part that does not break (a word, a chip, a formula).
+fn widths(ui: &egui::Ui, cx: &Cx<'_>, inlines: &[Inline], size: f32) -> (f32, f32) {
+    let t = cx.t;
+    let mut footnotes = cx.footnotes;
+    let mut b = Builder {
+        t: &t,
+        text: cx.text,
+        size,
+        bold: false,
+        color: t.text,
+        job: LayoutJob::default(),
+        pieces: Vec::new(),
+        chars: 0,
+        plain: String::new(),
+        footnotes: &mut footnotes,
+        typeset: cx.typeset,
+        refs: cx.refs,
+        scale: size / cx.body_pt,
+        probe: probe(ui, &t, size),
+    };
+    for i in inlines {
+        b.inline(i, Style::default());
+    }
+    let mut job = b.job;
+    job.wrap.max_width = f32::INFINITY;
+    let line = ui.painter().layout_job(job.clone()).size().x;
+    job.wrap.max_width = 1.0;
+    job.wrap.break_anywhere = false;
+    (line, ui.painter().layout_job(job).size().x)
+}
+
 /// A laid-out paragraph with its pills, icons, tooltips, focus and jumps. Returns its response.
 fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Range<usize>, para: &Para) -> egui::Response {
     let t = cx.t;
@@ -1703,13 +1777,17 @@ fn activate(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, rect: Rect, star
     }
 }
 
-/// The advance of the reading face's no-break space at `size`, and how far its baseline is below
-/// the middle of its line (the text and a typeset formula's space are centred in their row, so
-/// they share that baseline).
+/// The advance of the reading face's [`FORMULA_GLYPH`] at `size`, and how far its baseline is
+/// below the middle of its line (the text and a typeset formula's space are centred in their row,
+/// so they share that baseline).
 fn probe(ui: &egui::Ui, t: &Tokens, size: f32) -> (f32, f32) {
-    let galley = ui.painter().layout_no_wrap("\u{a0}".to_owned(), t.reading(size, false, false), t.text);
+    let galley = ui.painter().layout_no_wrap(FORMULA_GLYPH.to_owned(), t.reading(size, false, false), t.text);
     galley.rows.first().and_then(|r| r.glyphs.first()).map_or((size * 0.25, size * 0.25), |g| (g.advance_width, g.font_ascent - g.font_height / 2.0))
 }
+
+/// The glyph (drawn in no colour) two of which hold the place of a typeset formula: a full stop,
+/// neither a space nor a letter (it is not part of a word).
+pub(crate) const FORMULA_GLYPH: &str = ".";
 
 /// The baseline and right edge of char `at` of `galley`, relative to it (a formula's space is
 /// its letter spacing, laid before the glyph, and the glyph: it ends where the glyph does).
@@ -1732,7 +1810,7 @@ fn paint_typeset(ui: &egui::Ui, cx: &mut Cx<'_>, galley: &Galley, pieces: &[Piec
     let ppp = ui.ctx().pixels_per_point();
     for p in pieces {
         let PieceKind::Typeset(b) = &p.kind else { continue };
-        let Some(end) = glyph_end(galley, p.chars.start) else { continue };
+        let Some(end) = glyph_end(galley, p.chars.end.saturating_sub(1)) else { continue };
         let end = origin + end.to_vec2();
         let rect = Rect::from_min_max(pos2(end.x - b.width_pt * scale, end.y - b.height_pt * scale), pos2(end.x, end.y + b.depth_pt * scale));
         if ui.is_rect_visible(rect) {
@@ -1898,23 +1976,20 @@ fn code(ui: &mut egui::Ui, cx: &mut Cx<'_>, src: &str, offset: usize, corner: Op
     r
 }
 
-fn title_block(
-    ui: &mut egui::Ui,
-    cx: &mut Cx<'_>,
-    range: &Range<usize>,
-    [title, author, date]: [&Vec<Inline>; 3],
-    slots: &[Option<Range<usize>>; 3],
-) {
+fn title_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, parts: TitleParts<'_>, slots: &[Option<Range<usize>>; 5]) {
     let t = cx.t;
     let align = std::mem::replace(&mut cx.align, Align::Center);
     ui.add_space(t.reading_size);
-    // An empty title or author shows while the caret is in it (its text just deleted).
-    let caret_in = |slot: &Option<Range<usize>>| cx.caret.filter(|c| slot.as_ref().is_some_and(|s| s.start <= *c && *c <= s.end));
-    let (title_at, author_at) = (caret_in(&slots[0]).filter(|_| title.is_empty()), caret_in(&slots[1]).filter(|_| author.is_empty()));
-    let date_at = caret_in(&slots[2]).filter(|_| date.is_empty());
-    let (title_here, author_here) = (title_at.is_some(), author_at.is_some());
-    // Nothing set to print: the block is a chip (a date alone shows as its line).
-    if title.is_empty() && author.is_empty() && date.is_empty() && !title_here && !author_here && date_at.is_none() {
+    // An empty part shows while the caret is in it (its text just deleted).
+    let caret_in = |part: &Vec<Inline>, slot: &Option<Range<usize>>| {
+        cx.caret.filter(|c| part.is_empty() && slot.as_ref().is_some_and(|s| s.start <= *c && *c <= s.end))
+    };
+    // As the page sets them: the title, the subtitle, the authors, their institute, the date.
+    let [title, author, date, subtitle, institute] = parts;
+    let lines = [(title, &slots[0]), (subtitle, &slots[3]), (author, &slots[1]), (institute, &slots[4]), (date, &slots[2])]
+        .map(|(part, slot)| (part, caret_in(part, slot)));
+    // Nothing set to print: the block is a chip.
+    if lines.iter().all(|(part, at)| part.is_empty() && at.is_none()) {
         let tip = [Inline {
             kind: InlineKind::Chip { kind: ChipKind::Placeholder, command: "maketitle".into(), key: String::new() },
             range: range.clone(),
@@ -1927,41 +2002,29 @@ fn title_block(
             &Para { size: t.reading_size, bold: false, color: t.text_muted, role: egui::Role::Paragraph, empty_at: None, cell: None },
         );
     }
-    if !title.is_empty() || title_here {
-        let empty_at = title_at;
-        let r = paragraph(
-            ui,
-            cx,
-            title,
-            range,
-            &Para { size: t.heading_sizes[0], bold: true, color: t.text, role: egui::Role::Heading, empty_at, cell: None },
-        );
-        ui.ctx().accesskit_node_builder(r.id, |node| node.set_level(1));
-    }
-    if !author.is_empty() || author_here {
-        ui.add_space(t.reading_size * 0.75);
-        let empty_at = author_at;
-        let _ = paragraph(
-            ui,
-            cx,
-            author,
-            range,
-            &Para { size: t.reading_size * 1.1, bold: false, color: t.text_muted, role: egui::Role::Paragraph, empty_at, cell: None },
-        );
-    }
-    if !date.is_empty() || date_at.is_some() {
-        ui.add_space(t.reading_size * 0.25);
-        let _ = paragraph(
-            ui,
-            cx,
-            date,
-            range,
-            &Para { size: t.reading_size, bold: false, color: t.text_muted, role: egui::Role::Paragraph, empty_at: date_at, cell: None },
-        );
+    let looks = [
+        (0.0, t.heading_sizes[0], true, t.text, egui::Role::Heading),
+        (0.25, t.heading_sizes[3], false, t.text, egui::Role::Paragraph),
+        (0.75, t.reading_size * 1.1, false, t.text_muted, egui::Role::Paragraph),
+        (0.25, t.reading_size, false, t.text_muted, egui::Role::Paragraph),
+        (0.25, t.reading_size, false, t.text_muted, egui::Role::Paragraph),
+    ];
+    for (k, ((part, empty_at), (space, size, bold, color, role))) in lines.into_iter().zip(looks).enumerate() {
+        if part.is_empty() && empty_at.is_none() {
+            continue;
+        }
+        ui.add_space(t.reading_size * space);
+        let r = paragraph(ui, cx, part, range, &Para { size, bold, color, role, empty_at, cell: None });
+        if k == 0 {
+            ui.ctx().accesskit_node_builder(r.id, |node| node.set_level(1));
+        }
     }
     ui.add_space(t.reading_size * 0.75);
     cx.align = align;
 }
+
+/// A title block's parts, in the order of [`texcraft_latex::view::TITLE_PARTS`].
+type TitleParts<'a> = [&'a Vec<Inline>; 5];
 
 /// A raised mark the view adds at source offset `at` (it stands for no source: no caret stop).
 fn mark(text: String, at: usize) -> Inline {
@@ -2162,13 +2225,14 @@ fn labelled(label: &str, n: usize) -> Option<String> {
     (!shown.is_empty() && !shown.contains(['\\', '{', '}', '$'])).then_some(shown)
 }
 
-fn marker((kind, label): (ListKind, Option<&str>), depth: usize, n: usize) -> String {
+/// The mark of item `n` of a list at `level` among the lists of its kind.
+fn marker((kind, label): (ListKind, Option<&str>), level: usize, n: usize) -> String {
     if let Some(shown) = label.and_then(|l| labelled(l, n)).filter(|_| kind != ListKind::Descriptions) {
         return shown;
     }
     match kind {
-        ListKind::Bullets => ["•", "◦", "▪", "·"][depth % 4].to_owned(),
-        ListKind::Numbers => match depth % 4 {
+        ListKind::Bullets => ["•", "◦", "▪", "·"][level % 4].to_owned(),
+        ListKind::Numbers => match level % 4 {
             0 => format!("{}.", n + 1),
             1 => format!("({})", letters(n)),
             2 => format!("{}.", roman(n + 1)),
@@ -2243,6 +2307,12 @@ fn list(ui: &mut egui::Ui, cx: &mut Cx<'_>, (kind, label): (ListKind, Option<&st
     };
 
     let line = (t.reading_size * t.reading_leading).round();
+    // Its level among the lists of its kind.
+    let level = match kind {
+        ListKind::Bullets => Some(0),
+        ListKind::Numbers => Some(1),
+        ListKind::Descriptions | ListKind::Bibliography => None,
+    };
     // A bibliography under its heading, as the PDF prints it.
     if kind == ListKind::Bibliography {
         let size = t.heading_sizes.get(2).copied().unwrap_or(t.reading_size);
@@ -2265,7 +2335,7 @@ fn list(ui: &mut egui::Ui, cx: &mut Cx<'_>, (kind, label): (ListKind, Option<&st
         let mark = match kind {
             // `[1]`, or the label of `\bibitem[Sam19]{…}`.
             ListKind::Bibliography => format!("[{}]", bibitem_label(cx.text, &item.range).unwrap_or_else(|| (n + 1).to_string())),
-            _ => marker((kind, label), depth, n),
+            _ => marker((kind, label), level.and_then(|k| cx.list_levels.get(k).copied()).unwrap_or(0), n),
         };
         if !mark.is_empty() {
             let at = pos2(left + indent - t.reading_size * 0.55, top + line / 2.0);
@@ -2274,7 +2344,14 @@ fn list(ui: &mut egui::Ui, cx: &mut Cx<'_>, (kind, label): (ListKind, Option<&st
             } else {
                 t.reading(t.reading_size * 1.05, true, false)
             };
-            ui.painter().text(at, Align2::RIGHT_CENTER, mark, font, t.text_muted);
+            let rect = ui.painter().text(at, Align2::RIGHT_CENTER, &mark, font, t.text_muted);
+            // A screen reader reads it before the item's text.
+            let id = ui.unique_id().with(("list-mark", item.range.start));
+            let _ = ui.interact(rect, id, Sense::hover());
+            ui.ctx().accesskit_node_builder(id, |node| {
+                node.set_role(egui::accesskit::Role::ListMarker);
+                node.set_label(mark.as_str());
+            });
         }
         let mut blocks = item.blocks.clone();
         if let Some(label) = &item.label {
@@ -2305,6 +2382,9 @@ fn list(ui: &mut egui::Ui, cx: &mut Cx<'_>, (kind, label): (ListKind, Option<&st
             let at = cx.caret.filter(|c| at <= *c && *c <= item.range.end).unwrap_or(at);
             blocks.push(Block { kind: BlockKind::Paragraph(Vec::new()), range: at..at.max(item.range.end) });
         }
+        if let Some(l) = level.and_then(|k| cx.list_levels.get_mut(k)) {
+            *l += 1;
+        }
         ui.horizontal_top(|ui| {
             ui.add_space(indent);
             ui.vertical(|ui| {
@@ -2312,6 +2392,9 @@ fn list(ui: &mut egui::Ui, cx: &mut Cx<'_>, (kind, label): (ListKind, Option<&st
                 draw_blocks(ui, cx, &blocks, depth + 1);
             });
         });
+        if let Some(l) = level.and_then(|k| cx.list_levels.get_mut(k)) {
+            *l = l.saturating_sub(1);
+        }
     }
 }
 
@@ -2399,10 +2482,22 @@ fn container(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (name, ti
             aligned(ui, cx, blocks, depth, align);
             ui.add_space(t.reading_size);
         }
-        // The recipient's address, then the letter.
+        // The sender's address at the right (when set), the recipient's at the left, then the
+        // letter.
         "letter" => {
-            if let Some(address) = titles.first()
-                && field(ui, cx, address, (t.reading_size, false, t.text, egui::Role::Paragraph)).is_some()
+            let (sender, recipient) = match titles {
+                [sender, recipient] => (Some(sender), Some(recipient)),
+                _ => (None, titles.first()),
+            };
+            if let Some(sender) = sender {
+                let outer = std::mem::replace(&mut cx.align, Align::Max);
+                if field(ui, cx, sender, (t.reading_size, false, t.text, egui::Role::Paragraph)).is_some() {
+                    ui.add_space(t.reading_size);
+                }
+                cx.align = outer;
+            }
+            if let Some(recipient) = recipient
+                && field(ui, cx, recipient, (t.reading_size, false, t.text, egui::Role::Paragraph)).is_some()
             {
                 ui.add_space(t.reading_size);
             }
@@ -2430,6 +2525,38 @@ fn container(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (name, ti
             cx.align = outer;
         }
     }
+}
+
+/// Keeps the line read or written in place while formulas above it are typeset ([`ScrollAnchor`]):
+/// the caret's line when it shows, else the first line in the window.
+fn keep_in_place(
+    ui: &egui::Ui,
+    anchor: &mut Option<ScrollAnchor>,
+    (offset, window): (f32, Rect),
+    lines: &[DrawnLine],
+    (path, typeset, caret): (&ProjectPath, usize, usize),
+) -> Option<f32> {
+    let shown = |d: &&DrawnLine| d.response.rect.top() >= window.top() && d.response.rect.bottom() <= window.bottom();
+    let holds_caret = |d: &&DrawnLine| d.line.span().is_some_and(|s| s.start <= caret && caret <= s.end);
+    let line = lines.iter().filter(shown).find(holds_caret).or_else(|| lines.iter().find(shown));
+    // Formulas typeset since, the scroll the same: the line moved by what they changed above it (an
+    // edit before the line moves its first byte, and it is not found).
+    if let Some(p) = anchor.take().filter(|p| &p.path == path && p.typeset != typeset && (p.offset - offset).abs() < 0.5)
+        && let Some(now) = lines.iter().find(|d| d.line.span().is_some_and(|s| s.start == p.line))
+    {
+        let moved = now.response.rect.top() - window.top() - p.top;
+        if moved.abs() >= 0.5 {
+            let offset = (offset + moved).max(0.0);
+            ui.ctx().request_repaint();
+            *anchor = Some(ScrollAnchor { offset, typeset, ..p });
+            return Some(offset);
+        }
+    }
+    *anchor = line.and_then(|d| {
+        let start = d.line.span()?.start;
+        Some(ScrollAnchor { path: path.clone(), typeset, offset, line: start, top: d.response.rect.top() - window.top() })
+    });
+    None
 }
 
 /// Blocks inset by `inset` on both sides, with a rule on the left when `rule`.
@@ -2570,11 +2697,27 @@ fn theorem(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, kind: &Theo
     let r = r.on_hover_text(tl!("Double-click, or press Enter, to show its source."));
     activate(ui, cx, &r, rect, range.start, None);
     ui.add_space(t.reading_size * 0.35);
+    let drawn = cx.lines.len();
     draw_blocks(ui, cx, blocks, depth);
     if proof {
         let mark = ui.painter().layout_no_wrap("∎".to_owned(), t.reading(t.reading_size, false, false), t.text_muted);
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), mark.size().y), Sense::hover());
-        ui.painter().galley(pos2(rect.right() - mark.size().x, rect.top()), mark, t.text_muted);
+        let right = ui.max_rect().right();
+        // At the right of its last line when it ends in text with room for it, as LaTeX sets it;
+        // else on a line of its own.
+        let last_row = cx
+            .lines
+            .get(drawn..)
+            .and_then(<[DrawnLine]>::last)
+            .filter(|d| d.cell.is_none())
+            .and_then(|d| d.galley.rows.last().map(|row| row.rect().translate(d.origin.to_vec2())))
+            .filter(|row| row.right() + mark.size().x + t.reading_size <= right && ui.cursor().top() - row.bottom() < t.reading_size);
+        match last_row {
+            Some(row) => ui.painter().galley(pos2(right - mark.size().x, row.center().y - mark.size().y / 2.0), mark, t.text_muted),
+            None => {
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), mark.size().y), Sense::hover());
+                ui.painter().galley(pos2(rect.right() - mark.size().x, rect.top()), mark, t.text_muted);
+            }
+        }
     }
 }
 
@@ -2658,6 +2801,8 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 table_prompt: None,
                 focus_toolbar: false,
                 toolbar_focused: false,
+                toolbar_missed: false,
+                list_levels: [0; 2],
                 table_action: None,
                 edit_figure: None,
                 figure_action: None,

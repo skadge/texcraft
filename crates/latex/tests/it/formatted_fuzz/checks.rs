@@ -131,12 +131,12 @@ fn local(before: &Before<'_>, op: &Op, done: &Done) -> Result<(), Failure> {
     }
     let e = before.editor;
     let (lo, hi) = (e.anchor.min(e.head), e.anchor.max(e.head));
-    // A title block stands for its `\maketitle` and the arguments of the `\title`, `\author` and
-    // `\date` it shows, wherever they are.
+    // A title block stands for its `\maketitle` and the arguments of the `\title`, `\author`,
+    // `\date` (and the others) it shows, wherever they are.
     let extent = |b: &Block| match &b.kind {
         // Every `\author` it shows too, not only the last (whose braces are its slot).
-        BlockKind::Title { slots, title, author, date } => {
-            let shown = || title.iter().chain(author).chain(date).map(|i| i.range.clone());
+        BlockKind::Title { slots, title, author, date, subtitle, institute } => {
+            let shown = || title.iter().chain(author).chain(date).chain(subtitle).chain(institute).map(|i| i.range.clone());
             let starts = slots.iter().flatten().map(|s| s.start).chain(shown().map(|r| r.start)).chain([b.range.start]);
             let ends = slots.iter().flatten().map(|s| s.end).chain(shown().map(|r| r.end)).chain([b.range.end]);
             starts.min().unwrap_or(b.range.start)..ends.max().unwrap_or(b.range.end)
@@ -313,8 +313,8 @@ fn sourced(line: &ViewLine) -> Vec<bool> {
 fn words(s: &str) -> String {
     let mut out = String::new();
     // An empty group after a command shown as source is the edit's (it keeps typed text apart from
-    // the command's name); a title block with no title and no author shows its chip.
-    let s = s.replace("{}", "").replace("\\maketitle", "").replace("maketitle", "");
+    // the command's name); a title block with nothing set shows its chip (`\titlepage`'s in a talk).
+    let s = s.replace("{}", "").replace("\\maketitle", "").replace("maketitle", "").replace("\\titlepage", "").replace("titlepage", "");
     for c in s.chars().filter(|c| !c.is_whitespace()) {
         match c {
             '’' => out.push('\''),

@@ -1410,14 +1410,14 @@ fn accessibility(ui: &mut egui::Ui, response: &egui::Response, path: &ProjectPat
 }
 
 /// The characters of line `d` as a screen reader reads them: those drawn, but a typeset formula's
-/// one (a space the formula is drawn over) as the formula's LaTeX (at most 255 bytes, a character
-/// length's limit).
+/// first (of the spaces the formula is drawn over) as the formula's LaTeX (at most 255 bytes, a
+/// character length's limit).
 fn read_chars(text: &str, d: &DrawnLine) -> Vec<String> {
     let mut chars: Vec<String> = d.galley.text().chars().map(String::from).collect();
     let mut at = 0;
     for part in d.line.parts() {
-        if let edit::Part::Atom { chars: 1, range } = part
-            && chars.get(at).is_some_and(|c| c == "\u{a0}")
+        if let edit::Part::Atom { chars: 2, range } = part
+            && chars.get(at).is_some_and(|c| c == crate::formatted::FORMULA_GLYPH)
             && let Some((math, _)) = d.atoms.iter().find(|a| &a.range == range).and_then(|a| a.math.as_ref())
         {
             let src = text.get(math.clone()).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1427,6 +1427,10 @@ fn read_chars(text: &str, d: &DrawnLine) -> Vec<String> {
             }
             if let (Some(c), false) = (chars.get_mut(at), src.is_empty()) {
                 *c = src.get(..end).unwrap_or_default().to_owned();
+            }
+            // The second glyph held for it reads as the space it is.
+            if let Some(c) = chars.get_mut(at + 1) {
+                " ".clone_into(c);
             }
         }
         at += part.chars();

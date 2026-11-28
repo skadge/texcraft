@@ -106,6 +106,9 @@ pub fn signature(name: &str) -> &'static [Spec] {
         | "bibliography" | "bibliographystyle" | "addbibresource" | "hspace" | "vspace" => &[R],
         "cite" | "citep" | "citet" | "parencite" | "textcite" | "autocite" | "footcite" | "nocite" | "citeauthor" | "citeyear" => &[O, O, R],
         "footnote" | "thanks" | "caption" | "title" | "author" | "date" | "documentclass" | "usepackage" | "includegraphics" => &[O, R],
+        // A title block's other lines (beamer, KOMA-Script, llncs) and a letter's signature.
+        "subtitle" | "institute" => &[O, R],
+        "signature" => &[R],
         "href" => &[R, R],
         // elsarticle's front matter.
         "ead" | "affiliation" | "address" | "tnotetext" | "cortext" | "fntext" => &[O, R],
