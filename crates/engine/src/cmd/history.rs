@@ -173,6 +173,54 @@ pub(crate) fn make_version(s: &mut Session, message: Option<&str>, automatic: bo
     Ok(json!({"repository": owner.map(Owner::as_str), "commit": id, "amended": amended, "automatic": automatic}))
 }
 
+/// Opens the repository of the project's folder, or makes one, when the session has none yet.
+#[cfg(not(target_arch = "wasm32"))]
+fn open_history(s: &mut Session) -> Result<()> {
+    if s.history.is_none() {
+        let dir = s.dir.clone().ok_or("The project has no folder.")?;
+        let history = History::open_or_init(&dir)?;
+        allowed(s, &history, Access::Read)?;
+        s.history = Some(history);
+    }
+    Ok(())
+}
+
+/// Before a change made outside TeXCraft is merged into the project: an automatic version of it
+/// as the session holds it, made without writing the folder (whose file changed). Its id; none
+/// when nothing changed since the latest version, or the project has no folder.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn version_before_outside(s: &mut Session) -> Result<Option<String>> {
+    if s.library.is_some() || s.dir.is_none() {
+        return Ok(None);
+    }
+    open_history(s)?;
+    Ok(commit_now(s, None, true)?.0)
+}
+
+/// A version named `message` of the project with `path` as `contents` (none: without it) and its
+/// other files as the session holds them, made without writing the folder: the side of a file in
+/// conflict with a change made outside TeXCraft that is not kept. It is never amended; the
+/// session's own text is not marked as versioned by it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn version_with(s: &mut Session, path: &ProjectPath, contents: Option<&Contents>, message: &str) -> Result<Option<String>> {
+    if s.library.is_some() || s.dir.is_none() {
+        return Ok(None);
+    }
+    open_history(s)?;
+    let mut snap = snapshot(s)?;
+    snap.files.retain(|(p, _)| p != path.as_str());
+    if let Some(contents) = contents {
+        snap.files.push((path.as_str().to_owned(), contents.as_bytes().to_vec()));
+    }
+    let history = s.history.as_ref().ok_or("The project has no history.")?;
+    allowed(s, history, Access::Write)?;
+    let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
+    let id = history.commit(&snap, message, author.as_ref(), s.now())?;
+    // A version of its own, which no automatic one replaces.
+    s.own_version = None;
+    Ok(id)
+}
+
 /// Records the project as a version of library project `name`, with `message` (none: what
 /// changed), in place of the session's own automatic version while it is the latest, as
 /// [`commit_now`] amends a commit.

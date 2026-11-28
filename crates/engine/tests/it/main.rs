@@ -33,6 +33,7 @@ mod link;
 mod missing_packages;
 mod new_project;
 mod numbers;
+mod outside;
 mod rename;
 mod review;
 mod search;

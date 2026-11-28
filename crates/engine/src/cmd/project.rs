@@ -410,35 +410,86 @@ fn open_dir(s: &Session, path: &str) -> Result<(Project, PathBuf)> {
 }
 
 /// Writes the project into `dir`, then removes from the folder the files the project had there
-/// and no longer has (issue #2). Says what was removed, and what could not be.
+/// and no longer has (issue #2). Says what was removed, and what could not be. In the project's
+/// own folder only the files TeXCraft changed are written, and none that changed outside since
+/// TeXCraft last read or wrote it (docs/design/outside-changes.md): those are refused, so what
+/// was written there is never lost.
 #[cfg(not(target_arch = "wasm32"))]
 fn save_dir(s: &mut Session, dir: &Path) -> Result<Value> {
     if let Some(roots) = &s.roots {
         roots.check(dir, Access::Write)?;
     }
-    s.project.save_dir(dir).map_err(|e| e.to_string())?;
     let new_folder = s.dir.as_deref() != Some(dir);
+    let refused = if new_folder {
+        s.project.save_dir(dir).map_err(|e| e.to_string())?;
+        s.disk = crate::outside::Disk::of(&s.project);
+        Vec::new()
+    } else {
+        write_changed(s, dir)?
+    };
     s.save_review(dir, new_folder)?;
     // In another folder, the files there are not the project's: none is removed.
     let gone: Vec<texcraft_project::ProjectPath> =
-        if new_folder { Vec::new() } else { s.on_disk.iter().filter(|p| s.project.get(p).is_none()).cloned().collect() };
+        if new_folder { Vec::new() } else { s.disk.paths().filter(|p| s.project.get(p).is_none()).cloned().collect() };
     let (mut deleted, mut trashed, mut left) = (Vec::new(), Vec::new(), Vec::new());
-    let mut still = Vec::new();
     for path in gone {
         match remove_dropped(s, dir, &path) {
-            Ok(Removed::Deleted) => deleted.push(path.as_str().to_owned()),
-            Ok(Removed::Trashed) => trashed.push(path.as_str().to_owned()),
-            Ok(Removed::Absent) => {}
+            Ok(removed) => {
+                // What could not be removed is tried again at the next save.
+                s.disk.forget(&path);
+                match removed {
+                    Removed::Deleted => deleted.push(path.as_str().to_owned()),
+                    Removed::Trashed => trashed.push(path.as_str().to_owned()),
+                    Removed::Absent => {}
+                }
+            }
             Err(e) => {
                 log::warn!("{e}");
                 left.push(json!({"path": path.as_str(), "error": e}));
-                still.push(path);
             }
         }
     }
-    // What could not be removed is tried again at the next save.
-    s.on_disk = s.project.paths().cloned().chain(still).collect();
+    if !refused.is_empty() {
+        let (conflicts, later): (Vec<_>, Vec<_>) = refused.iter().partition(|p| s.disk.in_conflict(p));
+        let names = |paths: &[&texcraft_project::ProjectPath]| paths.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ");
+        return Err(if conflicts.is_empty() {
+            format!("{} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.", names(&later))
+        } else {
+            format!("{} changed here and outside TeXCraft: not saved until you choose what to keep.", names(&conflicts))
+        });
+    }
     Ok(json!({"deleted": deleted, "trashed": trashed, "left": left}))
+}
+
+/// Writes into the project's folder `dir` the files TeXCraft changed since it last read or wrote
+/// them there, each one only when the folder's file is still as it left it. Returns the files not
+/// written because something else changed them.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_changed(s: &mut Session, dir: &Path) -> Result<Vec<texcraft_project::ProjectPath>> {
+    let changed: Vec<texcraft_project::ProjectPath> = s.project.files().filter(|(p, c)| !s.disk.unchanged(p, c)).map(|(p, _)| p.clone()).collect();
+    let mut refused = Vec::new();
+    for path in changed {
+        let Some(contents) = s.project.get(&path) else { continue };
+        if s.disk.in_conflict(&path) {
+            refused.push(path);
+            continue;
+        }
+        let target = dir.join(path.as_str());
+        let now = crate::outside::read(&target).map_err(|e| format!("reading {}: {e}", target.display()))?;
+        if now.as_deref() == Some(contents.as_bytes()) {
+            // Already so in the folder (written by a pull, or by the same change made outside).
+        } else if s.disk.as_left(&path, now.as_deref()) {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
+            }
+            std::fs::write(&target, contents.as_bytes()).map_err(|e| format!("writing {}: {e}", target.display()))?;
+        } else {
+            refused.push(path);
+            continue;
+        }
+        s.disk.record(path, contents);
+    }
+    Ok(refused)
 }
 
 /// How a file the project no longer has left its folder.
@@ -542,5 +593,6 @@ fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
         "current": s.current.as_ref().map(|p| p.as_str()),
         "unsaved": s.dirty,
         "revision": s.revision,
+        "outside_conflicts": s.outside_conflicts().iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
     }))
 }

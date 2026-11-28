@@ -252,6 +252,9 @@ const PASTE_SECONDS: f64 = 2.0;
 /// Rows of the completion list shown at once.
 const COMPLETION_ROWS: usize = 8;
 
+/// Room between the gutter and the text, and above the first line.
+const TEXT_MARGIN: Vec2 = vec2(4.0, 8.0);
+
 /// The editor's state across frames (one per editor pane).
 pub(crate) struct SourceEditor {
     pub doc: Doc,
@@ -274,6 +277,12 @@ pub(crate) struct SourceEditor {
     claimed: Vec<egui::Event>,
     /// The first line shown and how many fit.
     view: (usize, usize),
+    /// How far down the text is scrolled, as last drawn.
+    offset: f32,
+    /// The text to keep at the top of the view next frame, after edits made elsewhere
+    /// ([`SourceEditor::keep_view`]): a mark at the start of the line that was first, and how far
+    /// below that line's top the view began.
+    anchor: Option<(MarkId, f32)>,
     /// The find bar's matches (chars, in order) and its current one, painted in the text.
     pub matches: Vec<(usize, usize)>,
     pub current_match: Option<(usize, usize)>,
@@ -339,6 +348,8 @@ impl Default for SourceEditor {
             scroll: None,
             claimed: Vec::new(),
             view: (0, 40),
+            offset: 0.0,
+            anchor: None,
             matches: Vec::new(),
             current_match: None,
             problems: Vec::new(),
@@ -448,7 +459,30 @@ impl SourceEditor {
     }
 
     /// A new document: Vim's marks and commands in progress belong to the old one.
+    /// Runs `change`, which edits the text from elsewhere (an agent, a change made outside
+    /// TeXCraft), and keeps the view on the same text: the line that was first in view is first
+    /// again next frame, however many lines the edit added or removed above it.
+    pub fn keep_view(&mut self, change: impl FnOnce(&mut Doc)) {
+        let b = &self.doc.buffer;
+        let first = self.view.0.min(b.len_lines().saturating_sub(1));
+        let top = self.layout.tops.get(first).copied().unwrap_or(0.0) + TEXT_MARGIN.y;
+        let into = self.offset - top;
+        let (version, start) = (b.version(), b.line_to_char(first));
+        // Text inserted right at the line's start goes above the view: the mark stays after it.
+        let mark = self.doc.buffer.add_mark(start, Bias::Right);
+        change(&mut self.doc);
+        if let Some((old, _)) = self.anchor.take() {
+            self.doc.buffer.remove_mark(old);
+        }
+        if self.doc.buffer.version() == version || self.layout.tops.is_empty() {
+            self.doc.buffer.remove_mark(mark);
+        } else {
+            self.anchor = Some((mark, into));
+        }
+    }
+
     pub fn set_doc(&mut self, doc: Doc) {
+        self.anchor = None;
         self.doc = doc;
         self.layout = Layout::default();
         self.regions = (None, Vec::new());
@@ -886,8 +920,19 @@ impl SourceEditor {
         let char_w = ui.fonts_mut(|f| f.glyph_width(&t.code_font(), '0'));
         // The numbers, then the fold markers.
         let gutter = digits * char_w + 13.0 * t.unit;
-        let margin = vec2(4.0, 8.0);
+        let margin = TEXT_MARGIN;
         let mut scroll = egui::ScrollArea::vertical().id_salt(id.with("scroll")).auto_shrink([false, false]);
+        if let Some((mark, into)) = self.anchor.take() {
+            // The text as it is now, laid out at last frame's width, gives where that line went.
+            let at = self.doc.buffer.mark(mark);
+            self.doc.buffer.remove_mark(mark);
+            if let Some(at) = at {
+                self.lay_out(ui, t, self.layout.width);
+                let line = self.doc.buffer.char_to_line(at);
+                let top = self.layout.tops.get(line).copied().unwrap_or(0.0) + margin.y;
+                scroll = scroll.vertical_scroll_offset((top + into).max(0.0));
+            }
+        }
         if let Some(request) = self.scroll.take() {
             let caret_top = self.rect_at(self.caret()).top();
             let (view_h, offset) = ui.ctx().data(|d| d.get_temp::<(f32, f32)>(id.with("view"))).unwrap_or((400.0, 0.0));
@@ -906,6 +951,7 @@ impl SourceEditor {
             let height = self.layout.tops.last().copied().unwrap_or(0.0) + margin.y + 40.0;
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height.max(viewport.height())), Sense::hover());
             ui.ctx().data_mut(|d| d.insert_temp(id.with("view"), (viewport.height(), viewport.min.y)));
+            self.offset = viewport.min.y;
             let origin = rect.min + vec2(gutter + margin.x, margin.y);
             let response = ui.interact(rect, id, Sense::click_and_drag());
             // A finger's drag scrolls; its tap or long press takes the keyboard.

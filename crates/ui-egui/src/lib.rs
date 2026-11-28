@@ -42,6 +42,7 @@ pub mod icons;
 mod insert_pick;
 mod keys;
 mod missing_packages;
+mod outside;
 mod pdf_view;
 pub mod prefs;
 mod source;
@@ -302,6 +303,8 @@ pub struct App {
     symbols: symbols::Palette,
     /// Writing the project by itself, and versions made by themselves.
     autosave: autosave::Autosave,
+    /// Looking at the project's folder for files changed outside TeXCraft.
+    outside: outside::Outside,
     /// The project's remote and the Sync under way.
     sync: sync::SyncView,
     /// The system's documents folder, where Import a Project puts new folders until another is
@@ -446,6 +449,7 @@ impl App {
             ai: ai::AiView::default(),
             symbols: symbols::Palette::default(),
             autosave: autosave::Autosave::default(),
+            outside: outside::Outside::default(),
             sync: sync::SyncView::default(),
             documents: None,
             zip_into: None,
@@ -844,6 +848,13 @@ impl App {
         }
     }
 
+    /// How often, in seconds, the window looks at the project's folder for files changed outside
+    /// TeXCraft: with the keyboard focus (or a build running), and without (tests look at every
+    /// frame).
+    pub fn set_outside_checks(&mut self, focused: f64, unfocused: f64) {
+        self.outside.every = (focused, unfocused);
+    }
+
     pub fn session(&self) -> &Session {
         &self.session
     }
@@ -953,6 +964,8 @@ impl App {
             None => {}
         }
         forge::poll(self, ctx);
+        // Before autosave: a change outside is taken in before the session writes the files.
+        outside::tick(self, ctx);
         autosave::tick(self, ctx);
         ai::poll(self, ctx);
         updates::tick(self, ctx);

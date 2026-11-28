@@ -600,10 +600,9 @@ fn apply(s: &mut Session, changed: &[(String, ChangeKind)]) -> Result<()> {
             continue;
         }
         if !review && let Ok(pp) = ProjectPath::new(path) {
-            if *kind == ChangeKind::Deleted {
-                s.on_disk.remove(&pp);
-            } else {
-                s.on_disk.insert(pp);
+            match s.project.get(&pp) {
+                Some(contents) if *kind != ChangeKind::Deleted => s.disk.record(pp.clone(), contents),
+                _ => s.disk.forget(&pp),
             }
         }
     }

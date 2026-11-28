@@ -2800,3 +2800,32 @@ unit	{n} MB	{n} MB
 	Kept in this browser's storage for this site, for every tab.	Im Speicher dieses Browsers für diese Website gespeichert, für alle Tabs.
 	Remember in this browser	In diesem Browser merken
 	Kept in this browser's storage for this site, for every tab. Settings › Accounts lists it, with Replace… and Disconnect….	Im Speicher dieses Browsers für diese Website gespeichert, für alle Tabs. Einstellungen › Konten führt es auf, mit Ersetzen… und Trennen….
+
+# Files changed outside TeXCraft (P11)
+	{files}: changed here and outside TeXCraft — choose what to keep	{files}: hier und außerhalb von TeXCraft geändert – wählen Sie, was bleibt
+	{files} changed outside TeXCraft: merged with your changes	{files} wurde außerhalb von TeXCraft geändert: mit Ihren Änderungen zusammengeführt
+	{files} changed outside TeXCraft: reloaded	{files} wurde außerhalb von TeXCraft geändert: neu geladen
+	Deleted outside TeXCraft: {files}	Außerhalb von TeXCraft gelöscht: {files}
+	Added outside TeXCraft: {files}	Außerhalb von TeXCraft hinzugefügt: {files}
+	{file} was deleted outside TeXCraft and has changes here: it is not saved until you choose.	{file} wurde außerhalb von TeXCraft gelöscht und hat hier Änderungen: Die Datei wird erst gespeichert, wenn Sie wählen.
+	{file} changed here and outside TeXCraft: your text is kept, and not saved until you choose.	{file} wurde hier und außerhalb von TeXCraft geändert: Ihr Text bleibt und wird erst gespeichert, wenn Sie wählen.
+	Show Both	Beide zeigen
+	Put both texts of each passage in the file, between markers, to edit	Beide Texte jeder Passage zwischen Markierungen in die Datei setzen, zum Bearbeiten
+	Delete the file, as it was deleted outside; yours stays in a version	Die Datei löschen, wie sie außerhalb gelöscht wurde; Ihre bleibt in einer Version
+	Take the file as it is outside; yours stays in a version	Die Datei so nehmen, wie sie außerhalb ist; Ihre bleibt in einer Version
+	Take Theirs	Ihre übernehmen
+	Keep Mine	Meine behalten
+	Keep your text and save it; theirs stays in a version	Ihren Text behalten und speichern; der andere bleibt in einer Version
+	Kept your {file}; the version changed outside TeXCraft is in the history	Ihre {file} wurde behalten; die außerhalb von TeXCraft geänderte Version ist im Verlauf
+	Took {file} as changed outside TeXCraft; yours is in the history	{file} wurde so übernommen, wie es außerhalb von TeXCraft geändert wurde; Ihre ist im Verlauf
+	Both texts of each passage in conflict are in {file}, between markers: edit them to keep what you want	Beide Texte jeder Passage im Konflikt stehen in {file} zwischen Markierungen: Bearbeiten Sie sie, um zu behalten, was Sie möchten
+	{done}, but no version could be made: {why}	{done}, aber es konnte keine Version erstellt werden: {why}
+@msg	The project's folder {dir} cannot be read: {e}	Der Ordner des Projekts {dir} kann nicht gelesen werden: {e}
+@msg	{path} cannot show both versions: one of them is not text, or was deleted. Keep yours or take theirs.	{path} kann nicht beide Versionen zeigen: Eine ist kein Text oder wurde gelöscht. Behalten Sie Ihre oder übernehmen Sie die andere.
+@msg	{path} changed outside TeXCraft and could not be taken in: {e}	{path} wurde außerhalb von TeXCraft geändert und konnte nicht übernommen werden: {e}
+@msg	{path} is not in conflict with a change made outside TeXCraft.	{path} steht nicht im Konflikt mit einer Änderung außerhalb von TeXCraft.
+@msg	{path} was merged with a change made outside TeXCraft, but no version was made first: {e}	{path} wurde mit einer Änderung außerhalb von TeXCraft zusammengeführt, aber zuvor wurde keine Version erstellt: {e}
+@msg	{value} changed here and outside TeXCraft: not saved until you choose what to keep.	{value} wurde hier und außerhalb von TeXCraft geändert: erst gespeichert, wenn Sie wählen, was bleibt.
+@msg	{value} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.	{value} wurde außerhalb von TeXCraft geändert: Die Datei wird geschrieben, sobald diese Änderung übernommen ist, damit nichts verloren geht.
+@id	project.check_outside	Nach Änderungen außerhalb von TeXCraft suchen
+@id	file.resolve_outside	Wählen, was von einer außerhalb von TeXCraft geänderten Datei bleibt
