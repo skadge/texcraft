@@ -95,6 +95,8 @@ impl App {
             "narrow": self.view.narrow,
             "pane": if self.view.pane == crate::Pane::Pdf { "pdf" } else { "source" },
             "dialog": dialog,
+            // The conflict view: the file it shows and its current passage (from 1).
+            "conflict_view": crate::conflicts::state(self),
             "theme": if self.tokens.scheme == crate::theme::Scheme::Dark { "dark" } else { "light" },
             "cursor": self.view.cursor.map(|(line, column)| json!({"line": line, "column": column})),
             "status": self.view.status.as_ref().map(|(text, error)| json!({"text": text, "error": error})),

@@ -18,6 +18,7 @@ mod ai_make;
 mod app_icon;
 mod autosave;
 pub mod commands;
+mod conflicts;
 pub mod control;
 mod dialogs;
 mod drop;
@@ -305,6 +306,8 @@ pub struct App {
     autosave: autosave::Autosave,
     /// Looking at the project's folder for files changed outside TeXCraft.
     outside: outside::Outside,
+    /// The conflict view (docs/design/conflicts.md).
+    conflict_view: conflicts::ConflictView,
     /// The project's remote and the Sync under way.
     sync: sync::SyncView,
     /// The system's documents folder, where Import a Project puts new folders until another is
@@ -450,6 +453,7 @@ impl App {
             symbols: symbols::Palette::default(),
             autosave: autosave::Autosave::default(),
             outside: outside::Outside::default(),
+            conflict_view: conflicts::ConflictView::default(),
             sync: sync::SyncView::default(),
             documents: None,
             zip_into: None,
@@ -992,6 +996,7 @@ impl App {
         self.auto_compile(ctx);
         // Vim's own Ctrl keys go to the editor before the window's shortcuts see them.
         editor::claim_keys(self, ctx);
+        conflicts::claim_keys(self, ctx);
         if self.alt.tapped(ctx) {
             ui_cmd::run(self, "view.menu_bar");
         }

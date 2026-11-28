@@ -2,11 +2,10 @@
 //! project's folder every second while it has the keyboard focus or builds, every three seconds
 //! otherwise (`project.check_outside`), says in the status line what it took in (a live region:
 //! the change happened away from the caret and never takes the keyboard), and shows a bar above
-//! the editor for each file changed here and outside in ways that do not merge, to keep one side
-//! or both (`file.resolve_outside`). It is a bar, not a dialog: the conflict comes while the user
-//! types, and a dialog would take the keyboard.
+//! the editor for each file changed here and outside in ways that do not merge (`conflicts::bars`),
+//! to keep one side, both, or choose passage by passage. It is a bar, not a dialog: the conflict
+//! comes while the user types, and a dialog would take the keyboard.
 
-use egui::{RichText, Sense, vec2};
 use serde_json::{Value, json};
 
 use crate::App;
@@ -81,59 +80,6 @@ fn say(app: &mut App, done: &Value) {
     };
     if let Some(said) = said {
         app.view.status = Some(said);
-    }
-}
-
-/// A bar above the editor for each file in conflict with a change made outside TeXCraft.
-pub(crate) fn bars(app: &mut App, ui: &mut egui::Ui) {
-    let conflicts = app.session.outside_conflicts();
-    if conflicts.is_empty() {
-        return;
-    }
-    let t = app.tokens;
-    let mut chosen = None;
-    for (path, deleted) in &conflicts {
-        let text_file = matches!(app.session.project().get(path), Some(texcraft_engine::project::Contents::Text(_)));
-        let fill = crate::theme::blend(t.surface, t.warning.gamma_multiply(0.14));
-        egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing = vec2(t.unit * 2.0, t.unit * 1.5);
-            // Its words first, then its buttons, in reading order.
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(vec2(t.icon_size, t.icon_size), Sense::hover());
-                crate::icons::paint(ui, rect, "triangle-exclamation-point", t.icon_size - 2.0, t.warning);
-                let note = if *deleted {
-                    tl!("{file} was deleted outside TeXCraft and has changes here: it is not saved until you choose.")
-                } else {
-                    tl!("{file} changed here and outside TeXCraft: your text is kept, and not saved until you choose.")
-                };
-                ui.add(egui::Label::new(RichText::new(note.replace("{file}", path.as_str())).font(t.small()).color(t.text)).wrap());
-            });
-            ui.horizontal(|ui| {
-                let mut button = |ui: &mut egui::Ui, label: &str, tip: &str, keep: &'static str| {
-                    let r = ui.add(egui::Button::new(RichText::new(label).font(t.small())));
-                    let name = format!("{label}: {path}");
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-                    if r.on_hover_text(tip).clicked() {
-                        chosen = Some((path.clone(), keep));
-                    }
-                };
-                button(ui, tl!("Keep Mine"), tl!("Keep your text and save it; theirs stays in a version"), "mine");
-                let theirs = if *deleted {
-                    tl!("Delete the file, as it was deleted outside; yours stays in a version")
-                } else {
-                    tl!("Take the file as it is outside; yours stays in a version")
-                };
-                button(ui, tl!("Take Theirs"), theirs, "theirs");
-                if !*deleted && text_file {
-                    button(ui, tl!("Show Both"), tl!("Put both texts of each passage in the file, between markers, to edit"), "both");
-                }
-            });
-        });
-        crate::widgets::hairline(ui, &t);
-    }
-    if let Some((path, keep)) = chosen {
-        resolve(app, &path, keep);
     }
 }
 

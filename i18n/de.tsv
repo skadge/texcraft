@@ -2829,3 +2829,71 @@ unit	{n} MB	{n} MB
 @msg	{value} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.	{value} wurde außerhalb von TeXCraft geändert: Die Datei wird geschrieben, sobald diese Änderung übernommen ist, damit nichts verloren geht.
 @id	project.check_outside	Nach Änderungen außerhalb von TeXCraft suchen
 @id	file.resolve_outside	Wählen, was von einer außerhalb von TeXCraft geänderten Datei bleibt
+	added	hinzugefügt
+	removed	entfernt
+	Back to the Text	Zurück zum Text
+	Becomes	Wird zu
+	changed outside TeXCraft	außerhalb von TeXCraft geändert
+	Choose Passage by Passage	Abschnitt für Abschnitt wählen
+	Compare yours and theirs passage by passage, and keep one, both or an edit of them	Ihre und die andere Fassung Abschnitt für Abschnitt vergleichen und eine, beide oder eine Bearbeitung behalten
+	Conflict {k} of {n}	Konflikt {k} von {n}
+	Conflict {k} of {n}: {done}	Konflikt {k} von {n}: {done}
+	Conflict {k} of {n} in {file}	Konflikt {k} von {n} in {file}
+	Ctrl+Enter	Strg+Eingabe
+	Delete the file, as it was deleted there; yours stays in a version	Die Datei löschen, wie dort gelöscht; Ihre bleibt in einer Version
+	edited	bearbeitet
+	Edited	Bearbeitet
+	Edit…	Bearbeiten…
+	Editing {where}: {keys} when done, Escape to cancel	{where} wird bearbeitet: {keys} zum Abschließen, Esc zum Abbrechen
+	every conflict in {file} is settled.	alle Konflikte in {file} sind geklärt.
+	Every conflict is settled: Sync sends your text with theirs merged in.	Alle Konflikte sind geklärt: Synchronisieren sendet Ihren Text mit den anderen Änderungen.
+	{file} cannot be compared passage by passage: keep yours or take theirs.	{file} lässt sich nicht abschnittweise vergleichen: Ihre behalten oder die andere übernehmen.
+	{file} changed here and on {theirs} ({why}): it is not sent until you choose.	{file} wurde hier und auf {theirs} geändert ({why}): es wird erst gesendet, wenn Sie wählen.
+	Keep All Mine	Alles von mir behalten
+	Keep Yours	Ihre behalten
+	Keep your text; theirs stays in a version	Ihren Text behalten; der andere bleibt in einer Version
+	Kept all of your {file}; theirs is in the history	Ihre {file} ganz behalten; die andere ist im Verlauf
+	kept both	beide behalten
+	Kept both	Beide behalten
+	kept yours	Ihre behalten
+	Kept yours	Ihre behalten
+	Next Conflict	Nächster Konflikt
+	No file is in conflict.	Keine Datei steht in Konflikt.
+	(nothing)	(nichts)
+	Not settled	Nicht geklärt
+	Previous Conflict	Vorheriger Konflikt
+	Redone: {where}	Wiederhergestellt: {where}
+	Save to keep it.	Speichern, um es zu behalten.
+	{service} ({branch})	{service} ({branch})
+	Sync Now	Jetzt synchronisieren
+	Sync to send it.	Synchronisieren, um es zu senden.
+	Take All Theirs	Alles von der anderen Seite übernehmen
+	Take the file as theirs; yours stays in a version	Die Datei wie auf der anderen Seite übernehmen; Ihre bleibt in einer Version
+	The conflict view is not open.	Die Konfliktansicht ist nicht geöffnet.
+	The file is not saved or sent until every passage is settled. Undo takes back a choice.	Die Datei wird erst gespeichert oder gesendet, wenn jeder Abschnitt geklärt ist. Rückgängig nimmt eine Wahl zurück.
+	The file shown is not in conflict.	Die angezeigte Datei steht nicht in Konflikt.
+	Theirs: {theirs}	Andere Seite: {theirs}
+	Took all of their {file}; yours is in the history	Die andere {file} ganz übernommen; Ihre ist im Verlauf
+	took theirs	die andere übernommen
+	Took theirs	Andere übernommen
+	Undone: {where}	Rückgängig gemacht: {where}
+	Your edit of {where}	Ihre Bearbeitung von {where}
+	Yours	Ihre
+	in conflict	in Konflikt
+	In conflict	In Konflikt
+	Conflicts	Konflikte
+	Settle the conflicts first, or go back to the text.	Klären Sie zuerst die Konflikte oder kehren Sie zum Text zurück.
+@plural	{n} file is still in conflict.|{n} files are still in conflict.	{n} Datei steht noch in Konflikt.|{n} Dateien stehen noch in Konflikt.
+@plural	{n} settled|{n} settled	{n} geklärt|{n} geklärt
+@plural	{n} passage of {file} changed here and on {theirs}: it is not sent until you choose.|{n} passages of {file} changed here and on {theirs}: it is not sent until you choose.	{n} Abschnitt von {file} wurde hier und auf {theirs} geändert: es wird erst gesendet, wenn Sie wählen.|{n} Abschnitte von {file} wurden hier und auf {theirs} geändert: es wird erst gesendet, wenn Sie wählen.
+@id	conflict.open	Abschnitt für Abschnitt wählen
+@id	conflict.next	Nächster Konflikt
+@id	conflict.previous	Vorheriger Konflikt
+@id	conflict.keep_all_mine	Alles von mir behalten
+@id	conflict.take_all_theirs	Alles von der anderen Seite übernehmen
+@id	conflict.close	Zurück zum Text
+@id	conflict.list	Dateien in Konflikt auflisten
+@id	conflict.resolve	Einen Abschnitt in Konflikt klären
+@id	conflict.resolve_file	Eine Datei in Konflikt klären
+@id	conflict.undo	Letzte Wahl in einem Konflikt rückgängig machen
+@id	conflict.redo	Letzte Wahl in einem Konflikt wiederherstellen

@@ -57,6 +57,14 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Sends the section at the caret to the connected model; its remarks arrive as comments.
     ui("edit.ai_review", "Review This Section with AI", "Edit", None),
     ui("edit.reject_all", "Reject All Suggestions", "Edit", None),
+    // Files in conflict (docs/design/conflicts.md): the conflict view and its moves; choosing in
+    // a passage is `conflict.resolve`.
+    ui("conflict.open", "Choose Passage by Passage", "Edit", None),
+    ui("conflict.next", "Next Conflict", "Edit", Some("F9")),
+    ui("conflict.previous", "Previous Conflict", "Edit", Some("Shift+F9")),
+    ui("conflict.keep_all_mine", "Keep All Mine", "Edit", Some("Cmd+Alt+Shift+M")),
+    ui("conflict.take_all_theirs", "Take All Theirs", "Edit", Some("Cmd+Alt+Shift+T")),
+    ui("conflict.close", "Back to the Text", "Edit", None),
     ui("app.settings", "Settings…", "Edit", Some("Cmd+,")),
     // Settings › Accounts' Add a Connection… (`{"kind": "gitlab"}` at that card's page).
     ui("app.add_connection", "Add a Connection…", "Edit", None),
@@ -290,6 +298,10 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                     C("edit.ai_review"),
                 ],
             ),
+            Sub(
+                tn!("Conflicts"),
+                &[C("conflict.open"), C("conflict.next"), C("conflict.previous"), S, C("conflict.keep_all_mine"), C("conflict.take_all_theirs")],
+            ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
             Rewrite,
             S,
@@ -389,6 +401,9 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
 
 /// Whether view command `id` can run now, or why not (its menu entry is disabled with the reason).
 pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
+    if id.starts_with("conflict.") {
+        return crate::conflicts::enabled(app, id);
+    }
     match id {
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
         "edit.rewrite" => crate::ai::can_rewrite(app, crate::ai::Kind::Rewrite),
@@ -564,6 +579,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),
         "edit.insert_symbol" => crate::symbols::run(app, params),
+        id if id.starts_with("conflict.") && crate::conflicts::run(app, id) => {}
         id if id.starts_with("window.") => {
             if !crate::window::run(app, id) {
                 log::warn!("unknown window command {id}");
