@@ -2,6 +2,7 @@
 
 mod accent;
 mod ai;
+mod ai_chat;
 mod ai_make_ask;
 mod ai_off;
 mod all_commands;

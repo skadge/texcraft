@@ -64,12 +64,12 @@ pub struct Question {
 }
 
 /// `text` with its lines numbered from 1.
-fn numbered(text: &str) -> String {
+pub(super) fn numbered(text: &str) -> String {
     text.lines().enumerate().map(|(i, l)| format!("{}| {l}", i + 1)).collect::<Vec<_>>().join("\n")
 }
 
 /// Whether `path` is a text file a question about the project sends.
-fn sent_with_project(path: &ProjectPath, contents: &Contents) -> bool {
+pub(super) fn sent_with_project(path: &ProjectPath, contents: &Contents) -> bool {
     matches!(contents, Contents::Text(_))
         && !path.as_str().starts_with(".texcraft/")
         && matches!(path.extension().to_ascii_lowercase().as_str(), "tex" | "bib" | "sty" | "cls" | "ltx" | "dtx" | "bbx" | "cbx" | "md" | "txt")

@@ -76,6 +76,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Opens a field for how to change the selection, in the user's words ("flesh out these
     // bullet points"); the change arrives as a suggestion, as a rewrite does.
     ui("edit.instruct", "Ask AI to Change This…", "Rewrite with AI", None),
+    // The AI Chat panel with the selection attached, the keyboard in its message: the text's
+    // context menu's entry on a selection.
+    ui("edit.ai_edit", "Edit with AI…", "Edit", None),
     // Insert holds what the editor's toolbar does, for the keyboard and when the toolbar is narrow.
     // The paragraph styles: body text, and Heading 1 to 3 as the document's sectioning levels
     // (`\chapter`, `\section`, `\subsection` in a class with chapters).
@@ -124,7 +127,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.side.review", "Review", "View", None),
     ui("view.side.search", "Search", "View", None),
     ui("view.side.history", "History", "View", None),
-    ui("view.side.ask", "Ask AI", "View", None),
+    ui("view.side.ask", "AI Chat", "View", None),
     ui("view.side.hide", "Hide Side Panel", "View", None),
     // The outline's sections, folded to their first level or unfolded, in the outline shown;
     // the folds are kept per document for the session.
@@ -309,6 +312,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
             Rewrite,
+            C("edit.ai_edit"),
             S,
             C("view.commands"),
             C("app.settings"),
@@ -413,6 +417,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
         "edit.rewrite" => crate::ai::can_rewrite(app, crate::ai::Kind::Rewrite),
         "edit.instruct" => crate::ai::can_rewrite(app, crate::ai::Kind::Instruct),
+        "edit.ai_edit" => crate::ai::can_rewrite(app, crate::ai::Kind::Chat),
         "edit.ai_make" => crate::ai_make::can_make(app, crate::ai::Kind::Make),
         "edit.ai_reference" => crate::ai_make::can_make(app, crate::ai::Kind::Reference),
         "edit.ai_review" => crate::ai_ask::can_review(app),
@@ -452,7 +457,7 @@ pub fn run(app: &mut App, id: &str) {
 /// The view commands that are AI's: shown, in menus, All Commands and Keyboard Shortcuts, only
 /// while AI is offered ([`crate::ai::offered`]); the user can turn them all off (issue #43).
 pub const AI_COMMANDS: &[&str] =
-    &["edit.ai_grammar", "edit.ai_review", "edit.rewrite", "edit.instruct", "edit.ai_make", "edit.ai_reference", "view.side.ask"];
+    &["edit.ai_grammar", "edit.ai_review", "edit.rewrite", "edit.instruct", "edit.ai_edit", "edit.ai_make", "edit.ai_reference", "view.side.ask"];
 
 /// Whether `id` is one of AI's commands (a view command of [`AI_COMMANDS`], or the engine's `ai.*`).
 pub fn is_ai(id: &str) -> bool {
@@ -469,6 +474,7 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     match id {
         "edit.rewrite" => crate::ai::rewrite(app, params),
         "edit.instruct" => crate::ai::open_instruct(app),
+        "edit.ai_edit" => crate::ai_chat::edit_with_ai(app),
         "edit.ai_make" => crate::ai_make::open_make(app),
         "edit.ai_reference" => crate::ai_make::open_reference(app),
         "edit.ai_review" => crate::ai_ask::review(app),
@@ -606,7 +612,8 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
             }
         }
         // AI_COMMANDS.
-        "edit.ai_grammar" | "edit.ai_review" | "edit.rewrite" | "edit.instruct" | "edit.ai_make" | "edit.ai_reference" | "view.side.ask" => {
+        "edit.ai_grammar" | "edit.ai_review" | "edit.rewrite" | "edit.instruct" | "edit.ai_edit" | "edit.ai_make" | "edit.ai_reference"
+        | "view.side.ask" => {
             run_ai(app, id, params);
         }
         id if id.starts_with("edit.") => {

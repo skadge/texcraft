@@ -15,6 +15,7 @@ pub mod theme;
 mod accounts;
 mod ai;
 mod ai_ask;
+mod ai_chat;
 mod ai_make;
 mod app_icon;
 mod autosave;

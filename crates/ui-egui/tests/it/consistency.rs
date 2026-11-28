@@ -147,7 +147,7 @@ fn the_side_panel_keeps_its_width_from_section_to_section() {
         ("view.side.review", "Review"),
         ("view.side.search", "Search"),
         ("view.side.history", "History"),
-        ("view.side.ask", "Ask AI"),
+        ("view.side.ask", "AI Chat"),
     ] {
         ui_cmd::run(h.state_mut(), id);
         settle(&mut h);

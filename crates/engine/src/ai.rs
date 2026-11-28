@@ -29,11 +29,14 @@
 //! entry drafted from a title or DOI, suggested at the end of a `.bib` under a line saying a model
 //! drafted it. AI5 ([`ask`]): questions about the open file or the project, answered with links
 //! to the lines they name, and a section reviewed as comments on the words each remark quotes.
+//! The chat ([`chat`], issue #60): a conversation about the selection, the open file or the
+//! project, whose proposed changes are suggested changes; kept for the session only.
 //!
 //! The user can turn every AI feature off (`ai.enabled`, issue #43): every other command is then
 //! refused ([`TURNED_OFF`]) before anything else is checked, so nothing is contacted.
 
 mod ask;
+mod chat;
 mod grammar;
 mod make;
 pub mod prompts;
@@ -76,9 +79,14 @@ pub const ASK: &str = "text.ask";
 pub const REVIEW: &str = "text.review";
 /// The kind of request checking a passage's grammar is.
 pub const GRAMMAR: &str = "text.grammar";
+/// The kind of request a message of the AI chat is.
+pub const CHAT: &str = "text.chat";
 pub use ask::{
     Answered, Link, MAX_ASK_CHARS, MAX_QUESTION_CHARS, MAX_REVIEW_CHARS, Question, Remark, Reviewed, Scope, Section, find_quote, links, remarks,
     section_at,
+};
+pub use chat::{
+    ChatReply, ChatScope, Chatting, MAX_HISTORY_CHARS, MAX_MESSAGE_CHARS, MAX_SELECTION_CHARS, Proposal, Proposed, Selected, Turn, changes, turn_json,
 };
 pub use grammar::{Checked, GrammarPassage, Issue, MAX_GRAMMAR_CHARS, issues};
 pub use make::{
@@ -291,6 +299,9 @@ pub enum Event {
     Reviewed(std::result::Result<(usize, usize), String>),
     /// A grammar check found this many problems and dropped this many, or why not.
     Grammar(std::result::Result<(usize, usize), String>),
+    /// A message of the chat was answered, proposing this many changes and dropping this many,
+    /// or why not.
+    Chatted(std::result::Result<(usize, usize), String>),
 }
 
 /// What an explanation sends: exactly these parts, in [`Context::prompt`].
@@ -445,6 +456,7 @@ enum Work {
     Ask { question: Box<Question>, model: String, run: String },
     Review { section: Box<Section>, model: String, run: String },
     Grammar { passage: Box<GrammarPassage>, model: String, run: String },
+    Chat { chatting: Box<chat::Chatting>, model: String, run: String },
 }
 
 /// Where a request's answer comes.
@@ -493,6 +505,8 @@ pub(crate) struct State {
     answers: Vec<Answered>,
     reviewed: Option<Reviewed>,
     grammar: Option<Checked>,
+    /// The AI chat's conversation, for this session only.
+    chat: chat::Conversation,
     /// The project's own setting: the folder it was read from, and whether AI is off.
     project_off: Option<(Option<PathBuf>, bool)>,
     /// Goes up when `saved` changes, so the window keeps it in the preferences.
@@ -522,6 +536,7 @@ impl Default for State {
             answers: Vec::new(),
             reviewed: None,
             grammar: None,
+            chat: chat::Conversation::default(),
             project_off: None,
             revision: 0,
             prompt_note: None,
@@ -549,10 +564,10 @@ fn destination(c: &Connection) -> String {
 }
 
 /// The kinds of request, as `ai.disclose` and `ai.consent` name them.
-pub const REQUESTS: [&str; 9] = ["explain", "rewrite", "instruct", "complete", "make", "reference", "ask", "review", "grammar"];
+pub const REQUESTS: [&str; 10] = ["explain", "rewrite", "instruct", "complete", "make", "reference", "ask", "review", "grammar", "chat"];
 
 /// Each kind of request, as [`REQUESTS`] names it: what Settings › AI calls it, and what it sends.
-pub const KINDS: [(&str, &str, &str); 9] = [
+pub const KINDS: [(&str, &str, &str); 10] = [
     ("explain", "Explain", "the build message, its help and the source lines around it (and the preamble when the message is in it)"),
     ("rewrite", "Rewrite", "the selected text and a few lines around it"),
     ("instruct", "Change as asked", "your instruction, the selected text and a few lines around it"),
@@ -562,6 +577,11 @@ pub const KINDS: [(&str, &str, &str); 9] = [
     ("ask", "Ask", "your question and the open file, or every text file of the project when you choose it"),
     ("review", "Review", "the section at the caret"),
     ("grammar", "Check grammar", "the selected text, or the paragraph at the caret, and the document's language"),
+    (
+        "chat",
+        "Chat",
+        "your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one",
+    ),
 ];
 
 /// What a kind of request's label is in [`KINDS`].
@@ -601,6 +621,7 @@ fn capability(name: &str) -> Result<&'static str> {
         "ask" | ASK => Ok(ASK),
         "review" | REVIEW => Ok(REVIEW),
         "grammar" | GRAMMAR => Ok(GRAMMAR),
+        "chat" | CHAT => Ok(CHAT),
         _ => Err(format!("There is no AI request `{name}`: there are {}.", REQUESTS.join(", "))),
     }
 }
@@ -635,6 +656,13 @@ impl Session {
         (&self.ai.saved, self.ai.revision)
     }
 
+    /// Where requests go (`scheme://host[:port]`) and the model that answers, for the window to
+    /// say beside what sends them; `None` before a model is connected.
+    pub fn ai_destination(&self) -> Option<(String, String)> {
+        let c = self.ai.saved.connection.as_ref()?;
+        Some((destination(c), self.ai.saved.model.clone().unwrap_or_default()))
+    }
+
     /// The models the endpoint last listed.
     pub fn ai_models(&self) -> &[String] {
         &self.ai.models
@@ -662,6 +690,13 @@ impl Session {
                 off
             }
         }
+    }
+
+    /// Whether the open project turned AI off for itself, as last read ([`Session::ai_project_off`]
+    /// reads it again when the project changed): for the window's menus, drawn without `&mut`.
+    pub fn ai_project_off_read(&self) -> bool {
+        let dir = self.dir.clone().filter(|_| self.library.is_none());
+        matches!(&self.ai.project_off, Some((d, true)) if *d == dir)
     }
 
     /// Whether the user left AI features on (`ai.enabled`); off, nothing is offered or sent.
@@ -763,6 +798,7 @@ impl Session {
                 Work::Ask { .. } => "ask",
                 Work::Review { .. } => "review",
                 Work::Grammar { .. } => "grammar",
+                Work::Chat { .. } => "chat",
             }),
             "requests": requests,
         })
@@ -953,6 +989,10 @@ impl Session {
             GRAMMAR => {
                 let passage = self.ai_grammar_passage(p)?;
                 (passage.request(t)?, passage.describe(t))
+            }
+            CHAT => {
+                let chatting = self.ai_chatting(p)?;
+                (chatting.request(t)?, chatting.describe(t))
             }
             _ => {
                 let d = self.ai_diagnostic(p)?;
@@ -1260,6 +1300,10 @@ impl Session {
                 self.ai.grammar = Some(Checked::Cancelled);
                 self.log(cancelled(run));
             }
+            Work::Chat { run, .. } => {
+                self.set_chat_reply(chat::ChatReply::Cancelled);
+                self.log(cancelled(run));
+            }
             Work::Models { .. } => {}
         }
         true
@@ -1392,6 +1436,7 @@ impl Session {
             (Work::Ask { question, model, run }, answer) => Some(self.finish_ask(&question, &model, run, answer)),
             (Work::Review { section, model, run }, answer) => Some(self.finish_review(&section, &model, run, answer)),
             (Work::Grammar { passage, model, run }, answer) => Some(self.finish_grammar(&passage, &model, run, answer)),
+            (Work::Chat { chatting, model, run }, answer) => Some(self.finish_chat(&chatting, &model, run, answer)),
         }
     }
 

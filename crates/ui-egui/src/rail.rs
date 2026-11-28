@@ -20,9 +20,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     (Side::Search, "search", tl!("Search")),
                     (Side::History, "rotate-ccw-clock", tl!("History")),
                     (Side::Review, "message-square-text", tl!("Review")),
-                    (Side::Ask, crate::ai::ICON, tl!("Ask AI")),
+                    (Side::Ask, crate::ai::ICON, tl!("AI Chat")),
                 ];
-                // Ask AI only while AI is offered (issue #43): nothing of AI's shows otherwise.
+                // AI Chat only while AI is offered (issue #43): nothing of AI's shows otherwise.
                 let ai = crate::ai::offered(app);
                 for (side, icon, label) in sections.into_iter().filter(|(side, _, _)| *side != Side::Ask || ai) {
                     let active = app.view.side == Some(side);

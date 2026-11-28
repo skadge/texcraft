@@ -34,6 +34,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         spec("ai.reference", "Add a Reference with AI", reference_schema, reference_on, reference, true),
         spec("ai.ask", "Ask AI", ask_schema, ask_on, ask, true),
         spec("ai.review", "Review with AI", review_schema, review_on, review, true),
+        spec("ai.chat", "Send a Message to AI", chat_schema, chat_on, chat, true),
+        spec("ai.chat_history", "The AI Conversation", no_params, on, chat_history, false),
+        spec("ai.chat_clear", "Start a New AI Conversation", no_params, on, chat_clear, true),
         spec("ai.grammar", "Check Grammar with AI", grammar_schema, grammar_on, grammar, true),
         spec("ai.cancel", "Cancel the AI Request", cancel_schema, on, cancel, true),
     ]
@@ -88,6 +91,9 @@ fn review_on(s: &Session) -> Result<()> {
 }
 fn grammar_on(s: &Session) -> Result<()> {
     kind_on(s, "grammar")
+}
+fn chat_on(s: &Session) -> Result<()> {
+    kind_on(s, "chat")
 }
 
 fn enabled_schema() -> Value {
@@ -186,7 +192,8 @@ const MESSAGE: &str = "The message: `index` in build.result's diagnostics (from 
 fn disclose_schema() -> Value {
     json!({"type": "object", "description": "What a request would send, where, and whether the user must agree to its kind first. \
 explain: the message (`index`, or `path` and `line`); rewrite: as ai.rewrite; instruct: as ai.instruct; complete: as ai.complete (without `path`, an example); \
-make: as ai.make; reference: as ai.reference; ask: as ai.ask; review: as ai.review; grammar: as ai.grammar.", "properties": {
+make: as ai.make; reference: as ai.reference; ask: as ai.ask; review: as ai.review; grammar: as ai.grammar; chat: as ai.chat.", "properties": {
+        "message": {"type": "string"},
         "request": {"type": "string", "enum": crate::ai::REQUESTS, "description": "Default: explain."},
         "kind": {"type": "string", "enum": KINDS},
         "description": {"type": "string"},
@@ -194,7 +201,7 @@ make: as ai.make; reference: as ai.reference; ask: as ai.ask; review: as ai.revi
         "query": {"type": "string"},
         "bib": {"type": "string"},
         "question": {"type": "string"},
-        "scope": {"type": "string", "enum": ["file", "project"]},
+        "scope": {"type": "string", "enum": ["selection", "file", "project"]},
         "index": {"type": "integer", "minimum": 0},
         "path": {"type": "string"},
         "line": {"type": "integer", "minimum": 1},
@@ -208,13 +215,13 @@ make: as ai.make; reference: as ai.reference; ask: as ai.ask; review: as ai.revi
 }
 
 const HOWS: [&str; 5] = ["clearer", "shorter", "formal", "grammar", "translate"];
-const KINDS: [&str; 4] = ["table", "equation", "tikz", "figure"];
+const KINDS: [&str; 5] = ["text", "table", "equation", "tikz", "figure"];
 
 fn make_schema() -> Value {
     json!({"type": "object", "description": "Asks the model for LaTeX from a description and typesets it after the main document's preamble. \
 Sends the description, the preamble and, for a figure, the names of the project's images. When it typesets (and `insert` is not false) it becomes a suggested change at `at` by \"AI (<model>)\", \
 and the packages it needs a second one before \\begin{document}; never an edit. When it does not typeset, retex's `messages` say why and nothing is inserted.", "properties": {
-        "kind": {"type": "string", "enum": KINDS, "description": "table, equation, tikz (a TikZ diagram in a figure) or figure (a figure environment for one of the project's images)."},
+        "kind": {"type": "string", "enum": KINDS, "description": "text (prose for the body), table, equation, tikz (a TikZ diagram in a figure) or figure (a figure environment for one of the project's images)."},
         "description": {"type": "string", "description": "What to make, in words: \"a table of the results by year\", \"the equation for the normal distribution\"."},
         "path": {"type": "string", "description": "The file it goes in."},
         "at": {"type": "integer", "minimum": 0, "description": "The caret, in characters from 0."},
@@ -258,6 +265,20 @@ remarks whose quote is not in the text are dropped and counted (`dropped`).", "p
         "end": {"type": "integer", "minimum": 0},
         "background": {"type": "boolean", "description": "Return at once; the outcome comes from `Session::poll_ai` and `Session::ai_reviewed`. Default: wait for it."}
     }, "required": ["path", "start", "end"], "additionalProperties": false})
+}
+
+fn chat_schema() -> Value {
+    json!({"type": "object", "description": "Sends a message of the conversation (the AI Chat panel's): the message, the conversation's last turns, and the open file or every text file of the project with numbered lines; \
+with `start` and `end`, the selection too (`scope` selection). The answer's `links` are the `path:line` places it names. Each change the model proposes becomes a suggested change by \"AI (<model>)\" (its `proposals`, \
+with the suggestion's id for review.accept and review.reject); a change whose text is not in the file, or that drops or alters a label, reference, citation or formula, is not offered and is said in `dropped`. \
+The conversation is kept for the session, for the open project (ai.chat_history), never in the document.", "properties": {
+        "message": {"type": "string"},
+        "scope": {"type": "string", "enum": ["selection", "file", "project"], "description": "Default: selection with `start` and `end`, else file."},
+        "path": {"type": "string", "description": "The open file. Default: the file shown."},
+        "start": {"type": "integer", "minimum": 0, "description": "The selection, in characters from 0."},
+        "end": {"type": "integer", "minimum": 0},
+        "background": {"type": "boolean", "description": "Return at once; the answer comes from `Session::poll_ai` and `Session::ai_chat`. Default: wait for it."}
+    }, "required": ["message"], "additionalProperties": false})
 }
 
 fn grammar_schema() -> Value {
@@ -446,6 +467,19 @@ fn review(s: &mut Session, p: &Value) -> Result<Value> {
 fn grammar(s: &mut Session, p: &Value) -> Result<Value> {
     let r = s.ai_grammar(p, cfg!(target_arch = "wasm32") || flag(p, "background"));
     noted(s, r)
+}
+
+fn chat(s: &mut Session, p: &Value) -> Result<Value> {
+    let r = s.ai_chat_send(p, cfg!(target_arch = "wasm32") || flag(p, "background"));
+    noted(s, r)
+}
+
+fn chat_history(s: &mut Session, _: &Value) -> Result<Value> {
+    Ok(json!({"turns": s.ai_chat().iter().map(crate::ai::turn_json).collect::<Vec<_>>()}))
+}
+
+fn chat_clear(s: &mut Session, _: &Value) -> Result<Value> {
+    Ok(s.ai_chat_clear())
 }
 
 fn cancel(s: &mut Session, p: &Value) -> Result<Value> {

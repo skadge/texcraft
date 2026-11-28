@@ -1426,7 +1426,6 @@
 	{i} of {n}+	{i} de {n}+
 	{key}, {n} of {total}	{key}, {n} de {total}
 	{kind} (changed)	{kind} (alterado)
-	{kind} is not agreed to for this connection and model: agree in Settings › AI.	{kind} não foi aceite para esta ligação e modelo: aceite em Definições › IA.
 	{kind} is switched off: switch it on in Settings › AI.	{kind} está desligado: ligue-o em Definições › IA.
 	{matches} in {files}	{matches} em {files}
 	{name} (needed): {means}	{name} (necessário): {means}
@@ -1733,7 +1732,7 @@ unit	{n} s	{n} s
 @id	view.text_smaller	Texto menor
 @id	view.text_default	Tamanho de texto predefinido
 @id	view.show_output	Mostrar resultado da compilação na pasta
-@id	view.side.ask	Perguntar à IA
+@id	view.side.ask	Conversa com a IA
 @id	view.side.files	Ficheiros do projeto
 @id	view.side.hide	Ocultar painel lateral
 @id	view.side.history	Histórico
@@ -2937,3 +2936,58 @@ unit	{n} MB	{n} MB
 @plural	{n} change to send|{n} changes to send	{n} alteração por enviar|{n} alterações por enviar
 @plural	{n} to receive|{n} to receive	{n} por receber|{n} por receber
 @plural	{n} change to receive|{n} changes to receive	{n} alteração por receber|{n} alterações por receber
+
+# AI: agreeing before sending, and the AI chat (issue #60)
+	AI is turned off for this project: turn it on in Settings › AI (Use AI in this project).	A IA está desligada neste projeto: ligue-a em Definições › IA (Usar IA neste projeto).
+	{kind} is not agreed to for {destination} yet: agree to send it, or cancel.	{kind} ainda não foi aceite para {destination}: aceite o envio, ou cancele.
+	{kind} is not agreed to for {destination} ({model}) yet.	{kind} ainda não foi aceite para {destination} ({model}).
+	It sends	O que envia
+	On this computer: nothing leaves it.	Neste computador: nada sai dele.
+	Agreeing is kept in Settings › AI, where each kind of request can be switched off again.	O acordo fica guardado em Definições › IA, onde cada tipo de pedido pode voltar a ser desligado.
+	Agree and Send	Aceitar e enviar
+	Nothing was sent.	Nada foi enviado.
+	AI Chat	Conversa com a IA
+	Chat	Conversa
+	Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one.	As suas mensagens e a conversa até agora, com o ficheiro aberto ou todos os ficheiros de texto do projeto, e a seleção quando existe.
+	Edit with AI…	Editar com IA…
+	Text	Texto
+	a paragraph on why the method needs no training data	um parágrafo sobre porque o método não precisa de dados de treino
+	The model answered in the AI Chat panel.	O modelo respondeu no painel Conversa com a IA.
+	The model answered the question.	O modelo respondeu à pergunta.
+	A new conversation: the last one is gone.	Uma nova conversa: a anterior desapareceu.
+	AI Settings…	Definições de IA…
+	About the whole project	Sobre todo o projeto
+	About {file}	Sobre {file}
+	About {place}	Sobre {place}
+	Applied: Undo takes it out.	Aplicado: Anular retira-o.
+	Apply: proposed change in {file}	Aplicar: alteração proposta em {file}
+	Dismiss: proposed change in {file}	Descartar: alteração proposta em {file}
+	Dismissed: the text is as it was.	Descartada: o texto fica como estava.
+	Ask about the document, or ask for a change	Pergunte sobre o documento, ou peça uma alteração
+	Ask about the document, or ask for a change: the model proposes each change as a suggestion you apply or dismiss. Select text first to ask about it.	Pergunte sobre o documento, ou peça uma alteração: o modelo propõe cada alteração como uma sugestão que aplica ou descarta. Selecione primeiro texto para perguntar sobre ele.
+	Check Grammar	Verificar a gramática
+	Enter sends; Shift+Enter starts a new line.	Enter envia; Shift+Enter começa uma nova linha.
+	Here are the changes.	Aqui estão as alterações.
+	Message to the model	Mensagem para o modelo
+	New Chat	Nova conversa
+	No messages yet	Ainda sem mensagens
+	Proposed change in {file}	Alteração proposta em {file}
+	Quick Actions	Ações rápidas
+	Remove the selection from the message	Retirar a seleção da mensagem
+	Replaces	Substitui
+	Start a new conversation	Começar uma nova conversa
+	The text changed since: this change no longer fits it.	O texto mudou entretanto: esta alteração já não lhe serve.
+	This selection: {place}	Esta seleção: {place}
+	This suggested change is gone from the Review panel.	Esta alteração sugerida já não está no painel Revisão.
+	Whole project	Todo o projeto
+	With	Por
+	You	Você
+	AI ({model})	IA ({model})
+	{file}, line {line}	{file}, linha {line}
+	{file}, lines {from}–{to}	{file}, linhas {from}–{to}
+@plural	{n} change proposed.|{n} changes proposed.	{n} alteração proposta.|{n} alterações propostas.
+@plural	The model answered in the AI Chat panel, proposing {n} change: apply or dismiss it there.|The model answered in the AI Chat panel, proposing {n} changes: apply or dismiss each there.	O modelo respondeu no painel Conversa com a IA e propõe {n} alteração: aplique-a ou descarte-a lá.|O modelo respondeu no painel Conversa com a IA e propõe {n} alterações: aplique ou descarte cada uma lá.
+@plural	{n} change it proposed is not offered: the panel says why.|{n} changes it proposed are not offered: the panel says why.	{n} alteração proposta não é oferecida: o painel diz porquê.|{n} alterações propostas não são oferecidas: o painel diz porquê.
+@id	edit.ai_edit	Editar com IA…
+	Select the text to edit with AI first.	Selecione primeiro o texto a editar com IA.
+	Messages go to {destination} ({model}).	As mensagens vão para {destination} ({model}).

@@ -229,7 +229,7 @@ pub fn rewritten(answer: &str, original: &str) -> String {
 /// The rewrite of `passage` refused, with what it changed besides words; `None` when it kept
 /// the passage's LaTeX. A change asked for in the user's words may add text and LaTeX, and change
 /// markup, but not drop or alter a label, reference, citation or formula.
-fn refusal(how: &How, original: &str, new: &str) -> Option<String> {
+pub(super) fn refusal(how: &How, original: &str, new: &str) -> Option<String> {
     let instructed = matches!(how, How::Instruct(_));
     let changes = if instructed { texcraft_latex::keep::dropped(original, new) } else { texcraft_latex::keep::compare(original, new) };
     if changes.is_empty() {

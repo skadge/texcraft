@@ -282,8 +282,8 @@ fn rewrite_shorter_on_a_selection_sends_at_once_without_a_dialog_and_makes_a_sug
     h.run();
     ui_cmd::run(h.state_mut(), "edit.select_all");
     h.run();
-    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
-    h.run();
+    // The Edit menu's Rewrite with AI (the text's context menu has Edit with AI… instead, #60).
+    h.get_by_label("Edit").click();
     h.run();
     h.get_by_label("Rewrite with AI").click();
     h.run();
@@ -300,7 +300,7 @@ fn rewrite_shorter_on_a_selection_sends_at_once_without_a_dialog_and_makes_a_sug
     Ok(())
 }
 
-/// Issue #14: bullet points selected, Ask AI to Change This… in the context menu, an instruction:
+/// Issue #14: bullet points selected, Ask AI to Change This… in the Edit menu, an instruction:
 /// the longer text arrives as a suggestion, and the instruction is offered again next time.
 #[test]
 fn ask_ai_to_change_this_sends_the_instruction_and_the_change_is_a_suggestion() -> Result<(), String> {
@@ -313,8 +313,8 @@ fn ask_ai_to_change_this_sends_the_instruction_and_the_change_is_a_suggestion() 
     h.run();
     ui_cmd::run(h.state_mut(), "edit.select_all");
     h.run();
-    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
-    h.run();
+    // The Edit menu's Rewrite with AI (the text's context menu has Edit with AI… instead, #60).
+    h.get_by_label("Edit").click();
     h.run();
     h.get_by_label("Rewrite with AI").click();
     h.run();
@@ -392,5 +392,68 @@ fn the_next_words_appear_after_a_pause_and_tab_takes_them() -> Result<(), String
 fn in_vims_insert_mode_tab_takes_the_next_words_too() -> Result<(), String> {
     let text = take_the_next_words(true, " jumps")?;
     assert!(text.contains("The quick brown fox jumps over the lazy dog.\n"), "{text}");
+    Ok(())
+}
+
+/// An AI view command's entry as All Commands and the menus see it: whether it can run, and why not.
+fn entry(h: &mut Harness<'_, App>, id: &str) -> (bool, String) {
+    let all = h.state_mut().control("engine.commands", &json!({}));
+    let c = all["result"].as_array().and_then(|a| a.iter().find(|c| c["id"] == id).cloned()).unwrap_or_default();
+    (c["enabled"] == true, c["disabledReason"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Issue #60: a connection kept without the kinds agreed to (made before connecting agreed to every
+/// kind, a kind added since, another model chosen) greyed out every AI entry with no way on. The
+/// entries stay offered; asking for one says what it sends and where, and Agree and Send sends it.
+#[test]
+fn a_kind_not_agreed_to_is_offered_and_asks_to_agree_before_it_sends() -> Result<(), String> {
+    let prompts = Arc::new(Mutex::new(Vec::new()));
+    let mut h = editor("NONE", "\\begin{document}\n\\section{A}\nSome text.\n\\end{document}\n", &prompts, false, false)?;
+    h.state_mut().control("engine.execute", &json!({"command": "ai.revoke", "params": {}}));
+    h.run();
+    let (enabled, why) = entry(&mut h, "edit.ai_review");
+    assert!(enabled, "Review This Section with AI is greyed out for a kind not agreed to yet: {why}");
+    ui_cmd::run(h.state_mut(), "edit.ai_review");
+    h.run();
+    assert_eq!(dialog(&mut h), json!("ai_agree"), "asking did not ask to agree first");
+    assert_eq!(sent(&prompts), 0, "it was sent before the person agreed");
+    assert!(h.query_all_by_label_contains("api.example.com (small)").count() > 0, "the dialog does not say where it is sent");
+    h.get_by_label("Agree and Send").click();
+    h.run();
+    assert!(settle(&mut h), "the review did not end");
+    assert_eq!(sent(&prompts), 1, "agreeing did not send it");
+    let status = h.state_mut().control("engine.execute", &json!({"command": "ai.status"}));
+    let agreed = status["result"]["agreed"].as_array().cloned().unwrap_or_default();
+    assert!(agreed.contains(&json!("review")), "the agreement was not kept: {agreed:?}");
+    // Cancel sends nothing and says so.
+    ui_cmd::run(h.state_mut(), "edit.select_all");
+    ui_cmd::run_with(h.state_mut(), "edit.rewrite", &json!({"how": "shorter"}));
+    h.run();
+    assert_eq!(dialog(&mut h), json!("ai_agree"));
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(dialog(&mut h), json!(null), "Escape did not close it");
+    assert_eq!(sent(&prompts), 1, "cancelling sent it");
+    Ok(())
+}
+
+/// Issue #60: an AI entry that cannot run says why, in its entry and on the status line when it is
+/// run anyway (a shortcut, the automation interface).
+#[test]
+fn disabled_ai_entries_carry_their_reason_and_running_one_says_it() -> Result<(), String> {
+    let prompts = Arc::new(Mutex::new(Vec::new()));
+    let mut h = editor("NONE", "\\begin{document}\nSome text.\n\\end{document}\n", &prompts, false, false)?;
+    h.state_mut().control("engine.execute", &json!({"command": "ai.switch", "params": {"request": "review", "on": false}}));
+    h.run();
+    let (enabled, why) = entry(&mut h, "edit.ai_review");
+    assert!(!enabled && why.contains("switched off") && why.contains("Settings › AI"), "{enabled} {why}");
+    let ran = h.state_mut().control("engine.execute", &json!({"command": "edit.ai_review"}));
+    assert!(ran["error"].as_str().is_some_and(|e| e.contains("switched off")), "{ran}");
+    // AI off for this project: every entry says so.
+    h.state_mut().control("engine.execute", &json!({"command": "ai.project", "params": {"enabled": false}}));
+    h.run();
+    let (enabled, why) = entry(&mut h, "edit.ai_make");
+    assert!(!enabled && why.contains("this project"), "{enabled} {why}");
+    assert_eq!(sent(&prompts), 0);
     Ok(())
 }
