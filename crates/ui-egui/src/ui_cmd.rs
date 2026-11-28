@@ -160,6 +160,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.theme", "Switch Light and Dark", "View", None),
     // Settings › Appearance's Dim the PDF in the dark theme; `{"on": false}` sets it.
     ui("view.dim_pdf", "Dim the PDF in the Dark Theme", "View", None),
+    // Settings › Appearance's Accent colour: `{"source": "desktop" | "texcraft" | "teal"}` (a
+    // colour of `accent::PALETTE` by its name); without one it opens that section.
+    ui("view.accent", "Accent Colour", "View", None),
     ui("app.start", "Start Page", "View", None),
     // Import a Project (docs/design/import-dialog.md): GitLab, GitHub, Overleaf, a GitLab server,
     // a git address, a folder or a zip file. `{"source": "overleaf", "address": …}` opens it at a
@@ -458,6 +461,18 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
+/// `view.accent`: the accent's `source`, or without one Settings › Appearance, where it is chosen.
+fn accent(app: &mut App, params: &serde_json::Value) {
+    match params.get("source").and_then(serde_json::Value::as_str) {
+        Some(source) => {
+            if let Err(e) = app.set_accent(source) {
+                app.view.status = Some((e, true));
+            }
+        }
+        None => crate::settings::open(app, &json!({"tab": "appearance"})),
+    }
+}
+
 /// Runs `id` with `params`, for the view commands that take some (`view.zoom`); the others
 /// ignore them.
 pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
@@ -522,6 +537,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.dim_pdf = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!app.prefs.dim_pdf);
             app.prefs_changed = true;
         }
+        "view.accent" => accent(app, params),
         "project.clear_recent" => {
             app.prefs.recent.clear();
             app.prefs_changed = true;

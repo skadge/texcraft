@@ -5,7 +5,7 @@
 use egui::{Align2, Color32, CornerRadius, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, vec2};
 
 use crate::icons;
-use crate::theme::{Tokens, blend};
+use crate::theme::{Tokens, blend, contrast};
 
 /// Background for an interactive control in its current state.
 pub fn state_fill(t: &Tokens, r: &Response, base: Color32) -> Color32 {
@@ -214,6 +214,103 @@ pub fn segmented_with(ui: &mut Ui, t: &Tokens, id: &str, options: &[(&str, Optio
         }
     }
     clicked
+}
+
+/// One of a [`swatches`] row: its name (and tooltip), the colour it shows, a caption under it
+/// when it needs one ("Desktop"), and why it cannot be chosen, if so.
+pub struct Swatch<'a> {
+    pub name: &'a str,
+    pub color: Option<Color32>,
+    pub caption: Option<&'a str>,
+    pub disabled: Option<&'a str>,
+}
+
+/// A row of round colour swatches, a choice of one (Settings › Appearance › Accent colour),
+/// wrapping where it is narrow. Each is a radio button named by its colour; the chosen one has a
+/// ring and a check mark. The arrows move the keyboard between them (Home and End to the ends),
+/// Space or Enter chooses. A gap follows the first `lead` swatches. Returns the index chosen.
+pub fn swatches(ui: &mut Ui, t: &Tokens, id: &str, items: &[Swatch<'_>], selected: usize, lead: usize) -> Option<usize> {
+    let d = 6.0 * t.unit;
+    let pad = 1.5 * t.unit;
+    let caption_h = if items.iter().any(|s| s.caption.is_some()) { t.small_size + t.unit } else { 0.0 };
+    let mut chosen = None;
+    let mut responses = Vec::with_capacity(items.len());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(t.unit, 2.0 * t.unit);
+        for (i, item) in items.iter().enumerate() {
+            if i == lead && lead > 0 {
+                ui.add_space(3.0 * t.unit);
+            }
+            let caption_w = item.caption.map_or(0.0, |c| ui.painter().layout_no_wrap(c.to_owned(), t.small(), t.text).size().x);
+            let cell = vec2((d + 2.0 * pad).max(caption_w + t.unit), d + 2.0 * pad + caption_h);
+            let (rect, _) = ui.allocate_exact_size(cell, Sense::hover());
+            let center = egui::pos2(rect.center().x, rect.top() + pad + d / 2.0);
+            let circle = Rect::from_center_size(center, Vec2::splat(d));
+            let enabled = item.disabled.is_none();
+            let r = ui.interact(circle, ui.scope_id().with((id, i)), if enabled { Sense::click() } else { Sense::hover() });
+            r.widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, i == selected, item.name));
+            let p = ui.painter();
+            let radius = d / 2.0;
+            match (item.color, enabled) {
+                (Some(color), true) => {
+                    p.circle_filled(center, radius, color);
+                }
+                // Nothing to show, or not to be chosen: an outline crossed out.
+                _ => {
+                    if let Some(color) = item.color {
+                        p.circle_filled(center, radius, color.gamma_multiply(0.35));
+                    }
+                    p.circle_stroke(center, radius - 0.5, Stroke::new(1.0, t.control_border));
+                    let off = radius * std::f32::consts::FRAC_1_SQRT_2 - 1.0;
+                    p.line_segment([center + vec2(-off, off), center + vec2(off, -off)], Stroke::new(1.5, t.text_muted));
+                }
+            }
+            if i == selected {
+                p.circle_stroke(center, radius + 2.5, Stroke::new(2.0, t.text));
+                if let Some(color) = item.color {
+                    // The light theme's white and its text: whichever reads on the colour.
+                    let (light, dark) = (Tokens::light().surface, Tokens::light().text);
+                    let ink = if contrast(light, color) >= contrast(dark, color) { light } else { dark };
+                    icons::paint(ui, circle, "check", t.icon_size, ink);
+                }
+            } else if r.hovered() && enabled {
+                p.circle_stroke(center, radius + 2.5, Stroke::new(1.0, t.text_muted));
+            }
+            if r.has_focus() {
+                ui.painter().circle_stroke(center, radius + 6.0, Stroke::new(2.0, t.accent));
+            }
+            if let Some(caption) = item.caption {
+                let color = if enabled { t.text_muted } else { t.text_muted.gamma_multiply(0.8) };
+                ui.painter().text(egui::pos2(center.x, rect.bottom()), Align2::CENTER_BOTTOM, caption, t.small(), color);
+            }
+            let r = r.on_hover_text(item.disabled.map_or_else(|| item.name.to_owned(), |why| format!("{}: {why}", item.name)));
+            if r.clicked() {
+                chosen = Some(i);
+            }
+            responses.push((r, enabled));
+        }
+    });
+    swatch_arrows(ui, &responses);
+    chosen
+}
+
+/// The arrows between a [`swatches`] row's swatches, in its order, past those disabled.
+fn swatch_arrows(ui: &Ui, responses: &[(Response, bool)]) {
+    let Some(at) = responses.iter().position(|(r, _)| r.has_focus()) else { return };
+    let keys = [egui::Key::ArrowLeft, egui::Key::ArrowUp, egui::Key::ArrowRight, egui::Key::ArrowDown, egui::Key::Home, egui::Key::End];
+    let Some(key) = ui.input(|i| keys.into_iter().find(|k| i.modifiers.is_none() && i.key_pressed(*k))) else { return };
+    // The row's own order, in place of egui's move by geometry (the row wraps).
+    ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    let enabled: Vec<usize> = responses.iter().enumerate().filter(|(_, (_, on))| *on).map(|(i, _)| i).collect();
+    let target = match key {
+        egui::Key::ArrowLeft | egui::Key::ArrowUp => enabled.iter().rev().find(|i| **i < at),
+        egui::Key::ArrowRight | egui::Key::ArrowDown => enabled.iter().find(|i| **i > at),
+        egui::Key::Home => enabled.first(),
+        _ => enabled.last(),
+    };
+    if let Some((r, _)) = target.and_then(|i| responses.get(*i)) {
+        r.request_focus();
+    }
 }
 
 /// How a [`primary_split`] button stands out.

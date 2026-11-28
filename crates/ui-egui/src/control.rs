@@ -96,6 +96,12 @@ impl App {
             "pane": if self.view.pane == crate::Pane::Pdf { "pdf" } else { "source" },
             "dialog": dialog,
             "theme": if self.tokens.scheme == crate::theme::Scheme::Dark { "dark" } else { "light" },
+            // The accent chosen (`view.accent`), the colour in use, and the desktop's.
+            "accent": {
+                "source": self.prefs.accent,
+                "color": hex(self.tokens.accent),
+                "desktop": self.desktop_accent.map(hex),
+            },
             "cursor": self.view.cursor.map(|(line, column)| json!({"line": line, "column": column})),
             "status": self.view.status.as_ref().map(|(text, error)| json!({"text": text, "error": error})),
             "preview": {
@@ -110,4 +116,9 @@ impl App {
             "building": self.session.is_building(),
         })
     }
+}
+
+/// `#rrggbb`.
+fn hex(c: egui::Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
 }

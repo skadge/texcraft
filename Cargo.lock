@@ -9166,12 +9166,15 @@ dependencies = [
  "env_logger",
  "getrandom 0.4.3",
  "log",
+ "objc2-app-kit 0.3.2",
  "png 0.18.1",
  "serde",
  "serde_json",
  "texcraft-compile",
  "texcraft-engine",
  "texcraft-ui-egui",
+ "windows 0.62.2",
+ "zbus",
 ]
 
 [[package]]

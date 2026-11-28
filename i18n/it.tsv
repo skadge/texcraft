@@ -2831,3 +2831,22 @@ unit	{n} MB	{n} MB
 @id	file.resolve_outside	Scegli cosa tenere di un file cambiato fuori da TeXCraft
 @msg	Project address	Indirizzo del progetto
 @msg	This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address.	Questo non è l’indirizzo di un progetto Overleaf: copialo dalla barra degli indirizzi del browser con il progetto aperto (https://www.overleaf.com/project/…), oppure usa il suo indirizzo git.
+	Accent colour	Colore di accento
+	Accent Colour	Colore di accento
+	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	Il colore di pulsanti, selezioni, collegamenti e del focus della tastiera: quello del desktop, che segue, il blu di TeXCraft o uno dei nostri.
+	Desktop	Desktop
+	TeXCraft	TeXCraft
+	Blue	Blu
+	Teal	Verde acqua
+	Green	Verde
+	Yellow	Giallo
+	Orange	Arancione
+	Red	Rosso
+	Pink	Rosa
+	Purple	Viola
+	Slate	Ardesia
+	Brown	Marrone
+	A web page cannot read the desktop's accent colour.	Una pagina web non può leggere il colore di accento del desktop.
+	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	Il desktop non condivide un colore di accento: serve GNOME 47 o successivo, oppure KDE Plasma, tramite il portale del desktop.
+	The desktop does not share an accent colour.	Il desktop non condivide un colore di accento.
+	Give the accent as desktop, texcraft or one of these colours: {names}.	Indica l'accento come desktop, texcraft o uno di questi colori: {names}.

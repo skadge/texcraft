@@ -9,6 +9,7 @@
 
 #[macro_use]
 pub mod i18n;
+pub mod accent;
 pub mod theme;
 
 mod accounts;
@@ -238,7 +239,11 @@ pub struct App {
     history: history::HistoryView,
     figure: figure_view::FigureView,
     pdf: pdf_view::PdfView,
-    applied: Option<Scheme>,
+    /// The theme and accent egui's own visuals were last given.
+    applied: Option<(Scheme, egui::Color32)>,
+    /// The desktop's accent colour, as the shell reads it (none in the browser, or where the
+    /// desktop shares none).
+    desktop_accent: Option<egui::Color32>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -415,6 +420,7 @@ impl App {
             figure: figure_view::FigureView::default(),
             pdf: pdf_view::PdfView::default(),
             applied: None,
+            desktop_accent: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -466,6 +472,27 @@ impl App {
     /// the window has no system frame and the top bar holds its controls (`window.rs`).
     pub fn set_desktop_window(&mut self, on: bool) {
         self.desktop_window = on;
+    }
+
+    /// The desktop's accent colour, read by the shell at start and again when it changes; `None`
+    /// where the desktop shares none. Settings › Appearance › Accent colour follows it while it
+    /// is the desktop's.
+    pub fn set_desktop_accent(&mut self, accent: Option<egui::Color32>) {
+        if self.desktop_accent != accent {
+            self.desktop_accent = accent;
+            self.rebuild_tokens();
+            self.ctx.request_repaint();
+        }
+    }
+
+    /// The desktop's accent colour, as the shell last gave it.
+    pub fn desktop_accent(&self) -> Option<egui::Color32> {
+        self.desktop_accent
+    }
+
+    /// The tokens in use (the theme and the accent chosen).
+    pub fn tokens(&self) -> &Tokens {
+        &self.tokens
     }
 
     /// Whether the app draws the window's frame: its controls, moving and resizing.
@@ -760,12 +787,36 @@ impl App {
     pub(crate) fn set_theme(&mut self, ctx: &egui::Context, theme: prefs::ThemePref) {
         self.prefs.theme = theme;
         self.prefs_changed = true;
-        self.tokens = match theme {
-            prefs::ThemePref::System => Tokens::system(ctx),
-            prefs::ThemePref::Light => Tokens::light(),
-            prefs::ThemePref::Dark => Tokens::dark(),
+        let scheme = match theme {
+            prefs::ThemePref::System => Tokens::system(ctx).scheme,
+            prefs::ThemePref::Light => Scheme::Light,
+            prefs::ThemePref::Dark => Scheme::Dark,
         };
+        self.tokens.scheme = scheme;
+        self.rebuild_tokens();
+    }
+
+    /// Makes the tokens again for the theme in use and the accent chosen (`accent.rs`).
+    pub(crate) fn rebuild_tokens(&mut self) {
+        let own = Tokens::for_scheme(self.tokens.scheme);
+        self.tokens = accent::apply(own, &self.prefs.accent, self.desktop_accent);
         self.apply_editor_font();
+    }
+
+    /// Chooses where the accent comes from: `desktop`, `texcraft` or a palette colour's name
+    /// (`view.accent`).
+    pub(crate) fn set_accent(&mut self, source: &str) -> Result<(), String> {
+        if !accent::known(source) {
+            let names: Vec<&str> = accent::PALETTE.iter().map(|n| n.key).collect();
+            return Err(tl!("Give the accent as desktop, texcraft or one of these colours: {names}.").replace("{names}", &names.join(", ")));
+        }
+        if source == accent::DESKTOP && self.desktop_accent.is_none() {
+            return Err(accent::unavailable().to_owned());
+        }
+        self.prefs.accent = source.to_owned();
+        self.prefs_changed = true;
+        self.rebuild_tokens();
+        Ok(())
     }
 
     /// Records `id` as `region`'s first focusable control, once a frame. Only the main window's
@@ -950,9 +1001,9 @@ impl App {
             self.set_theme(ctx, prefs::ThemePref::System);
             self.prefs_changed = changed;
         }
-        if self.applied != Some(self.tokens.scheme) {
+        if self.applied != Some((self.tokens.scheme, self.tokens.accent)) {
             self.tokens.apply(ctx);
-            self.applied = Some(self.tokens.scheme);
+            self.applied = Some((self.tokens.scheme, self.tokens.accent));
         }
         self.poll_gallery();
         match self.session.poll_export() {
