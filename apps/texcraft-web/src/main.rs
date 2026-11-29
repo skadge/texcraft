@@ -695,14 +695,16 @@ mod web {
         listener.forget();
     }
 
-    /// The page's address without its query (GitLab's redirect URI: the origin and `/`), and the
-    /// query GitLab sent the page back with, if it did (`code` and `state`, or `error`); the query
-    /// is taken out of the address bar at once, so the code is in no history entry.
+    /// The page's address without its query or file name (GitLab's redirect URI: the origin and
+    /// the folder the editor is served from, `/edit/` on the project's site, `/` served locally),
+    /// and the query GitLab sent the page back with, if it did (`code` and `state`, or `error`);
+    /// the query is taken out of the address bar at once, so the code is in no history entry.
     fn sign_in_return() -> (String, Option<serde_json::Value>) {
         let Some(window) = web_sys::window() else { return (String::new(), None) };
         let location = window.location();
         let origin = location.origin().unwrap_or_default();
-        let page = format!("{origin}/");
+        let pathname = location.pathname().unwrap_or_else(|_| "/".to_owned());
+        let page = format!("{origin}{}", page_folder(&pathname));
         let search = location.search().unwrap_or_default();
         let pairs = texcraft_engine::forge::oauth::parse_query(&search);
         let has = |k: &str| pairs.iter().any(|(n, _)| n == k);
@@ -721,6 +723,12 @@ mod web {
             .map(|(k, v)| (k, serde_json::Value::String(v)))
             .collect();
         (page, Some(params.into()))
+    }
+
+    /// The folder part of a page's path, ending in `/`: `/edit/` for `/edit/` and
+    /// `/edit/index.html`, `/` for `/`.
+    fn page_folder(pathname: &str) -> &str {
+        pathname.rfind('/').map_or("/", |i| &pathname[..=i])
     }
 
     /// The page's query when it is a link that proposes a server (`?gitlab=…&client_id=…`,
