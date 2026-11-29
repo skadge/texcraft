@@ -1986,7 +1986,7 @@ impl SourceEditor {
             egui::Frame::popup(ui.style()).fill(t.raised).stroke(t.hairline()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                 ui.set_max_width(440.0);
                 ui.horizontal(|ui| {
-                    ui.add(crate::icons::image(icon, 16.0, color));
+                    crate::icons::decorative(ui, icon, 16.0, color);
                     let label = ui.add(egui::Label::new(egui::RichText::new(&popup.problem.message).font(t.strong()).color(t.text)).wrap());
                     crate::status::announce(ui, &label, &popup.problem.message);
                 });

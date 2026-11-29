@@ -870,7 +870,7 @@ pub(crate) fn settings(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 fn kinds(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &Value) {
     ui.add_space(t.unit * 2.0);
     ui.horizontal(|ui| {
-        ui.add(crate::icons::image(ICON, 14.0, t.text_muted));
+        crate::icons::decorative(ui, ICON, 14.0, t.text_muted);
         ui.label(RichText::new(tl!("What may be sent")).font(t.strong()));
     });
     let connected = status["connected"] == true;

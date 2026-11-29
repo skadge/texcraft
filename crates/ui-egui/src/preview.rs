@@ -944,7 +944,7 @@ fn output_files(
             _ => tl!("Raw log"),
         };
         ui.horizontal(|ui| {
-            ui.add(icons::image(if o.kind == "log" { "scroll-text" } else { "file-text" }, t.icon_size, t.text_muted));
+            icons::decorative(ui, if o.kind == "log" { "scroll-text" } else { "file-text" }, t.icon_size, t.text_muted);
             ui.label(RichText::new(&o.name).font(t.code_font()));
             ui.label(RichText::new(format!("{what} · {}", size_text(o.bytes))).font(t.small()).color(t.text_muted));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1017,7 +1017,7 @@ fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Opti
     egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner_large()).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
-            ui.add(icons::image(icon, t.icon_size, color));
+            icons::decorative(ui, icon, t.icon_size, color);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = t.unit;
                 ui.horizontal(|ui| {

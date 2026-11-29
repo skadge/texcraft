@@ -580,7 +580,7 @@ pub fn state_badge(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, tone
 pub fn pane_empty(ui: &mut Ui, t: &Tokens, icon: &str, title: &str, detail: &str) {
     ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
         ui.add_space(ui.available_height() * 0.35);
-        ui.add(icons::image(icon, 32.0, t.text_muted.gamma_multiply(0.6)));
+        icons::decorative(ui, icon, 32.0, t.text_muted.gamma_multiply(0.6));
         ui.add_space(t.unit * 3.0);
         ui.label(egui::RichText::new(title).font(t.strong()));
         ui.add_space(t.unit);

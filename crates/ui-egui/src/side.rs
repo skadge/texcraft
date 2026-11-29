@@ -468,7 +468,7 @@ fn drag_label(ui: &egui::Ui, t: &Tokens, icon: &str, name: &str) {
         .show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).fill(t.raised).stroke(t.hairline()).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(crate::icons::image(icon, t.icon_size, t.text_muted));
+                    crate::icons::decorative(ui, icon, t.icon_size, t.text_muted);
                     ui.label(egui::RichText::new(name).font(t.small()).color(t.text));
                 });
             });
@@ -814,7 +814,7 @@ fn problem(ui: &mut egui::Ui, t: &Tokens, e: &texcraft_latex::document::Entry, d
     .replace("{name}", name);
     ui.horizontal(|ui| {
         ui.add_space(2.0 * t.unit + depth as f32 * 4.0 * t.unit + t.icon_size + t.unit);
-        ui.add(crate::icons::image("triangle-exclamation-point", t.icon_size, t.text_muted));
+        crate::icons::decorative(ui, "triangle-exclamation-point", t.icon_size, t.text_muted);
         ui.add(egui::Label::new(egui::RichText::new(said).font(t.small()).color(t.text_muted)).wrap());
     });
 }

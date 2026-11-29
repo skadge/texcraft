@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texcraft_compile::{Backend, Diagnostic, Job, Outcome, Output, Preflight, PrintCheck, Severity, Status};
 use texcraft_engine::Session;
@@ -91,5 +91,24 @@ fn the_print_filter_lists_print_checks_under_their_summary_and_places_them_on_th
     h.get_by_label("Page 1").click();
     h.run();
     assert!(h.query_by_label("Build Log, 1 error").is_some(), "showing the check on its page did not go back to the PDF");
+    Ok(())
+}
+
+#[test]
+fn the_build_logs_icons_are_named_or_hidden_from_screen_readers() -> Result<(), String> {
+    let mut s = Session::with_backend(Box::new(Print));
+    s.execute("build.compile", &json!({}))?;
+    s.wait();
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.state_mut().control("engine.execute", &json!({"command": "view.logs"}));
+    h.run();
+    assert!(h.query_by_label("Undefined control sequence").is_some(), "the log lists no card");
+    // A card's icon says what its title says: an image without a name would be read as one.
+    let unnamed = h
+        .query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Image))
+        .filter(|n| !n.accesskit_node().is_hidden() && n.accesskit_node().label().is_none_or(|l| l.trim().is_empty()))
+        .count();
+    assert_eq!(unnamed, 0, "the build log shows unnamed images to screen readers");
     Ok(())
 }
