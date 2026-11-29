@@ -707,3 +707,12 @@ fn backspace_at_the_start_of_an_item_nested_in_an_empty_one_gives_it_that_items_
     typed(&mut e, "x");
     assert!(e.text.contains("\\item xTwo."), "the caret is not at the start of the moved item: {:?}", e.text);
 }
+
+#[test]
+fn text_typed_in_a_frames_title_whose_brace_is_not_closed_shows() {
+    // As in a heading whose brace is not closed, the title runs to the end of the file.
+    let mut e = after("\\begin{frame}{", &[]);
+    typed(&mut e, "Title");
+    assert_eq!(e.shown().plain().trim(), "Title");
+    assert_eq!(before_caret(&e), "Title");
+}

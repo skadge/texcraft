@@ -662,6 +662,8 @@ pub fn heading_slot(text: &str, range: &Range<usize>) -> Option<usize> {
 pub fn body_start(text: &str, range: &Range<usize>) -> Option<usize> {
     let nodes = tree::parse(text.get(range.clone())?);
     match &nodes.first()?.kind {
+        // An argument whose brace is not closed runs to the end of the file: there is no body.
+        Kind::Environment { args, .. } if args.iter().any(|a| !a.closed) => None,
         Kind::Environment { begin, body, .. } => {
             // After what shows nothing at its start (`\centering`, `\vfill`, `{\Large}`): where
             // text typed shows.
@@ -1312,7 +1314,8 @@ impl<'a> View<'a> {
 
     fn environment(&self, name: &str, args: &[Arg], body: &[Node], closed: bool) -> BlockKind {
         let field = |a: &Arg| Field { text: self.inlines(&a.body, Style::default()), slot: a.inner.clone() };
-        let required: Vec<Field> = args.iter().filter(|a| !a.optional && a.closed).map(field).collect();
+        // An argument whose brace is not closed runs to the end of the file, as a heading's does.
+        let required: Vec<Field> = args.iter().filter(|a| !a.optional).map(field).collect();
         let shown = match name {
             "itemize" => self.list(ListKind::Bullets, body),
             "enumerate" => self.list(ListKind::Numbers, body),
