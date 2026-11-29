@@ -10,6 +10,7 @@ mod names;
 mod passage;
 mod prose;
 mod refs;
+mod slides;
 mod table;
 mod tree;
 mod view;
