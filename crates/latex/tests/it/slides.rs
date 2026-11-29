@@ -15,7 +15,9 @@ fn order(text: &str) -> Vec<String> {
 
 fn moved(text: &str, title: &str, to: Target) -> String {
     let at = text.find(&format!("{{{title}}}")).unwrap_or(0);
-    let placed = slides::move_frame(text, at, to).unwrap_or_else(|r| panic!("{title}: {}", r.describe()));
+    let placed = slides::move_frame(text, at, to);
+    assert!(placed.is_ok(), "{title}: {placed:?}");
+    let Ok(placed) = placed else { return String::new() };
     let after = apply(text, &placed.changes);
     assert!(after[placed.start..].starts_with(&format!("\\begin{{frame}}{{{title}}}")), "the start given is not the frame's: {after:?}");
     after
