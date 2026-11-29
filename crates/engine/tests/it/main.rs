@@ -38,6 +38,7 @@ mod outside;
 mod rename;
 mod review;
 mod search;
+mod slides;
 mod spelling;
 mod sync;
 mod templates;

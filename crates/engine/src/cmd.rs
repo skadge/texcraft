@@ -33,6 +33,7 @@ mod pdf;
 mod project;
 mod review;
 mod search;
+mod slides;
 mod template;
 pub(crate) mod update;
 
@@ -91,6 +92,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(search::specs());
         v.extend(image::specs());
         v.extend(floats::specs());
+        v.extend(slides::specs());
         v.extend(build::specs());
         v.extend(template::specs());
         v.extend(language::specs());
