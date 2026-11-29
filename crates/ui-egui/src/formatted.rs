@@ -364,6 +364,9 @@ struct Cx<'a> {
     select: Option<(Range<usize>, usize)>,
     /// Out: an included file's Edit Here was pressed.
     edit_included: Option<ProjectPath>,
+    /// Out: a place was Ctrl+clicked (Cmd on a Mac) to show it in the PDF: its file and line
+    /// (from 1).
+    show_in_pdf: Option<(ProjectPath, u32)>,
 }
 
 /// A line of text as drawn: what its characters stand for, its layout and where it is, the slot
@@ -527,6 +530,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         open: None,
         select: None,
         edit_included: None,
+        show_in_pdf: None,
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
@@ -602,6 +606,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let follow = cx.follow.take();
     let (close_in_place, open, select) = (cx.close_in_place, cx.open.take(), cx.select.take());
     let edit_included = cx.edit_included.take();
+    let show_in_pdf = cx.show_in_pdf.take();
     app.region(crate::Region::Editor, if lines.is_empty() { first.unwrap_or(doc_id) } else { doc_id });
     // Escape on a table's toolbar gives the keyboard back to the cell.
     let e = &mut app.editor.formatted.editing;
@@ -637,6 +642,9 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     if let Some(key) = follow {
         follow_reference(app, &key);
+    }
+    if let Some((file, line)) = show_in_pdf {
+        crate::preview::show_in_pdf(app, &file, line);
     }
     if let Some(file) = edit_included {
         app.run("file.open", serde_json::json!({"path": file.as_str()}));
@@ -1635,10 +1643,11 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         paint_typeset(ui, cx, &galley, &pieces, origin, (scale, para.color));
     }
     let hovered = r.hover_pos().and_then(|p| piece_at(&galley, &pieces, p - origin));
+    let on_reference = hovered.is_some_and(|p| matches!(p.kind, PieceKind::Chip(ChipKind::Reference, ..)));
     // Ctrl+click on a cross-reference goes to its label.
     if r.clicked()
         && ui.input(|i| i.modifiers.command)
-        && let Some(p) = hovered.filter(|p| matches!(p.kind, PieceKind::Chip(ChipKind::Reference, ..)))
+        && let Some(p) = hovered.filter(|_| on_reference)
     {
         let src = cx.text.get(p.range.clone()).unwrap_or_default();
         cx.follow = src.split_once('{').map(|(_, k)| k.trim_end_matches('}').trim().to_owned());
@@ -1680,6 +1689,16 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         let caret = galley.pos_from_cursor(egui::text::CCursor::new(at)).translate(origin.to_vec2());
         ui.scroll_to_rect(caret.expand(para.size), None);
         cx.reveal = None;
+    }
+    // Ctrl+click (Cmd on a Mac) anywhere else shows the place in the PDF, as in the source.
+    if r.clicked()
+        && !on_reference
+        && ui.input(|i| i.modifiers.command && !i.modifiers.shift && !i.modifiers.alt)
+        && let Some(p) = r.interact_pointer_pos()
+        && let Some(byte) = line.source_at(galley.cursor_from_pos(p - origin).index.0)
+    {
+        let before = cx.text.get(..byte).unwrap_or(cx.text);
+        cx.show_in_pdf = Some((cx.path.clone(), before.matches('\n').count() as u32 + 1));
     }
     let under = in_place::under(cx, &atoms);
     cx.lines.push(DrawnLine { line, galley, origin, slot, response: r.clone(), phantom: false, cell: para.cell, atoms });
@@ -2819,6 +2838,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 open: None,
                 select: None,
                 edit_included: None,
+                show_in_pdf: None,
             };
             // Without the preamble of a file that has one: it is the main file's that counts.
             let body = match blocks.first() {
@@ -2830,6 +2850,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
             cx.footnotes = sub.footnotes;
             cx.follow = cx.follow.take().or(sub.follow);
             cx.edit_included = cx.edit_included.take().or(sub.edit_included);
+            cx.show_in_pdf = cx.show_in_pdf.take().or(sub.show_in_pdf);
             // Editing a part of it (a double-click, Enter, a formula) opens it in its own view.
             if sub.jump.is_some() || sub.open.is_some() || sub.edit_figure.is_some() {
                 cx.edit_included = Some(file.clone());

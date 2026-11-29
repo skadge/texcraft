@@ -1561,6 +1561,7 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
             ("edit.paste", tl!("Paste")),
             ("edit.select_all", tl!("Select All")),
             ("view.show_in_source", tl!("Show in Source")),
+            ("view.show_in_pdf", tl!("Show in PDF")),
         ] {
             let enabled = match id {
                 "edit.cut" | "edit.copy" if !selected => Err(tl!("Select some text first.").to_owned()),

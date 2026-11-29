@@ -127,7 +127,7 @@ Post scriptum:
 ";
 
 /// The sample PDF of two pages, with `SYNCTEX`.
-struct Synced;
+pub(crate) struct Synced;
 
 impl texcraft_compile::Backend for Synced {
     fn name(&self) -> String {
