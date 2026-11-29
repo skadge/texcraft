@@ -5,12 +5,13 @@
 /// bytes.
 static FILES: &[(&str, &str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/builtin.rs"));
 
-/// Each template's thumbnail: its id and the PNG's bytes.
+/// Each template's thumbnails: the file's name without `.png` (`<id>` or `<id>.preview`) and the
+/// PNG's bytes.
 static THUMBNAILS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/thumbnails.rs"));
 
-/// The thumbnail of template `id`, if it has one.
-pub fn thumbnail(id: &str) -> Option<&'static [u8]> {
-    THUMBNAILS.iter().find(|(t, _)| *t == id).map(|(_, bytes)| *bytes)
+/// The thumbnail named `name` (`<id>` or `<id>.preview`), if there is one.
+pub fn thumbnail(name: &str) -> Option<&'static [u8]> {
+    THUMBNAILS.iter().find(|(t, _)| *t == name).map(|(_, bytes)| *bytes)
 }
 
 /// The files of built-in template `id` (path in the project, bytes), or none for another id.

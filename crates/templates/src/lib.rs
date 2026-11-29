@@ -80,6 +80,14 @@ pub struct Template {
     pub category: String,
     /// The gallery's tab it is listed in.
     pub kind: Kind,
+    /// The page of its PDF (from 1) its thumbnail shows, when not the first (whose first page says
+    /// little, such as a journal's graphical abstract).
+    #[serde(default)]
+    pub thumbnail_page: Option<u32>,
+    /// A page of its PDF (from 1) that shows what it looks like inside, for a second thumbnail
+    /// (a slide with a figure, say); none for a template whose first page says enough.
+    #[serde(default)]
+    pub preview_page: Option<u32>,
     pub source: Source,
     /// Paths inside the source (for TeX Live, inside `doc/latex/<package>/`).
     pub files: Vec<String>,
@@ -137,10 +145,17 @@ impl Template {
         matches!(self.source, Source::Builtin(_))
     }
 
-    /// Its thumbnail, a PNG of its first page (`templates/thumbnails/<id>.png`, made by `cargo xtask
-    /// template-thumbnails`), compiled in; none when it has none yet.
+    /// Its thumbnail, a PNG of its first page or its [`Template::thumbnail_page`], whole
+    /// (`templates/thumbnails/<id>.png`, made by `cargo xtask template-thumbnails`), compiled in;
+    /// none when it has none yet.
     pub fn thumbnail(&self) -> Option<&'static [u8]> {
         builtin::thumbnail(&self.id)
+    }
+
+    /// Its second thumbnail, a PNG of its [`Template::preview_page`]
+    /// (`templates/thumbnails/<id>.preview.png`), compiled in; none when it has none.
+    pub fn preview(&self) -> Option<&'static [u8]> {
+        builtin::thumbnail(&format!("{}.preview", self.id))
     }
 
     /// A built-in template's files (path in the project, bytes); none for the others.

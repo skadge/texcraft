@@ -13,8 +13,9 @@
 //!   nightly and wasi-sdk; see `retex_wasm.rs`).
 //! - `templates [ID]`: fetches every template of the catalogue (or one) from its source, with its
 //!   checks, into a scratch store, and builds each with `texcraft-cli compile`. Needs the network.
-//! - `template-thumbnails [ID]`: each template's thumbnail, its first page, in
-//!   `templates/thumbnails/` (see `thumbnails.rs`). Needs the network for TeX Live's templates.
+//! - `template-thumbnails [ID | --all]`: the templates' thumbnails, in `templates/thumbnails/`:
+//!   those that changed, one, or every one (see `thumbnails.rs`). Needs the network for TeX
+//!   Live's templates.
 //! - `templates-site OUT`: the templates for the browser build, in `OUT/templates/`.
 //! - `tree-site OUT [--bundle[=ARCHIVE] [--no-installation]]`: the TeX tree of the browser build
 //!   and its seed, in `OUT/tree/` and `OUT/seed/`, from a TeX installation, or from retex's bundle
@@ -75,7 +76,7 @@ fn main() -> ExitCode {
             .ok_or_else(|| "xtask is not in a workspace".to_owned())
             .and_then(retex_wasm::run),
         "templates" => templates(std::env::args().nth(2).as_deref()),
-        "template-thumbnails" => thumbnails::run(std::env::args().nth(2).as_deref()),
+        "template-thumbnails" => thumbnails::run(thumbnails::Which::from_arg(std::env::args().nth(2).as_deref())),
         "tree-site" => match std::env::args().nth(2) {
             Some(out) => {
                 let rest: Vec<String> = std::env::args().skip(3).collect();
@@ -94,7 +95,7 @@ fn main() -> ExitCode {
             None => Err("usage: cargo xtask version-worker DIR (a Trunk build's folder; Trunk's hooks set TRUNK_STAGING_DIR)".to_owned()),
         },
         _ => Err(
-            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID] | templates-site OUT | tree-site OUT [--bundle[=ARCHIVE] [--no-installation]] | version-worker [DIR]"
+            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | tree-site OUT [--bundle[=ARCHIVE] [--no-installation]] | version-worker [DIR]"
                 .to_owned(),
         ),
     };

@@ -89,14 +89,22 @@ fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
 #[test]
 fn every_template_offered_has_a_thumbnail_and_a_slides_keeps_its_widescreen_shape() {
     let catalog = Catalog::builtin().unwrap();
+    let ratio = |png: &[u8], what: &str| {
+        let (w, h) = png_size(png).unwrap_or_else(|| panic!("{what} is not a PNG"));
+        w as f32 / h as f32
+    };
     for t in catalog.templates().iter().filter(|t| !t.is_example()) {
         let png = t.thumbnail().unwrap_or_else(|| panic!("{} has no thumbnail (cargo xtask template-thumbnails {})", t.id, t.id));
-        let (w, h) = png_size(png).unwrap_or_else(|| panic!("{}'s thumbnail is not a PNG", t.id));
+        let shape = ratio(png, &t.id);
         if t.category == "slides" {
-            // 16:9, within a pixel's rounding.
-            assert!((w as f32 / h as f32 - 16.0 / 9.0).abs() < 0.02, "{}'s thumbnail is {w}×{h}, not a slide's shape", t.id);
-        } else {
-            assert!(h <= w, "{}'s thumbnail is taller than the cards' picture", t.id);
+            // 16:9, within a pixel's rounding: the slide whole, not cut to another shape.
+            assert!((shape - 16.0 / 9.0).abs() < 0.02, "{}'s thumbnail is not a slide's shape", t.id);
+        }
+        match (t.preview_page, t.preview()) {
+            (Some(_), Some(preview)) => assert!((ratio(preview, &t.id) - shape).abs() < 0.02, "{}'s two pictures differ in shape", t.id),
+            (Some(_), None) => panic!("{} has a preview page but no picture of it (cargo xtask template-thumbnails {})", t.id, t.id),
+            (None, Some(_)) => panic!("{} has a picture of a preview page it does not name", t.id),
+            (None, None) => {}
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Embeds TeXCraft's own templates (`templates/builtin/<id>/…`, CC0-1.0) into the crate: a table
 //! of `(id, path in the project, bytes)`, written to `$OUT_DIR/builtin.rs` and included by
-//! `builtin.rs`; and the templates' thumbnails (`templates/thumbnails/<id>.png`), as a table of
-//! `(id, bytes)` in `$OUT_DIR/thumbnails.rs`.
+//! `builtin.rs`; and the templates' thumbnails (`templates/thumbnails/<id>.png` and
+//! `<id>.preview.png`), as a table of `(name without .png, bytes)` in `$OUT_DIR/thumbnails.rs`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

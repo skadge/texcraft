@@ -1,19 +1,27 @@
-//! `cargo xtask template-thumbnails [ID]`: each template's thumbnail, the first page of its PDF.
+//! `cargo xtask template-thumbnails [ID | --all]`: each template's thumbnail, a page of its PDF.
+//!
+//! Without an argument only the templates that changed since their thumbnails were made are
+//! rendered: `templates/thumbnails/sources.toml` keeps a hash of what each was made from (its
+//! catalogue entry, its files when they are ours, the render's size); a template whose hash
+//! matches is skipped, and the records and images of templates gone from the catalogue are
+//! dropped. `ID` renders that one, `--all` every one.
 //!
 //! Every template of the catalogue (or the one named) is fetched as the app fetches it (TeX
-//! Live's need the network), built with `texcraft-cli compile`, and its first page rendered by
-//! texcraft-preview at twice the size the gallery's cards show it. A page taller than the cards'
-//! 16:9 picture (a paper) keeps its top, where its title is; a slide is whole. The result is
-//! written to `templates/thumbnails/<id>.png`, which `crates/templates` compiles in.
+//! Live's need the network), built with `texcraft-cli compile`, and a page rendered by
+//! texcraft-preview at twice the size the gallery's cards show it: its first, or its
+//! `thumbnail_page` when the first says little (a journal's graphical abstract). The page is
+//! whole, at its own shape: a slide 304 pixels wide, a paper or a poster 360 high. The result is
+//! written to `templates/thumbnails/<id>.png`, which `crates/templates` compiles in. A template
+//! with a `preview_page` also gets that page, as `<id>.preview.png`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-/// The thumbnail's width in pixels: twice the card's picture, for screens at 2×.
+/// The thumbnail's widest, in pixels: twice the card's picture, for screens at 2×.
 const WIDTH: u32 = 304;
-/// Its tallest: the 16:9 of a slide at that width.
-const HEIGHT: u32 = WIDTH * 9 / 16;
+/// Its tallest: twice the card's tallest picture.
+const HEIGHT: u32 = 360;
 /// The page is rendered this many times larger, then averaged down, for smooth edges.
 const OVERSAMPLE: u32 = 3;
 
@@ -24,24 +32,116 @@ fn cli() -> Result<PathBuf, String> {
     Ok(target.join("release").join(if cfg!(windows) { "texcraft-cli.exe" } else { "texcraft-cli" }))
 }
 
-pub(crate) fn run(only: Option<&str>) -> Result<(), String> {
-    let catalog = texcraft_templates::Catalog::builtin().map_err(|e| e.to_string())?;
-    let scratch = std::env::temp_dir().join(format!("texcraft-thumbnails-{}", std::process::id()));
-    let store = texcraft_templates::Store::new(scratch.join("store"));
-    let cli = cli()?;
-    let out_dir = super::root().join("templates/thumbnails");
-    std::fs::create_dir_all(&out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
-    let mut failed = Vec::new();
-    for t in catalog.templates().iter().filter(|t| !t.is_example() && only.is_none_or(|id| t.id == id)) {
-        match thumbnail(&cli, &store, t, &scratch, &out_dir) {
-            Ok(path) => eprintln!("ok {} ({})", t.id, path.display()),
-            Err(e) => {
-                eprintln!("FAIL {}: {e}", t.id);
-                failed.push(t.id.clone());
-            }
+/// Which templates to render.
+pub(crate) enum Which<'a> {
+    /// Those whose record in `sources.toml` no longer matches (new or changed).
+    Changed,
+    /// Every one.
+    All,
+    /// This one, whatever its record says.
+    One(&'a str),
+}
+
+impl<'a> Which<'a> {
+    pub(crate) fn from_arg(arg: Option<&'a str>) -> Self {
+        match arg {
+            None => Which::Changed,
+            Some("--all") => Which::All,
+            Some(id) => Which::One(id),
         }
     }
-    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+/// The record of what each thumbnail was made from, beside them.
+const SOURCES: &str = "sources.toml";
+
+/// What `t`'s thumbnails depend on, hashed: its catalogue entry (with its source, its pages and,
+/// for TeX Live's, the package it comes from), its files when they are ours, and the render's size.
+fn source_hash(t: &texcraft_templates::Template) -> String {
+    let mut bytes = serde_json::to_vec(t).unwrap_or_default();
+    bytes.extend(format!("{WIDTH}x{HEIGHT}x{OVERSAMPLE}").as_bytes());
+    for (path, data) in t.builtin_files() {
+        bytes.extend(path.as_bytes());
+        bytes.extend((data.len() as u64).to_le_bytes());
+        bytes.extend(&data);
+    }
+    format!("{:016x}", super::fnv(&bytes))
+}
+
+/// The records of `sources.toml`: `id = "hash"` lines.
+fn read_sources(path: &Path) -> std::collections::BTreeMap<String, String> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().trim_matches('"').to_owned(), v.trim().trim_matches('"').to_owned()))
+        .collect()
+}
+
+fn write_sources(path: &Path, records: &std::collections::BTreeMap<String, String>) -> Result<(), String> {
+    let mut text = String::from(
+        "# What each thumbnail was made from (`cargo xtask template-thumbnails`): a hash of the\n\
+         # template's catalogue entry, its files when they are TeXCraft's, and the render's size.\n\
+         # A template whose hash no longer matches is rendered again.\n",
+    );
+    for (id, hash) in records {
+        text.push_str(&format!("\"{id}\" = \"{hash}\"\n"));
+    }
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub(crate) fn run(which: Which<'_>) -> Result<(), String> {
+    let catalog = texcraft_templates::Catalog::builtin().map_err(|e| e.to_string())?;
+    let out_dir = super::root().join("templates/thumbnails");
+    std::fs::create_dir_all(&out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
+    let sources = out_dir.join(SOURCES);
+    let old = read_sources(&sources);
+    let templates: Vec<_> = catalog.templates().iter().filter(|t| !t.is_example()).collect();
+    if let Which::One(id) = which
+        && !templates.iter().any(|t| t.id == id)
+    {
+        return Err(format!("there is no template `{id}`"));
+    }
+    // Records of templates no longer in the catalogue go, with their images.
+    let mut records: std::collections::BTreeMap<String, String> =
+        old.iter().filter(|(id, _)| templates.iter().any(|t| &t.id == *id)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    for id in old.keys().filter(|id| !records.contains_key(*id)) {
+        for name in [format!("{id}.png"), format!("{id}.preview.png")] {
+            let _ = std::fs::remove_file(out_dir.join(name));
+        }
+        eprintln!("dropped {id} (no longer in the catalogue)");
+    }
+    let wanted: Vec<_> = templates
+        .iter()
+        .filter(|t| match which {
+            Which::All => true,
+            Which::One(id) => t.id == id,
+            Which::Changed => old.get(&t.id) != Some(&source_hash(t)) || !out_dir.join(format!("{}.png", t.id)).is_file(),
+        })
+        .collect();
+    for t in templates.iter().filter(|t| !wanted.iter().any(|w| w.id == t.id)) {
+        eprintln!("skipped {} (unchanged)", t.id);
+    }
+    let mut failed = Vec::new();
+    if !wanted.is_empty() {
+        let scratch = std::env::temp_dir().join(format!("texcraft-thumbnails-{}", std::process::id()));
+        let store = texcraft_templates::Store::new(scratch.join("store"));
+        let cli = cli()?;
+        for t in wanted {
+            match thumbnail(&cli, &store, t, &scratch, &out_dir) {
+                Ok(path) => {
+                    records.insert(t.id.clone(), source_hash(t));
+                    eprintln!("rendered {} ({})", t.id, path.display());
+                }
+                Err(e) => {
+                    eprintln!("FAIL {}: {e}", t.id);
+                    failed.push(t.id.clone());
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+    write_sources(&sources, &records)?;
     if failed.is_empty() { Ok(()) } else { Err(format!("no thumbnail for: {}", failed.join(", "))) }
 }
 
@@ -64,19 +164,32 @@ fn thumbnail(
     }
     let bytes = std::fs::read(&pdf).map_err(|e| format!("{}: {e}", pdf.display()))?;
     let doc = texcraft_preview::Document::open(Arc::new(bytes)).map_err(|e| format!("{e:?}"))?;
-    let [w, _] = doc.page_sizes().first().copied().ok_or("the PDF has no page")?;
-    let big = doc.render(0, (WIDTH * OVERSAMPLE) as f32 / w).map_err(|e| format!("{e:?}"))?;
-    let (width, height, rgb) = shrink(&big, OVERSAMPLE, HEIGHT * OVERSAMPLE);
     let path = out_dir.join(format!("{}.png", t.id));
-    write_png(&path, width, height, &rgb)?;
+    page(&doc, t.thumbnail_page.unwrap_or(1).saturating_sub(1) as usize, &path)?;
+    let preview = out_dir.join(format!("{}.preview.png", t.id));
+    match t.preview_page {
+        Some(n) => page(&doc, n.saturating_sub(1) as usize, &preview)?,
+        None if preview.exists() => std::fs::remove_file(&preview).map_err(|e| format!("{}: {e}", preview.display()))?,
+        None => {}
+    }
     Ok(path)
 }
 
-/// `image`'s top `max_height` rows at most, each `k`×`k` square of pixels averaged into one, as
-/// RGB (the page is opaque: rendered on white).
-fn shrink(image: &texcraft_preview::Image, k: u32, max_height: u32) -> (u32, u32, Vec<u8>) {
+/// Page `index` (from 0) of `doc`, rendered and written to `path`.
+fn page(doc: &texcraft_preview::Document, index: usize, path: &Path) -> Result<(), String> {
+    let [w, h] = doc.page_sizes().get(index).copied().ok_or_else(|| format!("the PDF has no page {}", index + 1))?;
+    // As large as fits WIDTH × HEIGHT, at the page's own shape.
+    let scale = (WIDTH as f32 / w).min(HEIGHT as f32 / h) * OVERSAMPLE as f32;
+    let big = doc.render(index, scale).map_err(|e| format!("{e:?}"))?;
+    let (width, height, rgb) = shrink(&big, OVERSAMPLE);
+    write_png(path, width, height, &rgb)
+}
+
+/// `image` with each `k`×`k` square of pixels averaged into one, as RGB (the page is opaque:
+/// rendered on white).
+fn shrink(image: &texcraft_preview::Image, k: u32) -> (u32, u32, Vec<u8>) {
     let width = image.width / k;
-    let height = image.height.min(max_height) / k;
+    let height = image.height / k;
     let mut rgb = Vec::with_capacity((width * height * 3) as usize);
     for y in 0..height {
         for x in 0..width {
