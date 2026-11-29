@@ -5,7 +5,7 @@
 //! it; command chords (Ctrl+S, Ctrl+B) still run.
 
 use craft_keymap::egui::Dispatcher;
-use craft_keymap::{Active, Bindable, Binding, Keymap, Overrides, Platform, Scope, Scopes};
+use craft_keymap::{Active, Bindable, Binding, Chord, Key, Keymap, Overrides, Platform, Scope, Scopes};
 use texcraft_engine::cmd;
 
 use crate::ui_cmd::UI_COMMANDS;
@@ -56,8 +56,75 @@ impl Keys {
         hits.into_iter().map(|h| h.command.key()).collect()
     }
 
+    /// The chords with Ctrl or ⌘ that run a command, for the browser, whose own action for such a
+    /// chord (Ctrl+B: bookmarks) must not run as well.
+    pub fn command_keys(&self) -> CommandKeys {
+        let mut chords: Vec<Chord> = self
+            .keymap
+            .catalog()
+            .iter()
+            .flat_map(|b| self.keymap.bindings(&b.command))
+            .map(|b| b.trigger.chord)
+            .filter(|c| browser_may_lose(c, self.platform))
+            .collect();
+        chords.sort();
+        chords.dedup();
+        CommandKeys { chords, platform: self.platform }
+    }
+
     /// The first shortcut of `id`, as this platform writes it.
     pub fn shortcut_text(&self, id: &str) -> Option<String> {
         self.keymap.bindings(&id.into()).first().map(|b| b.trigger.display(self.platform))
+    }
+}
+
+/// Whether the browser's own action for `chord` may be withheld: a chord with Ctrl or ⌘ (plain keys
+/// and Alt chords type text), and not copy, cut or paste, whose clipboard events egui reads.
+fn browser_may_lose(chord: &Chord, platform: Platform) -> bool {
+    let mods = chord.mods.effective(platform);
+    let clipboard = matches!(chord.key, Key::C | Key::X | Key::V) && mods.cmd && !mods.alt && !mods.shift && !mods.ctrl;
+    (mods.cmd || mods.ctrl) && !clipboard
+}
+
+/// The chords that run a command (from [`crate::App::command_keys`]), for a host that must tell,
+/// as a key is pressed and before egui's frame, whether TeXCraft takes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CommandKeys {
+    chords: Vec<Chord>,
+    platform: Platform,
+}
+
+impl CommandKeys {
+    /// Whether a press of `key` with `mods` runs a command.
+    pub fn runs(&self, key: egui::Key, mods: &egui::Modifiers) -> bool {
+        self.chords.iter().any(|c| craft_keymap::egui::matches(c, key, mods, self.platform))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys() -> CommandKeys {
+        Keys::new(Overrides::default()).command_keys()
+    }
+
+    fn ctrl() -> egui::Modifiers {
+        egui::Modifiers::COMMAND
+    }
+
+    #[test]
+    fn the_browser_loses_a_chord_that_runs_a_command_and_keeps_the_clipboard_and_plain_keys() {
+        let k = keys();
+        // Bold, italic and save run commands: the browser's bookmarks, and so on, must not run too.
+        assert!(k.runs(egui::Key::B, &ctrl()));
+        assert!(k.runs(egui::Key::I, &ctrl()));
+        assert!(k.runs(egui::Key::S, &ctrl()));
+        // The clipboard's chords stay with the browser, which makes egui's copy and paste events.
+        for key in [egui::Key::C, egui::Key::X, egui::Key::V] {
+            assert!(!k.runs(key, &ctrl()), "{key:?}");
+        }
+        // A plain key types text.
+        assert!(!k.runs(egui::Key::B, &egui::Modifiers::NONE));
     }
 }

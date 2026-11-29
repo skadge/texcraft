@@ -1,0 +1,1 @@
+- 2026-11-29: **Projects page: a thumbnail keeps the page's proportions** (16:9 slides were stretched to a portrait page), centred in the card's room for a page; a project's name takes two lines at most and the place below it follows it, instead of being drawn over a second line.
