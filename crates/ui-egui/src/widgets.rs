@@ -27,6 +27,12 @@ pub fn focus_ring(ui: &Ui, t: &Tokens, r: &Response, rect: Rect, radius: impl In
 
 /// A square button showing one icon; `label` is its tooltip and accessible name.
 pub fn icon_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, enabled: bool) -> Response {
+    icon_button_tip(ui, t, icon, (label, label), enabled)
+}
+
+/// [`icon_button`] whose tooltip is `tip`, `label` staying its accessible name: a tooltip with
+/// more than the name (its shortcut). A second `on_hover_text` would be shown under the first.
+pub fn icon_button_tip(ui: &mut Ui, t: &Tokens, icon: &str, (label, tip): (&str, &str), enabled: bool) -> Response {
     let side = t.toolbar_height - 2.0 * t.unit;
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(side), sense);
@@ -47,7 +53,7 @@ pub fn icon_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, enabled: bo
         icons::paint(ui, rect, icon, t.icon_size, color);
         focus_ring(ui, t, &r, rect, t.corner());
     }
-    r.on_hover_text(label)
+    r.on_hover_text(tip)
 }
 
 /// An icon button that opens a menu: the icon, and a small chevron after it that says so. `label`
@@ -73,6 +79,11 @@ pub fn icon_menu_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str) -> Res
 
 /// A square icon button that stays highlighted while `on`.
 pub fn icon_toggle(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, on: bool) -> Response {
+    icon_toggle_tip(ui, t, icon, (label, label), on)
+}
+
+/// [`icon_toggle`] whose tooltip is `tip`, `label` staying its accessible name.
+pub fn icon_toggle_tip(ui: &mut Ui, t: &Tokens, icon: &str, (label, tip): (&str, &str), on: bool) -> Response {
     let side = t.toolbar_height - 2.0 * t.unit;
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
     r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
@@ -92,7 +103,7 @@ pub fn icon_toggle(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, on: bool) -
         icons::paint(ui, rect, icon, t.icon_size, color);
         focus_ring(ui, t, &r, rect, t.corner());
     }
-    r.on_hover_text(label)
+    r.on_hover_text(tip)
 }
 
 /// A button showing `text` in the interface font, without a frame until hovered.
