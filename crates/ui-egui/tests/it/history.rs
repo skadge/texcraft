@@ -143,6 +143,31 @@ fn an_untitled_browser_project_says_its_history_starts_at_its_first_save() {
 }
 
 #[test]
+fn a_version_and_its_files_are_selected_or_not_never_ticked() {
+    let dir = temp("selected").unwrap();
+    let mut harness = harness(saved_twice(&dir).unwrap());
+    ui_cmd::run(harness.state_mut(), "view.side.history");
+    harness.run();
+    harness.query_all_by_label_contains("Edited main.tex").next().unwrap().click();
+    harness.run();
+    harness.get_by_role_and_label(egui::accesskit::Role::TreeItem, "main.tex").click();
+    harness.run();
+    let rows: Vec<_> = harness.query_all_by_role(egui::accesskit::Role::TreeItem).collect();
+    assert!(rows.len() >= 3, "two versions and a file: {}", rows.len());
+    assert!(rows.iter().all(|r| r.accesskit_node().toggled().is_none()), "a row says it is checked or not");
+    let selected: Vec<String> = rows
+        .iter()
+        .filter(|r| r.accesskit_node().is_selected() == Some(true))
+        .map(|r| r.accesskit_node().label().unwrap_or_default().to_string())
+        .collect();
+    assert!(
+        selected.len() == 2 && selected.iter().any(|l| l.contains("Edited main.tex")) && selected.iter().any(|l| l == "main.tex"),
+        "{selected:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn restoring_the_project_fits_in_the_panel() {
     let dir = temp("fits").unwrap();
     let mut harness = harness(saved_twice(&dir).unwrap());

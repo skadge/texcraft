@@ -169,7 +169,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                     let selected = i == palette.selected;
                     let row = ui.add(egui::Button::selectable(selected, highlighted(ui, &t, m)).min_size(egui::vec2(ui.available_width(), 26.0)));
                     let name = m.path.clone();
-                    row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, &name));
+                    crate::widgets::item_info(&row, egui::Role::ListBoxOption, true, selected, &name);
                     if selected && palette.scroll {
                         row.scroll_to_me(None);
                     }

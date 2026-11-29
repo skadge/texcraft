@@ -578,7 +578,7 @@ fn commit_row(ui: &mut egui::Ui, t: &Tokens, c: &Commit, selected: bool, now: ch
     let meta = format!("{when} · {} · {files}", c.author);
     let name = format!("{message}, {when}, {}, {files}", c.author);
     let details = body(&c.message);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &name));
+    crate::widgets::item_info(&r, egui::Role::TreeItem, true, selected, &name);
     ui.ctx().accesskit_node_builder(r.id, |node| {
         node.set_expanded(selected);
         if !details.is_empty() {

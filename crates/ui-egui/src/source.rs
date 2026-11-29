@@ -1856,7 +1856,7 @@ impl SourceEditor {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, item) in list.items.iter().enumerate().skip(first).take(COMPLETION_ROWS) {
                     let (rect, r) = ui.allocate_exact_size(vec2(380.0, t.code_line_height + 4.0), Sense::click());
-                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, i == selected, &item.label));
+                    crate::widgets::item_info(&r, egui::Role::ListBoxOption, true, i == selected, &item.label);
                     if i == selected {
                         ui.painter().rect_filled(rect, t.corner(), t.accent_soft);
                     } else if r.hovered() {

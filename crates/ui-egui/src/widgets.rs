@@ -163,15 +163,29 @@ pub fn framed_button_width(t: &Tokens, text: f32, icon: bool) -> f32 {
     text + icon_room + 5.0 * t.unit
 }
 
+/// The item `r` of a list, tree or tab row, `selected` or not: said as selected (or not), as such
+/// items are, not as a checkbox ticked or not (egui's [`WidgetInfo::selected`] gives a toggled
+/// state).
+pub fn item_info(r: &Response, role: Role, enabled: bool, selected: bool, label: &str) {
+    r.widget_info(|| WidgetInfo::labeled(role, enabled, label));
+    let _ = r.ctx.accesskit_node_builder(r.id, |node| {
+        node.clear_toggled();
+        node.set_selected(selected);
+    });
+}
+
 /// A rail section: an 18 px icon in a 36 px square, with an accent bar on its inner edge when
 /// active.
 pub fn rail_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: Option<bool>) -> Response {
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(t.rail_button), Sense::click());
     // A section's tab (selected or not), or a button that opens a dialog (`active` is `None`).
     r.widget_info(|| match active {
-        Some(selected) => WidgetInfo::selected(Role::Tab, true, selected, label),
+        Some(_) => WidgetInfo::labeled(Role::Tab, true, label),
         None => WidgetInfo::labeled(Role::Button, true, label),
     });
+    if let Some(selected) = active {
+        item_info(&r, Role::Tab, true, selected, label);
+    }
     let active = active.unwrap_or(false);
     if ui.is_rect_visible(rect) {
         let base = if active { blend(t.frame, t.accent_soft) } else { t.frame };
@@ -638,7 +652,7 @@ pub fn row(ui: &mut Ui, t: &Tokens, row: &Row<'_>) -> Response {
 pub fn row_sensing(ui: &mut Ui, t: &Tokens, row: &Row<'_>, sense: Sense) -> Response {
     let width = ui.available_width();
     let (rect, r) = ui.allocate_exact_size(vec2(width, t.row_height), sense);
-    r.widget_info(|| WidgetInfo::selected(Role::TreeItem, true, row.selected, row.label));
+    item_info(&r, Role::TreeItem, true, row.selected, row.label);
     // A folder says whether it is open, as its chevron shows.
     if let Some(open) = row.disclosure {
         ui.ctx().accesskit_node_builder(r.id, |node| node.set_expanded(open));
