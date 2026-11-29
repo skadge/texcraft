@@ -258,7 +258,7 @@ fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut example = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-        if crate::gallery::blank_card(ui, t) {
+        if crate::gallery::blank_card(ui, t, crate::gallery::card_size(ui, crate::gallery::PICTURE_HEIGHT)) {
             blank = true;
         }
         if example_card(ui, t) {
@@ -266,7 +266,7 @@ fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         for template in catalog.templates().iter().filter(|t| !t.is_example()) {
             let kept = app.template_kept(template);
-            if crate::gallery::card(ui, t, template, false, kept, in_browser) {
+            if crate::gallery::card(ui, t, template, false, kept, in_browser, crate::gallery::PICTURE_HEIGHT) {
                 chosen = Some(template.id.clone());
             }
         }

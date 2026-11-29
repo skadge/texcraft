@@ -1,0 +1,202 @@
+% Academic slides, from TeXCraft's own templates (CC0-1.0: use it as you like).
+% Libertinus Serif for text and mathematics, a teal band on the title page, the sections along
+% the top with the current one marked, and the author, title and page along the foot.
+\documentclass[aspectratio=169,11pt,t]{beamer}
+
+% ---- Type: Libertinus Serif, Sans for the bars, Libertinus Math ------------------------------
+\usefonttheme{serif}
+\usepackage{unicode-math}
+\setmainfont{LibertinusSerif}[
+  Extension = .otf,
+  UprightFont = *-Regular, ItalicFont = *-Italic,
+  BoldFont = *-Semibold, BoldItalicFont = *-SemiboldItalic]
+\setsansfont{LibertinusSans}[
+  Extension = .otf,
+  UprightFont = *-Regular, ItalicFont = *-Italic, BoldFont = *-Bold]
+\setmathfont{LibertinusMath-Regular.otf}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+% ---- Colours: deep teal, a warm ochre, ink on white ------------------------------------------
+\definecolor{teal}{HTML}{0E4D5A}
+\definecolor{tealsoft}{HTML}{E4EEF0}
+\definecolor{ochre}{HTML}{9A5B13}
+\definecolor{ink}{HTML}{1C1F22}
+\definecolor{muted}{HTML}{59626A}
+\setbeamercolor{normal text}{fg=ink, bg=white}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{alerted text}{fg=ochre}
+\setbeamercolor{frametitle}{fg=teal}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{subtitle}{fg=tealsoft}
+\setbeamercolor{author}{fg=ink}
+\setbeamercolor{institute}{fg=muted}
+\setbeamercolor{date}{fg=muted}
+\setbeamercolor{headline}{fg=white, bg=teal}
+\setbeamercolor{section in head/foot}{fg=white, bg=teal}
+\setbeamercolor{footline}{fg=muted, bg=tealsoft}
+\setbeamercolor{block title}{fg=white, bg=teal}
+\setbeamercolor{block body}{fg=ink, bg=tealsoft}
+\setbeamercolor{block title example}{fg=white, bg=ochre}
+\setbeamercolor{block body example}{fg=ink, bg=ochre!8}
+\setbeamercolor{item}{fg=teal}
+\setbeamercolor{section in toc}{fg=ink}
+\setbeamercolor{section number projected}{bg=teal, fg=white}
+
+% ---- Fonts of each element -----------------------------------------------------------------
+\setbeamerfont{title}{size=\huge, series=\bfseries}
+\setbeamerfont{subtitle}{size=\large, shape=\itshape}
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+\setbeamerfont{headline}{family=\sffamily, size=\scriptsize}
+\setbeamerfont{footline}{family=\sffamily, size=\scriptsize}
+\setbeamerfont{block title}{series=\bfseries}
+\setbeamerfont{caption}{size=\footnotesize}
+
+% ---- Layout ---------------------------------------------------------------------------------
+\setbeamersize{text margin left=11mm, text margin right=11mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[default]
+\setbeamertemplate{itemize item}{\textbullet}
+\setbeamertemplate{itemize subitem}{\textendash}
+\setbeamertemplate{section in toc}[square]
+\setbeamertemplate{section in toc shaded}[default][65]
+\setbeamertemplate{theorems}[numbered]
+
+% The sections along the top, the current one in white and the others faded.
+\setbeamertemplate{headline}{%
+  \begin{beamercolorbox}[wd=\paperwidth, ht=5.5mm, dp=2mm]{headline}%
+    \usebeamerfont{headline}\hspace*{8mm}%
+    \insertsectionnavigationhorizontal{\dimexpr\paperwidth-16mm}{}{\hfill}%
+  \end{beamercolorbox}}
+\setbeamertemplate{section in head/foot shaded}{\color{white!72!teal}\usebeamertemplate{section in head/foot}}
+
+% Author, short title and page number on a pale band.
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth, ht=4mm, dp=2mm]{footline}%
+    \usebeamerfont{footline}\hspace*{11mm}%
+    \insertshortauthor\hfill\insertshorttitle\hfill
+    \insertframenumber\,/\,\inserttotalframenumber\hspace*{11mm}%
+  \end{beamercolorbox}}
+
+% The frame title, with a hairline in the accent under it.
+\setbeamertemplate{frametitle}{%
+  \vspace*{3mm}%
+  {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle\par}%
+  \nointerlineskip\vspace{2mm}%
+  {\color{ochre}\rule{\linewidth}{0.4pt}\par}%
+  \vspace{4mm}}
+
+% The title page: a teal band across with the title in it, who and where under it.
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[teal] ([yshift=-18mm]current page.north west) rectangle ([yshift=-56mm]current page.north east);
+    \fill[ochre] ([yshift=-56mm]current page.north west) rectangle ([yshift=-57.2mm]current page.north east);
+    \node[anchor=north west, text width=\dimexpr\paperwidth-26mm, inner sep=0, align=left]
+      at ([xshift=13mm, yshift=-26mm]current page.north west) {%
+        {\raggedright\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}%
+        \vspace{2.5mm}%
+        {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}};
+    \node[anchor=north west, text width=\dimexpr\paperwidth-26mm, inner sep=0, align=left]
+      at ([xshift=13mm, yshift=-64mm]current page.north west) {%
+        {\large\usebeamercolor[fg]{author}\insertauthor\par}%
+        \vspace{1.5mm}%
+        {\usebeamercolor[fg]{institute}\insertinstitute\par}%
+        \vspace{1mm}%
+        {\small\usebeamercolor[fg]{date}\insertdate\par}};
+  \end{tikzpicture}}
+
+% A contents page at each section, the current one marked.
+\AtBeginSection{%
+  \begin{frame}{Outline}
+    \tableofcontents[currentsection]
+  \end{frame}}
+
+% ---- The talk ------------------------------------------------------------------------------
+\title{The Title of the Talk}
+\subtitle{A subtitle that says what it is about}
+\author[Your Name]{Your Name and A.~Colleague}
+\institute{Department of Something, Your University}
+\date{Seminar, \today}
+
+\begin{document}
+
+\begin{frame}[c, plain, noframenumbering]
+  \titlepage
+\end{frame}
+
+\section{Introduction}
+
+\begin{frame}{The question}
+  \begin{itemize}
+    \item<1-> Earlier work showed that the effect exists (Author, 2020).
+    \item<2-> It left open \alert{how large} it is, and when it vanishes.
+    \item<3-> We answer both, with \emph{a simple model} and one experiment.
+      \begin{itemize}
+        \item the model has two parameters
+        \item both are measured directly
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\section{Model}
+
+\begin{frame}{The model}
+  \begin{columns}[c]
+    \begin{column}{0.47\textwidth}
+      A quantity decays at rate $k$ from its value $y_0$:
+      \[
+        \frac{\mathrm{d}y}{\mathrm{d}t} = -k\,y,
+        \qquad y(t) = y_0\,e^{-kt}.
+      \]
+      Its half-life is $t_{1/2} = \ln 2 / k$, whatever $y_0$ is.
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \begin{tikzpicture}[x=9mm, y=30mm, font=\footnotesize]
+        \draw[muted, -{Stealth[length=2mm]}] (0, 0) -- (5.6, 0) node[below left] {$t$};
+        \draw[muted, -{Stealth[length=2mm]}] (0, 0) -- (0, 1.12) node[left] {$y$};
+        \draw[teal, line width=1.1pt, domain=0:5.4, samples=60] plot (\x, {exp(-0.7*\x)});
+        \draw[ochre, line width=1.1pt, domain=0:5.4, samples=60] plot (\x, {exp(-0.35*\x)});
+        \draw[muted, dashed] (0, 0.5) node[left] {$y_0/2$} -- (1.98, 0.5);
+        \node[teal, anchor=west] at (1.5, 0.1) {$k = 0.7$};
+        \node[ochre, anchor=west] at (3.3, 0.42) {$k = 0.35$};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A result}
+  \begin{theorem}[Half-life]
+    For every $k > 0$ the solution halves in the same time:
+    $y(t + t_{1/2}) = \tfrac{1}{2}\,y(t)$ for all $t \ge 0$.
+  \end{theorem}
+  \begin{proof}
+    $y(t + t_{1/2}) = y_0\,e^{-kt}\,e^{-\ln 2} = \tfrac{1}{2}\,y(t)$.
+  \end{proof}
+\end{frame}
+
+\section{Conclusion}
+
+\begin{frame}{Conclusion}
+  \begin{exampleblock}{What we showed}
+    The effect is as large as the model says, and vanishes when $k \to 0$.
+  \end{exampleblock}
+  \begin{itemize}
+    \item Next: the same measurement at larger scale.
+    \item Open: whether the rate itself depends on $y$.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[c, plain, noframenumbering]
+  \centering\vfill
+  {\usebeamerfont{title}\color{teal}Thank you\par}
+  \vspace{3mm}
+  {\itshape\color{muted}Questions and discussion\par}
+  \vspace{5mm}
+  {\color{ochre}\rule{24mm}{0.6pt}\par}
+  \vspace{4mm}
+  {\small your.name@university.edu\par}
+  \vfill
+\end{frame}
+
+\end{document}

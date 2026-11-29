@@ -1,0 +1,192 @@
+% Slides with code, from TeXCraft's own templates (CC0-1.0: use it as you like).
+% Adapted from retex's own sample talk (samples/slides/slides.tex in retex, CC0-1.0).
+% The metropolis theme from TeX Live, Inter through fontspec, code listings coloured by the
+% listings package (no external program), a TikZ picture built step by step.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[progressbar=frametitle, numbering=fraction]{metropolis}
+\usepackage{fontspec}
+\setsansfont{Inter}[
+  Extension = .otf, Scale = 0.95,
+  UprightFont = *-Regular, ItalicFont = *-Italic,
+  BoldFont = *-SemiBold, BoldItalicFont = *-SemiBoldItalic]
+\setmonofont{DejaVuSansMono}[
+  Extension = .ttf, UprightFont = *, BoldFont = *-Bold, ItalicFont = *-Oblique,
+  BoldItalicFont = *-BoldOblique, Scale = MatchLowercase]
+\usefonttheme[onlymath]{serif}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\usepackage{listings}
+\definecolor{accent}{HTML}{A9520C}
+\definecolor{accentlight}{HTML}{EB811B}
+\definecolor{codebg}{HTML}{F6F6F4}
+\definecolor{codekw}{HTML}{1F5FA8}
+\definecolor{codestr}{HTML}{2E7D32}
+\definecolor{codecom}{HTML}{6B6B6B}
+\lstset{
+  basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true,
+  keywordstyle=\color{codekw}\bfseries, stringstyle=\color{codestr},
+  commentstyle=\color{codecom}\itshape, backgroundcolor=\color{codebg},
+  numberstyle=\tiny\color{codecom}, numbersep=6pt, xleftmargin=1.2em,
+  frame=none, framesep=4pt, aboveskip=0pt, belowskip=0pt, showstringspaces=false,
+  upquote=true}
+\lstdefinelanguage{Rust}{
+  morekeywords={fn, let, mut, as, pub, use, struct, impl, for, in, if, else, return, match},
+  sensitive=true, morecomment=[l]{//}, morestring=[b]"}
+\setbeamercolor{alerted text}{fg=accent}
+\makeatletter
+\setlength{\metropolis@titleseparator@linewidth}{1.6pt}
+\makeatother
+
+\title{The Title of the Talk}
+\subtitle{A subtitle that says what it is about}
+\author{Your Name}
+\institute{Your Institution}
+\date{\today}
+
+\begin{document}
+
+% The title page on the theme's dark teal, the title large and the rule in the accent
+% (metropolis' title page is a little taller than the frame's text area).
+{\setbeamercolor{background canvas}{bg=mDarkTeal}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{subtitle}{fg=white!80!mDarkTeal}
+\setbeamercolor{author}{fg=white}
+\setbeamercolor{date}{fg=white!80!mDarkTeal}
+\setbeamercolor{institute}{fg=white!80!mDarkTeal}
+\setbeamercolor{title separator}{fg=accentlight}
+\setbeamerfont{title}{size=\huge, series=\bfseries}
+\setbeamerfont{subtitle}{size=\large}
+\begin{frame}[plain, noframenumbering]
+  \vspace*{-14pt}
+  \titlepage
+\end{frame}}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{The idea}
+
+\begin{frame}{What the talk is about}
+  \begin{itemize}[<+->]
+    \item One \alert{claim}, stated in the first minute.
+    \item The problem it solves, and \emph{who has it}.
+    \item The idea, then the evidence: a picture, some code, a number.
+    \item What to take home.
+  \end{itemize}
+  \only<5>{%
+    \begin{alertblock}{The rule}
+      Every slide answers one question.
+    \end{alertblock}}
+\end{frame}
+
+\begin{frame}{From input to output}
+  \centering
+  \begin{tikzpicture}[
+      node distance=7mm and 12mm,
+      stage/.style={draw=accent, thick, rounded corners, minimum width=24mm,
+        minimum height=9mm, align=center, font=\small},
+      arr/.style={-{Stealth[length=2.5mm]}, thick}]
+    \node[stage] (in) {\texttt{input.csv}};
+    \node[stage, right=of in] (run) {program\\[-2pt]\scriptsize three passes};
+    \node[stage, right=of run] (out) {\texttt{report.pdf}};
+    \draw[arr] (in) -- (run);
+    \draw[arr] (run) -- (out);
+    \visible<2->{
+      \node[stage, below=of run, fill=accent!10] (check)
+        {checks\\[-2pt]\scriptsize on every run};
+      \draw[arr, <->] (run) -- (check);}
+    \visible<3->{
+      \node[stage, above=of run, fill=accent!10] (cache)
+        {cache\\[-2pt]\scriptsize reused results};
+      \draw[arr, <->] (run) -- (cache);}
+  \end{tikzpicture}
+\end{frame}
+
+\section{The code}
+
+\begin{frame}[fragile]{The heart of it, in Python}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+\begin{lstlisting}[language=Python, numbers=left]
+def mean_and_spread(xs):
+    """The mean of xs and its spread."""
+    n = len(xs)
+    mean = sum(xs) / n
+    ss = sum((x - mean) ** 2 for x in xs)
+    var = ss / (n - 1)
+    return mean, var ** 0.5
+
+print(mean_and_spread([2.0, 3.5, 4.1, 3.2]))
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \begin{block}{What it computes}
+        \[
+          \bar{x} = \frac{1}{n}\sum_i x_i, \quad
+          s^2 = \frac{\sum_i (x_i - \bar{x})^2}{n - 1}
+        \]
+        in one pass over the data each.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{The same, in Rust}
+  \begin{columns}[c]
+    \begin{column}{0.56\textwidth}
+\begin{lstlisting}[language=Rust]
+/// The mean of `xs` and its spread.
+fn mean_and_spread(xs: &[f64]) -> (f64, f64) {
+    let n = xs.len() as f64;
+    let mean = xs.iter().sum::<f64>() / n;
+    let var = xs.iter()
+        .map(|x| (x - mean).powi(2))
+        .sum::<f64>() / (n - 1.0);
+    (mean, var.sqrt())
+}
+\end{lstlisting}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \small
+      \begin{tabular}{@{}lr@{}}
+        \toprule
+        Version & Time \\
+        \midrule
+        Python & 1.00 \\
+        Rust   & 0.04 \\
+        \bottomrule
+      \end{tabular}
+      \par\medskip
+      \scriptsize Illustrative figures for this template.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Summary}
+
+\begin{frame}{Summary}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{What you get}
+        \begin{itemize}
+          \item the claim, in one line
+          \item the evidence for it
+          \item code to try
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{exampleblock}{What comes next}
+        The open question, and how to reach the speaker.
+      \end{exampleblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[standout]
+  Questions?
+\end{frame}
+
+\end{document}

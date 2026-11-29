@@ -17,6 +17,7 @@ id = "x"
 title = "x"
 publisher = "x"
 category = "journal"
+kind = "article"
 source = { texlive = "x" }
 files = ["../../etc/passwd", "main.tex"]
 main = "main.tex"
@@ -33,6 +34,7 @@ id = "x"
 title = "x"
 publisher = "x"
 category = "report"
+kind = "article"
 source = { texlive = "x" }
 files = ["samples/paper.tex", "samples/refs.bib", "samples/graphics/fig.png"]
 main = "paper.tex"
@@ -71,4 +73,38 @@ fn every_template_says_what_it_is_for_and_the_example_needs_no_download() {
     let examples: Vec<_> = catalog.templates().iter().filter(|t| t.is_example()).collect();
     assert_eq!(examples.len(), 1, "the start page offers one example project");
     assert!(examples[0].is_builtin(), "the example must work offline and in the browser");
+}
+
+/// A PNG's width and height, from its header.
+fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let sig = bytes.get(..8)?;
+    if sig != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let w = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let h = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    Some((w, h))
+}
+
+#[test]
+fn every_template_offered_has_a_thumbnail_and_a_slides_keeps_its_widescreen_shape() {
+    let catalog = Catalog::builtin().unwrap();
+    let ratio = |png: &[u8], what: &str| {
+        let (w, h) = png_size(png).unwrap_or_else(|| panic!("{what} is not a PNG"));
+        w as f32 / h as f32
+    };
+    for t in catalog.templates().iter().filter(|t| !t.is_example()) {
+        let png = t.thumbnail().unwrap_or_else(|| panic!("{} has no thumbnail (cargo xtask template-thumbnails {})", t.id, t.id));
+        let shape = ratio(png, &t.id);
+        if t.category == "slides" {
+            // 16:9, within a pixel's rounding: the slide whole, not cut to another shape.
+            assert!((shape - 16.0 / 9.0).abs() < 0.02, "{}'s thumbnail is not a slide's shape", t.id);
+        }
+        match (t.preview_page, t.preview()) {
+            (Some(_), Some(preview)) => assert!((ratio(preview, &t.id) - shape).abs() < 0.02, "{}'s two pictures differ in shape", t.id),
+            (Some(_), None) => panic!("{} has a preview page but no picture of it (cargo xtask template-thumbnails {})", t.id, t.id),
+            (None, Some(_)) => panic!("{} has a picture of a preview page it does not name", t.id),
+            (None, None) => {}
+        }
+    }
 }

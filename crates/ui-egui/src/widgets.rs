@@ -243,6 +243,88 @@ pub fn segmented_with(ui: &mut Ui, t: &Tokens, id: &str, options: &[(&str, Optio
     clicked
 }
 
+/// A row of tabs over the page they choose: each label in a tab of its own width, the selected one
+/// in semibold with an accent line under it, a hairline under the row. A tab list named `name`
+/// whose tabs say whether they are selected (standards/accessibility.md); Left and Right move to
+/// the tab before or after (round the ends), Home and End to the first and the last, choosing it
+/// as they move. Returns the index chosen.
+pub fn tab_bar(ui: &mut Ui, t: &Tokens, id: &str, name: &str, labels: &[&str], selected: usize) -> Option<usize> {
+    let list = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::TabList).accessibility_label(name);
+    let mut chosen = None;
+    let row = ui.scope_builder(list, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = t.unit;
+            let mut ids = Vec::with_capacity(labels.len());
+            let mut focused = None;
+            for (i, label) in labels.iter().enumerate() {
+                let on = i == selected;
+                let font = if on { egui::FontId::new(t.font_size, crate::fonts::semibold()) } else { t.body() };
+                let color = if on { t.text } else { t.text_muted };
+                let galley = ui.painter().layout_no_wrap((*label).to_owned(), font, color);
+                let size = vec2(galley.size().x + 6.0 * t.unit, t.tab_height);
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let r = ui.interact(rect, ui.scope_id().with((id, i)), Sense::click());
+                r.widget_info(|| WidgetInfo::selected(Role::Tab, true, on, *label));
+                // A tab is selected, not toggled, for screen readers.
+                ui.ctx().accesskit_node_builder(r.id, |node| {
+                    node.clear_toggled();
+                    node.set_selected(on);
+                });
+                if ui.is_rect_visible(rect) {
+                    let fill = state_fill(t, &r, t.surface);
+                    if fill != t.surface {
+                        ui.painter().rect_filled(rect.shrink(2.0), t.corner(), fill);
+                    }
+                    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
+                    if on {
+                        let line = Rect::from_min_max(
+                            egui::pos2(rect.left() + 2.0 * t.unit, rect.bottom() - 2.0),
+                            rect.right_bottom() - vec2(2.0 * t.unit, 0.0),
+                        );
+                        ui.painter().rect_filled(line, 1.0, t.accent);
+                    }
+                    focus_ring(ui, t, &r, rect.shrink(3.0), t.corner());
+                }
+                if r.has_focus() {
+                    focused = Some(i);
+                    // Left and Right are the tabs', not egui's moves between controls.
+                    let keys = egui::EventFilter { horizontal_arrows: true, ..Default::default() };
+                    ui.memory_mut(|m| m.set_focus_lock_filter(r.id, keys));
+                }
+                if r.clicked() {
+                    chosen = Some(i);
+                }
+                ids.push(r.id);
+            }
+            if let Some(i) = focused {
+                let n = labels.len();
+                let to = ui.input_mut(|inp| {
+                    if inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft) {
+                        Some((i + n - 1) % n)
+                    } else if inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight) {
+                        Some((i + 1) % n)
+                    } else if inp.consume_key(egui::Modifiers::NONE, egui::Key::Home) {
+                        Some(0)
+                    } else if inp.consume_key(egui::Modifiers::NONE, egui::Key::End) {
+                        Some(n - 1)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(to) = to.filter(|to| *to != i) {
+                    if let Some(id) = ids.get(to) {
+                        ui.memory_mut(|m| m.request_focus(*id));
+                    }
+                    chosen = Some(to);
+                }
+            }
+        });
+    });
+    let bottom = row.response.rect.bottom();
+    ui.painter().hline(ui.max_rect().x_range(), bottom - 0.5, t.hairline());
+    chosen.filter(|i| *i != selected)
+}
+
 /// One of a [`swatches`] row: its name (and tooltip), the colour it shows, a caption under it
 /// when it needs one ("Desktop"), and why it cannot be chosen, if so.
 pub struct Swatch<'a> {
