@@ -142,7 +142,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
                     *chosen = Some("edit.bold");
                 }
                 for (icon, label, id, on) in [("italic", tl!("Italic"), "edit.italic", here.italic), ("code", tl!("Code"), "edit.code", here.code)] {
-                    if widgets::icon_toggle(ui, &t, icon, label, on).on_hover_text(tip(app, label, id)).clicked() {
+                    if widgets::icon_toggle_tip(ui, &t, icon, (label, &tip(app, label, id)), on).clicked() {
                         *chosen = Some(id);
                     }
                 }
@@ -153,14 +153,14 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
                     ("list", tl!("Bulleted List"), "edit.itemize", kind == Some(ListKind::Bullets)),
                     ("list-ordered", tl!("Numbered List"), "edit.enumerate", kind == Some(ListKind::Numbers)),
                 ] {
-                    if widgets::icon_toggle(ui, &t, icon, label, on).on_hover_text(tip(app, label, id)).clicked() {
+                    if widgets::icon_toggle_tip(ui, &t, icon, (label, &tip(app, label, id)), on).clicked() {
                         *chosen = Some(id);
                     }
                 }
                 let in_list = here.list.is_some();
                 for (icon, label, id) in [("chevron-left", tl!("Outdent Item"), "edit.outdent"), ("chevron-right", tl!("Indent Item"), "edit.indent")]
                 {
-                    if widgets::icon_button(ui, &t, icon, label, in_list).on_hover_text(tip(app, label, id)).clicked() {
+                    if widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), in_list).clicked() {
                         *chosen = Some(id);
                     }
                 }
@@ -175,7 +175,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
                     let r = if icon.is_empty() {
                         glyph_toggle(ui, &t, "¹", &tip(app, label, id), label, false)
                     } else {
-                        widgets::icon_button(ui, &t, icon, label, true).on_hover_text(tip(app, label, id))
+                        widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), true)
                     };
                     if r.clicked() {
                         *chosen = Some(id);
@@ -196,7 +196,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
             }
             _ => {
                 for (icon, label, id) in [("table", tl!("Table"), "edit.table"), ("image", tl!("Figure"), "edit.figure")] {
-                    if widgets::icon_button(ui, &t, icon, label, true).on_hover_text(tip(app, label, id)).clicked() {
+                    if widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), true).clicked() {
                         *chosen = Some(id);
                     }
                 }

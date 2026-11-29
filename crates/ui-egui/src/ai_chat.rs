@@ -138,7 +138,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         widgets::section_title(ui, &t, tl!("AI Chat"));
         widgets::right_aligned(ui, "ai-chat-header", |ui| {
             let any = !app.session.ai_chat().is_empty();
-            if widgets::icon_button(ui, &t, "plus", tl!("New Chat"), any).on_hover_text(tl!("Start a new conversation")).clicked() {
+            if widgets::icon_button_tip(ui, &t, "plus", (tl!("New Chat"), tl!("Start a new conversation")), any).clicked() {
                 acts.clear = true;
             }
         });

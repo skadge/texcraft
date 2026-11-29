@@ -387,3 +387,16 @@ fn down_goes_through_a_wrapped_title_to_the_lines_after_it() {
     let after = text(&mut h);
     assert!(after.contains(&format!("\\title{{{title}}}")), "Down stayed in the title: {after:?}");
 }
+
+#[test]
+fn a_toolbar_button_shows_one_tooltip() {
+    // The button's own tooltip (its name) was shown above the toolbar's (its name and shortcut).
+    let mut h = formatted("Some text.\n", &[]);
+    let name = "Bulleted List";
+    assert_eq!(h.query_all_by_label_contains(name).count(), 1, "only the button before hovering");
+    h.get_by_label(name).hover();
+    for _ in 0..40 {
+        h.step();
+    }
+    assert_eq!(h.query_all_by_label_contains(name).count(), 2, "the button and one tooltip");
+}
