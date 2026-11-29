@@ -414,13 +414,19 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
     ui.painter().rect_filled(rect, t.corner_large(), fill);
     ui.painter().rect_stroke(rect, t.corner_large(), t.hairline(), egui::StrokeKind::Inside);
     // The page: the thumbnail, or a blank sheet with an icon.
-    let page = egui::Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(CARD.x - 24.0, (CARD.x - 24.0) * 1.294));
+    // The room for a portrait page; a page of other proportions (16:9 slides) keeps its own,
+    // centred in it.
+    let room = egui::Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(CARD.x - 24.0, (CARD.x - 24.0) * 1.294));
+    let mut page = room;
     let texture = app.thumbs.textures.get(path).cloned().or_else(|| {
         let image = app.thumbs.images.get(path)?.clone();
         let handle = ui.ctx().load_texture(format!("thumbnail-{path}"), image, egui::TextureOptions::LINEAR);
         app.thumbs.textures.insert(path.to_owned(), handle.clone());
         Some(handle)
     });
+    if let Some(tex) = &texture {
+        page = fitted(room, tex.size_vec2());
+    }
     ui.painter().add(egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: t.shadow }.as_shape(page, 2));
     match texture {
         Some(tex) => {
@@ -436,9 +442,13 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
             icons::paint(ui, page, "file-text", 28.0, t.text_muted);
         }
     }
-    let text_top = page.bottom() + 10.0;
+    let text_top = room.bottom() + 10.0;
     let color = if exists { t.text } else { t.text_muted };
-    let name_galley = ui.painter().layout(name, t.strong(), color, CARD.x - 24.0);
+    // Two lines at most (the whole name is the card's label), and the place below them.
+    let mut job = egui::text::LayoutJob::simple(name, t.strong(), color, CARD.x - 24.0);
+    job.wrap.max_rows = 2;
+    let name_galley = ui.painter().layout_job(job);
+    let below_top = text_top + name_galley.size().y + 2.0;
     ui.painter().galley(egui::pos2(rect.left() + 12.0, text_top), name_galley, color);
     let below = match (exists, in_browser) {
         (true, true) => tl!("In this browser").to_owned(),
@@ -449,7 +459,7 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
     let mut job = egui::text::LayoutJob::simple_singleline(below, t.small(), below_color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(CARD.x - 24.0);
     let galley = ui.painter().layout_job(job);
-    ui.painter().galley(egui::pos2(rect.left() + 12.0, text_top + 20.0), galley, below_color);
+    ui.painter().galley(egui::pos2(rect.left() + 12.0, below_top), galley, below_color);
     widgets::focus_ring(ui, t, &r, rect, t.corner_large());
     // Remove from the list: a small button on the card's corner, shown on hover.
     let close = egui::Rect::from_center_size(rect.right_top() + vec2(-16.0, 16.0), vec2(22.0, 22.0));
@@ -471,6 +481,15 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
         return Some(CardAction::Forget);
     }
     if r.clicked() { Some(CardAction::Open) } else { None }
+}
+
+/// The largest rectangle of `size`'s proportions in `room`, centred in it.
+pub(crate) fn fitted(room: egui::Rect, size: egui::Vec2) -> egui::Rect {
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return room;
+    }
+    let scale = (room.width() / size.x).min(room.height() / size.y);
+    egui::Rect::from_center_size(room.center(), size * scale)
 }
 
 /// The folder holding `path`, with the home folder written as `~`.
