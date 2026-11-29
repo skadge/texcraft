@@ -55,6 +55,18 @@ pub enum Source {
     Builtin(bool),
 }
 
+/// The gallery's tab a template is listed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// Papers, reports and theses.
+    Article,
+    /// Slides and posters.
+    Presentation,
+    /// Letters, CVs, exercise sheets.
+    Other,
+}
+
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct Template {
     pub id: String,
@@ -66,6 +78,8 @@ pub struct Template {
     /// journal, conference, thesis, report, cv, letter, slides, poster or book; `example` for the
     /// example project, which is not offered as a template.
     pub category: String,
+    /// The gallery's tab it is listed in.
+    pub kind: Kind,
     pub source: Source,
     /// Paths inside the source (for TeX Live, inside `doc/latex/<package>/`).
     pub files: Vec<String>,
@@ -121,6 +135,12 @@ impl Template {
     /// Whether its files are compiled in (no download needed).
     pub fn is_builtin(&self) -> bool {
         matches!(self.source, Source::Builtin(_))
+    }
+
+    /// Its thumbnail, a PNG of its first page (`templates/thumbnails/<id>.png`, made by `cargo xtask
+    /// template-thumbnails`), compiled in; none when it has none yet.
+    pub fn thumbnail(&self) -> Option<&'static [u8]> {
+        builtin::thumbnail(&self.id)
     }
 
     /// A built-in template's files (path in the project, bytes); none for the others.

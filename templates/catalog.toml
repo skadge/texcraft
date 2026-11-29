@@ -12,7 +12,10 @@
 # A `builtin` template is TeXCraft's own (CC0-1.0): its files are in templates/builtin/<id>/ and
 # compiled in, so it needs no download. `description` says in a line what a template is for (the
 # cards show it under the title). The `example` category is the example project the start page
-# offers (Try an Example), not a template: the gallery does not list it.
+# offers (Try an Example), not a template: the gallery does not list it. `kind` is the gallery's
+# tab: `article` (papers, reports, theses), `presentation` (slides, posters) or `other` (letters,
+# CVs, exercise sheets). A template's thumbnail is `templates/thumbnails/<id>.png`, its first page
+# (`cargo xtask template-thumbnails`).
 
 [[template]]
 id = "example"
@@ -20,6 +23,7 @@ title = "Example paper: folding a sheet of paper"
 description = "A short paper to explore: sections, a list, a table, a figure, equations and a citation."
 publisher = "TeXCraft"
 category = "example"
+kind = "article"
 source = { builtin = true }
 files = ["main.tex", "sections/introduction.tex", "references.bib"]
 main = "main.tex"
@@ -31,6 +35,7 @@ title = "Article"
 description = "A short paper or report with sections, ready to fill in."
 publisher = "TeXCraft"
 category = "report"
+kind = "article"
 source = { builtin = true }
 files = ["main.tex"]
 main = "main.tex"
@@ -42,6 +47,7 @@ title = "Thesis or long report, a chapter per file"
 description = "A long document with a title page and one file per chapter."
 publisher = "TeXCraft"
 category = "thesis"
+kind = "article"
 source = { builtin = true }
 files = ["main.tex", "chapters/introduction.tex", "chapters/background.tex"]
 main = "main.tex"
@@ -53,6 +59,7 @@ title = "Presentation slides (beamer, 16:9)"
 description = "Slides for a talk, in widescreen."
 publisher = "TeXCraft"
 category = "slides"
+kind = "presentation"
 source = { builtin = true }
 files = ["main.tex"]
 main = "main.tex"
@@ -64,6 +71,7 @@ title = "Letter"
 description = "A formal letter with addresses, date and signature."
 publisher = "TeXCraft"
 category = "letter"
+kind = "other"
 source = { builtin = true }
 files = ["main.tex"]
 main = "main.tex"
@@ -75,6 +83,7 @@ title = "Curriculum vitae, one page"
 description = "A one-page CV with education, experience and skills."
 publisher = "TeXCraft"
 category = "cv"
+kind = "other"
 source = { builtin = true }
 files = ["main.tex"]
 main = "main.tex"
@@ -86,6 +95,7 @@ title = "Homework or exercise sheet"
 description = "Numbered exercises with their points, for a course."
 publisher = "TeXCraft"
 category = "report"
+kind = "other"
 source = { builtin = true }
 files = ["main.tex"]
 main = "main.tex"
@@ -97,6 +107,7 @@ title = "Elsevier journal article (numbered references)"
 description = "For Elsevier journals whose references are numbered."
 publisher = "Elsevier"
 category = "journal"
+kind = "article"
 source = { texlive = "elsarticle" }
 files = ["elsarticle-template-num.tex"]
 main = "elsarticle-template-num.tex"
@@ -108,6 +119,7 @@ title = "Elsevier journal article (author–year references)"
 description = "For Elsevier journals that cite by author and year."
 publisher = "Elsevier"
 category = "journal"
+kind = "article"
 source = { texlive = "elsarticle" }
 files = ["elsarticle-template-harv.tex"]
 main = "elsarticle-template-harv.tex"
@@ -119,6 +131,7 @@ title = "IEEE journal article"
 description = "For IEEE Transactions and other IEEE journals."
 publisher = "IEEE"
 category = "journal"
+kind = "article"
 source = { texlive = "ieeetran" }
 files = ["bare_jrnl.tex"]
 main = "bare_jrnl.tex"
@@ -130,6 +143,7 @@ title = "IEEE conference paper"
 description = "For IEEE conference proceedings, two columns."
 publisher = "IEEE"
 category = "conference"
+kind = "article"
 source = { texlive = "ieeetran" }
 files = ["bare_conf.tex"]
 main = "bare_conf.tex"
@@ -141,6 +155,7 @@ title = "ACM conference paper (sigconf)"
 description = "For ACM conferences that use the sigconf format."
 publisher = "ACM"
 category = "conference"
+kind = "article"
 source = { texlive = "acmart" }
 files = ["samples/sigconf.tex", "samples/sample-base.bib", "samples/sampleteaser.pdf", "samples/sample-franklin.png"]
 main = "sigconf.tex"
@@ -153,6 +168,7 @@ title = "APS journal article (REVTeX)"
 description = "For Physical Review and other APS journals."
 publisher = "American Physical Society"
 category = "journal"
+kind = "article"
 source = { texlive = "revtex" }
 files = ["sample/aps/apstemplate.tex"]
 main = "apstemplate.tex"
@@ -164,6 +180,7 @@ title = "AAS journal article (AASTeX)"
 description = "For the Astrophysical Journal and other AAS journals."
 publisher = "American Astronomical Society"
 category = "journal"
+kind = "article"
 source = { texlive = "aastex" }
 files = ["aastex701-sample.tex", "aastex701-sample.bib", "orcid-ID.png", "AuthorChargeInfographic.png"]
 main = "aastex701-sample.tex"
@@ -175,6 +192,7 @@ title = "Monthly Notices of the RAS article"
 description = "For Monthly Notices of the Royal Astronomical Society."
 publisher = "Royal Astronomical Society"
 category = "journal"
+kind = "article"
 source = { texlive = "mnras" }
 files = ["mnras_template.tex", "example.bib", "example.png"]
 main = "mnras_template.tex"
@@ -186,6 +204,7 @@ title = "Nature article"
 description = "For submitting a manuscript to Nature."
 publisher = "Nature"
 category = "journal"
+kind = "article"
 source = { texlive = "nature" }
 files = ["nature-template.tex"]
 main = "nature-template.tex"
@@ -197,6 +216,7 @@ title = "American Chemical Society article (achemso)"
 description = "For journals of the American Chemical Society."
 publisher = "American Chemical Society"
 category = "journal"
+kind = "article"
 source = { texlive = "achemso" }
 files = ["achemso-demo.tex", "achemso-demo.bib"]
 main = "achemso-demo.tex"
@@ -208,6 +228,7 @@ title = "APA 7th edition manuscript"
 description = "A manuscript in APA style, 7th edition."
 publisher = "American Psychological Association style"
 category = "journal"
+kind = "article"
 source = { texlive = "apa7" }
 files = ["samples/shortsample.tex", "samples/bibliography.bib", "samples/Figure1.pdf"]
 main = "shortsample.tex"
@@ -219,6 +240,7 @@ title = "ASME conference paper"
 description = "For ASME conference papers."
 publisher = "ASME"
 category = "conference"
+kind = "article"
 source = { texlive = "asmeconf" }
 files = ["asmeconf-template.tex", "asmeconf-sample.bib", "sample-figure-1.pdf", "sample-figure-2a.pdf", "sample-figure-2b.pdf"]
 main = "asmeconf-template.tex"
@@ -230,6 +252,7 @@ title = "Curriculum vitae (moderncv)"
 description = "A CV with a modern look and several styles."
 publisher = "moderncv"
 category = "cv"
+kind = "other"
 source = { texlive = "moderncv" }
 files = ["template.tex", "picture.jpg", "publications.bib", "signature.png"]
 main = "template.tex"
@@ -241,6 +264,7 @@ title = "Europass curriculum vitae"
 description = "A CV in the European Union's Europass layout."
 publisher = "Europass"
 category = "cv"
+kind = "other"
 source = { texlive = "europasscv" }
 files = ["example/europasscv_en.tex"]
 main = "europasscv_en.tex"
@@ -252,6 +276,7 @@ title = "Scientific poster (tikzposter)"
 description = "A large poster for a conference, drawn with TikZ."
 publisher = "tikzposter"
 category = "poster"
+kind = "presentation"
 source = { texlive = "tikzposter" }
 files = ["tikzposter-template.tex"]
 main = "tikzposter-template.tex"

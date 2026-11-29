@@ -17,6 +17,7 @@ id = "x"
 title = "x"
 publisher = "x"
 category = "journal"
+kind = "article"
 source = { texlive = "x" }
 files = ["../../etc/passwd", "main.tex"]
 main = "main.tex"
@@ -33,6 +34,7 @@ id = "x"
 title = "x"
 publisher = "x"
 category = "report"
+kind = "article"
 source = { texlive = "x" }
 files = ["samples/paper.tex", "samples/refs.bib", "samples/graphics/fig.png"]
 main = "paper.tex"
@@ -72,3 +74,4 @@ fn every_template_says_what_it_is_for_and_the_example_needs_no_download() {
     assert_eq!(examples.len(), 1, "the start page offers one example project");
     assert!(examples[0].is_builtin(), "the example must work offline and in the browser");
 }
+
