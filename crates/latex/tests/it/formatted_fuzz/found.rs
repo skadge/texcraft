@@ -690,3 +690,20 @@ fn a_style_on_a_word_of_a_table_cell_keeps_that_word_selected() {
         shown.lines.get(a.line).filter(|_| a.line == h.line).map(|l| l.chars.iter().skip(a.at).take(h.at.saturating_sub(a.at)).collect());
     assert_eq!(selected.as_deref(), Some("9"), "the selection runs from {a:?} to {h:?}");
 }
+
+#[test]
+fn backspace_at_the_start_of_an_item_nested_in_an_empty_one_gives_it_that_items_place() {
+    // Enter at an item's end, then Tab on the next item, nests it in the empty item Enter made;
+    // Backspace at its start took it out of that list and left the empty item behind.
+    let text = "\\begin{itemize}\\item One.\\item Two.\\end{itemize}";
+    let at = text.find("One.").unwrap_or_default() + "One.".len();
+    let mut e = Editor::new(text);
+    (e.anchor, e.head) = (at, at);
+    for op in [Op::Enter, Op::Right { shift: false, word: false }, Op::Tab, Op::Backspace] {
+        assert!(e.run(&op).is_ok(), "{op:?} on {:?} made no sound edit", e.text);
+    }
+    assert_eq!(e.text.matches("\\item").count(), 2, "an empty item was left: {:?}", e.text);
+    assert_eq!(e.text.matches("\\begin{itemize}").count(), 1, "the item is still nested: {:?}", e.text);
+    typed(&mut e, "x");
+    assert!(e.text.contains("\\item xTwo."), "the caret is not at the start of the moved item: {:?}", e.text);
+}

@@ -2602,7 +2602,34 @@ pub fn backspace_at_start(text: &str, at: usize) -> Option<SourceEdit> {
         return Some(SourceEdit { changes, caret });
     }
     if at_item_start(text, &frames, at) {
-        return outdent(text, at);
+        let mut e = outdent(text, at)?;
+        // The first item of a list that an empty item holds (Tab nested it there): it takes that
+        // item's place, which is not left behind empty.
+        if let Some(parent) = emptied_parent(text, &frames, at)
+            && let Some(first) = e.changes.first_mut()
+            && first.range.start == parent.end
+        {
+            e.caret -= parent.len() + first.text.len();
+            first.range.start = parent.start;
+            first.text.clear();
+        }
+        return Some(e);
     }
     None
+}
+
+/// The `\item` (its source) of the item holding, before anything else, the list whose first item
+/// holds source offset `at`, when it has no label and no text of its own before that list.
+fn emptied_parent(text: &str, frames: &[Frame<'_>], at: usize) -> Option<Range<usize>> {
+    let list = list_at(frames, at)?;
+    if !list.outer || list.k != 0 {
+        return None;
+    }
+    let i = frames.iter().rposition(|f| matches!(f, Frame::Environment { name, .. } if is_list(name)))?;
+    let outer = list_at(frames.get(..i)?, at)?;
+    let parent = outer.item(outer.k)?;
+    let labelled = matches!(&parent.kind, Kind::Command { args, .. } if args.iter().any(|a| a.optional));
+    let begin = list.begin()?;
+    let bare = text.get(parent.range.end..begin.start).is_some_and(|s| s.trim().is_empty());
+    (bare && !labelled).then(|| parent.range.clone())
 }
