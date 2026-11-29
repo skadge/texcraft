@@ -7927,9 +7927,9 @@ dependencies = [
 
 [[package]]
 name = "retex-data"
-version = "2026.0.0"
+version = "2026.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46e9645b5165803fde75f32d711432918f841fc111f6191d40dd882026bd04d5"
+checksum = "2bfa7408759cf911e160a14384f89ecbfcb11df645bf44c4092e37219939b3d2"
 
 [[package]]
 name = "retex-diag"
