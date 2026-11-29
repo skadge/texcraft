@@ -2206,6 +2206,11 @@ pub fn empty_paragraph_at(text: &str, c: usize, b: Between) -> bool {
     if !inside || (c == b.next && b.next_paragraph) {
         return false;
     }
+    // At the end of a frame or a list that does not end (no `\end`, the file's end): what is typed
+    // goes in it.
+    if c == b.prev && !b.prev_paragraph && text.get(c..).is_some_and(|s| s.trim().is_empty()) && ends_unclosed_block(text, c) {
+        return false;
+    }
     let (Some(before), Some(after)) = (text.get(b.prev..c), text.get(c..b.next)) else { return false };
     // A letter's closing (its text is the paragraph after): what opens it shows nothing.
     let after = ["\\opening{", "\\closing{", "\\ps{", "\\encl{", "\\cc{"]
@@ -2215,6 +2220,18 @@ pub fn empty_paragraph_at(text: &str, c: usize, b: Between) -> bool {
     let apart_before = before.matches('\n').count() >= 2 || !b.prev_paragraph || has_par(before);
     let apart_after = after.matches('\n').count() >= 2 || !b.next_paragraph || has_par(after);
     declares_only(before) && declares_only(after) && apart_before && apart_after
+}
+
+/// Whether source offset `at` is at the end of an environment that does not end (`\begin{frame}`
+/// and no `\end{frame}`) the view shows as a block (any but the document's).
+fn ends_unclosed_block(text: &str, at: usize) -> bool {
+    fn walk(nodes: &[Node], at: usize) -> bool {
+        nodes.iter().any(|n| match &n.kind {
+            Kind::Environment { name, begin, body, end: None, .. } if begin.start < at && at <= n.range.end => name != "document" || walk(body, at),
+            _ => false,
+        })
+    }
+    walk(&tree::parse(text), at)
 }
 
 /// Whether source `s` holds a `\par` (which ends a paragraph as a blank line does).

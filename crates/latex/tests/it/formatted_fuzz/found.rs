@@ -716,3 +716,15 @@ fn text_typed_in_a_frames_title_whose_brace_is_not_closed_shows() {
     assert_eq!(e.shown().plain().trim(), "Title");
     assert_eq!(before_caret(&e), "Title");
 }
+
+#[test]
+fn a_frame_that_does_not_end_has_no_empty_line_after_it_for_the_caret() {
+    // The view showed an empty line after the frame for the caret at the file's end (Right went
+    // there), but the text typed there goes in the frame.
+    for text in ["\\begin{frame}A \\(x\\)", "\\begin{frame}{T"] {
+        let mut e = after(text, &[Op::End { shift: false }, Op::Right { shift: false, word: false }]);
+        assert!(!before_caret(&e).is_empty(), "the caret is on a line of its own after {text:?}");
+        typed(&mut e, "b");
+        assert_eq!(e.shown().plain().lines().count(), 1, "the text typed went on another line: {:?}", e.shown().plain());
+    }
+}
