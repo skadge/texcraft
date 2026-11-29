@@ -20,3 +20,6 @@ colours, fonts and layouts are set in each preamble with beamer's own commands a
 taken from another theme. `slides-code/` is adapted from retex's sample talk
 (`samples/slides/slides.tex` in retex, CC0-1.0, by the same author) and uses TeX Live's
 metropolis theme, which it loads and does not copy. The fonts are TeX Live's, loaded by name.
+
+Each template's card in the gallery shows its first page, `../thumbnails/<id>.png`, made from its
+PDF by `cargo xtask template-thumbnails [ID]`; remake it when a template's first page changes.
