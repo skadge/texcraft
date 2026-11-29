@@ -1,1 +1,0 @@
-- 2026-11-29: **retex-data 2026.1.0** (W14): the desktop's built-in TeX packages add microtype, titlesec, fancyhdr, enumitem, booktabs, fancyvrb, listings, tcolorbox, cleveref, csquotes and biblatex, so documents using them build without TeX Live and without downloads. The browser is unchanged (its module downloads its packages).

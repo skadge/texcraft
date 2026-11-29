@@ -1,1 +1,0 @@
-- 2026-11-29: Formatted view: a deletion from a line's start (the first word of a paragraph after an empty heading, cut) leaves the caret after the space it leaves, where the view shows the line's start, not before it at the heading's end. Test: beside the random runs' other findings.

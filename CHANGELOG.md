@@ -5,6 +5,70 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.31.0 (2026-11-29)
+
+### Presentations
+
+- **Slides in the Formatted view** are cards of the same size, at the presentation's proportions
+  (beamer's `aspectratio`, 4:3 without it, as beamer). A slide longer than the page grows rather
+  than cutting its text, with a dashed line where the slide would end and "Longer than the slide".
+- **New Slide** under a slide (when you point at it or the caret is in it) and after the last one,
+  the caret in the new slide's title.
+- **Reorder slides** by dragging their "SLIDE n" handle, also past a section heading, or with
+  Alt+Up and Alt+Down (also in the slide's menu and Insert › Slides). Each move can be undone.
+  Agents get `slide.list`, `slide.insert` and `slide.move`.
+- **minted works**: code is highlighted by TeXCraft's engine itself, with no Python and no program
+  started (retex 2.8.0).
+
+### Templates
+
+- The New Project gallery has three tabs: Article templates, Presentation templates and Other
+  documents. Each card shows the template's pages and its title only; what it is for, who it is
+  from and its licence are shown once you choose it. A presentation's card shows its title slide
+  and a slide from inside, one under the other.
+- Five new presentation templates of our own, all 16:9: Minimal, Dark slides for a talk,
+  Academic, Bold, and Slides with code (with minted).
+
+### The browser: no TeX tree of its own, pdfLaTeX that works
+
+- The browser version no longer carries its own copy of TeX files: like retex's own page, it
+  downloads the TeX Live packages a document needs from the package server and keeps them in the
+  browser for later visits, even across updates of TeXCraft. pdfLaTeX documents now build in the
+  browser.
+- The engine prepares itself in two steps while you look around: when the page opens, the format
+  your project needs and the packages of a usual article (a first visit downloads about 21 MB and
+  is ready after about 20 seconds; a later visit restores them and downloads nothing); then, once
+  the editor has been idle for 10 seconds, the other format. A build you ask for meanwhile never
+  waits for that second step. The status bar says what it is doing.
+- In the browser, a shortcut such as Ctrl+B or Ctrl+D runs TeXCraft's command only, no longer the
+  browser's own as well (bookmarks). Shortcuts the browser keeps for itself (Ctrl+T, Ctrl+W,
+  Ctrl+N) cannot be taken by a page.
+
+### The Formatted view
+
+- Ctrl+click (⌘+click on a Mac) on a word shows its place in the PDF, as in the Source view, and
+  Show in PDF uses the Formatted view's caret (also in its context menu).
+- Fixes found by its random-edit testing: Backspace on an item nested in an empty one left an
+  empty item; a frame title whose brace is not closed showed nothing; an empty line after a frame
+  or list without `\end`, or before a frame's first block, sent typed text to the wrong place; the
+  caret after cutting a paragraph's first word under a heading.
+- Toolbar tooltips are no longer doubled ("Link" above "Link (Ctrl+K)").
+
+### Smaller changes
+
+- The Projects page keeps each thumbnail's proportions (slides were stretched), and a two-line
+  project name no longer covers its location.
+- The desktop's built-in TeX packages add microtype, titlesec, fancyhdr, enumitem, booktabs,
+  fancyvrb, listings, tcolorbox, cleveref, csquotes and biblatex (retex-data 2026.1.0), and a
+  pdfLaTeX document in the T1 encoding without `lmodern` keeps its text (retex 2.7.3).
+
+### Known limits
+
+- In the browser, a package outside those prepared ahead still pauses its document's first build
+  once while it downloads.
+- Slides in included files are not shown as cards yet, and slides cannot be deleted or duplicated
+  from their card yet.
+
 ## 0.30.0 (2026-11-28)
 
 ### AI Chat

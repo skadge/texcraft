@@ -41,6 +41,18 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.31.0" date="2026-11-29" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.31.0</url>
+      <description>
+        <p>Presentations: slide cards, new templates and minted; pdfLaTeX in the browser.</p>
+        <ul>
+          <li>Slides in the Formatted view: equal cards, New Slide, reordering by drag or keyboard</li>
+          <li>Templates in tabs, with five new presentation templates</li>
+          <li>minted code highlighting, with no Python needed</li>
+          <li>The browser downloads the TeX packages it needs and builds pdfLaTeX documents</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.30.0" date="2026-11-28" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.30.0</url>
       <description>
