@@ -14,6 +14,35 @@ use std::sync::{Arc, Mutex};
 /// time: a build started meanwhile would wait for it.
 pub const FORMATS: [&str; 1] = ["lualatex"];
 
+/// The TeX Live packages the warm-up's run of `format` installs (the format, then [`DOCUMENT`]),
+/// which the browser's engine downloads before the run so that it does not stop and start again
+/// for each: lualatex's as retex 2.6.3 asked for them over TeX Live 2026 (2026-11-29). A package a
+/// later TeX Live no longer needs costs a download; one it needs and this list lacks, a stop.
+pub fn packages(format: &str) -> &'static [&'static str] {
+    match format {
+        "lualatex" => &[
+            "kpathsea",
+            "hyphen-base",
+            "tex-ini-files",
+            "latex",
+            "unicode-data",
+            "l3kernel",
+            "lua-uni-algos",
+            "lm",
+            "cm",
+            "latex-fonts",
+            "atveryend",
+            "atbegshi",
+            "knuth-lib",
+            "babel",
+            "pdftex",
+            "firstaid",
+            "luaotfload",
+        ],
+        _ => &[],
+    }
+}
+
 /// The document the warm-up builds ([`DOCUMENT_NAME`]): `Retex::prepare`'s, which loads LaTeX's
 /// default fonts too.
 pub const DOCUMENT: &str = "\\documentclass{article}\\begin{document}x\\end{document}\n";
