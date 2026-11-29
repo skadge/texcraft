@@ -56,9 +56,9 @@ struct Cache {
     summary: String,
     /// What the main file declares (theorems, macros, names), which the blocks were made with.
     declared: Arc<Declared>,
-    /// The top-level blocks, for the slides' handles, and the slides' width over their height.
+    /// The top-level blocks, for the slides' handles, and the slides' page.
     units: Arc<Vec<texcraft_latex::slides::Unit>>,
-    ratio: f32,
+    page: texcraft_latex::slides::Page,
 }
 
 /// A file `\input` or `\include` reads, shown in its place: its path, text and view, or why it
@@ -449,13 +449,12 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         // The slides' shape is the main document's class's.
         let project = app.session.project();
         let main = project.main().and_then(|m| project.text(m).ok());
-        let ratio =
-            texcraft_latex::slides::aspect_ratio(main.unwrap_or(&text)).or_else(|| texcraft_latex::slides::aspect_ratio(&text)).unwrap_or(16.0 / 9.0);
-        app.editor.formatted.cache = Some(Cache { path: path.clone(), revision: version, text, blocks, summary, declared, units, ratio });
+        let page = texcraft_latex::slides::page(main.unwrap_or(&text)).or_else(|| texcraft_latex::slides::page(&text)).unwrap_or_default();
+        app.editor.formatted.cache = Some(Cache { path: path.clone(), revision: version, text, blocks, summary, declared, units, page });
     }
     let Some(cache) = app.editor.formatted.cache.as_ref() else { return };
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
-    let (units, ratio) = (Arc::clone(&cache.units), cache.ratio);
+    let (units, page) = (Arc::clone(&cache.units), cache.page);
     let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down"].map(|id| app.keys.shortcut_text(id));
     let focus_handle = app.editor.formatted.focus_handle.take();
     let ctx = ui.ctx().clone();
@@ -554,7 +553,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         select: None,
         edit_included: None,
         show_in_pdf: None,
-        slides: slide::Slides { units: units.as_slice(), ratio, focus_handle, shortcuts, ..slide::Slides::default() },
+        slides: slide::Slides { units: units.as_slice(), page, focus_handle, shortcuts, ..slide::Slides::default() },
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
@@ -2845,7 +2844,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 select: None,
                 edit_included: None,
                 show_in_pdf: None,
-                slides: slide::Slides { ratio: cx.slides.ratio, ..slide::Slides::default() },
+                slides: slide::Slides { page: cx.slides.page, ..slide::Slides::default() },
             };
             // Without the preamble of a file that has one: it is the main file's that counts.
             let body = match blocks.first() {

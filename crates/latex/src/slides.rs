@@ -309,9 +309,8 @@ pub fn title_slot(text: &str, start: usize) -> Option<usize> {
     }
 }
 
-/// The width over the height of the slides of a beamer document, from `aspectratio=` in its
-/// `\documentclass[…]{beamer}` (beamer's 4:3 without one); `None` when the class is not beamer.
-pub fn aspect_ratio(text: &str) -> Option<f32> {
+/// The options of `\documentclass[…]{beamer}`; `None` when the class is not beamer.
+fn beamer_options(text: &str) -> Option<String> {
     let tree = crate::tree::parse(text);
     let (options, class) = tree.iter().find_map(|n| match &n.kind {
         crate::tree::Kind::Command { name, args, .. } if name == "documentclass" => {
@@ -321,17 +320,183 @@ pub fn aspect_ratio(text: &str) -> Option<f32> {
         }
         _ => None,
     })?;
-    if class != "beamer" {
-        return None;
+    (class == "beamer").then(|| options.to_owned())
+}
+
+/// The value of option `key=` among a class's options.
+fn option<'a>(options: &'a str, key: &str) -> Option<&'a str> {
+    options.split(',').find_map(|o| o.trim().strip_prefix(key)?.trim_start().strip_prefix('=').map(str::trim))
+}
+
+/// The width over the height of the slides of a beamer document, from `aspectratio=` in its
+/// `\documentclass[…]{beamer}` (beamer's 4:3 without one); `None` when the class is not beamer.
+pub fn aspect_ratio(text: &str) -> Option<f32> {
+    page(text).map(|p| p.width / p.height)
+}
+
+/// A beamer slide: its paper and the size of its text, in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Page {
+    pub width: f32,
+    pub height: f32,
+    /// The class's size option (`10pt`, `11pt`…), beamer's 11pt without one.
+    pub body: f32,
+}
+
+impl Default for Page {
+    /// Beamer's 16:9 page in 11pt.
+    fn default() -> Self {
+        Page { width: 160.0 * MM, height: 90.0 * MM, body: 11.0 }
     }
-    let ratio = options.split(',').find_map(|o| o.trim().strip_prefix("aspectratio")?.trim_start().strip_prefix('=').map(str::trim));
-    Some(match ratio {
-        Some("1610") => 16.0 / 10.0,
-        Some("169") => 16.0 / 9.0,
-        Some("149") => 14.0 / 9.0,
-        Some("141") => 1.41,
-        Some("54") => 5.0 / 4.0,
-        Some("32") => 3.0 / 2.0,
-        _ => 4.0 / 3.0,
-    })
+}
+
+/// A millimetre in points.
+const MM: f32 = 72.27 / 25.4;
+
+/// The page of a beamer document's slides: the paper of its `aspectratio=` (beamer's 128 mm by
+/// 96 mm without one) and its size option; `None` when the class is not beamer.
+pub fn page(text: &str) -> Option<Page> {
+    let options = beamer_options(text)?;
+    let (w, h) = match option(&options, "aspectratio") {
+        Some("1610") => (160.0, 100.0),
+        Some("169") => (160.0, 90.0),
+        Some("149") => (140.0, 90.0),
+        Some("141") => (148.5, 105.0),
+        Some("54") => (125.0, 100.0),
+        Some("32") => (135.0, 90.0),
+        _ => (128.0, 96.0),
+    };
+    let body = options.split(',').find_map(|o| o.trim().strip_suffix("pt")?.parse::<f32>().ok()).filter(|s| (5.0..=30.0).contains(s)).unwrap_or(11.0);
+    Some(Page { width: w * MM, height: h * MM, body })
+}
+
+/// Whether a frame's content (`blocks`, under a title when `titled`) is clearly longer than its
+/// slide holds: an estimate, in lines of the slide's text, of how beamer sets it (its margins and
+/// title, the width of its text, paragraphs wrapped at that width, the spacing of lists and blocks,
+/// columns side by side, code at its size), against the lines the slide has room for, with a
+/// margin: the estimate cannot know a theme's fonts and spacing, nor how tall a picture is, and a
+/// slide that fits must not be said not to. `text` is the source the blocks are of.
+pub fn overfull(text: &str, blocks: &[Block], titled: bool, page: &Page) -> bool {
+    if blocks.iter().any(|b| matches!(b.kind, BlockKind::Title { .. })) {
+        return false;
+    }
+    let line = page.body * 1.2;
+    // Beamer's margins of 1 cm each side; a title band about three lines tall, a line at the top
+    // without one; a footline.
+    let width = (page.width - 2.0 * 10.0 * MM) / page.body;
+    let top = if titled { 3.0 } else { 1.0 };
+    let room = page.height / line - top - 1.5;
+    lines(text, blocks, width) > room * 1.25
+}
+
+/// About how many lines of body text `blocks` take at `width` ems.
+fn lines(text: &str, blocks: &[Block], width: f32) -> f32 {
+    let gap = 0.1;
+    let mut total = 0.0;
+    for (i, b) in blocks.iter().enumerate() {
+        if i > 0 {
+            total += gap;
+        }
+        total += block_lines(text, b, width);
+    }
+    total
+}
+
+fn block_lines(text: &str, b: &Block, width: f32) -> f32 {
+    let source = text.get(b.range.clone()).unwrap_or_default();
+    match &b.kind {
+        BlockKind::Paragraph(inlines) => inline_lines(text, inlines, width),
+        BlockKind::Heading { .. } => 1.5,
+        BlockKind::List { items, .. } => {
+            let inner = (width - 2.0).max(4.0);
+            0.3 + items.iter().map(|item| lines(text, &item.blocks, inner).max(1.0) + 0.1).sum::<f32>()
+        }
+        BlockKind::Container { name, titles, blocks } => match name.as_str() {
+            "columns" => {
+                let n = blocks.len().max(1) as f32;
+                blocks
+                    .iter()
+                    .map(|c| {
+                        let share = text.get(c.range.clone()).and_then(column_share).unwrap_or(1.0 / n);
+                        match &c.kind {
+                            BlockKind::Container { blocks, .. } => lines(text, blocks, width * share),
+                            _ => block_lines(text, c, width * share),
+                        }
+                    })
+                    .fold(0.0, f32::max)
+            }
+            "block" | "alertblock" | "exampleblock" => {
+                let title = if titles.is_empty() { 0.0 } else { 1.3 };
+                title + lines(text, blocks, width - 1.0) + 0.6
+            }
+            _ => lines(text, blocks, width),
+        },
+        BlockKind::Theorem { blocks, .. } => 1.3 + lines(text, blocks, width - 1.0) + 0.6,
+        BlockKind::Formula { source: math, .. } => {
+            let math = text.get(math.clone()).unwrap_or_default();
+            let rows = 1 + math.matches("\\\\").count();
+            let tall = ["\\frac", "\\sum", "\\int", "\\prod", "matrix", "\\over"].iter().any(|c| math.contains(c));
+            1.0 + rows as f32 * if tall { 2.0 } else { 1.3 }
+        }
+        BlockKind::Table(table) => 1.0 + table.cells.len() as f32 * 1.1,
+        BlockKind::UnsupportedTable(_) => 1.0 + (1 + source.matches("\\\\").count()) as f32 * 1.1,
+        // A picture: how tall it is drawn is not known here.
+        BlockKind::Figure { .. } => 5.0,
+        BlockKind::Source => {
+            let rows = source.lines().count().saturating_sub(2) as f32;
+            if ["verbatim", "lstlisting", "minted", "semiverbatim"].iter().any(|e| source.trim_start().starts_with(&format!("\\begin{{{e}}}"))) {
+                // Code, smaller than the text.
+                1.0 + rows * 0.8
+            } else if source.trim_start().starts_with("\\begin{tikzpicture}") || source.trim_start().starts_with("\\includegraphics") {
+                5.0
+            } else {
+                1.0
+            }
+        }
+        BlockKind::Preamble | BlockKind::Title { .. } | BlockKind::Include { .. } | BlockKind::FrontMatter(_) => 0.0,
+    }
+}
+
+/// The share of the text's width a `column` takes, from its `{0.4\textwidth}`.
+fn column_share(source: &str) -> Option<f32> {
+    let rest = source.strip_prefix("\\begin{column}")?.trim_start();
+    let arg = rest.strip_prefix('{')?;
+    let arg = &arg[..arg.find('}')?];
+    let number = arg.trim_end_matches(|c: char| c.is_alphabetic() || c == '\\').trim();
+    let share = number.parse::<f32>().ok()?;
+    (arg.contains("\\textwidth") || arg.contains("\\linewidth") || arg.contains("\\columnwidth"))
+        .then_some(share)
+        .filter(|s| (0.05..=1.0).contains(s))
+}
+
+/// About how many lines a paragraph of `inlines` takes at `width` ems: at half an em a letter,
+/// what is shown as its source at half of it.
+fn inline_lines(text: &str, inlines: &[view::Inline], width: f32) -> f32 {
+    use view::{ChipKind, InlineKind};
+    let mut chars = 0.0;
+    let mut breaks = 0.0;
+    for i in inlines {
+        chars += match &i.kind {
+            InlineKind::Text { text, .. } => text.trim().chars().count() as f32,
+            InlineKind::LineBreak => {
+                breaks += 1.0;
+                0.0
+            }
+            InlineKind::Formula { source, .. } => text.get(source.clone()).map_or(0.0, |m| m.chars().count() as f32 * 0.5),
+            InlineKind::Chip { kind: ChipKind::Overlay, .. } => {
+                // `\only<2>{…}` holds what it shows.
+                text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5)
+            }
+            InlineKind::Chip { kind: ChipKind::Placeholder, command, .. } if command == "tableofcontents" => {
+                // A line and a half a section.
+                return text.matches("\\section").count() as f32 * 1.5;
+            }
+            InlineKind::Chip { .. } => 4.0,
+            InlineKind::Footnote(_) => 1.0,
+            InlineKind::Link { text: shown, .. } => shown.len() as f32,
+            InlineKind::Source => text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5),
+        };
+    }
+    let per_line = (width * 2.0).max(8.0);
+    (chars / per_line).ceil().max(1.0) + breaks
 }
