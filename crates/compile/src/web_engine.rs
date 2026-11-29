@@ -49,6 +49,8 @@ const PROJECT: &str = "/project";
 const WARM_UP: f64 = f64::MIN;
 /// Where the warm-up's run starts: a folder of its own, removed after it.
 const WARM_UP_DIR: &str = "/warm-up";
+/// The warm-up's temporary folder (`TMPDIR`), removed after it.
+const WARM_UP_TMP: &str = "/warm-up/tmp";
 
 /// The exit status of a resumed run whose snapshot no longer fits the files (`snapshot_wasm.rs`).
 const STALE: u32 = 75;
@@ -679,7 +681,7 @@ impl Engine {
             log::info!("warm-up: {} kept from an earlier visit", formats.join(" and "));
             return Ok(());
         }
-        self.fs.mkdirs(WARM_UP_DIR, now_ns());
+        self.fs.mkdirs(WARM_UP_TMP, now_ns());
         self.fs.add(&format!("{WARM_UP_DIR}/{}", crate::warm_up::DOCUMENT_NAME), crate::warm_up::DOCUMENT.as_bytes().to_vec(), now_ns());
         let mut result = Ok(());
         for (format, args) in runs {
@@ -699,6 +701,8 @@ impl Engine {
         let Some(module) = self.module.clone() else { return Err("the engine did not load".into()) };
         let (mut env, _) = self.environment(msg, args, WARM_UP_DIR).await;
         env.push(("RETEX_NO_SNAPSHOT".to_owned(), "1".to_owned()));
+        // `retex prepare`'s builds go to a folder of their own, not into the kept cache.
+        env.push(("TMPDIR".to_owned(), WARM_UP_TMP.to_owned()));
         let started = js_sys::Date::now();
         if let Some((_, repository)) = env.iter().find(|(k, _)| k == "RETEX_REPOSITORY") {
             self.prefetch(&repository.clone(), &crate::warm_up::packages(format)).await;
@@ -736,7 +740,7 @@ impl Engine {
             let last: Vec<&str> = out.text.lines().filter(|l| !l.starts_with('{') && !l.trim().is_empty()).collect();
             return Err(format!("{format}'s format was not made ({code}, {seconds:.1} s, {stops} stops): {}", last.join(" / ")));
         }
-        log::info!("warm-up: {format}'s format made in {seconds:.1} s ({stops} stops)");
+        log::info!("warm-up: `{}` ({format}) in {seconds:.1} s ({stops} stops)", args[1..].join(" "));
         Ok(())
     }
 

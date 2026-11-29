@@ -1,10 +1,9 @@
 //! The engine's warm-up: the LaTeX format made before the user's first build, so that it takes the
 //! time of a later one. On the desktop, retex's `Retex::prepare` on a thread
-//! ([`crate::prepare_in_background`]); in the browser, the engine's worker runs retex's module once
-//! when it starts ([`crate::web_engine`]), on a short document as `Retex::prepare` does, unless
-//! the engine's cache already keeps the format. (Not as `retex prepare`, which retex 2.6.3's module
-//! cannot run: it builds through retex's embedding interface, which changes the current folder and
-//! starts a thread, neither of which WASI has.) Either says what it is doing ([`Stage`], through [`Preparing`] on the desktop),
+//! ([`crate::prepare_in_background`]); in the browser, the engine's worker runs retex's module as
+//! `retex prepare` for each format its cache lacks (retex 2.7.0 runs it under WASI), then on a
+//! short document that loads the article template's packages ([`runs`], [`crate::web_engine`]).
+//! Either says what it is doing ([`Stage`], through [`Preparing`] on the desktop),
 //! which the status bar shows while it runs; a failure is only logged.
 
 use std::sync::{Arc, Mutex};
@@ -107,23 +106,24 @@ pub const DOCUMENT: &str = "\\documentclass{article}\\usepackage{geometry,amsmat
 pub const DOCUMENT_NAME: &str = "warm-up.tex";
 
 /// The warm-up's runs of retex's module: for each of `formats` (retex's names, of [`FORMATS`])
-/// that the engine's cache (`cached`: the paths of its files) lacks, its name and the command line
-/// that builds [`DOCUMENT`] once with it (making the format first). None when the cache keeps them
-/// all.
+/// that the engine's cache (`cached`: the paths of its files) lacks, its name with two command
+/// lines: `retex prepare` for it, then one that builds [`DOCUMENT`] once with it, so that the
+/// packages of the article template are there too. None when the cache keeps them all.
 pub fn runs<'a>(formats: &[&'static str], cached: impl IntoIterator<Item = &'a str>) -> Vec<(&'static str, Vec<String>)> {
     let names: Vec<&str> = cached.into_iter().filter_map(|p| p.rsplit('/').next()).collect();
     formats
         .iter()
         .copied()
         .filter(|f| FORMATS.contains(f) && !names.contains(&format!("{f}.fmt").as_str()))
-        .map(|f| {
-            let mut args: Vec<String> = ["retex", "--color=never", "--message-format=json", "--passes=1"].map(str::to_owned).into();
+        .flat_map(|f| {
+            let prepare: Vec<String> = ["retex", "prepare", &format!("--{f}")].map(str::to_owned).into();
+            let mut build: Vec<String> = ["retex", "--color=never", "--message-format=json", "--passes=1"].map(str::to_owned).into();
             // lualatex's is Auto's for an article.
             if f == "pdflatex" {
-                args.push("--compat=pdflatex".to_owned());
+                build.push("--compat=pdflatex".to_owned());
             }
-            args.push(DOCUMENT_NAME.to_owned());
-            (f, args)
+            build.push(DOCUMENT_NAME.to_owned());
+            [(f, prepare), (f, build)]
         })
         .collect()
 }
@@ -218,7 +218,8 @@ mod tests {
     fn a_cache_without_the_format_is_warmed_up_and_one_with_it_is_not() {
         let empty: [&str; 0] = [];
         let fresh = runs(&["lualatex"], empty);
-        assert!(!fresh.is_empty() && fresh.iter().all(|(_, args)| args.iter().any(|a| a == DOCUMENT_NAME)));
+        assert!(fresh.first().is_some_and(|(_, args)| args[1] == "prepare"), "retex prepare first");
+        assert!(fresh.last().is_some_and(|(_, args)| args.iter().any(|a| a == DOCUMENT_NAME)), "then the document");
         // The format's key alone, or the indexes, are not the format.
         let partial = ["/cache/lualatex.fmt.key", "/cache/kpse/ls-R"];
         assert_eq!(runs(&["lualatex"], partial), fresh);
@@ -226,8 +227,8 @@ mod tests {
         assert!(runs(&["lualatex"], kept).is_empty());
         // The second step asks for both: only the one not kept runs, as pdflatex.
         let second = runs(&order(false), kept);
-        assert_eq!(second.iter().map(|(f, _)| *f).collect::<Vec<_>>(), ["pdflatex"]);
-        assert!(second[0].1.iter().any(|a| a == "--compat=pdflatex"));
+        assert!(second.iter().all(|(f, _)| *f == "pdflatex"));
+        assert!(second.iter().all(|(_, args)| args.iter().any(|a| a == "--pdflatex" || a == "--compat=pdflatex")));
     }
 
     #[test]
