@@ -132,3 +132,11 @@ fn a_slides_card_shows_its_first_page_and_one_from_inside_and_a_papers_card_one_
     h.run();
     assert_eq!(textures_in(&h, slides), two, "hovering the card changes its picture");
 }
+
+#[test]
+fn behind_the_gallery_nothing_is_left_for_a_screen_reader() {
+    let h = gallery();
+    assert!(h.query_by_label("Search templates").is_some(), "the gallery is not open");
+    let behind = crate::support::reachable_behind_dialog(&h);
+    assert!(behind.is_empty(), "behind the gallery a screen reader still reaches {behind:?}");
+}

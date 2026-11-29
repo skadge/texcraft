@@ -117,6 +117,17 @@ fn the_search_ignores_accents_and_knows_the_english() {
 }
 
 #[test]
+fn behind_settings_nothing_is_left_for_a_screen_reader() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    assert!(!crate::support::reachable_behind_dialog(&h).is_empty(), "the window says nothing");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "building"}));
+    h.run();
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Compile automatically").is_some(), "Settings is not open");
+    let behind = crate::support::reachable_behind_dialog(&h);
+    assert!(behind.is_empty(), "behind Settings a screen reader still reaches {behind:?}");
+}
+
+#[test]
 fn a_print_settings_explanation_is_not_covered_by_its_control() {
     let mut h = harness(egui::vec2(1200.0, 2000.0), "en");
     ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "building"}));

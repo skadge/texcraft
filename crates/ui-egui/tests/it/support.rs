@@ -47,3 +47,26 @@ pub(crate) fn view_caret(h: &egui_kittest::Harness<'_, App>, view: &str) -> Opti
     let at = value.get(..bytes.min(value.len())).map_or(sel.focus.character_index, |s| s.chars().count());
     Some((rect, value, at))
 }
+
+/// What a screen reader can reach outside the open modal dialog: the names and texts of the nodes
+/// that are neither hidden nor under a hidden node, and not in the dialog. With no dialog open,
+/// everything named.
+pub(crate) fn reachable_behind_dialog(h: &egui_kittest::Harness<'_, App>) -> Vec<String> {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    fn walk(n: &egui_kittest::Node<'_>, out: &mut Vec<String>) {
+        let a = n.accesskit_node();
+        if a.data().is_hidden() || (a.role() == Role::Dialog && a.data().is_modal()) {
+            return;
+        }
+        if let Some(said) = a.label().or_else(|| a.value()).filter(|s| !s.trim().is_empty()) {
+            out.push(said.to_string());
+        }
+        for c in n.children() {
+            walk(&c, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&h.root(), &mut out);
+    out
+}
