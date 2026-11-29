@@ -1,6 +1,7 @@
 //! The New Project gallery (docs/ROADMAP.md): a blank project, or one of the
-//! publishers' templates, by category and search, with each template's source and licence shown
-//! before it is used. A template that is not kept yet is downloaded on a background thread (the
+//! publishers' templates, in three tabs (articles, presentations, other documents) by category and
+//! search, each card showing the template's first page, with its source and licence shown before
+//! it is used. A template that is not kept yet is downloaded on a background thread (the
 //! window never waits), then copied into the chosen folder by `project.from_template`. In the browser
 //! the shell fetches it from the web build's own site ([`App::take_template_requests`]), and the
 //! project is made in the browser's library under a name the user gives.
@@ -9,7 +10,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use egui::{Align, Layout, RichText, Sense, vec2};
 use serde_json::json;
-use texcraft_templates::{Catalog, Template};
+use texcraft_templates::{Catalog, Kind, Template};
 
 use crate::dialogs::Next;
 use crate::picks::Pick;
@@ -28,6 +29,18 @@ const CATEGORIES: &[(&str, &str, &str)] = &[
     ("letter", tn!("Letters"), "pencil"),
 ];
 
+/// The tabs: the templates of each kind, its name, and a shorter one for a phone's width.
+const TABS: &[(Kind, &str, &str)] = &[
+    (Kind::Article, tn!("Article templates"), tn!("Articles")),
+    (Kind::Presentation, tn!("Presentation templates"), tn!("Presentations")),
+    (Kind::Other, tn!("Other documents"), tn!("Other")),
+];
+
+/// The kind of the templates tab `i` shows.
+fn kind_of(tab: usize) -> Kind {
+    TABS.get(tab).map_or(Kind::Article, |(kind, _, _)| *kind)
+}
+
 /// A download running on its own thread: one template, or every one.
 pub(crate) struct Job {
     rx: Receiver<Result<String, String>>,
@@ -40,6 +53,8 @@ pub(crate) struct Job {
 #[derive(Default)]
 pub(crate) struct Gallery {
     pub open: bool,
+    /// The tab shown (of [`TABS`]): articles at first.
+    tab: usize,
     category: usize,
     search: String,
     pub selected: Option<String>,
@@ -271,7 +286,9 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
     let catalog = Catalog::builtin().ok();
     // The example project is offered on the start page and in the Help menu, not as a template.
-    let templates: Vec<Template> = catalog.map(|c| c.templates().iter().filter(|t| !t.is_example()).cloned().collect()).unwrap_or_default();
+    let all: Vec<Template> = catalog.map(|c| c.templates().iter().filter(|t| !t.is_example()).cloned().collect()).unwrap_or_default();
+    let kind = kind_of(app.gallery.tab);
+    let templates: Vec<Template> = all.iter().filter(|t| t.kind == kind).cloned().collect();
     let kept_ids: Vec<String> =
         Catalog::builtin().map(|c| c.templates().iter().filter(|t| app.template_kept(t)).map(|t| t.id.clone()).collect()).unwrap_or_default();
     let kept = |t: &Template| kept_ids.contains(&t.id);
@@ -280,13 +297,15 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let mut create: Option<String> = None;
     let mut blank = false;
     let narrow = crate::sheet::narrow(ctx, &t);
-    let listing = Listing { templates: &templates, kept: &kept, in_browser };
+    let listing = Listing { templates: &templates, all: &all, kept: &kept, in_browser };
     let modal = crate::sheet::show(ctx, &t, "texcraft-gallery", 866.0, crate::sheet::Leave::Close, |ui| {
         // Four cards and their gaps beside the categories, with no leftover strip.
         if narrow {
             // A phone: the search and the categories above the cards, which make one column.
             crate::dialogs::title(ui, &t, tl!("New Project"));
             search(app, ui, f32::INFINITY);
+            ui.add_space(t.unit * 2.0);
+            tabs(app, ui, &t, true);
             ui.add_space(t.unit * 2.0);
             let (_, label, _) = CATEGORIES.get(app.gallery.category).copied().unwrap_or(("", "", ""));
             let combo = craft_ui::ComboBox::from_id_salt("gallery-category")
@@ -311,6 +330,8 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             return;
         }
         close = crate::dialogs::header(ui, &t, tl!("New Project"), None, true, |ui| search(app, ui, 280.0)).close;
+        tabs(app, ui, &t, false);
+        ui.add_space(t.unit * 3.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(170.0);
@@ -338,7 +359,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             });
             ui.add_space(t.unit * 3.0);
             ui.vertical(|ui| {
-                cards(app, ui, &t, &listing, &mut blank, Some(420.0));
+                cards(app, ui, &t, &listing, &mut blank, Some(560.0));
                 ui.add_space(t.unit * 3.0);
                 widgets::hairline(ui, &t);
                 ui.add_space(t.unit * 2.0);
@@ -362,9 +383,32 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
 /// The templates the gallery offers, and what it says of each.
 #[derive(Clone, Copy)]
 struct Listing<'a> {
+    /// Those of the tab shown.
     templates: &'a [Template],
+    /// Those of every tab, for a search that finds nothing in this one.
+    all: &'a [Template],
     kept: &'a dyn Fn(&Template) -> bool,
     in_browser: bool,
+}
+
+/// The tabs above the categories; on a phone (`short`) with their shorter names. A tab whose
+/// templates lack the category chosen shows them all.
+fn tabs(app: &mut App, ui: &mut egui::Ui, t: &Tokens, short: bool) {
+    let labels: Vec<&str> = TABS.iter().map(|(_, long, brief)| crate::i18n::t(if short { brief } else { long })).collect();
+    if let Some(i) = widgets::tab_bar(ui, t, "gallery-tabs", tl!("Kind of document"), &labels, app.gallery.tab) {
+        app.gallery.tab = i;
+        let (category, _, _) = CATEGORIES.get(app.gallery.category).copied().unwrap_or(("", "", ""));
+        let has = Catalog::builtin().is_ok_and(|c| c.templates().iter().any(|t| t.kind == kind_of(i) && !t.is_example() && t.category == category));
+        if !has {
+            app.gallery.category = 0;
+        }
+    }
+}
+
+/// Whether `t` is one a search for `needle` (in lower case) finds.
+fn matches(t: &Template, needle: &str) -> bool {
+    needle.is_empty()
+        || [&t.title, &crate::i18n::msg(&t.title), &t.publisher, &t.source_text(), &t.id].iter().any(|s| s.to_lowercase().contains(needle))
 }
 
 /// The search field, `width` wide.
@@ -379,37 +423,50 @@ fn search(app: &mut App, ui: &mut egui::Ui, width: f32) {
 /// The templates of the chosen category that match the search, as cards (in a scrolled area at
 /// most `height` tall, when given), the blank project first.
 fn cards(app: &mut App, ui: &mut egui::Ui, t: &Tokens, listing: &Listing<'_>, blank: &mut bool, height: Option<f32>) {
-    let Listing { templates, kept, in_browser } = *listing;
+    let Listing { templates, all, kept, in_browser } = *listing;
     let (category, _, _) = CATEGORIES.get(app.gallery.category).copied().unwrap_or(("", "", ""));
     let needle = app.gallery.search.to_lowercase();
-    let shown: Vec<&Template> = templates
-        .iter()
-        .filter(|t| category.is_empty() || t.category == category)
-        .filter(|t| {
-            needle.is_empty()
-                || [&t.title, &crate::i18n::msg(&t.title), &t.publisher, &t.source_text(), &t.id].iter().any(|s| s.to_lowercase().contains(&needle))
-        })
-        .collect();
+    let shown: Vec<&Template> = templates.iter().filter(|t| category.is_empty() || t.category == category).filter(|t| matches(t, &needle)).collect();
+    // One picture height for the cards shown, so the grid's rows align: that of their usual shape
+    // (portrait pages for papers, 16:9 for slides).
+    let picture_height = picture_height(&shown);
     let mut add = |ui: &mut egui::Ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-            if category.is_empty() && needle.is_empty() && blank_card(ui, t) {
+            if category.is_empty() && needle.is_empty() && blank_card(ui, t, card_size(ui, picture_height)) {
                 *blank = true;
             }
             for template in &shown {
                 let selected = app.gallery.selected.as_deref() == Some(template.id.as_str());
-                if card(ui, t, template, selected, kept(template), in_browser) {
+                if card(ui, t, template, selected, kept(template), in_browser, picture_height) {
                     app.gallery.selected = Some(template.id.clone());
                 }
             }
         });
         if shown.is_empty() {
-            ui.label(RichText::new(tl!("No template matches.")).color(t.text_muted));
+            // A search that finds templates in the other tabs says which.
+            let elsewhere: Vec<String> = TABS
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != app.gallery.tab)
+                .filter_map(|(_, (kind, label, _))| {
+                    let n = all.iter().filter(|t| t.kind == *kind && matches(t, &needle)).count();
+                    (n > 0 && !needle.is_empty()).then(|| format!("{} ({n})", crate::i18n::t(label)))
+                })
+                .collect();
+            let text = if elsewhere.is_empty() {
+                tl!("No template matches.").to_owned()
+            } else {
+                tl!("No template here matches; some in other tabs do: {tabs}.").replace("{tabs}", &elsewhere.join(", "))
+            };
+            ui.label(RichText::new(text).color(t.text_muted));
         }
     };
     match height {
         Some(height) => {
-            egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| add(ui));
+            // Two rows of slides; a row and a half of pages, which shows there are more.
+            let rows = 2.0 * card_size(ui, picture_height).y + 12.0;
+            egui::ScrollArea::vertical().max_height(height.min(rows)).auto_shrink([false, true]).show(ui, |ui| add(ui));
         }
         None => add(ui),
     }
@@ -476,7 +533,89 @@ fn create_button(app: &mut App, ui: &mut egui::Ui, t: &Tokens, selected: Option<
     }
 }
 
-pub(crate) const CARD: egui::Vec2 = egui::vec2(168.0, 236.0);
+/// A card's width, and its picture's.
+const CARD_WIDTH: f32 = 168.0;
+const PICTURE_WIDTH: f32 = CARD_WIDTH - 16.0;
+/// The tallest picture: a portrait page (A4 at this height is 127 wide).
+pub(crate) const PICTURE_HEIGHT: f32 = 180.0;
+/// A card's height under its picture: its title, what it is for, who it is from, its licence and
+/// its state.
+const TEXT_HEIGHT: f32 = 164.0;
+
+/// A card with the tallest picture (the start page's, which mixes pages and slides).
+pub(crate) const CARD: egui::Vec2 = egui::vec2(CARD_WIDTH, 8.0 + PICTURE_HEIGHT + TEXT_HEIGHT);
+
+/// The width and height of a PNG, from its header.
+fn png_size(bytes: &[u8]) -> Option<(f32, f32)> {
+    let w = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let h = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    (w > 0 && h > 0).then_some((w as f32, h as f32))
+}
+
+/// The height of `template`'s picture at the card's width (at most [`PICTURE_HEIGHT`]).
+fn natural_height(template: &Template) -> f32 {
+    template.thumbnail().and_then(png_size).map_or(PICTURE_HEIGHT, |(w, h)| (PICTURE_WIDTH * h / w).min(PICTURE_HEIGHT))
+}
+
+/// The picture height of a row of `templates`' cards: the one most of them have (the taller of
+/// two as common), so a slide among papers is shown smaller but whole, and a poster among slides
+/// too.
+fn picture_height(templates: &[&Template]) -> f32 {
+    let heights: Vec<f32> = templates.iter().map(|t| natural_height(t).round()).collect();
+    let common = |h: f32| heights.iter().filter(|x| (**x - h).abs() < 1.0).count();
+    heights.iter().copied().max_by(|a, b| common(*a).cmp(&common(*b)).then(a.total_cmp(b))).unwrap_or(PICTURE_HEIGHT)
+}
+
+/// Template `template`'s thumbnail as a texture (with `preview`, its page from inside), decoded
+/// the first time it is shown; none when it has none (or it does not decode).
+fn thumbnail(ui: &egui::Ui, template: &Template, preview: bool) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("template-thumbnail", &template.id, preview));
+    if let Some(texture) = ui.ctx().data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return texture;
+    }
+    let bytes = if preview { template.preview() } else { template.thumbnail() };
+    let name = if preview { format!("template-{}-preview", template.id) } else { format!("template-{}", template.id) };
+    let texture = bytes.and_then(decode).map(|image| ui.ctx().load_texture(name, image, egui::TextureOptions::LINEAR));
+    ui.ctx().data_mut(|d| d.insert_temp(id, texture.clone()));
+    texture
+}
+
+/// A PNG's pixels (8-bit RGB or RGBA, as `cargo xtask template-thumbnails` writes them).
+fn decode(png_bytes: &[u8]) -> Option<egui::ColorImage> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png_bytes)).read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let size = [info.width as usize, info.height as usize];
+    let bytes = buf.get(..info.buffer_size())?;
+    match (info.color_type, info.bit_depth) {
+        (png::ColorType::Rgb, png::BitDepth::Eight) => Some(egui::ColorImage::from_rgb(size, bytes)),
+        (png::ColorType::Rgba, png::BitDepth::Eight) => Some(egui::ColorImage::from_rgba_unmultiplied(size, bytes)),
+        _ => None,
+    }
+}
+
+/// Paints `template`'s page in `rect`, whole at its own shape (never cut or stretched), centred:
+/// its thumbnail, or with `preview` its page from inside when it has one. Without a thumbnail, the
+/// category's icon on a tinted ground.
+fn picture(ui: &egui::Ui, t: &Tokens, template: &Template, rect: egui::Rect, preview: bool) {
+    let corner = t.corner();
+    let texture = preview.then(|| thumbnail(ui, template, true)).flatten().or_else(|| thumbnail(ui, template, false));
+    match texture {
+        Some(texture) => {
+            let [w, h] = texture.size().map(|v| v as f32);
+            let scale = (rect.width() / w).min(rect.height() / h);
+            let at = egui::Rect::from_center_size(rect.center(), vec2(w * scale, h * scale));
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().add(egui::epaint::RectShape::filled(at, corner, egui::Color32::WHITE).with_texture(texture.id(), uv));
+            ui.painter().rect_stroke(at, corner, t.hairline(), egui::StrokeKind::Inside);
+        }
+        None => {
+            ui.painter().rect_filled(rect, corner, blend(t.surface, t.accent_soft));
+            icons::paint(ui, egui::Rect::from_center_size(rect.center(), vec2(28.0, 28.0)), icon_for(&template.category), 26.0, t.accent);
+            ui.painter().rect_stroke(rect, corner, t.hairline(), egui::StrokeKind::Inside);
+        }
+    }
+}
 
 /// Whether the template is ready, or where it comes from when the project is made.
 fn state(kept: bool, in_browser: bool) -> &'static str {
@@ -512,9 +651,11 @@ fn publisher(template: &Template) -> String {
     if template.is_builtin() { tl!("Built in").to_owned() } else { template.publisher.clone() }
 }
 
-/// A card's size: on a phone's sheet as wide as the sheet, so the cards make one column.
-fn card_size(ui: &egui::Ui) -> egui::Vec2 {
-    if crate::sheet::in_sheet(ui) { vec2(ui.available_width().max(CARD.x), CARD.y) } else { CARD }
+/// The size of a card whose picture is `picture_height` tall: on a phone's sheet as wide as the
+/// sheet, so the cards make one column.
+pub(crate) fn card_size(ui: &egui::Ui, picture_height: f32) -> egui::Vec2 {
+    let height = 8.0 + picture_height + TEXT_HEIGHT;
+    if crate::sheet::in_sheet(ui) { vec2(ui.available_width().max(CARD_WIDTH), height) } else { vec2(CARD_WIDTH, height) }
 }
 
 /// Draws `text` from `y` in `rows` lines at most, `width` wide; returns where the next line starts.
@@ -527,10 +668,12 @@ fn text_block(ui: &egui::Ui, text: &str, font: egui::FontId, color: egui::Color3
     at.y + h
 }
 
-/// A template's card: its title, what it is for, who it is from, its licence in words and
-/// whether it is ready offline. Returns whether it was clicked.
-pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected: bool, kept: bool, in_browser: bool) -> bool {
-    let size = card_size(ui);
+/// A template's card: its page (`picture_height` tall), its title, what it is for, who it is from,
+/// its licence in words and whether it is ready offline. Hovered or with the keyboard, a template
+/// with a page from inside (a slide with a figure) shows it instead of its first. Returns whether
+/// it was clicked.
+pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected: bool, kept: bool, in_browser: bool, picture_height: f32) -> bool {
+    let size = card_size(ui, picture_height);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     // The catalogue's titles and descriptions are English, shown through the catalogs' `@msg` rows.
     let title = crate::i18n::msg(&template.title);
@@ -539,7 +682,9 @@ pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected:
     let licence = licence_words(&template.licence);
     let (state_icon, short) = short_state(kept);
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &title));
-    let said = [description.as_str(), &from, &licence, short].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(". ");
+    let inside =
+        if template.preview().is_some() { tl!("Its picture shows its first page, and a page from inside while hovered or focused") } else { "" };
+    let said = [description.as_str(), &from, &licence, short, inside].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(". ");
     ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(said));
     let base = if selected { blend(t.surface, t.accent_soft) } else { t.surface };
     let fill = if r.hovered() { blend(base, t.hover) } else { base };
@@ -548,10 +693,12 @@ pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected:
     ui.painter().rect_stroke(rect, t.corner_large(), stroke, egui::StrokeKind::Inside);
     let left = rect.left() + 12.0;
     let width = size.x - 24.0;
-    icons::paint(ui, egui::Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(22.0, 22.0)), icon_for(&template.category), 18.0, t.accent);
-    let mut y = rect.top() + 42.0;
-    y = text_block(ui, &title, t.strong(), t.text, egui::pos2(left, y), width, 3) + 4.0;
-    text_block(ui, &description, t.small(), t.text_muted, egui::pos2(left, y), width, 4);
+    // As on the desktop's cards, also on a phone's wider ones.
+    let picture_rect = egui::Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(PICTURE_WIDTH, picture_height));
+    picture(ui, t, template, picture_rect, r.hovered() || r.has_focus());
+    let mut y = picture_rect.bottom() + 8.0;
+    y = text_block(ui, &title, t.strong(), t.text, egui::pos2(left, y), width, 2) + 3.0;
+    text_block(ui, &description, t.small(), t.text_muted, egui::pos2(left, y), width, 3);
     // Who, the licence and the state, against the card's bottom.
     let line = ui.fonts_mut(|f| f.row_height(&t.small())) + 3.0;
     let mut y = rect.bottom() - 12.0 - 3.0 * line;
@@ -572,9 +719,9 @@ pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected:
     clicked
 }
 
-/// The blank project's card; returns whether it was clicked.
-pub(crate) fn blank_card(ui: &mut egui::Ui, t: &Tokens) -> bool {
-    let (rect, r) = ui.allocate_exact_size(card_size(ui), Sense::click());
+/// The blank project's card, `size` as the cards beside it; returns whether it was clicked.
+pub(crate) fn blank_card(ui: &mut egui::Ui, t: &Tokens, size: egui::Vec2) -> bool {
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Blank project")));
     let fill = if r.hovered() { blend(t.surface, t.hover) } else { t.surface };
     ui.painter().rect_filled(rect, t.corner_large(), fill);

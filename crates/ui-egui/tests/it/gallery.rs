@@ -1,5 +1,5 @@
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
 use texcraft_ui_egui::{App, ui_cmd};
@@ -34,4 +34,104 @@ fn the_start_page_offers_each_template_without_downloading_any() {
     assert!(harness.query_by_label("Nature article").is_some(), "a template's card is missing");
     assert!(harness.query_by_label("Blank project").is_some());
     assert!(!dir.exists(), "showing the cards downloaded something");
+}
+
+fn gallery() -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.set_template_store(std::env::temp_dir().join(format!("texcraft-gallery-tabs-{}", std::process::id())));
+    let mut harness =
+        Harness::builder().with_size(egui::vec2(1200.0, 820.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    harness.run();
+    ui_cmd::run(harness.state_mut(), "project.from_template");
+    harness.run();
+    harness
+}
+
+fn selected(h: &Harness<'_, App>, tab: &str) -> bool {
+    h.get_by_label(tab).accesskit_node().is_selected().unwrap_or(false)
+}
+
+#[test]
+fn the_gallery_opens_on_the_articles_and_its_tabs_show_one_kind_each() {
+    let mut h = gallery();
+    for tab in ["Article templates", "Presentation templates", "Other documents"] {
+        assert_eq!(h.get_by_label(tab).accesskit_node().role(), egui::accesskit::Role::Tab, "{tab} is not a tab");
+    }
+    assert!(selected(&h, "Article templates"), "the articles are shown first");
+    assert!(!selected(&h, "Presentation templates"));
+    assert!(h.query_by_label("IEEE journal article").is_some());
+    assert!(h.query_by_label("Dark slides for a talk (beamer, 16:9)").is_none(), "a presentation among the articles");
+    h.get_by_label("Presentation templates").click();
+    h.run();
+    assert!(selected(&h, "Presentation templates") && !selected(&h, "Article templates"));
+    assert!(h.query_by_label("Dark slides for a talk (beamer, 16:9)").is_some(), "the presentations are not shown");
+    assert!(h.query_by_label("IEEE journal article").is_none(), "an article among the presentations");
+    h.get_by_label("Other documents").click();
+    h.run();
+    assert!(h.query_by_label("Letter").is_some());
+    assert!(h.query_by_label("Dark slides for a talk (beamer, 16:9)").is_none());
+}
+
+#[test]
+fn the_arrows_move_the_keyboard_and_the_choice_along_the_tabs() {
+    let mut h = gallery();
+    h.get_by_label("Article templates").focus();
+    h.run();
+    h.key_press(egui::Key::ArrowRight);
+    h.run();
+    assert!(h.get_by_label("Presentation templates").is_focused(), "Right did not move the keyboard to the next tab");
+    assert!(selected(&h, "Presentation templates"), "Right did not show the next tab");
+    h.key_press(egui::Key::End);
+    h.run();
+    assert!(h.get_by_label("Other documents").is_focused() && selected(&h, "Other documents"));
+    h.key_press(egui::Key::ArrowRight);
+    h.run();
+    assert!(selected(&h, "Article templates"), "Right on the last tab goes round to the first");
+    h.key_press(egui::Key::ArrowLeft);
+    h.run();
+    assert!(selected(&h, "Other documents"), "Left on the first tab goes round to the last");
+}
+
+#[test]
+fn a_search_that_finds_nothing_in_this_tab_names_the_tabs_that_have_matches() {
+    let mut h = gallery();
+    h.get_by_label("Search templates").type_text("beamer");
+    h.run();
+    assert!(h.query_by_label_contains("Presentation templates (").is_some(), "the presentations' matches are not mentioned");
+    h.get_by_label("Presentation templates").click();
+    h.run();
+    assert!(h.query_by_label("Minimal slides (beamer, 16:9)").is_some(), "the search's match is not shown in its tab");
+}
+
+/// The textures (not the font atlas) of the shapes drawn over `rect` in the last frame.
+fn textures_in(h: &Harness<'_, App>, rect: egui::Rect) -> Vec<egui::TextureId> {
+    h.output()
+        .shapes
+        .iter()
+        .filter(|c| c.shape.visual_bounding_rect().intersects(rect))
+        .map(|c| c.shape.texture_id())
+        .filter(|id| *id != egui::TextureId::default())
+        .collect()
+}
+
+#[test]
+fn a_slides_card_shows_a_page_from_inside_while_hovered_or_focused() {
+    let mut h = gallery();
+    h.get_by_label("Presentation templates").click();
+    h.run();
+    let card = "Dark slides for a talk (beamer, 16:9)";
+    let rect = h.get_by_label(card).rect();
+    let idle = textures_in(&h, rect);
+    assert!(!idle.is_empty(), "the card draws no picture");
+    h.get_by_label(card).hover();
+    h.run();
+    let hovered = textures_in(&h, rect);
+    assert!(!hovered.is_empty() && hovered != idle, "hovering the card shows the same picture");
+    // The pointer elsewhere, the keyboard on the card: the same as hovering, without a mouse.
+    h.hover_at(egui::pos2(1.0, 1.0));
+    h.run();
+    assert_eq!(textures_in(&h, rect), idle, "the card keeps the page from inside once left");
+    h.get_by_label(card).focus();
+    h.run();
+    assert_eq!(textures_in(&h, rect), hovered, "the card with the keyboard does not show the page from inside");
 }
