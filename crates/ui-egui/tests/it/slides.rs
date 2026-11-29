@@ -67,6 +67,25 @@ fn every_card_is_as_tall_whatever_it_holds_and_a_long_one_says_so() {
 }
 
 #[test]
+fn the_built_in_decks_slides_are_not_said_to_be_too_long_even_in_a_narrow_column() {
+    // Each fits on its slides in the PDF; in a narrow column the view's larger text makes their
+    // cards grow, which says nothing of the slides.
+    for deck in ["slides", "slides-dark", "slides-academic", "slides-bold", "slides-code"] {
+        let path = format!("{}/../../templates/builtin/{deck}/main.tex", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+        assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
+        let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+        let mut h = Harness::builder().with_size(egui::vec2(900.0, 4000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+        h.run();
+        h.get_by_label("Formatted").click();
+        h.run();
+        assert!(h.query_all_by_label_contains("Slide 2").count() > 0, "{deck}: no slide cards");
+        assert_eq!(h.query_all_by_label("Longer than the slide").count(), 0, "{deck}: a slide that fits is said to be too long");
+    }
+}
+
+#[test]
 fn new_slide_adds_one_with_the_caret_in_its_title_and_undo_takes_it_away() {
     let mut h = formatted(TALK);
     // Under the last slide, it is always there.

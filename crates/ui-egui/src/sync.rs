@@ -243,7 +243,7 @@ pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
 
 /// A remote's hosting service: our own small icon and its name, with the address on hover.
 pub(crate) fn hosting_label(ui: &mut egui::Ui, t: &Tokens, service: &str, url: &str) {
-    ui.add(crate::icons::image("online-project", t.icon_size - 2.0, t.text_muted));
+    crate::icons::decorative(ui, "online-project", t.icon_size - 2.0, t.text_muted);
     let hint = tl!("The remote is on {service}: {url}").replace("{service}", service).replace("{url}", url);
     let label = ui.add(egui::Label::new(RichText::new(service).font(t.small()).color(t.text_muted)).sense(egui::Sense::hover()));
     label.on_hover_text(hint);

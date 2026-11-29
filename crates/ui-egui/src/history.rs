@@ -398,7 +398,7 @@ fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut Histo
             ui.add(egui::Label::new(muted(format!("· {name}"))).sense(egui::Sense::hover())).on_hover_text(hint);
             return;
         }
-        ui.add(crate::icons::image("git-commit-horizontal", t.icon_size - 2.0, t.text_muted));
+        crate::icons::decorative(ui, "git-commit-horizontal", t.icon_size - 2.0, t.text_muted);
         let shown = place.trim_start_matches("https://").trim_start_matches("git@").to_owned();
         let r = match remote["web_url"].as_str() {
             Some(url) => ui.hyperlink_to(RichText::new(&shown).font(t.small()), url),
@@ -578,7 +578,7 @@ fn commit_row(ui: &mut egui::Ui, t: &Tokens, c: &Commit, selected: bool, now: ch
     let meta = format!("{when} · {} · {files}", c.author);
     let name = format!("{message}, {when}, {}, {files}", c.author);
     let details = body(&c.message);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &name));
+    crate::widgets::item_info(&r, egui::Role::TreeItem, true, selected, &name);
     ui.ctx().accesskit_node_builder(r.id, |node| {
         node.set_expanded(selected);
         if !details.is_empty() {

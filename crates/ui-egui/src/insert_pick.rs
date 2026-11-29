@@ -166,7 +166,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                     }
                     let row = ui.add(egui::Button::selectable(selected, job).truncate().min_size(egui::vec2(ui.available_width(), 26.0)));
                     let name = if m.detail.is_empty() { m.key.clone() } else { format!("{}, {}", m.key, m.detail) };
-                    row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, selected, &name));
+                    crate::widgets::item_info(&row, egui::Role::ListBoxOption, true, selected, &name);
                     if selected && p.scroll {
                         row.scroll_to_me(None);
                     }

@@ -2,9 +2,12 @@
 //! shape, all of one size, under a handle that moves it.
 //!
 //! - **Size:** every card is the column's width and as tall as the slides' aspect ratio makes it
-//!   (`aspectratio=` of `\documentclass[…]{beamer}`, beamer's 4:3 without one). The view cannot
-//!   know how the PDF sets a slide, so content taller than the card is not cut: the card grows, a
-//!   dashed line shows where the slide would end, and its handle says "Longer than the slide".
+//!   (`aspectratio=` of `\documentclass[…]{beamer}`, beamer's 4:3 without one). Content taller
+//!   than the card is not cut: the card grows. The view's text is larger than the slide's, and the
+//!   card as narrow as the column, so that alone says nothing of the PDF: a slide is marked
+//!   "Longer than the slide", with a dashed line where it would end, only when an estimate of how
+//!   beamer sets its content, in lines of the slide's own text, clearly exceeds what its page holds
+//!   (`texcraft_latex::slides::overfull`).
 //! - **Handle:** the "SLIDE 3" row over the title. Dragged, it moves the slide to the place
 //!   between blocks nearest the pointer (between slides, before or after a section's heading),
 //!   shown by a line; Escape cancels. Clicked, the caret goes to the slide's title. With the
@@ -27,8 +30,8 @@ use super::{Cx, aligned, field};
 pub(super) struct Slides<'a> {
     /// The top-level blocks of the file shown.
     pub units: &'a [Unit],
-    /// The slides' width over their height.
-    pub ratio: f32,
+    /// The slides' page: its shape, and the size of its text.
+    pub page: texcraft_latex::slides::Page,
     /// Out: where each top-level block was drawn, by its unit.
     pub drawn: Vec<(usize, Rect)>,
     /// Out: the frame whose handle is dragged (its unit), and whether it was let go this frame.
@@ -81,7 +84,10 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
     let unit = if cx.within.is_empty() { cx.slides.units.iter().position(|u| u.frame && u.range.start == range.start) } else { None };
     let number = unit.map(|k| cx.slides.units.iter().take(k + 1).filter(|u| u.frame).count());
     let width = ui.available_width();
-    let height = width / cx.slides.ratio.clamp(0.5, 4.0);
+    let height = width / (cx.slides.page.width / cx.slides.page.height).clamp(0.5, 4.0);
+    // Whether beamer would likely set more than the slide holds, which the card's own height
+    // cannot tell.
+    let over = texcraft_latex::slides::overfull(cx.text, blocks, !titles.is_empty(), &cx.slides.page);
     let margin = 4.0 * t.unit;
     let top = ui.cursor().top();
     let slide_bottom = top + height;
@@ -103,17 +109,16 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
         aligned(ui, cx, blocks, depth, align);
         // Down to the slide's end (egui's minimum height counts from the cursor, not the top).
         let room = slide_bottom - margin - ui.min_rect().bottom();
-        let over = room < -0.5;
         if room > 0.0 {
             ui.add_space(room);
         }
         if over {
             overflow_note(ui, cx, head.rect);
         }
-        (head, over)
+        head
     });
     let rect = shown.response.rect;
-    let (head, over) = shown.inner;
+    let head = shown.inner;
     if over {
         // Where the slide would end.
         let y = slide_bottom.min(rect.bottom());

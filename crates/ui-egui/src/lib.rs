@@ -1156,6 +1156,7 @@ impl App {
         gallery::show(self, ctx);
         dialogs::show(self, ctx);
         self.modal_focus(ctx);
+        inert_behind_modal(ctx, ui.unique_id());
         window::edges(self, ctx);
         if self.session.is_building() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -1316,6 +1317,25 @@ impl App {
             self.run("build.compile", json!({}));
         } else {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(delay - (now - edited)));
+        }
+    }
+}
+
+/// While a modal dialog is open, what is behind it is hidden from screen readers as well: egui
+/// keeps the pointer and the keyboard in the dialog's layer, but its accessibility tree still holds
+/// every layer. The window's own `Ui` (`root`) and each layer under the dialog are hidden, with
+/// what they hold; the dialog says it is modal. Menus and tooltips over it stay.
+fn inert_behind_modal(ctx: &egui::Context, root: egui::Id) {
+    let Some(modal) = ctx.memory(egui::Memory::top_modal_layer) else { return };
+    // Closed this frame: nothing is behind it any more.
+    if !ctx.has_accesskit_node(modal.id) {
+        return;
+    }
+    let _ = ctx.accesskit_node_builder(modal.id, |node| node.set_modal());
+    let behind: Vec<egui::Id> = ctx.memory(|m| m.layer_ids().filter(|l| !m.is_above_modal_layer(*l)).map(|l| l.id).collect());
+    for id in std::iter::once(root).chain(behind) {
+        if id != modal.id && ctx.has_accesskit_node(id) {
+            let _ = ctx.accesskit_node_builder(id, |node| node.set_hidden());
         }
     }
 }

@@ -92,7 +92,7 @@
 
 TeXCraft builds with [retex](https://gitlab.com/severin-lemaignan/retex), a TeX engine written in Rust that runs inside it. A few things work that a LaTeX setup usually needs extra tools for:
 
-- **More image formats.** `\includegraphics` takes **SVG** directly (no Inkscape, no `-shell-escape`), **JPEG XL**, **WebP**, GIF and TIFF, as well as PNG, JPEG and PDF.
+- **More image formats.** `\includegraphics` takes **SVG** directly (no Inkscape, no `-shell-escape`), **WebP**, GIF and TIFF, as well as PNG, JPEG and PDF; on the desktop also **JPEG XL** (the browser's engine is built without it).
 - **No TeX installation needed.** The desktop app carries the TeX Live packages of common documents (the article, report, book and letter classes, the AMS packages, graphics, hyperref, geometry, TikZ, fontspec and unicode-math with Latin Modern, English hyphenation): those build with no TeX Live installed and no network. Any other package is downloaded from TeX Live the first time a document needs it; an installed TeX Live of the same year is used first.
 - **Bibliographies and indexes without external programs.** BibTeX, biber and makeindex are built into the engine (no Perl, no Java), and run as many times as the document needs within one build.
 - **minted without Python.** Code listings are highlighted in process, without Python, Pygments or `-shell-escape`.
@@ -172,8 +172,8 @@ done (with the release it came in) and what is planned; [`CHANGELOG.md`](CHANGEL
 release brought; [`docs/retex-changes.md`](docs/retex-changes.md) what TeXCraft uses of retex and
 asks of it.
 
-**Next:** more of the formatted view, translations of the interface, grammar checking, a user
-guide, and packages downloaded in the browser.
+**Next:** more of the formatted view, grammar checking and AI assistance in the browser, and
+reviewed translations of the interface.
 
 **Workspace:** `crates/{project, buffer, latex, compile, preview, history, forge, gitwire, review,
 templates, vim, wasi, engine, ui-egui, mcp}` and `apps/{texcraft, texcraft-cli, texcraft-web}`. The egui frontend is its

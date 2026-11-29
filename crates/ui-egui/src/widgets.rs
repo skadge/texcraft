@@ -106,10 +106,14 @@ pub fn icon_toggle_tip(ui: &mut Ui, t: &Tokens, icon: &str, (label, tip): (&str,
     r.on_hover_text(tip)
 }
 
-/// A button showing `text` in the interface font, without a frame until hovered.
+/// A button showing `text` in the interface font, without a frame until hovered. Its text wraps
+/// when it is wider than the room left (a narrow side panel), rather than run past the edge.
 pub fn text_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Response {
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), t.body(), t.text);
-    let size = vec2(galley.size().x + 4.0 * t.unit, t.toolbar_height - 2.0 * t.unit);
+    let pad = 4.0 * t.unit;
+    let color = if enabled { t.text } else { t.text_muted.gamma_multiply(0.55) };
+    let wrap = (ui.available_width() - pad).max(4.0 * t.icon_size);
+    let galley = ui.painter().layout(text.to_owned(), t.body(), color, wrap);
+    let size = vec2(galley.size().x + pad, (t.toolbar_height - 2.0 * t.unit).max(galley.size().y + 2.0 * t.unit));
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(size, sense);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
@@ -118,8 +122,7 @@ pub fn text_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Respon
         if fill != t.frame && enabled {
             ui.painter().rect_filled(rect, t.corner(), fill);
         }
-        let color = if enabled { t.text } else { t.text_muted.gamma_multiply(0.55) };
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, t.body(), color);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
         focus_ring(ui, t, &r, rect, t.corner());
     }
     r
@@ -160,15 +163,29 @@ pub fn framed_button_width(t: &Tokens, text: f32, icon: bool) -> f32 {
     text + icon_room + 5.0 * t.unit
 }
 
+/// The item `r` of a list, tree or tab row, `selected` or not: said as selected (or not), as such
+/// items are, not as a checkbox ticked or not (egui's [`WidgetInfo::selected`] gives a toggled
+/// state).
+pub fn item_info(r: &Response, role: Role, enabled: bool, selected: bool, label: &str) {
+    r.widget_info(|| WidgetInfo::labeled(role, enabled, label));
+    let _ = r.ctx.accesskit_node_builder(r.id, |node| {
+        node.clear_toggled();
+        node.set_selected(selected);
+    });
+}
+
 /// A rail section: an 18 px icon in a 36 px square, with an accent bar on its inner edge when
 /// active.
 pub fn rail_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, active: Option<bool>) -> Response {
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(t.rail_button), Sense::click());
     // A section's tab (selected or not), or a button that opens a dialog (`active` is `None`).
     r.widget_info(|| match active {
-        Some(selected) => WidgetInfo::selected(Role::Tab, true, selected, label),
+        Some(_) => WidgetInfo::labeled(Role::Tab, true, label),
         None => WidgetInfo::labeled(Role::Button, true, label),
     });
+    if let Some(selected) = active {
+        item_info(&r, Role::Tab, true, selected, label);
+    }
     let active = active.unwrap_or(false);
     if ui.is_rect_visible(rect) {
         let base = if active { blend(t.frame, t.accent_soft) } else { t.frame };
@@ -577,7 +594,7 @@ pub fn state_badge(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, tone
 pub fn pane_empty(ui: &mut Ui, t: &Tokens, icon: &str, title: &str, detail: &str) {
     ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
         ui.add_space(ui.available_height() * 0.35);
-        ui.add(icons::image(icon, 32.0, t.text_muted.gamma_multiply(0.6)));
+        icons::decorative(ui, icon, 32.0, t.text_muted.gamma_multiply(0.6));
         ui.add_space(t.unit * 3.0);
         ui.label(egui::RichText::new(title).font(t.strong()));
         ui.add_space(t.unit);
@@ -635,7 +652,7 @@ pub fn row(ui: &mut Ui, t: &Tokens, row: &Row<'_>) -> Response {
 pub fn row_sensing(ui: &mut Ui, t: &Tokens, row: &Row<'_>, sense: Sense) -> Response {
     let width = ui.available_width();
     let (rect, r) = ui.allocate_exact_size(vec2(width, t.row_height), sense);
-    r.widget_info(|| WidgetInfo::selected(Role::TreeItem, true, row.selected, row.label));
+    item_info(&r, Role::TreeItem, true, row.selected, row.label);
     // A folder says whether it is open, as its chevron shows.
     if let Some(open) = row.disclosure {
         ui.ctx().accesskit_node_builder(r.id, |node| node.set_expanded(open));

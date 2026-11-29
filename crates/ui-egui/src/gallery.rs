@@ -436,7 +436,7 @@ fn cards(app: &mut App, ui: &mut egui::Ui, t: &Tokens, listing: &Listing<'_>, bl
             }
             for template in &shown {
                 let selected = app.gallery.selected.as_deref() == Some(template.id.as_str());
-                if card(ui, t, template, selected, kept(template), picture_height) {
+                if card(ui, t, template, Some(selected), kept(template), picture_height) {
                     app.gallery.selected = Some(template.id.clone());
                 }
             }
@@ -694,7 +694,7 @@ fn text_block(ui: &egui::Ui, text: &str, font: egui::FontId, color: egui::Color3
 /// A template's card: its page (`picture_height` tall) and its title; what it is for, who it is
 /// from, its licence and whether it is ready offline are its accessible description. A template with a page from inside (slides)
 /// shows it under its first. Returns whether it was clicked.
-pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected: bool, kept: bool, picture_height: f32) -> bool {
+pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, choice: Option<bool>, kept: bool, picture_height: f32) -> bool {
     let size = card_size(ui, picture_height);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     // The catalogue's titles and descriptions are English, shown through the catalogs' `@msg` rows.
@@ -703,7 +703,13 @@ pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected:
     let from = publisher(template);
     let licence = licence_words(&template.licence);
     let short = short_state(kept);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &title));
+    // In the gallery a choice among the cards, selected or not (not a button pressed or not); on
+    // the start page a button that starts the project.
+    match choice {
+        Some(selected) => crate::widgets::item_info(&r, egui::Role::ListBoxOption, true, selected, &title),
+        None => r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title)),
+    }
+    let selected = choice.unwrap_or(false);
     let inside = if template.preview().is_some() { tl!("Its picture shows its first page and, under it, a page from inside") } else { "" };
     let said = [description.as_str(), &from, &licence, short, inside].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(". ");
     ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(said));

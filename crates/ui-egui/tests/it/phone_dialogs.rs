@@ -42,7 +42,18 @@ fn label(n: &egui_kittest::Node<'_>) -> String {
 }
 
 fn control(role: Role) -> bool {
-    matches!(role, Role::Button | Role::CheckBox | Role::RadioButton | Role::Tab | Role::ComboBox | Role::TextInput | Role::Slider | Role::Link)
+    matches!(
+        role,
+        Role::Button
+            | Role::CheckBox
+            | Role::RadioButton
+            | Role::Tab
+            | Role::ComboBox
+            | Role::TextInput
+            | Role::Slider
+            | Role::Link
+            | Role::ListBoxOption
+    )
 }
 
 /// The dialog's controls (those inside its node), with their names and places.
@@ -200,7 +211,7 @@ fn the_template_gallery_on_a_phone_is_one_column_with_create_in_its_bottom_bar()
     let mut h = phone()?;
     ui_cmd::run(h.state_mut(), "project.from_template");
     run(&mut h);
-    // The cards: the dialog's tall buttons.
+    // The cards: the dialog's tall options.
     let cards: Vec<egui::Rect> = controls(&h).into_iter().map(|(_, r)| r).filter(|r| r.height() > 100.0).collect();
     assert!(cards.len() > 2, "the gallery shows no cards");
     for pair in cards.windows(2) {

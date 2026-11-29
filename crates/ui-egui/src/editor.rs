@@ -348,7 +348,7 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         let rect = Rect::from_min_size(egui::pos2(x, strip.top()), vec2(width, t.tab_height));
         x += width;
         let r = ui.interact(rect, ui.scope_id().with(("tab", path.as_str())), Sense::click());
-        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, name));
+        crate::widgets::item_info(&r, egui::Role::Tab, true, selected, name);
         let fill = if selected {
             t.surface
         } else if r.hovered() {

@@ -187,7 +187,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                         Ok(()) => format!("{}, {}", r.label, r.place),
                         Err(why) => format!("{}, {}, {}", r.label, r.place, crate::i18n::msg(why)),
                     };
-                    row.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, r.enabled.is_ok(), selected, &name));
+                    crate::widgets::item_info(&row, egui::Role::ListBoxOption, r.enabled.is_ok(), selected, &name);
                     let row = match &r.enabled {
                         Err(why) => row.on_hover_text(crate::i18n::msg(why)),
                         Ok(()) => row,

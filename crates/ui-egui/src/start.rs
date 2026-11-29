@@ -266,7 +266,7 @@ fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         for template in catalog.templates().iter().filter(|t| !t.is_example()) {
             let kept = app.template_kept(template);
-            if crate::gallery::card(ui, t, template, false, kept, crate::gallery::PICTURE_HEIGHT) {
+            if crate::gallery::card(ui, t, template, None, kept, crate::gallery::PICTURE_HEIGHT) {
                 chosen = Some(template.id.clone());
             }
         }

@@ -116,3 +116,59 @@ fn the_aspect_ratio_is_the_class_options() {
     assert!(wide > plain && plain > tall && tall > 1.0, "{wide} {plain} {tall}");
     assert_eq!(slides::aspect_ratio("\\documentclass{article}\n"), None);
 }
+
+/// Whether each top-level frame of `text` is said to be longer than its slide.
+fn overfull_frames(text: &str) -> Vec<bool> {
+    let page = texcraft_latex::slides::page(text).unwrap_or_default();
+    texcraft_latex::view::view(text)
+        .iter()
+        .filter_map(|b| match &b.kind {
+            texcraft_latex::view::BlockKind::Container { name, titles, blocks } if name == "frame" => {
+                Some(texcraft_latex::slides::overfull(text, blocks, !titles.is_empty(), &page))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_built_in_decks_slides_fit_on_their_slides() {
+    // Each builds to slides that hold all their content (checked in their PDFs).
+    for deck in ["slides", "slides-dark", "slides-academic", "slides-bold", "slides-code"] {
+        let path = format!("{}/../../templates/builtin/{deck}/main.tex", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let frames = overfull_frames(&text);
+        assert!(frames.len() > 4, "{deck}: its frames were not found");
+        assert!(frames.iter().all(|o| !o), "{deck}: a slide is said to be too long: {frames:?}");
+    }
+}
+
+#[test]
+fn a_slide_is_too_long_only_well_past_what_its_page_holds() {
+    // beamer sets 16 one-line items on a 16:9 slide in 11pt, not 18.
+    let frame = |n: usize, options: &str| {
+        let items: String = (1..=n).map(|k| format!("\\item Item number {k}.\n")).collect();
+        format!(
+            "\\documentclass[{options}]{{beamer}}\n\\begin{{document}}\n\\begin{{frame}}{{A title}}\n\\begin{{itemize}}\n{items}\\end{{itemize}}\n\\end{{frame}}\n\\end{{document}}\n"
+        )
+    };
+    assert_eq!(overfull_frames(&frame(16, "aspectratio=169")), [false], "16 items fit");
+    assert_eq!(overfull_frames(&frame(24, "aspectratio=169")), [true], "24 items do not");
+    // A taller page, or a smaller size, holds more.
+    assert_eq!(overfull_frames(&frame(19, "aspectratio=169")), [true]);
+    assert_eq!(overfull_frames(&frame(19, "aspectratio=169,8pt")), [false], "a smaller text holds more");
+    // Long paragraphs wrap at the text's width: in two columns they take more lines.
+    let words = "A sentence long enough to wrap more than once in a column of half the slide's width. ".repeat(3);
+    let paragraphs = |columns: bool| {
+        let body = if columns {
+            format!(
+                "\\begin{{columns}}\n\\begin{{column}}{{0.3\\textwidth}}\n{words}\n\n{words}\n\n{words}\n\\end{{column}}\n\\begin{{column}}{{0.6\\textwidth}}\nx\n\\end{{column}}\n\\end{{columns}}\n"
+            )
+        } else {
+            format!("{words}\n\n{words}\n\n{words}\n")
+        };
+        format!("\\documentclass[aspectratio=169]{{beamer}}\n\\begin{{document}}\n\\begin{{frame}}{{T}}\n{body}\\end{{frame}}\n\\end{{document}}\n")
+    };
+    assert_eq!(overfull_frames(&paragraphs(false)), [false], "three paragraphs across the slide fit");
+    assert_eq!(overfull_frames(&paragraphs(true)), [true], "the same in a narrow column does not");
+}

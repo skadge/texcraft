@@ -132,3 +132,24 @@ fn a_slides_card_shows_its_first_page_and_one_from_inside_and_a_papers_card_one_
     h.run();
     assert_eq!(textures_in(&h, slides), two, "hovering the card changes its picture");
 }
+
+#[test]
+fn behind_the_gallery_nothing_is_left_for_a_screen_reader() {
+    let h = gallery();
+    assert!(h.query_by_label("Search templates").is_some(), "the gallery is not open");
+    let behind = crate::support::reachable_behind_dialog(&h);
+    assert!(behind.is_empty(), "behind the gallery a screen reader still reaches {behind:?}");
+}
+
+#[test]
+fn a_template_card_is_selected_or_not_never_ticked() {
+    let mut h = gallery();
+    h.get_by_label("Article").click();
+    h.run();
+    let cards: Vec<_> = h.query_all_by_role(egui::accesskit::Role::ListBoxOption).collect();
+    assert!(cards.len() > 1, "the templates are not options to choose from");
+    assert!(cards.iter().all(|c| c.accesskit_node().toggled().is_none()), "a card says it is checked or not");
+    let chosen = cards.iter().filter(|c| c.accesskit_node().is_selected() == Some(true)).count();
+    let others = cards.iter().filter(|c| c.accesskit_node().is_selected() == Some(false)).count();
+    assert!(chosen == 1 && others == cards.len() - 1, "{chosen} cards selected of {}", cards.len());
+}
