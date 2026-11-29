@@ -126,7 +126,7 @@ pub fn context(text: &str, at: usize) -> String {
 
 /// The changes stay in the blocks the selection touches and the space around them.
 fn local(before: &Before<'_>, op: &Op, done: &Done) -> Result<(), Failure> {
-    if matches!(op, Op::Bar("table") | Op::Math("equation", _) | Op::Figure) {
+    if matches!(op, Op::Bar("table") | Op::Math("equation", _) | Op::Figure | Op::NewSlide | Op::MoveSlide(_)) {
         return Ok(());
     }
     let e = before.editor;

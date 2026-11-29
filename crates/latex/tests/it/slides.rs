@@ -1,0 +1,118 @@
+use texcraft_latex::edit::apply;
+use texcraft_latex::slides::{self, Refusal, Target};
+
+const TALK: &str = "\\documentclass[aspectratio=169]{beamer}\n\\begin{document}\n\n\\section{Start}\n\n% The first slide.\n\\begin{frame}{One}\nA.\n\\end{frame}\n\n\\begin{frame}{Two}\nB.\n\\end{frame} % kept\n\n\\section{End}\n\n\\begin{frame}{Three}\nC.\n\\end{frame}\n\n\\end{document}\n";
+
+/// The frames' titles in order, and the sections' names, as the text reads.
+fn order(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            l.strip_prefix("\\begin{frame}{").or_else(|| l.strip_prefix("\\section{")).map(|r| r.trim_end_matches('}').to_owned())
+        })
+        .collect()
+}
+
+fn moved(text: &str, title: &str, to: Target) -> String {
+    let at = text.find(&format!("{{{title}}}")).unwrap_or(0);
+    let placed = slides::move_frame(text, at, to);
+    assert!(placed.is_ok(), "{title}: {placed:?}");
+    let Ok(placed) = placed else { return String::new() };
+    let after = apply(text, &placed.changes);
+    assert!(after[placed.start..].starts_with(&format!("\\begin{{frame}}{{{title}}}")), "the start given is not the frame's: {after:?}");
+    after
+}
+
+#[test]
+fn a_frame_moves_over_the_next_with_the_comment_above_it_and_its_lines_kept() {
+    let after = moved(TALK, "One", Target::Down);
+    assert_eq!(order(&after), ["Start", "Two", "One", "End", "Three"]);
+    // Its comment went with it, and the other frame's trailing one stayed on its line.
+    assert!(after.contains("% The first slide.\n\\begin{frame}{One}"), "{after}");
+    assert!(after.contains("\\end{frame} % kept\n"), "{after}");
+    // Nothing was added or lost: the same lines, in another order.
+    let mut a: Vec<&str> = TALK.lines().collect();
+    let mut b: Vec<&str> = after.lines().collect();
+    a.sort_unstable();
+    b.sort_unstable();
+    assert_eq!(a, b);
+}
+
+#[test]
+fn moving_up_over_a_heading_puts_the_frame_at_the_end_of_the_section_before() {
+    let after = moved(TALK, "Three", Target::Up);
+    assert_eq!(order(&after), ["Start", "One", "Two", "Three", "End"]);
+    // Frames stay a blank line apart, as they were.
+    assert!(after.contains("\\end{frame} % kept\n\n\\begin{frame}{Three}"), "{after}");
+}
+
+#[test]
+fn up_then_down_gives_the_text_back_byte_for_byte() {
+    for title in ["One", "Two", "Three"] {
+        for (first, back) in [(Target::Up, Target::Down), (Target::Down, Target::Up)] {
+            let Ok(p) = slides::move_frame(TALK, TALK.find(&format!("{{{title}}}")).unwrap_or(0), first) else { continue };
+            let there = apply(TALK, &p.changes);
+            assert_eq!(moved(&there, title, back), TALK, "{title} {first:?}");
+        }
+    }
+}
+
+#[test]
+fn a_frame_dropped_before_or_after_a_block_lands_there() {
+    let end = TALK.find("\\section{End}").unwrap_or(0);
+    assert_eq!(order(&moved(TALK, "One", Target::After(end))), ["Start", "Two", "End", "One", "Three"]);
+    let three = TALK.find("\\begin{frame}{Three}").unwrap_or(0);
+    assert_eq!(order(&moved(TALK, "One", Target::After(three))), ["Start", "Two", "End", "Three", "One"]);
+    let start = TALK.find("\\section{Start}").unwrap_or(0);
+    assert_eq!(order(&moved(TALK, "Three", Target::Before(start))), ["Three", "Start", "One", "Two", "End"]);
+}
+
+#[test]
+fn a_frame_at_an_end_or_sharing_a_line_does_not_move() {
+    let first = "\\begin{document}\n\\begin{frame}{A}\n\\end{frame}\n\\end{document}\n";
+    assert_eq!(slides::move_frame(first, first.find("{A}").unwrap_or(0), Target::Up), Err(Refusal::AtEdge));
+    let shared = "\\begin{document}\n\\begin{frame}{A}\n\\end{frame}\\begin{frame}{B}\n\\end{frame}\n\\end{document}\n";
+    assert_eq!(slides::move_frame(shared, shared.find("{B}").unwrap_or(0), Target::Up), Err(Refusal::SharesLine));
+    let text = "\\begin{document}\nWords {A}.\n\\end{document}\n";
+    assert_eq!(slides::move_frame(text, text.find("{A}").unwrap_or(0), Target::Up), Err(Refusal::NoFrame));
+}
+
+#[test]
+fn a_new_frame_goes_after_the_one_at_the_caret_with_the_caret_place_in_its_title() {
+    let at = TALK.find("B.").unwrap_or(0);
+    let placed = slides::new_frame(TALK, at, "");
+    assert_eq!(placed.changes.len(), 1, "one insertion");
+    let after = apply(TALK, &placed.changes);
+    assert_eq!(order(&after), ["Start", "One", "Two", "", "End", "Three"]);
+    let slot = slides::title_slot(&after, placed.start);
+    assert!(slot.is_some_and(|s| after[..s].ends_with("\\begin{frame}{") && after[s..].starts_with('}')), "{after}");
+    // A blank line on each side, as between the others; the rest as it was.
+    assert!(after.contains("\\end{frame} % kept\n\n\\begin{frame}{}\n\n\\end{frame}\n\n\\section{End}"), "{after}");
+    assert_eq!(slides::units(&after).iter().filter(|u| u.frame).count(), 4);
+}
+
+#[test]
+fn a_new_frame_in_an_empty_body_or_after_a_heading() {
+    let empty = "\\documentclass{beamer}\n\\begin{document}\n\\end{document}\n";
+    let after = apply(empty, &slides::new_frame(empty, empty.find("\\end{document}").unwrap_or(0), "Hello").changes);
+    assert!(after.contains("\\begin{document}\n\\begin{frame}{Hello}\n"), "{after}");
+    let at = TALK.find("{End}").unwrap_or(0);
+    let after = apply(TALK, &slides::new_frame(TALK, at, "X").changes);
+    assert_eq!(order(&after), ["Start", "One", "Two", "End", "X", "Three"]);
+}
+
+#[test]
+fn a_title_slot_is_found_after_overlays_and_options() {
+    let text = "\\begin{frame}<2->[fragile]{T}\n\\end{frame}\n";
+    assert!(slides::title_slot(text, 0).is_some_and(|s| &text[s..s + 1] == "T"));
+    assert_eq!(slides::title_slot("\\begin{frame}\n\\frametitle{T}\n\\end{frame}", 0), None);
+}
+
+#[test]
+fn the_aspect_ratio_is_the_class_options() {
+    let wide = slides::aspect_ratio("\\documentclass[11pt,aspectratio=169]{beamer}\n").unwrap_or(0.0);
+    let plain = slides::aspect_ratio("% \\documentclass[aspectratio=169]{beamer}\n\\documentclass{beamer}\n").unwrap_or(0.0);
+    let tall = slides::aspect_ratio("\\documentclass[aspectratio=54]{beamer}\n").unwrap_or(0.0);
+    assert!(wide > plain && plain > tall && tall > 1.0, "{wide} {plain} {tall}");
+    assert_eq!(slides::aspect_ratio("\\documentclass{article}\n"), None);
+}

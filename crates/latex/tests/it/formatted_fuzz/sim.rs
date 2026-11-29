@@ -54,6 +54,10 @@ pub enum Op {
     Table(&'static str, u32),
     /// An image chosen in the picker or dropped on the view: a new figure (`figure.insert`).
     Figure,
+    /// New Slide on the slide at the caret (`slide.insert`).
+    NewSlide,
+    /// Alt+Up (true) or Alt+Down on the slide at the caret (`slide.move`).
+    MoveSlide(bool),
 }
 
 /// What a step changed and how: what the checks need to know.
@@ -258,6 +262,8 @@ impl Editor {
             },
             Op::Table(name, n) => self.table_op(name, *n, &mut done)?,
             Op::Figure => self.figure(&mut done)?,
+            Op::NewSlide => self.new_slide(&mut done)?,
+            Op::MoveSlide(up) => self.move_slide(*up, &mut done)?,
         }
         Ok(done)
     }
@@ -671,6 +677,38 @@ impl Editor {
         // The caret in its caption.
         let caret = change.text.find("\\caption{").map_or(at, |i| at + i + "\\caption{".len());
         self.commit(&[change], (caret, caret), done)
+    }
+
+    /// New Slide, as `slide.insert` makes it: the caret then in the new slide's title.
+    fn new_slide(&mut self, done: &mut Done) -> Result<(), Broken> {
+        let placed = texcraft_latex::slides::new_frame(&self.text, self.head, "");
+        let after = edit::apply(&self.text, &placed.changes);
+        let slot = texcraft_latex::slides::title_slot(&after, placed.start).ok_or_else(|| Broken(format!("no title in the new slide: {after:?}")))?;
+        self.commit(&placed.changes, (slot, slot), done)
+    }
+
+    /// Move Slide Up or Down, as `slide.move` makes it: the caret where it was in the slide. The
+    /// text after is the same lines in another order.
+    fn move_slide(&mut self, up: bool, done: &mut Done) -> Result<(), Broken> {
+        use texcraft_latex::slides::{self, Target};
+        let units = slides::units(&self.text);
+        let Some(k) = slides::frame_at(&units, self.head) else { return Ok(()) };
+        let Ok(placed) = slides::move_in(&self.text, &units, self.head, if up { Target::Up } else { Target::Down }) else { return Ok(()) };
+        if placed.changes.is_empty() {
+            return Ok(());
+        }
+        let start = units.get(k).map_or(0, |u| u.range.start);
+        let caret = placed.start + self.head.saturating_sub(start);
+        let sorted = |t: &str| {
+            let mut l: Vec<&str> = t.lines().collect();
+            l.sort_unstable();
+            l.into_iter().map(str::to_owned).collect::<Vec<_>>()
+        };
+        let after = edit::apply(&self.text, &placed.changes);
+        if sorted(&after) != sorted(&self.text) {
+            return Err(Broken(format!("the move did more than reorder lines: {:?} became {after:?}", self.text)));
+        }
+        self.commit(&placed.changes, (caret, caret), done)
     }
 
     /// A table toolbar's operation on the cell holding the caret, as `table.edit` makes it.

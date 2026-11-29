@@ -110,13 +110,13 @@ fn insert_figure_schema() -> Value {
 }
 
 /// The byte of character `at`, or an error past the end.
-fn byte_at(text: &str, at: u64, path: &ProjectPath) -> Result<usize> {
+pub(super) fn byte_at(text: &str, at: u64, path: &ProjectPath) -> Result<usize> {
     let chars = text.chars().count();
     let at = usize::try_from(at).ok().filter(|a| *a <= chars).ok_or_else(|| format!("`at` is past the end of `{path}` ({chars} characters)"))?;
     Ok(text.char_indices().nth(at).map_or(text.len(), |(b, _)| b))
 }
 
-fn chars(text: &str, byte: usize) -> usize {
+pub(super) fn chars(text: &str, byte: usize) -> usize {
     text.get(..byte).map_or(0, |s| s.chars().count())
 }
 
@@ -125,7 +125,7 @@ fn position(p: &Value) -> Result<u64> {
 }
 
 /// Makes byte `changes` of `text` in `path` as one edit.
-fn commit(s: &mut Session, path: &ProjectPath, text: &str, changes: &[ByteChange]) -> Result<()> {
+pub(super) fn commit(s: &mut Session, path: &ProjectPath, text: &str, changes: &[ByteChange]) -> Result<()> {
     let list = changes.iter().map(|c| Change { start: chars(text, c.range.start), end: chars(text, c.range.end), text: c.text.clone() }).collect();
     let tx = Transaction::new(list).map_err(|e| e.to_string())?;
     s.apply_edit(path, &tx, Origin::Local)
