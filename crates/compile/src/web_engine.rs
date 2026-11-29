@@ -659,8 +659,9 @@ impl Engine {
         Ok(())
     }
 
-    /// The warm-up (a `{type: "prepare", packages}` message, sent when the editor starts the
-    /// worker): for each format the engine's cache lacks, retex's module run once on a short
+    /// The warm-up (a `{type: "prepare", packages, formats}` message: its first step when the
+    /// editor starts the worker, its second when the editor is idle): for each of `formats`
+    /// (retex's names; lualatex's without them) the engine's cache lacks, retex's module run once on a short
     /// document ([`crate::warm_up`]), with a build's environment and caches, so that the format is
     /// made and kept before the first build. Its records go to an id no build has; it says only
     /// its stages ([`say_stage`]), and how it ended to the console. Neither a run resumed from a
@@ -668,9 +669,14 @@ impl Engine {
     async fn warm_up(&mut self, msg: &JsValue) -> Result<(), String> {
         self.init(WARM_UP).await?;
         let cached: Vec<String> = self.fs.files("/cache").into_iter().map(|(p, _)| p).collect();
-        let runs = crate::warm_up::runs(cached.iter().map(String::as_str));
+        let asked: Vec<String> = match get(msg, "formats").dyn_into::<Array>() {
+            Ok(list) => list.iter().filter_map(|f| f.as_string()).collect(),
+            Err(_) => vec![crate::warm_up::FORMATS[0].to_owned()],
+        };
+        let formats: Vec<&'static str> = asked.iter().filter_map(|a| crate::warm_up::FORMATS.into_iter().find(|f| f == a)).collect();
+        let runs = crate::warm_up::runs(&formats, cached.iter().map(String::as_str));
         if runs.is_empty() {
-            log::info!("warm-up: the format is kept from an earlier visit");
+            log::info!("warm-up: {} kept from an earlier visit", formats.join(" and "));
             return Ok(());
         }
         self.fs.mkdirs(WARM_UP_DIR, now_ns());
@@ -695,7 +701,7 @@ impl Engine {
         env.push(("RETEX_NO_SNAPSHOT".to_owned(), "1".to_owned()));
         let started = js_sys::Date::now();
         if let Some((_, repository)) = env.iter().find(|(k, _)| k == "RETEX_REPOSITORY") {
-            self.prefetch(&repository.clone(), crate::warm_up::packages(format)).await;
+            self.prefetch(&repository.clone(), &crate::warm_up::packages(format)).await;
         }
         let mut stops = 0;
         let code = loop {

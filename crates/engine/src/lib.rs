@@ -157,7 +157,7 @@ enum Builder {
     Inline(Box<dyn texcraft_compile::Backend>, Option<Outcome>),
     /// retex's WebAssembly module in a Web Worker (the browser build).
     #[cfg(target_arch = "wasm32")]
-    Web(texcraft_compile::web::WebWorker),
+    Web(Box<texcraft_compile::web::WebWorker>),
 }
 
 pub struct Session {
@@ -377,18 +377,47 @@ impl Session {
     #[cfg(target_arch = "wasm32")]
     pub fn in_browser(worker_url: &str) -> Self {
         let mut s = Self::new();
-        s.builder = Builder::Web(texcraft_compile::web::WebWorker::new(worker_url));
+        s.builder = Builder::Web(Box::new(texcraft_compile::web::WebWorker::new(worker_url)));
         s.library = Some(library::Library::default());
         s
     }
 
-    /// Has the browser's engine prepare itself now (its warm-up: the LaTeX format made before the
-    /// first build), downloading what it lacks from `packages` as a build would.
+    /// Has the browser's engine prepare itself now (its warm-up's first step: the LaTeX format
+    /// made before the first build, pdfLaTeX's for a project for pdfLaTeX, else LuaLaTeX's),
+    /// downloading what it lacks from `packages` as a build would.
     #[cfg(target_arch = "wasm32")]
     pub fn warm_up_engine(&mut self, packages: &texcraft_compile::packages::PackageServer) {
+        let formats = self.warm_up_order();
         if let Builder::Web(w) = &mut self.builder {
-            w.warm_up(packages);
+            w.warm_up(packages, &formats);
         }
+    }
+
+    /// The browser's warm-up, its second step (the other format, or both when the first did not
+    /// make its own), when the editor is idle: `edited_secs` since the project's last edit.
+    /// True while that step has not ended, so that the editor checks again.
+    #[cfg(target_arch = "wasm32")]
+    pub fn warm_up_when_idle(&mut self, edited_secs: Option<f64>) -> bool {
+        let formats = self.warm_up_order();
+        match &mut self.builder {
+            Builder::Web(w) => {
+                w.warm_up_when_idle(&formats, edited_secs);
+                w.warm_up_pending()
+            }
+            _ => false,
+        }
+    }
+
+    /// The formats in the order the warm-up makes them: pdfLaTeX's first when the open project
+    /// builds with pdfLaTeX (the setting, or its main document's choice).
+    #[cfg(target_arch = "wasm32")]
+    fn warm_up_order(&self) -> [&'static str; 2] {
+        let pdflatex = match self.settings.build.engine {
+            texcraft_compile::Engine::PdfLatex => true,
+            texcraft_compile::Engine::LuaLatex => false,
+            texcraft_compile::Engine::Auto => self.engine_choice().is_some_and(|c| c.engine == texcraft_compile::Engine::PdfLatex),
+        };
+        texcraft_compile::warm_up::order(pdflatex)
     }
 
     /// Keeps projects by name in `library` instead of folders (the browser; tests).
