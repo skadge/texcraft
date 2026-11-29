@@ -18,6 +18,7 @@
 \usetikzlibrary{arrows.meta, positioning}
 \usepackage{listings}
 \definecolor{accent}{HTML}{A9520C}
+\definecolor{accentlight}{HTML}{EB811B}
 \definecolor{codebg}{HTML}{F6F6F4}
 \definecolor{codekw}{HTML}{1F5FA8}
 \definecolor{codestr}{HTML}{2E7D32}
@@ -33,6 +34,9 @@
   morekeywords={fn, let, mut, as, pub, use, struct, impl, for, in, if, else, return, match},
   sensitive=true, morecomment=[l]{//}, morestring=[b]"}
 \setbeamercolor{alerted text}{fg=accent}
+\makeatletter
+\setlength{\metropolis@titleseparator@linewidth}{1.6pt}
+\makeatother
 
 \title{The Title of the Talk}
 \subtitle{A subtitle that says what it is about}
@@ -42,11 +46,21 @@
 
 \begin{document}
 
-% The title page (metropolis' title page is a little taller than the frame's text area).
+% The title page on the theme's dark teal, the title large and the rule in the accent
+% (metropolis' title page is a little taller than the frame's text area).
+{\setbeamercolor{background canvas}{bg=mDarkTeal}
+\setbeamercolor{title}{fg=white}
+\setbeamercolor{subtitle}{fg=white!80!mDarkTeal}
+\setbeamercolor{author}{fg=white}
+\setbeamercolor{date}{fg=white!80!mDarkTeal}
+\setbeamercolor{institute}{fg=white!80!mDarkTeal}
+\setbeamercolor{title separator}{fg=accentlight}
+\setbeamerfont{title}{size=\huge, series=\bfseries}
+\setbeamerfont{subtitle}{size=\large}
 \begin{frame}[plain, noframenumbering]
   \vspace*{-14pt}
   \titlepage
-\end{frame}
+\end{frame}}
 
 \begin{frame}{Outline}
   \tableofcontents
