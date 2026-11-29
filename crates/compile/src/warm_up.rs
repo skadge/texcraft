@@ -38,14 +38,46 @@ pub fn packages(format: &str) -> &'static [&'static str] {
             "pdftex",
             "firstaid",
             "luaotfload",
+            // The article template's packages, and what they load.
+            "geometry",
+            "graphics",
+            "iftex",
+            "amsmath",
+            "graphics-cfg",
+            "graphics-def",
+            "booktabs",
+            "hyperref",
+            "kvsetkeys",
+            "kvdefinekeys",
+            "pdfescape",
+            "ltxcmds",
+            "pdftexcmds",
+            "infwarerr",
+            "hycolor",
+            "nameref",
+            "refcount",
+            "gettitlestring",
+            "kvoptions",
+            "etoolbox",
+            "stringenc",
+            "intcalc",
+            "url",
+            "bitset",
+            "bigintcalc",
+            "rerunfilecheck",
+            "uniquecounter",
+            "mptopdf",
+            "epstopdf-pkg",
+            "latexconfig",
         ],
         _ => &[],
     }
 }
 
 /// The document the warm-up builds ([`DOCUMENT_NAME`]): `Retex::prepare`'s, which loads LaTeX's
-/// default fonts too.
-pub const DOCUMENT: &str = "\\documentclass{article}\\begin{document}x\\end{document}\n";
+/// default fonts too, with the packages of TeXCraft's article template, so that the browser's
+/// engine, which downloads every package a document needs, has them before a first build.
+pub const DOCUMENT: &str = "\\documentclass{article}\\usepackage{geometry,amsmath,graphicx,booktabs,hyperref}\\begin{document}x\\end{document}\n";
 /// Its file name.
 pub const DOCUMENT_NAME: &str = "warm-up.tex";
 
