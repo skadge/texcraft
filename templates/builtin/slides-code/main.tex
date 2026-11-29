@@ -1,7 +1,7 @@
 % Slides with code, from TeXCraft's own templates (CC0-1.0: use it as you like).
 % Adapted from retex's own sample talk (samples/slides/slides.tex in retex, CC0-1.0).
-% The metropolis theme from TeX Live, Inter through fontspec, code listings coloured by the
-% listings package (no external program), a TikZ picture built step by step.
+% The metropolis theme from TeX Live, Inter through fontspec, code highlighted by minted (which
+% TeXCraft's engine answers itself: no Python needed), a TikZ picture built step by step.
 \documentclass[aspectratio=169,10pt]{beamer}
 \usetheme[progressbar=frametitle, numbering=fraction]{metropolis}
 \usepackage{fontspec}
@@ -16,23 +16,11 @@
 \usepackage{booktabs}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta, positioning}
-\usepackage{listings}
+\usepackage{minted}
 \definecolor{accent}{HTML}{A9520C}
 \definecolor{accentlight}{HTML}{EB811B}
 \definecolor{codebg}{HTML}{F6F6F4}
-\definecolor{codekw}{HTML}{1F5FA8}
-\definecolor{codestr}{HTML}{2E7D32}
-\definecolor{codecom}{HTML}{6B6B6B}
-\lstset{
-  basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true,
-  keywordstyle=\color{codekw}\bfseries, stringstyle=\color{codestr},
-  commentstyle=\color{codecom}\itshape, backgroundcolor=\color{codebg},
-  numberstyle=\tiny\color{codecom}, numbersep=6pt, xleftmargin=1.2em,
-  frame=none, framesep=4pt, aboveskip=0pt, belowskip=0pt, showstringspaces=false,
-  upquote=true}
-\lstdefinelanguage{Rust}{
-  morekeywords={fn, let, mut, as, pub, use, struct, impl, for, in, if, else, return, match},
-  sensitive=true, morecomment=[l]{//}, morestring=[b]"}
+\setminted{fontsize=\footnotesize, style=friendly, bgcolor=codebg, xleftmargin=0.4em, numbersep=6pt}
 \setbeamercolor{alerted text}{fg=accent}
 \makeatletter
 \setlength{\metropolis@titleseparator@linewidth}{1.6pt}
@@ -109,7 +97,7 @@
 \begin{frame}[fragile]{The heart of it, in Python}
   \begin{columns}[T]
     \begin{column}{0.56\textwidth}
-\begin{lstlisting}[language=Python, numbers=left]
+\begin{minted}[linenos]{python}
 def mean_and_spread(xs):
     """The mean of xs and its spread."""
     n = len(xs)
@@ -119,7 +107,7 @@ def mean_and_spread(xs):
     return mean, var ** 0.5
 
 print(mean_and_spread([2.0, 3.5, 4.1, 3.2]))
-\end{lstlisting}
+\end{minted}
     \end{column}
     \begin{column}{0.40\textwidth}
       \begin{block}{What it computes}
@@ -136,7 +124,7 @@ print(mean_and_spread([2.0, 3.5, 4.1, 3.2]))
 \begin{frame}[fragile]{The same, in Rust}
   \begin{columns}[c]
     \begin{column}{0.56\textwidth}
-\begin{lstlisting}[language=Rust]
+\begin{minted}{rust}
 /// The mean of `xs` and its spread.
 fn mean_and_spread(xs: &[f64]) -> (f64, f64) {
     let n = xs.len() as f64;
@@ -146,7 +134,7 @@ fn mean_and_spread(xs: &[f64]) -> (f64, f64) {
         .sum::<f64>() / (n - 1.0);
     (mean, var.sqrt())
 }
-\end{lstlisting}
+\end{minted}
     \end{column}
     \begin{column}{0.40\textwidth}
       \small
