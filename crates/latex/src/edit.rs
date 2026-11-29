@@ -640,7 +640,8 @@ pub fn empty_view_caret(text: &str, caret: usize) -> usize {
 }
 
 /// Where what shows nothing before source offset `at` starts ([`declares_only`]: white space,
-/// empty groups and styles, declarations, `\par`), looking back a few dozen bytes.
+/// empty groups and styles, declarations, `\par`), looking back a few dozen bytes; not before a
+/// brace that closes what opens before it (a frame's title: the place is not in the title).
 pub fn invisible_before(text: &str, at: usize) -> usize {
     let mut start = at;
     let mut p = at;
@@ -649,7 +650,7 @@ pub fn invisible_before(text: &str, at: usize) -> usize {
         while !text.is_char_boundary(p) {
             p -= 1;
         }
-        if text.get(p..at).is_some_and(declares_only) {
+        if text.get(p..at).is_some_and(|s| declares_only(s) && brace_depth(s).is_some()) {
             start = p;
         }
     }
@@ -1919,6 +1920,12 @@ fn closes(s: &str) -> bool {
 }
 
 fn braces_balanced(s: &str) -> bool {
+    brace_depth(s) == Some(0)
+}
+
+/// How many of the braces of `s` (not escaped ones) are left open at its end; `None` when one
+/// closes a group opened before it.
+fn brace_depth(s: &str) -> Option<i64> {
     let mut depth = 0i64;
     let mut slashes = 0;
     for c in s.chars() {
@@ -1931,14 +1938,14 @@ fn braces_balanced(s: &str) -> bool {
             '}' if slashes % 2 == 0 => {
                 depth -= 1;
                 if depth < 0 {
-                    return false;
+                    return None;
                 }
             }
             _ => {}
         }
         slashes = 0;
     }
-    depth == 0
+    Some(depth)
 }
 
 /// Whether source offset `at` is in a command's argument.

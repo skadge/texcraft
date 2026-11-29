@@ -728,3 +728,13 @@ fn a_frame_that_does_not_end_has_no_empty_line_after_it_for_the_caret() {
         assert_eq!(e.shown().plain().lines().count(), 1, "the text typed went on another line: {:?}", e.shown().plain());
     }
 }
+
+#[test]
+fn below_a_frames_title_before_source_there_is_no_empty_line_in_the_title() {
+    // The empty line the view showed before the frame's first block started inside the title (the
+    // title's closing brace shows nothing): Down went there, and the text typed went in the title.
+    let mut e = after("\\begin{frame}{T}\\begin{e}", &[Op::End { shift: false }, Op::Down { shift: false }]);
+    let typed_at = before_caret(&e);
+    typed(&mut e, "x");
+    assert_eq!(before_caret(&e), format!("{typed_at}x"), "the text typed is not where the caret was: {:?}", e.text);
+}
