@@ -22,7 +22,7 @@ mod web {
     use std::rc::Rc;
 
     use texcraft_engine::library::{Change, Library};
-    use texcraft_ui_egui::{App, BrowserStorage, Pick};
+    use texcraft_ui_egui::{App, BrowserStorage, CommandKeys, Pick};
     use wasm_bindgen::JsCast;
 
     use crate::store::Store;
@@ -153,6 +153,8 @@ mod web {
         other_tabs: Changed,
         /// Whether the session has unsaved changes, for the page's `beforeunload` listener.
         unsaved: Rc<Cell<bool>>,
+        /// The chords that run a command, which the page's key listener keeps from the browser.
+        command_keys: Rc<RefCell<CommandKeys>>,
         refused: Refused,
         room: Room,
         /// Whether the browser was asked to keep the projects for good (at the first save).
@@ -358,6 +360,11 @@ mod web {
             }
             self.app.frame(ui);
             self.unsaved.set(self.app.session().is_dirty());
+            // The shortcuts change in the Keyboard Shortcuts dialog.
+            let keys = self.app.command_keys();
+            if *self.command_keys.borrow() != keys {
+                *self.command_keys.borrow_mut() = keys;
+            }
             // Reload for a new version: unsaved changes were saved or let go in the window first.
             if self.app.take_reload() {
                 self.unsaved.set(false);
@@ -589,6 +596,36 @@ mod web {
         listener.forget();
     }
 
+    /// Keeps the browser's own action for a chord that runs a TeXCraft command (Ctrl+B: bookmarks,
+    /// Ctrl+I, Ctrl+D…) from running as well. eframe withholds it only for Ctrl+O, P, S and comma.
+    /// The listener runs before eframe's (capture, on the window) and only prevents the default
+    /// action: the press still reaches egui, which runs the command.
+    fn keep_command_keys(keys: Rc<RefCell<CommandKeys>>) {
+        let Some(window) = web_sys::window() else { return };
+        let mac = window.navigator().user_agent().is_ok_and(|a| a.contains("Mac"));
+        let listener = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::KeyboardEvent)>::new(move |event: web_sys::KeyboardEvent| {
+            let Some(key) = egui::Key::from_name(&event.key()) else { return };
+            let mods = egui::Modifiers {
+                alt: event.alt_key(),
+                ctrl: event.ctrl_key(),
+                shift: event.shift_key(),
+                mac_cmd: mac && event.meta_key(),
+                command: if mac { event.meta_key() } else { event.ctrl_key() },
+            };
+            if keys.borrow().runs(key, &mods) {
+                event.prevent_default();
+            }
+        });
+        let options = web_sys::AddEventListenerOptions::new();
+        options.set_capture(true);
+        if let Err(e) = window.add_event_listener_with_callback_and_add_event_listener_options("keydown", listener.as_ref().unchecked_ref(), &options)
+        {
+            log::warn!("the browser's own shortcuts are not withheld: {e:?}");
+        }
+        // The listener lives as long as the page.
+        listener.forget();
+    }
+
     /// One of the browser's two storages for the site, by name: each call asks the window for it,
     /// so that the store can be handed to the engine's operations.
     #[derive(Clone, Copy)]
@@ -793,6 +830,8 @@ mod web {
             watch_drops(&canvas, &chosen, &errors, &repaint, &taken);
             let unsaved = Rc::new(Cell::new(false));
             warn_before_leaving(unsaved.clone());
+            let command_keys = Rc::new(RefCell::new(app.command_keys()));
+            keep_command_keys(command_keys.clone());
             let shell = Shell {
                 app,
                 chosen,
@@ -807,6 +846,7 @@ mod web {
                 repaint,
                 other_tabs,
                 unsaved,
+                command_keys,
                 refused: Refused::default(),
                 room: Room::default(),
                 asked_to_keep: false,

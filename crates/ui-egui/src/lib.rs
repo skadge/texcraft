@@ -44,6 +44,7 @@ mod grammar;
 pub mod icons;
 mod insert_pick;
 mod keys;
+pub use keys::CommandKeys;
 mod missing_packages;
 mod outside;
 mod pdf_view;
@@ -940,6 +941,12 @@ impl App {
     /// frame).
     pub fn set_outside_checks(&mut self, focused: f64, unfocused: f64) {
         self.outside.every = (focused, unfocused);
+    }
+
+    /// The chords that run a command (the user's shortcuts), so that the browser's own action for
+    /// them (Ctrl+B: bookmarks) is withheld.
+    pub fn command_keys(&self) -> CommandKeys {
+        self.keys.command_keys()
     }
 
     pub fn session(&self) -> &Session {
