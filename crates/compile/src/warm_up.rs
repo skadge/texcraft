@@ -99,9 +99,10 @@ const COMMON_PACKAGES: &[&str] = &[
 ];
 
 /// The document the warm-up builds ([`DOCUMENT_NAME`]): `Retex::prepare`'s, which loads LaTeX's
-/// default fonts too, with the packages of TeXCraft's article template, so that the browser's
-/// engine, which downloads every package a document needs, has them before a first build.
-pub const DOCUMENT: &str = "\\documentclass{article}\\usepackage{geometry,amsmath,graphicx,booktabs,hyperref}\\begin{document}x\\end{document}\n";
+/// default fonts too, with the packages of TeXCraft's article template and a formula (amsmath's
+/// fonts, from amsfonts), so that the browser's engine, which downloads every package a document
+/// needs, has them before a first build.
+pub const DOCUMENT: &str = "\\documentclass{article}\\usepackage{geometry,amsmath,graphicx,booktabs,hyperref}\\begin{document}x $x$\\end{document}\n";
 /// Its file name.
 pub const DOCUMENT_NAME: &str = "warm-up.tex";
 
