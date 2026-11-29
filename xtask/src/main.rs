@@ -17,9 +17,6 @@
 //!   those that changed, one, or every one (see `thumbnails.rs`). Needs the network for TeX
 //!   Live's templates.
 //! - `templates-site OUT`: the templates for the browser build, in `OUT/templates/`.
-//! - `tree-site OUT [--bundle[=ARCHIVE] [--no-installation]]`: the TeX tree of the browser build
-//!   and its seed, in `OUT/tree/` and `OUT/seed/`, from a TeX installation, or from retex's bundle
-//!   with the installation's additions or alone (see `tree_site.rs`).
 //! - `version-worker [DIR]`: names the browser build's engine files after their contents (Trunk's
 //!   post-build hook, on its staging folder; see `web_version.rs`).
 
@@ -28,7 +25,6 @@ mod i18n;
 mod icons;
 mod retex_wasm;
 mod thumbnails;
-mod tree_site;
 mod web_version;
 
 use std::process::{Command, ExitCode};
@@ -77,15 +73,6 @@ fn main() -> ExitCode {
             .and_then(retex_wasm::run),
         "templates" => templates(std::env::args().nth(2).as_deref()),
         "template-thumbnails" => thumbnails::run(thumbnails::Which::from_arg(std::env::args().nth(2).as_deref())),
-        "tree-site" => match std::env::args().nth(2) {
-            Some(out) => {
-                let rest: Vec<String> = std::env::args().skip(3).collect();
-                tree_site::Source::from_args(&root(), &rest).and_then(|source| tree_site::run(&root(), std::path::Path::new(&out), &source))
-            }
-            None => Err(
-                "usage: cargo xtask tree-site OUT [--bundle[=ARCHIVE] [--no-installation]] (the web build's folder, its templates written first)".to_owned(),
-            ),
-        },
         "templates-site" => match std::env::args().nth(2) {
             Some(out) => templates_site(std::path::Path::new(&out)),
             None => Err("usage: cargo xtask templates-site OUT (the web build's folder)".to_owned()),
@@ -95,7 +82,7 @@ fn main() -> ExitCode {
             None => Err("usage: cargo xtask version-worker DIR (a Trunk build's folder; Trunk's hooks set TRUNK_STAGING_DIR)".to_owned()),
         },
         _ => Err(
-            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | tree-site OUT [--bundle[=ARCHIVE] [--no-installation]] | version-worker [DIR]"
+            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | version-worker [DIR]"
                 .to_owned(),
         ),
     };

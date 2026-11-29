@@ -10,8 +10,15 @@
 //! pass, pdf}`, `{type: "done", id, code, output, pdf?, synctex?, seconds}` or `{type: "done",
 //! id, error}`; `{type: "preparing", stage}` as the warm-up goes ([`Stage::code`]) and
 //! `{type: "prepared"}` once it ended, however it did.
+//!
+//! The warm-up has two steps ([`crate::warm_up::FORMATS`]): the first when the editor starts
+//! ([`WebWorker::warm_up`]), which a build started meanwhile waits for; the second once the editor
+//! is idle ([`WebWorker::warm_up_when_idle`]). A build or export asked for during the second
+//! stops it: the worker is in the middle of a run of retex's module, which nothing interrupts, so
+//! it is ended (`terminate`) and a new one started for the build. What the second step had
+//! downloaded and not yet kept is lost with it; it starts again at the next idle moment.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -64,7 +71,26 @@ pub struct WebWorker {
     /// What the warm-up does, from when it was sent until it ended (set as its messages arrive):
     /// a build started meanwhile waits for it.
     preparing: Rc<RefCell<Option<Stage>>>,
+    /// The warm-up steps sent and not ended yet (`prepared` counts one down).
+    prepares: Rc<Cell<u32>>,
+    /// When the worker last had nothing to do (a build, an export or a warm-up step ended:
+    /// `Date.now()`).
+    quiet_since: Rc<Cell<f64>>,
+    /// The warm-up's second step.
+    second: Second,
+    /// The package server of the first step, for the second.
+    packages: crate::packages::PackageServer,
+    /// The worker's script, to start another.
+    url: String,
     _onmessage: Option<Closure<dyn FnMut(MessageEvent)>>,
+}
+
+/// Where the warm-up's second step is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Second {
+    NotYet,
+    Running,
+    Done,
 }
 
 impl WebWorker {
@@ -72,13 +98,19 @@ impl WebWorker {
     pub fn new(url: &str) -> WebWorker {
         let inbox: Rc<RefCell<VecDeque<JsValue>>> = Rc::default();
         let preparing: Rc<RefCell<Option<Stage>>> = Rc::default();
-        let (sink, stage) = (inbox.clone(), preparing.clone());
+        let prepares: Rc<Cell<u32>> = Rc::default();
+        let quiet_since = Rc::new(Cell::new(js_sys::Date::now()));
+        let (sink, stage, steps, quiet) = (inbox.clone(), preparing.clone(), prepares.clone(), quiet_since.clone());
         let onmessage = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
             let msg = e.data();
             // The warm-up's stages, as they come, for the status bar; the rest waits for a poll.
             match get(&msg, "type").as_string().as_deref() {
                 Some("preparing") => *stage.borrow_mut() = Some(Stage::parse(&get(&msg, "stage").as_string().unwrap_or_default())),
-                Some("prepared") => *stage.borrow_mut() = None,
+                Some("prepared") => {
+                    *stage.borrow_mut() = None;
+                    steps.set(steps.get().saturating_sub(1));
+                    quiet.set(js_sys::Date::now());
+                }
                 Some("crash") => {
                     *stage.borrow_mut() = None;
                     sink.borrow_mut().push_back(msg);
@@ -110,6 +142,11 @@ impl WebWorker {
             next_export: 0.0,
             crashed: None,
             preparing,
+            prepares,
+            quiet_since,
+            second: Second::NotYet,
+            packages: crate::packages::PackageServer::default(),
+            url: url.to_owned(),
             _onmessage: Some(onmessage),
         }
     }
@@ -131,18 +168,95 @@ impl WebWorker {
         }
     }
 
-    /// Has the engine prepare itself now, before the first build ([`crate::warm_up`]), with
-    /// `packages` as a build's: the worker's first message. A build started before it ends waits
-    /// for it. What it does shows in the status bar ([`WebWorker::preparing`]); a failure is only
-    /// logged.
-    pub fn warm_up(&mut self, packages: &crate::packages::PackageServer) {
-        let msg = Object::new();
-        let _ = Reflect::set(&msg, &"type".into(), &"prepare".into());
-        let _ = Reflect::set(&msg, &"packages".into(), &String::from(packages.clone()).into());
+    /// Has the engine prepare itself now, before the first build ([`crate::warm_up`]): the
+    /// first of `formats`, with `packages` as a build's: the worker's first message. A build
+    /// started before it ends waits for it. What it does shows in the status bar
+    /// ([`WebWorker::preparing`]); a failure is only logged.
+    pub fn warm_up(&mut self, packages: &crate::packages::PackageServer, formats: &[&str]) {
+        self.packages = packages.clone();
         if self.worker.is_some() {
             *self.preparing.borrow_mut() = Some(Stage::Starting);
         }
+        self.prepare(&formats[..formats.len().min(1)]);
+    }
+
+    /// The warm-up's second step, `formats` (those the worker's cache lacks are made, in this
+    /// order), when it is due: the first step ended, nothing builds or waits, the engine has been
+    /// quiet and the project unedited (`edited_secs`: since the last edit) for a while, and the
+    /// browser does not save data ([`crate::warm_up::second_step_due`]). It says its stages as the
+    /// first; a build or an export asked for meanwhile stops it ([`WebWorker::submit`]). True when
+    /// it started.
+    pub fn warm_up_when_idle(&mut self, formats: &[&str], edited_secs: Option<f64>) -> bool {
+        self.settle();
+        if self.second != Second::NotYet || self.prepares.get() > 0 || self.worker.is_none() || !self.ready {
+            return false;
+        }
+        let busy = self.running.is_some() || self.waiting.is_some() || self.export.is_some();
+        let quiet = (js_sys::Date::now() - self.quiet_since.get()) / 1000.0;
+        if !crate::warm_up::second_step_due(busy, quiet, edited_secs, save_data()) {
+            return false;
+        }
+        log::info!("warm-up: the second step ({})", formats.join(", "));
+        self.second = Second::Running;
+        self.prepare(formats);
+        true
+    }
+
+    /// Whether the warm-up's second step has not ended yet (the editor checks again while it
+    /// waits for an idle moment).
+    pub fn warm_up_pending(&mut self) -> bool {
+        self.settle();
+        self.worker.is_some() && self.second != Second::Done
+    }
+
+    /// Sends a warm-up step for `formats`.
+    fn prepare(&mut self, formats: &[&str]) {
+        let msg = Object::new();
+        let _ = Reflect::set(&msg, &"type".into(), &"prepare".into());
+        let _ = Reflect::set(&msg, &"packages".into(), &String::from(self.packages.clone()).into());
+        let list: Array = formats.iter().map(|f| JsValue::from(*f)).collect();
+        let _ = Reflect::set(&msg, &"formats".into(), &list.into());
+        if self.worker.is_some() {
+            self.prepares.set(self.prepares.get() + 1);
+        }
         self.send(msg.into());
+    }
+
+    /// The second step ended once the worker said so for every step sent.
+    fn settle(&mut self) {
+        if self.second == Second::Running && self.prepares.get() == 0 {
+            self.second = Second::Done;
+        }
+    }
+
+    /// Before a build or an export: a second warm-up step that runs is stopped, with its worker
+    /// (its run of retex's module cannot be interrupted); a new worker takes the build, and the
+    /// step starts again at the next idle moment. The new worker restores what earlier visits and
+    /// the first step kept; what the stopped step downloaded since is lost.
+    fn stop_second_step(&mut self) {
+        self.settle();
+        if self.second != Second::Running {
+            return;
+        }
+        log::info!("warm-up: the second step stopped for a build");
+        if let Some(worker) = self.worker.take() {
+            worker.terminate();
+        }
+        self.second = Second::NotYet;
+        self.prepares.set(0);
+        *self.preparing.borrow_mut() = None;
+        self.ready = false;
+        self.unsent.clear();
+        self.inbox.borrow_mut().clear();
+        match Worker::new(&self.url) {
+            Ok(w) => {
+                if let Some(onmessage) = &self._onmessage {
+                    w.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
+                }
+                self.worker = Some(w);
+            }
+            Err(e) => self.error = Some(format!("The typesetting engine could not start in this browser ({e:?}).")),
+        }
     }
 
     /// What the warm-up is doing, while it runs.
@@ -157,6 +271,7 @@ impl WebWorker {
     }
 
     fn start(&mut self, job: Job) {
+        self.stop_second_step();
         let dir = main_dir(&job);
         let msg = message("build", job.id as f64, &job);
         self.send(msg.into());
@@ -186,6 +301,7 @@ impl WebWorker {
         if self.export.is_some() {
             return Err("An export is already running.".to_owned());
         }
+        self.stop_second_step();
         // Ids of their own, apart from the builds' (which count up from 1).
         self.next_export -= 1.0;
         let msg = message("export", self.next_export, job);
@@ -212,6 +328,7 @@ impl WebWorker {
             Some((_, outcome @ Some(_))) => {
                 let outcome = outcome.take();
                 self.export = None;
+                self.quiet_since.set(js_sys::Date::now());
                 outcome
             }
             _ => None,
@@ -405,6 +522,7 @@ impl WebWorker {
     /// A finished outcome, without blocking.
     pub fn poll(&mut self) -> Option<Outcome> {
         let outcome = self.receive()?;
+        self.quiet_since.set(js_sys::Date::now());
         self.running = None;
         self.sources = None;
         self.draft = None;
@@ -413,6 +531,13 @@ impl WebWorker {
         }
         Some(outcome)
     }
+}
+
+/// Whether the browser was asked to use less data (`navigator.connection.saveData`, where the
+/// browser has it).
+fn save_data() -> bool {
+    let navigator = get(&js_sys::global(), "navigator");
+    get(&get(&navigator, "connection"), "saveData").as_bool().unwrap_or(false)
 }
 
 /// A build the engine could not run to its end: the reason, as an error.

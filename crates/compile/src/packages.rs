@@ -153,6 +153,12 @@ pub fn kept_snapshot(repository: &str) -> Option<&str> {
     is_snapshot(snapshot).then_some(snapshot)
 }
 
+/// The TeX Live year retex's module makes its own tree for, as its `--version` says it (`TeX Live
+/// 2026: /cache/texlive/2026 (no TeX Live installed: retex's own tree)`): the first year named.
+pub fn module_year(version: &str) -> Option<u16> {
+    version.split("TeX Live ").skip(1).find_map(|rest| rest.get(..4).filter(|y| y.bytes().all(|b| b.is_ascii_digit()))?.parse().ok())
+}
+
 /// Where retex keeps the database's repository, for TeX Live `year`, under its cache `/cache`.
 pub fn kept_repository_path(year: u16) -> String {
     format!("/cache/texlive/{year}/tlpdb/repository")
@@ -204,7 +210,7 @@ enum Refusal {
 #[derive(Debug, Default)]
 pub struct Downloads {
     server: PackageServer,
-    /// The TeX Live year of the tree (`seed/version.txt`); downloads are off without one.
+    /// The TeX Live year of retex's tree ([`module_year`]); downloads are off without one.
     year: Option<u16>,
     /// The snapshot `current` named in this visit.
     current: Option<String>,
@@ -432,6 +438,15 @@ mod tests {
     use super::*;
 
     const ARCHIVE: &str = "/tlnet/20261126/archive/epigraph.tar.xz";
+
+    #[test]
+    fn the_module_s_year_is_read_from_its_version() {
+        let own = "retex 2.6.3 (LuaTeX 1.22 compatible)\nTeX Live 2026: /cache/texlive/2026 (no TeX Live installed: retex's own tree)\n";
+        assert_eq!(module_year(own), Some(2026));
+        let made = "retex 2.6.3 (TeX Live 2027, LaTeX 2027-06-01; LuaTeX 1.22 compatible)\nTeX Live 2027: /cache/texlive/2027 (…)\n";
+        assert_eq!(module_year(made), Some(2027));
+        assert_eq!(module_year("retex 2.6.3\npackage downloads: ask (TeX Live unknown)\n"), None);
+    }
 
     /// Downloads from a server at `base` for TeX Live 2026, its snapshot known.
     fn downloads(base: &str) -> Downloads {

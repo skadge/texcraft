@@ -1084,6 +1084,7 @@ impl App {
         self.view.progress = self.session.progress();
         self.view.draft = self.session.draft_pdf().cloned();
         self.auto_compile(ctx);
+        self.warm_up_when_idle(ctx);
         // Vim's own Ctrl keys go to the editor before the window's shortcuts see them.
         editor::claim_keys(self, ctx);
         conflicts::claim_keys(self, ctx);
@@ -1282,6 +1283,22 @@ impl App {
                 self.region_area(Region::Preview, preview.response.rect);
             }
         }
+    }
+
+    /// The browser's warm-up, its second step once the editor is idle (no build, no edit for a
+    /// while: [`texcraft_engine::warm_up::second_step_due`]); checked again each second until it
+    /// ended, since an idle editor draws no frames.
+    fn warm_up_when_idle(&mut self, ctx: &egui::Context) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let now = ctx.input(|i| i.time);
+            let edited = self.view.last_edit.map(|t| now - t);
+            if self.session.warm_up_when_idle(edited) {
+                ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = ctx;
     }
 
     fn auto_compile(&mut self, ctx: &egui::Context) {

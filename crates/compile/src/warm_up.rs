@@ -1,41 +1,130 @@
 //! The engine's warm-up: the LaTeX format made before the user's first build, so that it takes the
 //! time of a later one. On the desktop, retex's `Retex::prepare` on a thread
-//! ([`crate::prepare_in_background`]); in the browser, the engine's worker runs retex's module once
-//! when it starts ([`crate::web_engine`]), on a short document as `Retex::prepare` does, unless
-//! the engine's cache already keeps the format. (Not as `retex prepare`, which retex 2.6.3's module
-//! cannot run: it builds through retex's embedding interface, which changes the current folder and
-//! starts a thread, neither of which WASI has.) Either says what it is doing ([`Stage`], through [`Preparing`] on the desktop),
+//! ([`crate::prepare_in_background`]); in the browser, the engine's worker runs retex's module as
+//! `retex prepare` for each format its cache lacks (retex 2.7.0 runs it under WASI), then on a
+//! short document that loads the article template's packages ([`runs`], [`crate::web_engine`]).
+//! Either says what it is doing ([`Stage`], through [`Preparing`] on the desktop),
 //! which the status bar shows while it runs; a failure is only logged.
 
 use std::sync::{Arc, Mutex};
 
-/// The formats the warm-up makes, by retex's name: lualatex's only, which an article built as
-/// Auto uses. pdflatex's takes several times longer to make, and the worker runs one thing at a
-/// time: a build started meanwhile would wait for it.
-pub const FORMATS: [&str; 1] = ["lualatex"];
+/// The formats the warm-up makes, by retex's name: lualatex's, which an article built as Auto
+/// uses, then pdflatex's. In the browser, in two steps: the first when the page opens (a build
+/// started meanwhile waits for it), the second only once the editor is idle ([`second_step_due`]),
+/// stopped when a build is asked for; a project for pdfLaTeX has its format first ([`order`]).
+pub const FORMATS: [&str; 2] = ["lualatex", "pdflatex"];
+
+/// How long the browser's editor is idle (no build running or waiting, no edit) before the
+/// warm-up's second step starts, in seconds.
+pub const IDLE_SECS: f64 = 10.0;
+
+/// The warm-up's formats in the order they are made: pdflatex's first for a project whose main
+/// document is for pdfLaTeX (`pdflatex_first`), else lualatex's.
+pub fn order(pdflatex_first: bool) -> [&'static str; 2] {
+    if pdflatex_first { ["pdflatex", "lualatex"] } else { FORMATS }
+}
+
+/// Whether the browser's warm-up may take its second step now: nothing is building or waiting
+/// (`busy`), the engine has had nothing to do for [`IDLE_SECS`] (`quiet_secs`: since the last
+/// build or warm-up step ended), the project was not edited in that time (`edited_secs`: since the
+/// last edit, `None` without one), and the browser was not asked to save data (`save_data`:
+/// `navigator.connection.saveData`).
+pub fn second_step_due(busy: bool, quiet_secs: f64, edited_secs: Option<f64>, save_data: bool) -> bool {
+    !busy && !save_data && quiet_secs >= IDLE_SECS && edited_secs.is_none_or(|s| s >= IDLE_SECS)
+}
+
+/// The TeX Live packages the warm-up's run of `format` installs (the format, then [`DOCUMENT`]),
+/// which the browser's engine downloads before the run so that it does not stop and start again
+/// for each: as retex 2.6.3 asked for them over TeX Live 2026 (2026-11-29). A package a later
+/// TeX Live no longer needs costs a download; one it needs and this list lacks, a stop.
+pub fn packages(format: &str) -> Vec<&'static str> {
+    let own: &[&str] = match format {
+        "lualatex" => &["lua-uni-algos", "luaotfload"],
+        "pdflatex" => &[],
+        _ => return Vec::new(),
+    };
+    [COMMON_PACKAGES, own].concat()
+}
+
+/// The packages of [`packages`] that both formats' runs install.
+const COMMON_PACKAGES: &[&str] = &[
+    "kpathsea",
+    "hyphen-base",
+    "tex-ini-files",
+    "latex",
+    "unicode-data",
+    "l3kernel",
+    "lm",
+    "cm",
+    "latex-fonts",
+    "atveryend",
+    "atbegshi",
+    "knuth-lib",
+    "babel",
+    "pdftex",
+    "firstaid",
+    // The article template's packages, and what they load.
+    "geometry",
+    "graphics",
+    "iftex",
+    "amsmath",
+    "graphics-cfg",
+    "graphics-def",
+    "booktabs",
+    "hyperref",
+    "kvsetkeys",
+    "kvdefinekeys",
+    "pdfescape",
+    "ltxcmds",
+    "pdftexcmds",
+    "infwarerr",
+    "hycolor",
+    "nameref",
+    "refcount",
+    "gettitlestring",
+    "kvoptions",
+    "etoolbox",
+    "stringenc",
+    "intcalc",
+    "url",
+    "bitset",
+    "bigintcalc",
+    "rerunfilecheck",
+    "uniquecounter",
+    "mptopdf",
+    "epstopdf-pkg",
+    "latexconfig",
+    // amsmath's fonts (cmex8), and Computer Modern's Type 1 fonts for pdfLaTeX.
+    "amsfonts",
+];
 
 /// The document the warm-up builds ([`DOCUMENT_NAME`]): `Retex::prepare`'s, which loads LaTeX's
-/// default fonts too.
-pub const DOCUMENT: &str = "\\documentclass{article}\\begin{document}x\\end{document}\n";
+/// default fonts too, with the packages of TeXCraft's article template and a formula (amsmath's
+/// fonts, from amsfonts), so that the browser's engine, which downloads every package a document
+/// needs, has them before a first build.
+pub const DOCUMENT: &str = "\\documentclass{article}\\usepackage{geometry,amsmath,graphicx,booktabs,hyperref}\\begin{document}x $x$\\end{document}\n";
 /// Its file name.
 pub const DOCUMENT_NAME: &str = "warm-up.tex";
 
-/// The warm-up's runs of retex's module: for each format of [`FORMATS`] that the engine's cache
-/// (`cached`: the paths of its files) lacks, its name and the command line that builds
-/// [`DOCUMENT`] once with it (making the format first). None when the cache keeps them all.
-pub fn runs<'a>(cached: impl IntoIterator<Item = &'a str>) -> Vec<(&'static str, Vec<String>)> {
+/// The warm-up's runs of retex's module: for each of `formats` (retex's names, of [`FORMATS`])
+/// that the engine's cache (`cached`: the paths of its files) lacks, its name with two command
+/// lines: `retex prepare` for it, then one that builds [`DOCUMENT`] once with it, so that the
+/// packages of the article template are there too. None when the cache keeps them all.
+pub fn runs<'a>(formats: &[&'static str], cached: impl IntoIterator<Item = &'a str>) -> Vec<(&'static str, Vec<String>)> {
     let names: Vec<&str> = cached.into_iter().filter_map(|p| p.rsplit('/').next()).collect();
-    FORMATS
-        .into_iter()
-        .filter(|f| !names.contains(&format!("{f}.fmt").as_str()))
-        .map(|f| {
-            let mut args: Vec<String> = ["retex", "--color=never", "--message-format=json", "--passes=1"].map(str::to_owned).into();
+    formats
+        .iter()
+        .copied()
+        .filter(|f| FORMATS.contains(f) && !names.contains(&format!("{f}.fmt").as_str()))
+        .flat_map(|f| {
+            let prepare: Vec<String> = ["retex", "prepare", &format!("--{f}")].map(str::to_owned).into();
+            let mut build: Vec<String> = ["retex", "--color=never", "--message-format=json", "--passes=1"].map(str::to_owned).into();
             // lualatex's is Auto's for an article.
             if f == "pdflatex" {
-                args.push("--compat=pdflatex".to_owned());
+                build.push("--compat=pdflatex".to_owned());
             }
-            args.push(DOCUMENT_NAME.to_owned());
-            (f, args)
+            build.push(DOCUMENT_NAME.to_owned());
+            [(f, prepare), (f, build)]
         })
         .collect()
 }
@@ -129,13 +218,29 @@ mod tests {
     #[test]
     fn a_cache_without_the_format_is_warmed_up_and_one_with_it_is_not() {
         let empty: [&str; 0] = [];
-        let fresh = runs(empty);
-        assert!(!fresh.is_empty() && fresh.iter().all(|(_, args)| args.iter().any(|a| a == DOCUMENT_NAME)));
+        let fresh = runs(&["lualatex"], empty);
+        assert!(fresh.first().is_some_and(|(_, args)| args[1] == "prepare"), "retex prepare first");
+        assert!(fresh.last().is_some_and(|(_, args)| args.iter().any(|a| a == DOCUMENT_NAME)), "then the document");
         // The format's key alone, or the indexes, are not the format.
         let partial = ["/cache/lualatex.fmt.key", "/cache/kpse/ls-R"];
-        assert_eq!(runs(partial), fresh);
+        assert_eq!(runs(&["lualatex"], partial), fresh);
         let kept = ["/cache/kpse/ls-R", "/cache/lualatex.fmt", "/cache/lualatex.fmt.key"];
-        assert!(runs(kept).is_empty());
+        assert!(runs(&["lualatex"], kept).is_empty());
+        // The second step asks for both: only the one not kept runs, as pdflatex.
+        let second = runs(&order(false), kept);
+        assert!(second.iter().all(|(f, _)| *f == "pdflatex"));
+        assert!(second.iter().all(|(_, args)| args.iter().any(|a| a == "--pdflatex" || a == "--compat=pdflatex")));
+    }
+
+    #[test]
+    fn the_second_step_waits_for_an_idle_editor() {
+        let quiet = IDLE_SECS + 1.0;
+        assert!(second_step_due(false, quiet, None, false));
+        assert!(second_step_due(false, quiet, Some(quiet), false));
+        assert!(!second_step_due(true, quiet, None, false), "a build runs or waits");
+        assert!(!second_step_due(false, IDLE_SECS / 2.0, None, false), "a build just ended");
+        assert!(!second_step_due(false, quiet, Some(IDLE_SECS / 2.0), false), "an edit just now");
+        assert!(!second_step_due(false, quiet, None, true), "the browser saves data");
     }
 
     #[test]
