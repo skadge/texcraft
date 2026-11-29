@@ -1,0 +1,137 @@
+//! A presentation's slides in the formatted view: cards of one size, New Slide, and moving a
+//! slide by its handle (dragged, or from the keyboard).
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use serde_json::json;
+use texcraft_compile::Unavailable;
+use texcraft_engine::Session;
+use texcraft_engine::project::ProjectPath;
+use texcraft_ui_egui::App;
+use texcraft_ui_egui::prefs::Prefs;
+
+const TALK: &str = "\\documentclass[aspectratio=169]{beamer}\n\\begin{document}\n\n\\begin{frame}{Alpha}\nOne line.\n\\end{frame}\n\n\\begin{frame}{Beta}\n\\begin{itemize}\n\\item First.\n\\item Second.\n\\item Third.\n\\end{itemize}\n\\end{frame}\n\n\\section{Later}\n\n\\begin{frame}{Gamma}\nLast.\n\\end{frame}\n\n\\end{document}\n";
+
+fn text(h: &mut Harness<'_, App>) -> String {
+    let path = ProjectPath::new("main.tex").ok();
+    path.and_then(|p| h.state_mut().session().project().text(&p).ok().map(str::to_owned)).unwrap_or_default()
+}
+
+/// The frames' titles in the order of the text.
+fn order(text: &str) -> Vec<String> {
+    text.lines().filter_map(|l| l.strip_prefix("\\begin{frame}{").map(|r| r.trim_end_matches('}').to_owned())).collect()
+}
+
+fn formatted(text: &str) -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run();
+    h
+}
+
+fn handle(h: &Harness<'_, App>, name: &str) -> egui::Rect {
+    h.get_by_role_and_label(egui::accesskit::Role::Button, name).rect()
+}
+
+fn undo_all(h: &mut Harness<'_, App>, original: &str) {
+    for _ in 0..6 {
+        if text(h) == original {
+            break;
+        }
+        texcraft_ui_egui::ui_cmd::run(h.state_mut(), "edit.undo");
+        h.run();
+    }
+}
+
+#[test]
+fn every_card_is_as_tall_whatever_it_holds_and_a_long_one_says_so() {
+    let long: String = (0..40).map(|i| format!("Line {i}.\n\n")).collect();
+    let deck = format!(
+        "\\documentclass[aspectratio=169]{{beamer}}\n\\begin{{document}}\n\\begin{{frame}}{{A}}\nOne line.\n\\end{{frame}}\n\\begin{{frame}}{{B}}\n\\begin{{itemize}}\n\\item First.\n\\item Second.\n\\item Third.\n\\end{{itemize}}\n\\end{{frame}}\n\\begin{{frame}}{{C}}\nShort.\n\\end{{frame}}\n\\begin{{frame}}{{D}}\n{long}\\end{{frame}}\n\\end{{document}}\n"
+    );
+    let h = formatted(&deck);
+    let [a, b, c, d] = ["Slide 1: A", "Slide 2: B", "Slide 3: C", "Slide 4: D"].map(|n| handle(&h, n));
+    // One line of text and a list of three take cards of the same height, about a 16:9 slide's.
+    let (first, second) = (b.top() - a.top(), c.top() - b.top());
+    assert!((first - second).abs() < 1.0, "the cards differ: {first} and {second}");
+    let slide = a.width() * 9.0 / 16.0;
+    assert!(first > slide && first < slide * 1.5, "a card is not as tall as a 16:9 slide: {first} for {slide}");
+    // The long one grows rather than cut its text, and says it is longer than a slide.
+    assert_eq!(h.query_all_by_label("Longer than the slide").count(), 1);
+    let last = h.get_by_label("Line 39.").rect();
+    assert!(last.bottom() - d.top() > first * 1.5, "the long card did not grow");
+}
+
+#[test]
+fn new_slide_adds_one_with_the_caret_in_its_title_and_undo_takes_it_away() {
+    let mut h = formatted(TALK);
+    // Under the last slide, it is always there.
+    h.get_by_label("New Slide after slide 3").click();
+    h.run();
+    assert_eq!(order(&text(&mut h)), ["Alpha", "Beta", "Gamma", ""]);
+    h.get_by_label("main.tex formatted").type_text("Fresh");
+    h.run();
+    assert_eq!(order(&text(&mut h)), ["Alpha", "Beta", "Gamma", "Fresh"]);
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, "Slide 4: Fresh").is_some());
+    undo_all(&mut h, TALK);
+    assert_eq!(text(&mut h), TALK);
+}
+
+#[test]
+fn alt_down_moves_the_slide_at_the_caret_and_undo_puts_it_back() {
+    let mut h = formatted(TALK);
+    // The caret into the first slide's title, by its handle.
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 1: Alpha").click();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    h.run();
+    assert_eq!(order(&text(&mut h)), ["Beta", "Alpha", "Gamma"]);
+    // Down again, then over the section's heading: the slide changes section.
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowDown);
+    h.run();
+    let now = text(&mut h);
+    assert!(now.find("\\section{Later}") < now.find("{Alpha}"), "{now}");
+    assert!(h.query_by_label_contains("now slide").is_some(), "the move was not announced");
+    undo_all(&mut h, TALK);
+    assert_eq!(text(&mut h), TALK);
+}
+
+#[test]
+fn the_keyboard_on_a_handle_moves_that_slide_and_stays_on_it() {
+    let mut h = formatted(TALK);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 3: Gamma").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    h.run();
+    assert_eq!(order(&text(&mut h)), ["Alpha", "Gamma", "Beta"]);
+    assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 2: Gamma").is_focused(), "the keyboard left the moved slide's handle");
+}
+
+#[test]
+fn a_slide_dragged_by_its_handle_drops_where_the_line_shows() {
+    let mut h = formatted(TALK);
+    let from = handle(&h, "Slide 3: Gamma").center();
+    let to = handle(&h, "Slide 1: Alpha").top() - 10.0;
+    h.event(egui::Event::PointerMoved(from));
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for i in 1..=10 {
+        let y = from.y + (to - from.y) * i as f32 / 10.0;
+        h.event(egui::Event::PointerMoved(egui::pos2(from.x, y)));
+        h.step();
+    }
+    let at = egui::pos2(from.x, to);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.run();
+    assert_eq!(order(&text(&mut h)), ["Gamma", "Alpha", "Beta"]);
+    undo_all(&mut h, TALK);
+    assert_eq!(text(&mut h), TALK);
+}

@@ -1576,6 +1576,22 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
                 chosen = Some((id, serde_json::json!({})));
             }
         }
+        // In a slide: its commands.
+        let units = texcraft_latex::slides::units(f.text);
+        if let Some(k) = texcraft_latex::slides::frame_at(&units, caret_byte(app)) {
+            ui.separator();
+            for (id, label, can) in [
+                ("edit.new_slide", tl!("New Slide"), true),
+                ("edit.move_slide_up", tl!("Move Slide Up"), k > 0),
+                ("edit.move_slide_down", tl!("Move Slide Down"), k + 1 < units.len()),
+            ] {
+                let enabled = if can { Ok(()) } else { Err(tl!("The slide is at that end already.").to_owned()) };
+                let item = crate::top_bar::item_response(ui, &t, crate::top_bar::icon_for(id), label, app.keys.shortcut_text(id), enabled);
+                if item.clicked() && can {
+                    chosen = Some((id, serde_json::json!({})));
+                }
+            }
+        }
         if chosen.is_some() {
             ui.close();
         }

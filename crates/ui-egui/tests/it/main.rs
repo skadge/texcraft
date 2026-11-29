@@ -69,6 +69,7 @@ mod review;
 mod search;
 mod settings;
 mod shortcuts;
+mod slides;
 mod source_toolbar;
 mod start_page;
 mod suggest;

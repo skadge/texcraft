@@ -38,6 +38,10 @@ pub(crate) use table::CellAt;
 #[path = "formatted_figure.rs"]
 mod fig;
 
+#[path = "formatted_slide.rs"]
+mod slide;
+pub(crate) use slide::{command as slide_command, enabled as slide_enabled, shown as slides_shown};
+
 #[path = "formatted_source.rs"]
 pub(crate) mod in_place;
 use in_place::{Anchor, Atom, InPlace, What};
@@ -52,6 +56,9 @@ struct Cache {
     summary: String,
     /// What the main file declares (theorems, macros, names), which the blocks were made with.
     declared: Arc<Declared>,
+    /// The top-level blocks, for the slides' handles, and the slides' width over their height.
+    units: Arc<Vec<texcraft_latex::slides::Unit>>,
+    ratio: f32,
 }
 
 /// A file `\input` or `\include` reads, shown in its place: its path, text and view, or why it
@@ -140,6 +147,11 @@ pub(crate) struct Formatted {
     scroll_set: Option<f32>,
     /// The new formula dialog.
     pub new_formula: Option<in_place::NewFormula>,
+    /// The first byte of the slide whose handle had the keyboard last frame: the slide commands
+    /// act on it.
+    pub slide_focus: Option<usize>,
+    /// The first byte of the slide whose handle takes the keyboard next frame.
+    pub focus_handle: Option<usize>,
 }
 
 /// Typeset formulas as textures, by their batch's PDF, page and pixels per point; those not drawn
@@ -364,6 +376,8 @@ struct Cx<'a> {
     select: Option<(Range<usize>, usize)>,
     /// Out: an included file's Edit Here was pressed.
     edit_included: Option<ProjectPath>,
+    /// The slides' units and shape, and what their cards report.
+    slides: slide::Slides<'a>,
 }
 
 /// A line of text as drawn: what its characters stand for, its layout and where it is, the slot
@@ -428,10 +442,19 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
             _ => String::new(),
         };
         let declared = Arc::clone(&numbered.declared);
-        app.editor.formatted.cache = Some(Cache { path: path.clone(), revision: version, text, blocks, summary, declared });
+        let units = Arc::new(texcraft_latex::slides::units_of(&text, &blocks));
+        // The slides' shape is the main document's class's.
+        let project = app.session.project();
+        let main = project.main().and_then(|m| project.text(m).ok());
+        let ratio =
+            texcraft_latex::slides::aspect_ratio(main.unwrap_or(&text)).or_else(|| texcraft_latex::slides::aspect_ratio(&text)).unwrap_or(16.0 / 9.0);
+        app.editor.formatted.cache = Some(Cache { path: path.clone(), revision: version, text, blocks, summary, declared, units, ratio });
     }
     let Some(cache) = app.editor.formatted.cache.as_ref() else { return };
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
+    let (units, ratio) = (Arc::clone(&cache.units), cache.ratio);
+    let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down"].map(|id| app.keys.shortcut_text(id));
+    let focus_handle = app.editor.formatted.focus_handle.take();
     let ctx = ui.ctx().clone();
     let doc_id = text_id(path);
     let focused = ctx.memory(|m| m.has_focus(doc_id));
@@ -527,6 +550,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         open: None,
         select: None,
         edit_included: None,
+        slides: slide::Slides { units: units.as_slice(), ratio, focus_handle, shortcuts, ..slide::Slides::default() },
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
@@ -550,6 +574,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
                     ui.add_space(t.reading_size);
                 }
                 draw_blocks(ui, &mut cx, &blocks, 0);
+                slide::drop_zone(ui, &mut cx);
                 // A text with nothing to type in (everything deleted, or only what is shown as
                 // source): a line for the caret, so that typing has a place and the keyboard
                 // stays.
@@ -602,6 +627,8 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let follow = cx.follow.take();
     let (close_in_place, open, select) = (cx.close_in_place, cx.open.take(), cx.select.take());
     let edit_included = cx.edit_included.take();
+    let slide_action = cx.slides.action.take();
+    app.editor.formatted.slide_focus = cx.slides.handle_focus;
     app.region(crate::Region::Editor, if lines.is_empty() { first.unwrap_or(doc_id) } else { doc_id });
     // Escape on a table's toolbar gives the keyboard back to the cell.
     let e = &mut app.editor.formatted.editing;
@@ -650,6 +677,9 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     if let Some(Jump(byte)) = jump {
         to_source(app, ui, path, &text, byte);
+    }
+    if let Some(action) = slide_action {
+        slide::act(app, path, &text, action);
     }
 }
 
@@ -996,6 +1026,11 @@ fn draw_blocks(ui: &mut egui::Ui, cx: &mut Cx<'_>, blocks: &[Block], depth: usiz
         }
         let top = ui.cursor().top();
         draw_block(ui, cx, block, depth);
+        if cx.within.is_empty()
+            && let Some(u) = cx.slides.units.iter().position(|u| u.range.start == block.range.start)
+        {
+            cx.slides.drawn.push((u, Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top().max(top + 1.0))));
+        }
         if let Some(target) = cx.scroll_to
             && block.range.end > target
         {
@@ -2416,35 +2451,6 @@ fn aligned(ui: &mut egui::Ui, cx: &mut Cx<'_>, blocks: &[Block], depth: usize, a
     cx.align = outer;
 }
 
-/// A beamer frame as a slide: a card with its title as a heading (its subtitle under it), or
-/// "Slide" when it has none, and its content as text.
-fn frame(ui: &mut egui::Ui, cx: &mut Cx<'_>, titles: &[Field], blocks: &[Block], (depth, align): (usize, Align)) {
-    let t = cx.t;
-    let card = egui::Frame::new().stroke(Stroke::new(1.0, t.control_border)).corner_radius(t.corner_large()).inner_margin(egui::Margin::same(16));
-    card.show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        let size = t.heading_sizes.get(3).copied().unwrap_or(t.reading_size);
-        let title = titles.first().and_then(|f| field(ui, cx, f, (size, true, t.text, egui::Role::Heading)));
-        match title {
-            Some(r) => {
-                let _ = ui.ctx().accesskit_node_builder(r.id, |node| node.set_level(3));
-            }
-            None => {
-                let word = egui::RichText::new(tl!("Slide").to_uppercase())
-                    .font(FontId::new(t.small_size, crate::fonts::semibold()))
-                    .extra_letter_spacing(1.2)
-                    .color(t.text_muted);
-                ui.label(word);
-            }
-        }
-        if let Some(sub) = titles.get(1) {
-            let _ = field(ui, cx, sub, (t.reading_size, false, t.text_muted, egui::Role::Paragraph));
-        }
-        ui.add_space(t.reading_size * 0.5);
-        aligned(ui, cx, blocks, depth, align);
-    });
-}
-
 /// A beamer block: its title in bold over its content, in a tinted box (an alert block's
 /// outlined in the error colour, an example block's in the success colour).
 fn slide_block(ui: &mut egui::Ui, cx: &mut Cx<'_>, name: &str, titles: &[Field], blocks: &[Block], depth: usize) {
@@ -2473,7 +2479,7 @@ fn container(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (name, ti
     let t = cx.t;
     let align = if texcraft_latex::view::centred(cx.text, range) { Align::Center } else { Align::Min };
     match name {
-        "frame" => frame(ui, cx, titles, blocks, (depth, align)),
+        "frame" => slide::card(ui, cx, range, titles, blocks, (depth, align)),
         "block" | "alertblock" | "exampleblock" => slide_block(ui, cx, name, titles, blocks, depth),
         // A slide's columns, one after the other in reading order.
         "columns" | "column" => draw_blocks(ui, cx, blocks, depth),
@@ -2819,6 +2825,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 open: None,
                 select: None,
                 edit_included: None,
+                slides: slide::Slides { ratio: cx.slides.ratio, ..slide::Slides::default() },
             };
             // Without the preamble of a file that has one: it is the main file's that counts.
             let body = match blocks.first() {
