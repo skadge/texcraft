@@ -115,23 +115,20 @@ fn textures_in(h: &Harness<'_, App>, rect: egui::Rect) -> Vec<egui::TextureId> {
 }
 
 #[test]
-fn a_slides_card_shows_a_page_from_inside_while_hovered_or_focused() {
+fn a_slides_card_shows_its_first_page_and_one_from_inside_and_a_papers_card_one_page() {
+    // Two pages one under the other, so that a deck's card is about as tall as a paper's.
     let mut h = gallery();
+    let article = h.get_by_label("Article").rect();
+    let one = textures_in(&h, article);
     h.get_by_label("Presentation templates").click();
     h.run();
     let card = "Dark slides for a talk (beamer, 16:9)";
-    let rect = h.get_by_label(card).rect();
-    let idle = textures_in(&h, rect);
-    assert!(!idle.is_empty(), "the card draws no picture");
+    let slides = h.get_by_label(card).rect();
+    let two = textures_in(&h, slides);
+    assert_eq!(one.len(), 1, "a paper's card draws one page");
+    assert!(two.len() == 2 && two[0] != two[1], "a deck's card draws two different pages: {two:?}");
+    // Nothing changes on hover any more.
     h.get_by_label(card).hover();
     h.run();
-    let hovered = textures_in(&h, rect);
-    assert!(!hovered.is_empty() && hovered != idle, "hovering the card shows the same picture");
-    // The pointer elsewhere, the keyboard on the card: the same as hovering, without a mouse.
-    h.hover_at(egui::pos2(1.0, 1.0));
-    h.run();
-    assert_eq!(textures_in(&h, rect), idle, "the card keeps the page from inside once left");
-    h.get_by_label(card).focus();
-    h.run();
-    assert_eq!(textures_in(&h, rect), hovered, "the card with the keyboard does not show the page from inside");
+    assert_eq!(textures_in(&h, slides), two, "hovering the card changes its picture");
 }

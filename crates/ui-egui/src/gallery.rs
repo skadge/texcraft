@@ -292,12 +292,11 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let kept_ids: Vec<String> =
         Catalog::builtin().map(|c| c.templates().iter().filter(|t| app.template_kept(t)).map(|t| t.id.clone()).collect()).unwrap_or_default();
     let kept = |t: &Template| kept_ids.contains(&t.id);
-    let in_browser = app.session.library().is_some();
     let mut close = false;
     let mut create: Option<String> = None;
     let mut blank = false;
     let narrow = crate::sheet::narrow(ctx, &t);
-    let listing = Listing { templates: &templates, all: &all, kept: &kept, in_browser };
+    let listing = Listing { templates: &templates, all: &all, kept: &kept };
     let modal = crate::sheet::show(ctx, &t, "texcraft-gallery", 866.0, crate::sheet::Leave::Close, |ui| {
         // Four cards and their gaps beside the categories, with no leftover strip.
         if narrow {
@@ -388,7 +387,6 @@ struct Listing<'a> {
     /// Those of every tab, for a search that finds nothing in this one.
     all: &'a [Template],
     kept: &'a dyn Fn(&Template) -> bool,
-    in_browser: bool,
 }
 
 /// The tabs above the categories; on a phone (`short`) with their shorter names. A tab whose
@@ -423,7 +421,7 @@ fn search(app: &mut App, ui: &mut egui::Ui, width: f32) {
 /// The templates of the chosen category that match the search, as cards (in a scrolled area at
 /// most `height` tall, when given), the blank project first.
 fn cards(app: &mut App, ui: &mut egui::Ui, t: &Tokens, listing: &Listing<'_>, blank: &mut bool, height: Option<f32>) {
-    let Listing { templates, all, kept, in_browser } = *listing;
+    let Listing { templates, all, kept } = *listing;
     let (category, _, _) = CATEGORIES.get(app.gallery.category).copied().unwrap_or(("", "", ""));
     let needle = app.gallery.search.to_lowercase();
     let shown: Vec<&Template> = templates.iter().filter(|t| category.is_empty() || t.category == category).filter(|t| matches(t, &needle)).collect();
@@ -438,7 +436,7 @@ fn cards(app: &mut App, ui: &mut egui::Ui, t: &Tokens, listing: &Listing<'_>, bl
             }
             for template in &shown {
                 let selected = app.gallery.selected.as_deref() == Some(template.id.as_str());
-                if card(ui, t, template, selected, kept(template), in_browser, picture_height) {
+                if card(ui, t, template, selected, kept(template), picture_height) {
                     app.gallery.selected = Some(template.id.clone());
                 }
             }
@@ -538,9 +536,9 @@ const CARD_WIDTH: f32 = 168.0;
 const PICTURE_WIDTH: f32 = CARD_WIDTH - 16.0;
 /// The tallest picture: a portrait page (A4 at this height is 127 wide).
 pub(crate) const PICTURE_HEIGHT: f32 = 180.0;
-/// A card's height under its picture: its title, what it is for, who it is from, its licence and
-/// its state.
-const TEXT_HEIGHT: f32 = 164.0;
+/// A card's height under its picture: its title, two lines at most. What it is for, who it is from,
+/// its licence and its state are shown under the cards once it is chosen, and said to screen readers.
+const TEXT_HEIGHT: f32 = 60.0;
 
 /// A card with the tallest picture (the start page's, which mixes pages and slides).
 pub(crate) const CARD: egui::Vec2 = egui::vec2(CARD_WIDTH, 8.0 + PICTURE_HEIGHT + TEXT_HEIGHT);
@@ -554,8 +552,17 @@ fn png_size(bytes: &[u8]) -> Option<(f32, f32)> {
 
 /// The height of `template`'s picture at the card's width (at most [`PICTURE_HEIGHT`]).
 fn natural_height(template: &Template) -> f32 {
-    template.thumbnail().and_then(png_size).map_or(PICTURE_HEIGHT, |(w, h)| (PICTURE_WIDTH * h / w).min(PICTURE_HEIGHT))
+    let page = |bytes: Option<&[u8]>| bytes.and_then(png_size).map(|(w, h)| PICTURE_WIDTH * h / w);
+    match (page(template.thumbnail()), page(template.preview())) {
+        // Slides: the first and a page from inside, one under the other.
+        (Some(first), Some(inside)) => (first + PAGE_GAP + inside).min(PICTURE_HEIGHT),
+        (Some(first), None) => first.min(PICTURE_HEIGHT),
+        _ => PICTURE_HEIGHT,
+    }
 }
+
+/// The space between a template's two pages, when it shows two.
+const PAGE_GAP: f32 = 6.0;
 
 /// The picture height of a row of `templates`' cards: the one most of them have (the taller of
 /// two as common), so a slide among papers is shown smaller but whole, and a poster among slides
@@ -594,27 +601,44 @@ fn decode(png_bytes: &[u8]) -> Option<egui::ColorImage> {
     }
 }
 
-/// Paints `template`'s page in `rect`, whole at its own shape (never cut or stretched), centred:
-/// its thumbnail, or with `preview` its page from inside when it has one. Without a thumbnail, the
-/// category's icon on a tinted ground.
-fn picture(ui: &egui::Ui, t: &Tokens, template: &Template, rect: egui::Rect, preview: bool) {
-    let corner = t.corner();
-    let texture = preview.then(|| thumbnail(ui, template, true)).flatten().or_else(|| thumbnail(ui, template, false));
-    match texture {
-        Some(texture) => {
-            let [w, h] = texture.size().map(|v| v as f32);
-            let scale = (rect.width() / w).min(rect.height() / h);
-            let at = egui::Rect::from_center_size(rect.center(), vec2(w * scale, h * scale));
-            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            ui.painter().add(egui::epaint::RectShape::filled(at, corner, egui::Color32::WHITE).with_texture(texture.id(), uv));
-            ui.painter().rect_stroke(at, corner, t.hairline(), egui::StrokeKind::Inside);
+/// Paints `template`'s pages in `rect`, each whole at its own shape (never cut or stretched),
+/// centred: its thumbnail, and under it its page from inside when it has one (slides). Without a
+/// thumbnail, the category's icon on a tinted ground.
+fn picture(ui: &egui::Ui, t: &Tokens, template: &Template, rect: egui::Rect) {
+    match (thumbnail(ui, template, false), thumbnail(ui, template, true)) {
+        (Some(first), Some(inside)) => {
+            let half = (rect.height() - PAGE_GAP) / 2.0;
+            let top = egui::Rect::from_min_size(rect.min, vec2(rect.width(), half));
+            let bottom = egui::Rect::from_min_size(rect.min + vec2(0.0, half + PAGE_GAP), vec2(rect.width(), half));
+            page(ui, t, &first, top);
+            page(ui, t, &inside, bottom);
         }
+        (first, _) => page_or_icon(ui, t, template, first, rect),
+    }
+}
+
+/// One page of `template` in `rect`, or the category's icon without one.
+fn page_or_icon(ui: &egui::Ui, t: &Tokens, template: &Template, texture: Option<egui::TextureHandle>, rect: egui::Rect) {
+    let corner = t.corner();
+    match texture {
+        Some(texture) => page(ui, t, &texture, rect),
         None => {
             ui.painter().rect_filled(rect, corner, blend(t.surface, t.accent_soft));
             icons::paint(ui, egui::Rect::from_center_size(rect.center(), vec2(28.0, 28.0)), icon_for(&template.category), 26.0, t.accent);
             ui.painter().rect_stroke(rect, corner, t.hairline(), egui::StrokeKind::Inside);
         }
     }
+}
+
+/// A page's picture in `rect`, whole at its own shape, centred.
+fn page(ui: &egui::Ui, t: &Tokens, texture: &egui::TextureHandle, rect: egui::Rect) {
+    let corner = t.corner();
+    let [w, h] = texture.size().map(|v| v as f32);
+    let scale = (rect.width() / w).min(rect.height() / h);
+    let at = egui::Rect::from_center_size(rect.center(), vec2(w * scale, h * scale));
+    let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    ui.painter().add(egui::epaint::RectShape::filled(at, corner, egui::Color32::WHITE).with_texture(texture.id(), uv));
+    ui.painter().rect_stroke(at, corner, t.hairline(), egui::StrokeKind::Inside);
 }
 
 /// Whether the template is ready, or where it comes from when the project is made.
@@ -627,10 +651,9 @@ fn state(kept: bool, in_browser: bool) -> &'static str {
     }
 }
 
-/// A card's short state: ready without a download, or downloaded when used (with its icon, so
-/// colour is not the only sign).
-fn short_state(kept: bool) -> (&'static str, &'static str) {
-    if kept { ("circle-check", tl!("Ready offline")) } else { ("download", tl!("Downloads when used")) }
+/// A card's short state, said to screen readers: ready without a download, or downloaded when used.
+fn short_state(kept: bool) -> &'static str {
+    if kept { tl!("Ready offline") } else { tl!("Downloads when used") }
 }
 
 /// A licence in words, for people who do not read SPDX ids (the id is shown on hover).
@@ -668,11 +691,10 @@ fn text_block(ui: &egui::Ui, text: &str, font: egui::FontId, color: egui::Color3
     at.y + h
 }
 
-/// A template's card: its page (`picture_height` tall), its title, what it is for, who it is from,
-/// its licence in words and whether it is ready offline. Hovered or with the keyboard, a template
-/// with a page from inside (a slide with a figure) shows it instead of its first. Returns whether
-/// it was clicked.
-pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected: bool, kept: bool, in_browser: bool, picture_height: f32) -> bool {
+/// A template's card: its page (`picture_height` tall) and its title; what it is for, who it is
+/// from, its licence and whether it is ready offline are its accessible description. A template with a page from inside (slides)
+/// shows it under its first. Returns whether it was clicked.
+pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected: bool, kept: bool, picture_height: f32) -> bool {
     let size = card_size(ui, picture_height);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     // The catalogue's titles and descriptions are English, shown through the catalogs' `@msg` rows.
@@ -680,10 +702,9 @@ pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected:
     let description = crate::i18n::msg(&template.description);
     let from = publisher(template);
     let licence = licence_words(&template.licence);
-    let (state_icon, short) = short_state(kept);
+    let short = short_state(kept);
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, &title));
-    let inside =
-        if template.preview().is_some() { tl!("Its picture shows its first page, and a page from inside while hovered or focused") } else { "" };
+    let inside = if template.preview().is_some() { tl!("Its picture shows its first page and, under it, a page from inside") } else { "" };
     let said = [description.as_str(), &from, &licence, short, inside].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(". ");
     ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(said));
     let base = if selected { blend(t.surface, t.accent_soft) } else { t.surface };
@@ -695,28 +716,10 @@ pub(crate) fn card(ui: &mut egui::Ui, t: &Tokens, template: &Template, selected:
     let width = size.x - 24.0;
     // As on the desktop's cards, also on a phone's wider ones.
     let picture_rect = egui::Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(PICTURE_WIDTH, picture_height));
-    picture(ui, t, template, picture_rect, r.hovered() || r.has_focus());
-    let mut y = picture_rect.bottom() + 8.0;
-    y = text_block(ui, &title, t.strong(), t.text, egui::pos2(left, y), width, 2) + 3.0;
-    text_block(ui, &description, t.small(), t.text_muted, egui::pos2(left, y), width, 3);
-    // Who, the licence and the state, against the card's bottom.
-    let line = ui.fonts_mut(|f| f.row_height(&t.small())) + 3.0;
-    let mut y = rect.bottom() - 12.0 - 3.0 * line;
-    for text in [&from, &licence] {
-        let mut job = egui::text::LayoutJob::simple_singleline(text.clone(), t.small(), t.text_muted);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(width);
-        let galley = ui.painter().layout_job(job);
-        ui.painter().galley(egui::pos2(left, y), galley, t.text_muted);
-        y += line;
-    }
-    let (state_color, text_color) = if kept { (t.success, t.text) } else { (t.text_muted, t.text_muted) };
-    icons::paint(ui, egui::Rect::from_min_size(egui::pos2(left, y), vec2(line, line)), state_icon, line - 3.0, state_color);
-    ui.painter().text(egui::pos2(left + line + 4.0, y + line / 2.0), egui::Align2::LEFT_CENTER, short, t.small(), text_color);
+    picture(ui, t, template, picture_rect);
+    text_block(ui, &title, t.strong(), t.text, egui::pos2(left, picture_rect.bottom() + 8.0), width, 2);
     widgets::focus_ring(ui, t, &r, rect, t.corner_large());
-    let tip = tl!("{source} · licence {licence}").replace("{source}", &template.source_text()).replace("{licence}", &template.licence);
-    let clicked = r.clicked();
-    let _ = r.on_hover_text(format!("{title}\n{tip}\n{}", state(kept, in_browser)));
-    clicked
+    r.clicked()
 }
 
 /// The blank project's card, `size` as the cards beside it; returns whether it was clicked.
