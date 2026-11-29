@@ -561,8 +561,16 @@ impl Engine {
         for p in &pdfx {
             self.fs.remove(p);
         }
-        let mut args: Vec<String> =
-            vec!["retex".into(), "--color=never".into(), "--message-format=json".into(), "--symbols".into(), "-synctex=-1".into()];
+        // The shell escape runs only what retex answers itself (minted, makeindex), as on the
+        // desktop (`ShellEscape::InProcess`): the module could start no program anyway.
+        let mut args: Vec<String> = vec![
+            "retex".into(),
+            "--color=never".into(),
+            "--message-format=json".into(),
+            "--symbols".into(),
+            "-synctex=-1".into(),
+            "--shell-in-process".into(),
+        ];
         args.extend(flags.iter().filter_map(|a| a.as_string()));
         let output = export.as_ref().map(|f| format!("{cwd}/{job}.{f}"));
         if let (Some(f), Some(o)) = (&export, &output) {

@@ -118,3 +118,27 @@ fn a_print_build_writes_a_pdfx_with_bleed_and_places_a_low_resolution_image() ->
     assert!(outcome.print_problems().is_some_and(|n| n >= 1), "the problem is not counted");
     Ok(())
 }
+
+#[test]
+fn minted_highlights_code_without_starting_a_program() -> Result<(), String> {
+    // retex answers minted's `latexminted` itself; with the shell escape off it failed.
+    let dir = std::env::temp_dir().join(format!("texcraft-output-minted-{}", std::process::id()));
+    let mut backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone()));
+    let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
+    let text = "\\documentclass{article}\n\\usepackage{minted}\n\\begin{document}\n\\begin{minted}{python}\ndef f(x):\n    return x + 1\n\\end{minted}\n\\end{document}\n";
+    let files = vec![(main.clone(), Arc::from(text.as_bytes()))];
+    let outcome = backend.compile(&Job {
+        files,
+        main,
+        id: 1,
+        options: Options::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
+    assert!(errors.is_empty(), "minted failed: {errors:?}");
+    assert_eq!(outcome.status, Status::Built);
+    Ok(())
+}

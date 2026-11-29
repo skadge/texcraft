@@ -546,8 +546,15 @@ fn engine_options(options: Options) -> retex::Retex {
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    let retex =
-        retex::Retex::new().symbols(true).synctex(true).identity(identity).halt_on_error(options.halt_on_error).draft_images(options.draft_images);
+    // The shell escape runs only what retex answers itself (minted's `latexminted`, makeindex),
+    // never a program: a project from anywhere (a clone, a template) is built as it opens.
+    let retex = retex::Retex::new()
+        .symbols(true)
+        .synctex(true)
+        .identity(identity)
+        .halt_on_error(options.halt_on_error)
+        .draft_images(options.draft_images)
+        .shell(retex::ShellEscape::InProcess);
     match options.output {
         Output::Screen => retex,
         Output::Accessible => retex.accessible(true),
