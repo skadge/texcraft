@@ -494,6 +494,13 @@ fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
 }
 
 /// `view.accent`: the accent's `source`, or without one Settings › Appearance, where it is chosen.
+/// The line (from 1) of the caret when the formatted view shows the file.
+fn formatted_caret_line(app: &App) -> Option<u32> {
+    let doc = &app.editor.source.doc;
+    let head = doc.selection.primary().head.min(doc.buffer.len_chars());
+    crate::formatted::shown(app).then(|| doc.buffer.char_to_line(head) as u32 + 1)
+}
+
 fn accent(app: &mut App, params: &serde_json::Value) {
     match params.get("source").and_then(serde_json::Value::as_str) {
         Some(source) => {
@@ -574,8 +581,9 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.recent.clear();
             app.prefs_changed = true;
         }
-        "view.show_in_pdf" => match (app.session.current().cloned(), app.view.cursor) {
-            (Some(path), Some((line, _))) => crate::preview::show_in_pdf(app, &path, line),
+        // The formatted view shares the source's caret: its line is the place to show.
+        "view.show_in_pdf" => match (app.session.current().cloned(), app.view.cursor.map(|(line, _)| line).or_else(|| formatted_caret_line(app))) {
+            (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
             _ => app.view.status = Some((tl!("Open a source file to show its place in the PDF.").to_owned(), false)),
         },
         "view.show_in_source" => match enabled(app, id) {
