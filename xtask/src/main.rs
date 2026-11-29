@@ -14,9 +14,6 @@
 //! - `templates [ID]`: fetches every template of the catalogue (or one) from its source, with its
 //!   checks, into a scratch store, and builds each with `texcraft-cli compile`. Needs the network.
 //! - `templates-site OUT`: the templates for the browser build, in `OUT/templates/`.
-//! - `tree-site OUT [--bundle[=ARCHIVE] [--no-installation]]`: the TeX tree of the browser build
-//!   and its seed, in `OUT/tree/` and `OUT/seed/`, from a TeX installation, or from retex's bundle
-//!   with the installation's additions or alone (see `tree_site.rs`).
 //! - `version-worker [DIR]`: names the browser build's engine files after their contents (Trunk's
 //!   post-build hook, on its staging folder; see `web_version.rs`).
 
@@ -24,7 +21,6 @@ mod guide;
 mod i18n;
 mod icons;
 mod retex_wasm;
-mod tree_site;
 mod web_version;
 
 use std::process::{Command, ExitCode};
@@ -72,15 +68,6 @@ fn main() -> ExitCode {
             .ok_or_else(|| "xtask is not in a workspace".to_owned())
             .and_then(retex_wasm::run),
         "templates" => templates(std::env::args().nth(2).as_deref()),
-        "tree-site" => match std::env::args().nth(2) {
-            Some(out) => {
-                let rest: Vec<String> = std::env::args().skip(3).collect();
-                tree_site::Source::from_args(&root(), &rest).and_then(|source| tree_site::run(&root(), std::path::Path::new(&out), &source))
-            }
-            None => Err(
-                "usage: cargo xtask tree-site OUT [--bundle[=ARCHIVE] [--no-installation]] (the web build's folder, its templates written first)".to_owned(),
-            ),
-        },
         "templates-site" => match std::env::args().nth(2) {
             Some(out) => templates_site(std::path::Path::new(&out)),
             None => Err("usage: cargo xtask templates-site OUT (the web build's folder)".to_owned()),
@@ -90,7 +77,7 @@ fn main() -> ExitCode {
             None => Err("usage: cargo xtask version-worker DIR (a Trunk build's folder; Trunk's hooks set TRUNK_STAGING_DIR)".to_owned()),
         },
         _ => Err(
-            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | templates-site OUT | tree-site OUT [--bundle[=ARCHIVE] [--no-installation]] | version-worker [DIR]"
+            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | templates-site OUT | version-worker [DIR]"
                 .to_owned(),
         ),
     };
@@ -255,9 +242,4 @@ fn templates_site(out: &std::path::Path) -> Result<(), String> {
     }
     let _ = std::fs::remove_dir_all(&scratch);
     if failed.is_empty() { Ok(()) } else { Err(format!("templates not fetched: {}", failed.join(", "))) }
-}
-
-/// FNV-1a, 64 bits.
-fn fnv(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
 }
