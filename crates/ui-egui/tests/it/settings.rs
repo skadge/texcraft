@@ -3,7 +3,7 @@
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texcraft_engine::Session;
 use texcraft_ui_egui::prefs::Prefs;
@@ -114,4 +114,21 @@ fn the_search_ignores_accents_and_knows_the_english() {
     h.run();
     h.run();
     assert!(h.query_all_by_label("Taille de police").next().is_some(), "the English name does not find the setting");
+}
+
+#[test]
+fn a_print_settings_explanation_is_not_covered_by_its_control() {
+    let mut h = harness(egui::vec2(1200.0, 2000.0), "en");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "building"}));
+    h.run();
+    h.get_by_role_and_label(Role::RadioButton, "Print").click();
+    h.run();
+    h.run();
+    let help = h.get_by_label_contains("How far the art may run").rect();
+    let value = h.get_by_role_and_label(Role::SpinButton, "Bleed");
+    assert!(help.right() <= value.rect().left(), "the bleed's value {:?} covers its explanation {help:?}", value.rect());
+    // The slider says its value, in millimetres, as its box does.
+    let slider = h.get_by_role_and_label(Role::Slider, "Bleed");
+    assert!(slider.accesskit_node().numeric_value().is_some(), "the slider has no value");
+    assert!(slider.accesskit_node().value().is_some_and(|v| v.contains("mm")), "the slider does not say its value in mm");
 }

@@ -385,18 +385,31 @@ pub(crate) fn setting(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, con
         });
         return;
     }
+    // The explanation 300 points wide, narrower when the control (as wide as it was last frame)
+    // would not fit beside it: a slider and its value would cover its end.
+    let key = ui.scope_id().with(("setting-control", name));
+    let known: Option<f32> = ui.data(|d| d.get_temp(key));
+    let gap = 2.0 * ui.spacing().item_spacing.x;
+    let text_width = (ui.available_width() - known.unwrap_or(0.0) - gap).clamp(160.0, 300.0);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.set_width(300.0);
+            ui.set_width(text_width);
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new(name).font(t.strong()));
             ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
         });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let shown = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(response) = control(ui) {
                 let _ = response.accessible_name(name);
             }
         });
+        let width = shown.response.rect.width();
+        if known.is_none_or(|w| (w - width).abs() > 0.5) {
+            ui.data_mut(|d| d.insert_temp(key, width));
+            if text_width + gap + width > ui.max_rect().width() + 0.5 {
+                ui.ctx().request_discard("a setting's control did not fit beside its explanation");
+            }
+        }
     });
 }
 
@@ -1004,6 +1017,8 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
     setting(ui, t, tl!("Bleed"), tl!("How far the art may run past the page's edges, to be trimmed off; printers often ask for 3 mm."), |ui| {
         let mut mm = options.bleed_mm;
         let r = ui.add(egui::Slider::new(&mut mm, 0.0..=texcraft_engine::MAX_BLEED_MM).step_by(0.5).suffix(" mm"));
+        // The slider's number has no unit for a screen reader: said as its box shows it.
+        let _ = ui.ctx().accesskit_node_builder(r.id, |node| node.set_value(format!("{mm:.1} mm")));
         if r.changed() {
             app.run("build.options", json!({"bleed_mm": mm}));
         }

@@ -106,10 +106,14 @@ pub fn icon_toggle_tip(ui: &mut Ui, t: &Tokens, icon: &str, (label, tip): (&str,
     r.on_hover_text(tip)
 }
 
-/// A button showing `text` in the interface font, without a frame until hovered.
+/// A button showing `text` in the interface font, without a frame until hovered. Its text wraps
+/// when it is wider than the room left (a narrow side panel), rather than run past the edge.
 pub fn text_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Response {
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), t.body(), t.text);
-    let size = vec2(galley.size().x + 4.0 * t.unit, t.toolbar_height - 2.0 * t.unit);
+    let pad = 4.0 * t.unit;
+    let color = if enabled { t.text } else { t.text_muted.gamma_multiply(0.55) };
+    let wrap = (ui.available_width() - pad).max(4.0 * t.icon_size);
+    let galley = ui.painter().layout(text.to_owned(), t.body(), color, wrap);
+    let size = vec2(galley.size().x + pad, (t.toolbar_height - 2.0 * t.unit).max(galley.size().y + 2.0 * t.unit));
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(size, sense);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
@@ -118,8 +122,7 @@ pub fn text_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Respon
         if fill != t.frame && enabled {
             ui.painter().rect_filled(rect, t.corner(), fill);
         }
-        let color = if enabled { t.text } else { t.text_muted.gamma_multiply(0.55) };
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, t.body(), color);
+        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
         focus_ring(ui, t, &r, rect, t.corner());
     }
     r

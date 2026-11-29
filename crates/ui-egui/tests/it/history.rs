@@ -141,3 +141,18 @@ fn an_untitled_browser_project_says_its_history_starts_at_its_first_save() {
     harness.run();
     assert!(harness.query_by_label_contains("save it to start one").is_some(), "no reason is given");
 }
+
+#[test]
+fn restoring_the_project_fits_in_the_panel() {
+    let dir = temp("fits").unwrap();
+    let mut harness = harness(saved_twice(&dir).unwrap());
+    ui_cmd::run(harness.state_mut(), "view.side.history");
+    harness.run();
+    let version = harness.query_all_by_label_contains("Added main.tex").next().unwrap();
+    let row = version.rect();
+    version.click();
+    harness.run();
+    let restore = harness.get_by_role_and_label(egui::accesskit::Role::Button, "Restore the Project at This Version…").rect();
+    assert!(restore.right() <= row.right() + 0.5, "the button {restore:?} runs past the panel's rows {row:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
