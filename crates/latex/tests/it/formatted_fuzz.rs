@@ -4,8 +4,8 @@
 //! Each case takes a document of the corpus (or a slice of one), then makes a random sequence of
 //! what a user does in the view: clicks, selections, arrows, typing (LaTeX's special characters and
 //! other scripts included), Backspace and Delete at every kind of edge, Enter, Tab and Shift+Tab,
-//! pastes of lines and lists, and the toolbar's buttons and the table toolbar's operations, as the
-//! window makes them ([`sim`]). After each step [`checks`] asserts that nothing panicked, that the
+//! pastes of lines and lists, the toolbar's buttons, the table toolbar's operations, and New Slide
+//! and Move Slide Up and Down, as the window makes them ([`sim`]). After each step [`checks`] asserts that nothing panicked, that the
 //! source edit is sound (changes in order and on the text, near the selection, nothing left
 //! unclosed that was closed, no empty item, list, style or heading left behind, nothing turned into
 //! source), that the caret stands where the view shows it, and that the view shows what the edit
@@ -126,7 +126,7 @@ fn op(rng: &mut Rng) -> Op {
     let (l, s) = (rng.u32(), rng.u32());
     let shift = rng.below(3) == 0;
     let word = rng.below(4) == 0;
-    match rng.below(100) {
+    match rng.below(102) {
         0..=11 => Op::Click(l, s),
         12..=15 => Op::Extend(l, s),
         16..=17 => Op::DoubleClick(l, s),
@@ -153,6 +153,8 @@ fn op(rng: &mut Rng) -> Op {
         94 => Op::Link("https://example.org".to_owned(), if rng.flip() { String::new() } else { "site".to_owned() }),
         95 => Op::Math(rng.pick(&["inline", "display", "equation"]), "x^2".to_owned()),
         96 => Op::Figure,
+        100 => Op::NewSlide,
+        101 => Op::MoveSlide(rng.flip()),
         _ => Op::Table(rng.pick(TABLE_OPS), rng.u32()),
     }
 }
