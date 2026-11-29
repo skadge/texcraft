@@ -69,6 +69,8 @@ pub fn packages(format: &str) -> &'static [&'static str] {
             "mptopdf",
             "epstopdf-pkg",
             "latexconfig",
+            // amsmath's fonts (cmex8).
+            "amsfonts",
         ],
         _ => &[],
     }
