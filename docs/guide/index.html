@@ -44,7 +44,7 @@
         <figcaption>A four-page magazine built inside TeXCraft (retex's <code>magazine</code> sample).</figcaption>
       </figure>
 
-      <p>TeXCraft typesets with <a href="https://gitlab.com/severin-lemaignan/retex">retex</a>, a TeX engine written in Rust that runs inside the app. You do not need to install a TeX distribution: a package your document needs is fetched when it is first used. retex also brings a few things a LaTeX setup usually needs extra programs for: SVG, WebP, JPEG XL, GIF and TIFF images in <code>\includegraphics</code>, BibTeX, biber and makeindex built in, and code listings with <code>minted</code> without Python.</p>
+      <p>TeXCraft typesets with <a href="https://gitlab.com/severin-lemaignan/retex">retex</a>, a TeX engine written in Rust that runs inside the app. You do not need to install a TeX distribution: a package your document needs is fetched when it is first used. retex also brings a few things a LaTeX setup usually needs extra programs for: SVG, WebP, GIF and TIFF images in <code>\includegraphics</code> (and JPEG XL, on the desktop only), BibTeX, biber and makeindex built in, and code listings with <code>minted</code> without Python.</p>
 
       <p>TeXCraft is early software. It works for everyday writing, but expect rough edges, and keep your projects under version control (TeXCraft does that for you: every project is a git repository, see <a href="projects.html#history">History</a>).</p>
 
@@ -60,7 +60,7 @@
         <tbody>
           <tr><th scope="row">Projects</th><td>Folders on your disk</td><td>Kept in your browser, by name</td></tr>
           <tr><th scope="row">History</th><td>A git repository in the folder</td><td>Versions kept in the browser</td></tr>
-          <tr><th scope="row">TeX packages</th><td>Your TeX Live, or downloaded as needed</td><td>The site's own set of common packages; others are <a href="troubleshooting.html#browser-packages">not available yet</a></td></tr>
+          <tr><th scope="row">TeX packages</th><td>Your TeX Live, or downloaded as needed</td><td>Every package <a href="troubleshooting.html#browser-packages">downloaded as needed</a> from a copy of TeX Live, and kept in the browser</td></tr>
           <tr><th scope="row">Formulas in the formatted view</th><td>Typeset</td><td>Shown as their source</td></tr>
           <tr><th scope="row">AI assistance</th><td>Yes, once you connect a model</td><td>Not yet</td></tr>
           <tr><th scope="row">GitLab and GitHub</th><td>Sign in to both; push and pull folders</td><td>Sign in to GitLab; a token for GitHub; no push and pull of folders</td></tr>
