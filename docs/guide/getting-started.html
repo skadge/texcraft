@@ -60,13 +60,21 @@
       </figure>
 
       <h2 id="templates">Templates</h2>
-      <p>The gallery (<span class="ui">New Project</span>, or <span class="ui">File › New Project from Template…</span>) has a search field and three kinds of starting point:</p>
+      <p>The gallery (<span class="ui">New Project</span>, or <span class="ui">File › New Project from Template…</span>) has a search field and three tabs: <span class="ui">Article templates</span> (papers, reports and theses; shown first), <span class="ui">Presentation templates</span> (slides and posters) and <span class="ui">Other documents</span> (letters, CVs, exercise sheets). Each tab has its categories at the side. When you have the keyboard on a tab, <kbd>←</kbd> and <kbd>→</kbd> move to the tab before or after it, and <kbd>Home</kbd> and <kbd>End</kbd> to the first and the last. A search looks in the tab shown; when it finds nothing there but finds templates in another tab, it says which. There are three kinds of starting point:</p>
       <ul>
         <li><strong>Blank project</strong>: one empty document.</li>
-        <li><strong>TeXCraft's own templates</strong>: an article, a thesis with a chapter per file, presentation slides (beamer, 16:9), a letter, a one-page CV and a homework sheet. They are built in, so they work offline and in the browser.</li>
+        <li><strong>TeXCraft's own templates</strong>: an article, a thesis with a chapter per file, a letter, a one-page CV, a homework sheet, and five sets of slides (beamer, 16:9), each with its own type, colours and layout:
+          <ul>
+            <li><strong>Minimal slides</strong>: white pages, Source Sans Pro, one blue accent and a thin rule under each title.</li>
+            <li><strong>Dark slides for a talk</strong>: a deep slate background for dim rooms, Fira Sans, an amber accent, the section's name above each title and a progress line along the foot.</li>
+            <li><strong>Academic slides</strong>: Libertinus Serif for the text and the mathematics, a teal band on the title page, the sections along the top, the author, title and page number along the foot, and a numbered theorem.</li>
+            <li><strong>Bold slides</strong>: Montserrat in heavy weights, a vermilion title page, full-page section dividers with a large number.</li>
+            <li><strong>Slides with code</strong>: the metropolis theme with Inter, code listings coloured by the listings package and a picture built step by step.</li>
+          </ul>
+          Each shows a title page, an outline, a list, a figure drawn with TikZ beside text, a formula, a block and a closing page. They are built in, so they work offline and in the browser.</li>
         <li><strong>Publishers' templates</strong>: journal and conference classes from Elsevier, IEEE, ACM, APS, AAS, MNRAS, Nature, ACS, APA and ASME, two CV classes (moderncv, Europass) and a scientific poster (tikzposter). On the desktop, one is downloaded from TeX Live the first time you use it, checked against TeX Live's signed package database, and kept for offline use; in the browser it comes from TeXCraft's own site.</li>
       </ul>
-      <p>Each card shows the template's title, what it is for, who it is from (<span class="ui">Built in</span> for TeXCraft's own), its licence in words, such as <span class="ui">Free to use (LPPL)</span> (hover for the licence's exact name), and whether it is <span class="ui">Ready offline</span> or <span class="ui">Downloads when used</span>. Choose a card to see where the template comes from, then <span class="ui">Create Project…</span>, which asks where to keep the project (<a href="projects.html#new-project-where">Where to keep a new project</a>).</p>
+      <p>Each card shows a page of the template's PDF, whole and at its own shape (a paper's first page upright, a slide wide); a presentation's card shows its title slide, and a slide from inside (such as one with a figure) while the pointer is over it or the card has the keyboard. Under the picture are the template's title, what it is for, who it is from (<span class="ui">Built in</span> for TeXCraft's own), its licence in words, such as <span class="ui">Free to use (LPPL)</span> (hover for the licence's exact name), and whether it is <span class="ui">Ready offline</span> or <span class="ui">Downloads when used</span>. Choose a card to see where the template comes from, then <span class="ui">Create Project…</span>, which asks where to keep the project (<a href="projects.html#new-project-where">Where to keep a new project</a>).</p>
 
       <h2 id="window">The window</h2>
       <figure>
