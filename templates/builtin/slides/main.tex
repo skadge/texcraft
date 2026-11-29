@@ -1,18 +1,109 @@
-% Presentation slides, from TeXCraft's own templates (CC0-1.0: use it as you like).
+% Minimal slides, from TeXCraft's own templates (CC0-1.0: use it as you like).
+% White pages, Source Sans Pro, one blue accent and a thin rule under each title.
 % Export it from the PDF pane as PowerPoint or OpenDocument slides.
-\documentclass[aspectratio=169]{beamer}
-\usetheme{default}
-\setbeamertemplate{navigation symbols}{}
+\documentclass[aspectratio=169,12pt,t]{beamer}
 
+% ---- Type: Source Sans Pro for text, Latin Modern for mathematics ---------------------------
+\usepackage{fontspec}
+\setsansfont{SourceSansPro}[
+  Extension = .otf,
+  UprightFont = *-Regular, ItalicFont = *-RegularIt,
+  BoldFont = *-Semibold, BoldItalicFont = *-SemiboldIt]
+\newfontfamily\lightfont{SourceSansPro-Light.otf}
+\usefonttheme[onlymath]{serif}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+% ---- Colours: near-black ink, a muted grey, one blue accent --------------------------------
+\definecolor{ink}{HTML}{1E2329}
+\definecolor{muted}{HTML}{5D6670}
+\definecolor{accent}{HTML}{2152C4}
+\definecolor{wash}{HTML}{F2F4F7}
+\setbeamercolor{normal text}{fg=ink, bg=white}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{title}{fg=ink}
+\setbeamercolor{subtitle}{fg=muted}
+\setbeamercolor{author}{fg=ink}
+\setbeamercolor{institute}{fg=muted}
+\setbeamercolor{date}{fg=muted}
+\setbeamercolor{footline}{fg=muted}
+\setbeamercolor{block title}{fg=accent, bg=wash}
+\setbeamercolor{block body}{fg=ink, bg=wash}
+\setbeamercolor{item}{fg=accent}
+\setbeamercolor{section in toc}{fg=ink}
+\setbeamercolor{section number projected}{bg=accent, fg=white}
+
+% ---- Fonts of each element -----------------------------------------------------------------
+\setbeamerfont{title}{size=\fontsize{30}{34}, series=\bfseries}
+\setbeamerfont{subtitle}{size=\large, series=\mdseries}
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+\setbeamerfont{author}{size=\normalsize, series=\bfseries}
+\setbeamerfont{institute}{size=\small}
+\setbeamerfont{date}{size=\small}
+\setbeamerfont{footline}{size=\scriptsize}
+\setbeamerfont{block title}{size=\normalsize, series=\bfseries}
+\setbeamerfont{section title}{size=\huge, series=\bfseries}
+
+% ---- Layout: wide margins, no bars ----------------------------------------------------------
+\setbeamersize{text margin left=12mm, text margin right=12mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded]
+\setbeamertemplate{itemize item}{\raisebox{0.25ex}{\rule{0.8ex}{0.8ex}}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.4ex}{\rule{1.1ex}{0.5pt}}}
+\setbeamertemplate{enumerate item}{\insertenumlabel.}
+\setbeamertemplate{section in toc}[square]
+
+% The frame title, with a thin accent rule under it.
+\setbeamertemplate{frametitle}{%
+  \vspace*{6mm}%
+  {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle\par}%
+  \nointerlineskip\vspace{3.5mm}%
+  {\color{accent}\rule{16mm}{1.2pt}\par}%
+  \vspace{4mm}}
+
+% The page number, small and grey, at the bottom right.
+\setbeamertemplate{footline}{%
+  \hfill{\usebeamerfont{footline}\usebeamercolor[fg]{footline}%
+    \insertframenumber\,/\,\inserttotalframenumber}\hspace*{12mm}\par\vspace*{5mm}}
+
+% The title page: left-aligned, a thin rule between the title and who gives the talk.
+\setbeamertemplate{title page}{%
+  {\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}%
+  \vspace{3mm}%
+  {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}%
+  \nointerlineskip\vspace{8mm}%
+  {\color{accent}\rule{16mm}{1.2pt}\par}%
+  \vspace{6mm}%
+  {\usebeamerfont{author}\usebeamercolor[fg]{author}\insertauthor\par}%
+  \vspace{1mm}%
+  {\usebeamerfont{institute}\usebeamercolor[fg]{institute}\insertinstitute\par}%
+  \vspace{1mm}%
+  {\usebeamerfont{date}\usebeamercolor[fg]{date}\insertdate\par}}
+
+% A page before each section: its number in the accent, its name large.
+\AtBeginSection{%
+  \begin{frame}[c, plain, noframenumbering]
+    \vfill
+    {\usebeamerfont{section title}\color{accent}\mdseries\lightfont\thesection\par}
+    \vspace{2mm}
+    {\usebeamerfont{section title}\color{ink}\insertsectionhead\par}
+    \nointerlineskip\vspace{5mm}
+    {\color{accent}\rule{16mm}{1.2pt}\par}
+    \vfill
+  \end{frame}}
+
+% ---- The talk ------------------------------------------------------------------------------
 \title{The Title of the Talk}
-\subtitle{A subtitle}
+\subtitle{A subtitle that says what it is about}
 \author{Your Name}
 \institute{Your Institution}
 \date{\today}
 
 \begin{document}
 
-\begin{frame}
+\begin{frame}[c, plain, noframenumbering]
   \titlepage
 \end{frame}
 
@@ -21,31 +112,80 @@
 \end{frame}
 
 \section{Motivation}
+
 \begin{frame}{Why this matters}
   \begin{itemize}
-    \item<1-> A first point.
-    \item<2-> A second point, shown on the next click.
-    \item<3-> A third one.
+    \item<1-> Start with the \alert{one question} the talk answers.
+    \item<2-> Say what was known before, in a sentence.
+    \item<3-> Then what is new here, and \emph{why it is hard}.
+      \begin{itemize}
+        \item a detail under a point
+      \end{itemize}
   \end{itemize}
 \end{frame}
 
 \section{Results}
-\begin{frame}{Two columns}
-  \begin{columns}
-    \begin{column}{0.5\textwidth}
-      Text on the left, and a formula:
-      \[ \int_0^1 x^2 \, dx = \frac{1}{3} \]
+
+\begin{frame}{A figure beside the text}
+  \begin{columns}[c]
+    \begin{column}{0.44\textwidth}
+      Each stage feeds the next; the slowest one sets the pace.
+      \medskip
+      \begin{itemize}
+        \item measure each stage
+        \item improve the \alert{slowest} first
+      \end{itemize}
     \end{column}
-    \begin{column}{0.5\textwidth}
-      \begin{block}{A block}
-        Something to remember.
-      \end{block}
+    \begin{column}{0.52\textwidth}
+      \centering
+      \begin{tikzpicture}[
+          node distance=8mm and 10mm,
+          box/.style={draw=accent, line width=0.8pt, rounded corners=2pt,
+            minimum width=22mm, minimum height=9mm, font=\small, text=ink},
+          arr/.style={-{Stealth[length=2.2mm]}, line width=0.8pt, draw=muted}]
+        \node[box] (a) {Collect};
+        \node[box, right=of a] (b) {Analyse};
+        \node[box, below=of b, fill=accent, text=white] (c) {Report};
+        \node[box, below=of a] (d) {Check};
+        \draw[arr] (a) -- (b);
+        \draw[arr] (b) -- (c);
+        \draw[arr] (c) -- (d);
+        \draw[arr] (d) -- (a);
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}{Thank you}
-  \centering Questions?
+\begin{frame}{A formula, and what to remember}
+  The mean of $n$ measurements, and how far they spread:
+  \[
+    \bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i,
+    \qquad
+    s^2 = \frac{1}{n-1}\sum_{i=1}^{n} \left(x_i - \bar{x}\right)^2 .
+  \]
+  \begin{block}{Remember}
+    Report the spread with the mean: one number alone hides how much the measurements vary.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Summary}
+  \begin{enumerate}
+    \item The question, answered in one line.
+    \item The evidence for it.
+    \item What comes next.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[c, plain, noframenumbering]
+  \vfill
+  {\usebeamerfont{title}Thank you\par}
+  \vspace{3mm}
+  {\usebeamerfont{subtitle}\color{muted}Questions and comments are welcome.\par}
+  \nointerlineskip\vspace{8mm}
+  {\color{accent}\rule{16mm}{1.2pt}\par}
+  \vspace{4mm}
+  {\small your.name@example.org\par}
+  \vfill
 \end{frame}
 
 \end{document}

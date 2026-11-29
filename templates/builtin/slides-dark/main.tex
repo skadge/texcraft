@@ -1,0 +1,202 @@
+% Dark slides for a talk, from TeXCraft's own templates (CC0-1.0: use it as you like).
+% A deep slate background for dim rooms, Fira Sans, an amber accent, the section's name above
+% each title and a thin progress line along the foot of the page.
+\documentclass[aspectratio=169,11pt,t]{beamer}
+
+% ---- Type: Fira Sans and Fira Mono; mathematics in Latin Modern -----------------------------
+\usepackage{fontspec}
+\setsansfont{FiraSans}[
+  Extension = .otf,
+  UprightFont = *-Book, ItalicFont = *-BookItalic,
+  BoldFont = *-SemiBold, BoldItalicFont = *-SemiBoldItalic]
+\setmonofont{FiraMono}[Extension = .otf, UprightFont = *-Regular, BoldFont = *-Medium,
+  Scale = MatchLowercase]
+\newfontfamily\lightfont{FiraSans-Light.otf}
+\newfontfamily\heavyfont{FiraSans-Bold.otf}
+\usefonttheme[onlymath]{serif}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc}
+
+% ---- Colours: slate background, soft white text, amber and cyan ----------------------------
+\definecolor{night}{HTML}{12161D}
+\definecolor{panel}{HTML}{1D2430}
+\definecolor{line}{HTML}{2E3846}
+\definecolor{snow}{HTML}{E8EBF0}
+\definecolor{haze}{HTML}{A3ADBB}
+\definecolor{amber}{HTML}{F4B740}
+\definecolor{cyan}{HTML}{5ACBDB}
+\setbeamercolor{normal text}{fg=snow, bg=night}
+\setbeamercolor{background canvas}{bg=night}
+\setbeamercolor{structure}{fg=amber}
+\setbeamercolor{alerted text}{fg=amber}
+\setbeamercolor{example text}{fg=cyan}
+\setbeamercolor{frametitle}{fg=snow}
+\setbeamercolor{title}{fg=snow}
+\setbeamercolor{subtitle}{fg=haze}
+\setbeamercolor{author}{fg=snow}
+\setbeamercolor{institute}{fg=haze}
+\setbeamercolor{date}{fg=haze}
+\setbeamercolor{block title}{fg=amber, bg=panel}
+\setbeamercolor{block body}{fg=snow, bg=panel}
+\setbeamercolor{block title alerted}{fg=night, bg=amber}
+\setbeamercolor{block body alerted}{fg=snow, bg=panel}
+\setbeamercolor{item}{fg=amber}
+\setbeamercolor{section in toc}{fg=snow}
+\setbeamercolor{section number projected}{bg=amber, fg=night}
+\setbeamercolor{math text}{fg=snow}
+
+% ---- Fonts of each element -----------------------------------------------------------------
+\setbeamerfont{title}{size=\Huge, series=\bfseries}
+\setbeamerfont{subtitle}{size=\large, series=\mdseries}
+\setbeamerfont{frametitle}{size=\LARGE, series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\footnotesize}
+\setbeamerfont{block title}{series=\bfseries}
+
+% ---- Layout ---------------------------------------------------------------------------------
+\setbeamersize{text margin left=13mm, text margin right=13mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded]
+\setbeamertemplate{itemize item}{\textcolor{amber}{\raisebox{0.1ex}{\small$\blacktriangleright$}}}
+\setbeamertemplate{itemize subitem}{\textcolor{haze}{--}}
+\setbeamertemplate{section in toc}[square]
+
+% The section's name in small capitals above the frame title, in the accent.
+\setbeamertemplate{frametitle}{%
+  \vspace*{6mm}%
+  \ifx\insertsection\empty\else
+    {\footnotesize\color{amber}\addfontfeature{LetterSpace=12}\MakeUppercase{\insertsection}\par}%
+    \vspace{1mm}%
+  \fi
+  {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle\par}%
+  \vspace{3mm}}
+
+% A thin line along the foot, the part read in amber, and the page number.
+\setbeamertemplate{footline}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \coordinate (l) at ($(current page.south west) + (0, 1.2mm)$);
+    \coordinate (r) at ($(current page.south east) + (0, 1.2mm)$);
+    \fill[line] (l) rectangle ($(r) + (0, 0.9mm)$);
+    \fill[amber] (l) rectangle ($(l)!{\insertframenumber/\inserttotalframenumber}!(r) + (0, 0.9mm)$);
+    \node[anchor=south east, font=\scriptsize, text=haze, inner sep=0]
+      at ($(current page.south east) + (-13mm, 5mm)$) {\insertframenumber};
+  \end{tikzpicture}}
+
+% The title page: the title low on the left, rings and dots on the right.
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \coordinate (o) at ($(current page.north east) + (-34mm, -30mm)$);
+    \foreach \r in {14, 22, 30} \draw[line, line width=0.6pt] (o) circle (\r mm);
+    \fill[amber] (o) circle (5mm);
+    \fill[cyan] ($(o) + (-35:22mm)$) circle (1.6mm);
+    \fill[snow] ($(o) + (245:30mm)$) circle (1.1mm);
+    \node[anchor=south west, inner sep=0, text width=105mm, align=left]
+      at ($(current page.south west) + (13mm, 40mm)$) {%
+        {\raggedright\usebeamerfont{title}\usebeamercolor[fg]{title}\inserttitle\par}%
+        \vspace{3mm}%
+        {\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par}};
+    \fill[amber] ($(current page.south west) + (13mm, 31mm)$) rectangle ++(10mm, 0.8mm);
+    \node[anchor=north west, inner sep=0, text width=105mm, align=left]
+      at ($(current page.south west) + (13mm, 26mm)$) {%
+        {\usebeamercolor[fg]{author}\bfseries\insertauthor\par}%
+        \vspace{0.8mm}%
+        {\small\usebeamercolor[fg]{institute}\insertinstitute\quad\textperiodcentered\quad\insertdate\par}};
+  \end{tikzpicture}}
+
+% A page before each section: its number large and light, its name after it.
+\AtBeginSection{%
+  \begin{frame}[c, plain, noframenumbering]
+    \vfill
+    {\fontsize{60}{60}\selectfont\lightfont\color{amber}0\thesection\par}
+    \vspace{2mm}
+    {\LARGE\bfseries\insertsectionhead\par}
+    \vfill
+  \end{frame}}
+
+% ---- The talk ------------------------------------------------------------------------------
+\title{The Title of the Talk}
+\subtitle{A subtitle that says what it is about}
+\author{Your Name}
+\institute{Your Institution}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[c, plain, noframenumbering]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{The problem}
+
+\begin{frame}{What we set out to do}
+  \begin{itemize}
+    \item<1-> One \alert{clear claim}, stated early.
+    \item<2-> The obstacle that made it hard, and why the obvious fix fails.
+    \item<3-> The idea that gets around it, in \emph{one} sentence.
+      \begin{itemize}
+        \item the detail that makes it work
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\section{The approach}
+
+\begin{frame}{How the pieces fit}
+  \begin{columns}[c]
+    \begin{column}{0.42\textwidth}
+      Requests arrive at the front, wait in a queue and are served by workers.
+      \bigskip
+
+      \textcolor{amber}{\bfseries 3$\times$} more served,
+      at the \textcolor{cyan}{\bfseries same} cost.
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \centering
+      \begin{tikzpicture}[
+          node distance=5mm and 9mm,
+          box/.style={draw=line, fill=panel, rounded corners=3pt, line width=0.8pt,
+            minimum width=17mm, minimum height=9mm, font=\small, text=snow},
+          arr/.style={-{Stealth[length=2.4mm]}, line width=0.9pt, draw=haze}]
+        \node[box, draw=amber] (in) {Front};
+        \node[box, right=of in] (q) {Queue};
+        \node[box, right=of q, yshift=10mm, draw=cyan] (w1) {Worker};
+        \node[box, right=of q, draw=cyan] (w2) {Worker};
+        \node[box, right=of q, yshift=-10mm, draw=cyan] (w3) {Worker};
+        \draw[arr] (in) -- (q);
+        \foreach \w in {w1, w2, w3} \draw[arr] (q.east) -- (\w.west);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The one formula}
+  A queue stays short while its workers keep up: with arrivals at rate $\lambda$ and each of
+  $c$ workers serving at rate $\mu$, the load is
+  \[
+    \rho = \frac{\lambda}{c\,\mu} < 1 .
+  \]
+  \begin{alertblock}{Rule of thumb}
+    Above $\rho \approx 0.8$ the waiting time grows quickly: add a worker before then.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{In code}
+  \begin{block}{\texttt{load.py}}
+    \ttfamily\small
+    def load(arrivals, workers, rate):\\
+    \quad return arrivals / (workers * rate)
+  \end{block}
+\end{frame}
+
+\begin{frame}[c, plain, noframenumbering]
+  \vfill
+  {\fontsize{40}{44}\selectfont\bfseries Thank you\par}
+  \vspace{4mm}
+  {\color{haze}Questions?\quad\textcolor{amber}{your.name@example.org}\par}
+  \vfill
+\end{frame}
+
+\end{document}

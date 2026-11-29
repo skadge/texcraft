@@ -1,0 +1,180 @@
+% Bold slides, from TeXCraft's own templates (CC0-1.0: use it as you like).
+% Montserrat in heavy weights, a vermilion title page, full-page section dividers with a large
+% number, and big frame titles on warm off-white.
+\documentclass[aspectratio=169,12pt,t]{beamer}
+
+% ---- Type: Montserrat; mathematics in Latin Modern --------------------------------------------
+\usepackage{fontspec}
+\setsansfont{Montserrat}[
+  Extension = .otf,
+  UprightFont = *-Regular, ItalicFont = *-Italic,
+  BoldFont = *-Bold, BoldItalicFont = *-BoldItalic]
+\newfontfamily\blackfont{Montserrat-Black.otf}
+\newfontfamily\heavyfont{Montserrat-ExtraBold.otf}
+\usefonttheme[onlymath]{serif}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+% ---- Colours: vermilion, near-black, warm off-white ------------------------------------------
+\definecolor{vermilion}{HTML}{C8341B}
+\definecolor{blush}{HTML}{F6DDD6}
+\definecolor{coal}{HTML}{17171B}
+\definecolor{stone}{HTML}{5E5A55}
+\definecolor{cream}{HTML}{F8F5F0}
+\definecolor{sand}{HTML}{EDE7DE}
+\setbeamercolor{normal text}{fg=coal, bg=cream}
+\setbeamercolor{background canvas}{bg=cream}
+\setbeamercolor{structure}{fg=vermilion}
+\setbeamercolor{alerted text}{fg=vermilion}
+\setbeamercolor{frametitle}{fg=coal}
+\setbeamercolor{block title}{fg=cream, bg=coal}
+\setbeamercolor{block body}{fg=coal, bg=sand}
+\setbeamercolor{block title alerted}{fg=white, bg=vermilion}
+\setbeamercolor{block body alerted}{fg=coal, bg=blush}
+\setbeamercolor{item}{fg=vermilion}
+\setbeamercolor{section in toc}{fg=coal}
+\setbeamercolor{footline}{fg=stone}
+
+% ---- Fonts of each element -----------------------------------------------------------------
+\setbeamerfont{frametitle}{size=\LARGE}
+\setbeamerfont{block title}{series=\bfseries}
+\setbeamerfont{footline}{size=\tiny}
+
+% ---- Layout ---------------------------------------------------------------------------------
+\setbeamersize{text margin left=14mm, text margin right=14mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[default]
+\setbeamertemplate{itemize item}{\textcolor{vermilion}{\rule[0.15ex]{1.1ex}{1.1ex}}}
+\setbeamertemplate{itemize subitem}{\textcolor{stone}{\rule[0.45ex]{1.2ex}{1.2pt}}}
+\setbeamertemplate{enumerate item}{\textcolor{vermilion}{\heavyfont\insertenumlabel}}
+\setbeamertemplate{section in toc}{%
+  {\color{vermilion}\heavyfont 0\inserttocsectionnumber}\quad{\bfseries\inserttocsection}\par}
+
+% A big title, a short heavy bar in the accent beside it.
+\setbeamertemplate{frametitle}{%
+  \vspace*{7mm}%
+  \begin{tikzpicture}[baseline=(t.base)]
+    \node[inner sep=0, anchor=base west, text=coal, font=\usebeamerfont{frametitle}\heavyfont]
+      (t) {\insertframetitle};
+    \fill[vermilion, overlay] ([xshift=-14mm, yshift=-0.6mm]t.base west) rectangle
+      ([xshift=-8mm, yshift=2.4ex]t.base west);
+  \end{tikzpicture}\par
+  \vspace{4mm}}
+
+% The talk's title and the page number, small, along the foot.
+\setbeamertemplate{footline}{%
+  \hspace*{14mm}{\usebeamerfont{footline}\usebeamercolor[fg]{footline}%
+    \MakeUppercase{\insertshorttitle}\hfill\bfseries\insertframenumber}\hspace*{14mm}%
+  \par\vspace*{5mm}}
+
+% The title page: all vermilion, the title very large in white.
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[vermilion] (current page.south west) rectangle (current page.north east);
+    \fill[coal] ([xshift=-16mm]current page.north east) rectangle ([xshift=-8mm, yshift=-24mm]current page.north east);
+    \node[anchor=south west, inner sep=0, text width=125mm, align=left, text=white]
+      at ([xshift=14mm, yshift=40mm]current page.south west) {%
+        {\raggedright\blackfont\fontsize{40}{44}\selectfont\spaceskip=0.25em\relax\inserttitle\par}%
+        \vspace{4mm}%
+        {\large\insertsubtitle\par}};
+    \node[anchor=south west, inner sep=0, text=white, align=left]
+      at ([xshift=14mm, yshift=12mm]current page.south west) {%
+        {\bfseries\insertauthor}\quad\textbar\quad\insertinstitute\quad\textbar\quad\insertdate};
+  \end{tikzpicture}}
+
+% Each section opens on a near-black page with its number very large.
+\AtBeginSection{%
+  {\setbeamercolor{background canvas}{bg=coal}
+  \begin{frame}[c, plain, noframenumbering]
+    \begin{tikzpicture}[remember picture, overlay]
+      \node[anchor=south west, inner sep=0, text=vermilion, font=\blackfont\fontsize{120}{120}\selectfont]
+        at ([xshift=12mm, yshift=27mm]current page.south west) {0\thesection};
+      \node[anchor=south west, inner sep=0, text=cream, text width=120mm,
+          font=\heavyfont\fontsize{30}{34}\selectfont]
+        at ([xshift=14mm, yshift=12mm]current page.south west) {\insertsectionhead};
+    \end{tikzpicture}
+  \end{frame}}}
+
+% ---- The talk ------------------------------------------------------------------------------
+\title{Big Ideas, Told Simply}
+\subtitle{A subtitle that says what the talk is about}
+\author{Your Name}
+\institute{Your Organisation}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}[c, plain, noframenumbering]
+  \titlepage
+\end{frame}
+
+\begin{frame}{Agenda}
+  \tableofcontents
+\end{frame}
+
+\section{The idea}
+
+\begin{frame}{Three things to know}
+  \begin{itemize}
+    \item<1-> \alert{One idea} per slide, said in its title.
+    \item<2-> Few words, set large: people read faster than you speak.
+    \item<3-> Show the evidence, then \emph{say what it means}.
+      \begin{itemize}
+        \item a detail, if it is needed
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Growth, quarter by quarter}
+  \begin{columns}[c]
+    \begin{column}{0.40\textwidth}
+      {\blackfont\fontsize{44}{44}\selectfont\color{vermilion}+38\%\par}
+      \medskip
+      over the year, most of it in the last quarter.
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}[x=13mm, y=0.55mm, font=\footnotesize]
+        \foreach \q/\v/\c [count=\i] in {Q1/42/stone, Q2/48/stone, Q3/51/stone, Q4/58/vermilion} {
+          \fill[\c] (\i-0.32, 0) rectangle (\i+0.32, \v);
+          \node[below, text=stone] at (\i, 0) {\q};
+          \node[above, text=coal, font=\footnotesize\bfseries] at (\i, \v) {\v};
+        }
+        \draw[stone, line width=0.6pt] (0.5, 0) -- (4.5, 0);
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{The numbers}
+
+\begin{frame}{One formula}
+  Growth compounds: after $n$ periods at rate $r$, a value $V_0$ becomes
+  \[
+    V_n = V_0\,(1 + r)^n .
+  \]
+  \begin{alertblock}{The takeaway}
+    Ten per cent a quarter is not forty per cent a year: it is
+    $1.1^4 - 1 \approx 46\,\%$.
+  \end{alertblock}
+\end{frame}
+
+\begin{frame}{Next steps}
+  \begin{enumerate}
+    \item Decide what to measure.
+    \item Measure it every week.
+    \item Share what you find.
+  \end{enumerate}
+\end{frame}
+
+{\setbeamercolor{background canvas}{bg=vermilion}
+\begin{frame}[c, plain, noframenumbering]
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=west, inner sep=0, text=white, font=\blackfont\fontsize{60}{60}\selectfont]
+      at ([xshift=14mm, yshift=6mm]current page.west) {Thank you};
+    \node[anchor=north west, inner sep=0, text=white, font=\large]
+      at ([xshift=14mm, yshift=-8mm]current page.west) {your.name@example.org};
+  \end{tikzpicture}
+\end{frame}}
+
+\end{document}

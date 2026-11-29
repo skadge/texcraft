@@ -55,7 +55,11 @@ const TEMPLATES: &[Template] = &[
         files: &[("main.tex", include_str!("../../../../templates/builtin/letter/main.tex"))],
         anchor: "The first paragraph says why",
     },
-    Template { name: "slides", files: &[("main.tex", include_str!("../../../../templates/builtin/slides/main.tex"))], anchor: "Text on the left" },
+    Template {
+        name: "slides",
+        files: &[("main.tex", include_str!("../../../../templates/builtin/slides/main.tex"))],
+        anchor: "Each stage feeds the next",
+    },
     Template {
         name: "thesis",
         files: &[

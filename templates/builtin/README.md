@@ -13,3 +13,10 @@ under the same CC0-1.0 dedication: the text, the table and the TikZ figure are o
 citation is a real book, Britney C. Gallivan's *How to Fold Paper in Half Twelve Times* (2002),
 whose loss formula it quotes as a fact with the reference in `references.bib`; nothing of the book
 is copied. `crates/compile/tests/it/example.rs` builds it with retex and checks it is clean.
+
+The beamer templates (`slides/`, `slides-dark/`, `slides-academic/`, `slides-bold/`,
+`slides-code/`) were written for TeXCraft (2026-11-29) under the same CC0-1.0 dedication: their
+colours, fonts and layouts are set in each preamble with beamer's own commands and TikZ, not
+taken from another theme. `slides-code/` is adapted from retex's sample talk
+(`samples/slides/slides.tex` in retex, CC0-1.0, by the same author) and uses TeX Live's
+metropolis theme, which it loads and does not copy. The fonts are TeX Live's, loaded by name.

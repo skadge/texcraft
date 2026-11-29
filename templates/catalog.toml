@@ -55,8 +55,56 @@ licence = "CC0-1.0"
 
 [[template]]
 id = "slides"
-title = "Presentation slides (beamer, 16:9)"
-description = "Slides for a talk, in widescreen."
+title = "Minimal slides (beamer, 16:9)"
+description = "White pages, Source Sans Pro, one blue accent and a thin rule under each title."
+publisher = "TeXCraft"
+category = "slides"
+kind = "presentation"
+source = { builtin = true }
+files = ["main.tex"]
+main = "main.tex"
+licence = "CC0-1.0"
+
+[[template]]
+id = "slides-dark"
+title = "Dark slides for a talk (beamer, 16:9)"
+description = "A deep slate background for dim rooms, Fira Sans, an amber accent and a progress line."
+publisher = "TeXCraft"
+category = "slides"
+kind = "presentation"
+source = { builtin = true }
+files = ["main.tex"]
+main = "main.tex"
+licence = "CC0-1.0"
+
+[[template]]
+id = "slides-academic"
+title = "Academic slides (beamer, 16:9)"
+description = "Libertinus Serif text and mathematics, a teal title band, the sections along the top, a theorem."
+publisher = "TeXCraft"
+category = "slides"
+kind = "presentation"
+source = { builtin = true }
+files = ["main.tex"]
+main = "main.tex"
+licence = "CC0-1.0"
+
+[[template]]
+id = "slides-bold"
+title = "Bold slides (beamer, 16:9)"
+description = "Montserrat in heavy weights, a vermilion title page and full-page section dividers."
+publisher = "TeXCraft"
+category = "slides"
+kind = "presentation"
+source = { builtin = true }
+files = ["main.tex"]
+main = "main.tex"
+licence = "CC0-1.0"
+
+[[template]]
+id = "slides-code"
+title = "Slides with code (beamer, metropolis, 16:9)"
+description = "The metropolis theme with Inter, highlighted code listings and a picture built step by step."
 publisher = "TeXCraft"
 category = "slides"
 kind = "presentation"
