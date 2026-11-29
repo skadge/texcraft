@@ -738,3 +738,18 @@ fn below_a_frames_title_before_source_there_is_no_empty_line_in_the_title() {
     typed(&mut e, "x");
     assert_eq!(before_caret(&e), format!("{typed_at}x"), "the text typed is not where the caret was: {:?}", e.text);
 }
+
+#[test]
+fn cutting_a_paragraphs_first_word_after_a_heading_leaves_the_caret_before_the_next_word() {
+    // The caret stayed before the space left (which the view does not show), at the end of the
+    // empty heading: the view showed it in the heading, and the text typed went in the paragraph.
+    let text = "\\section{}Text after it.";
+    let mut e = Editor::new(text);
+    let at = text.find("Text").unwrap_or_default();
+    (e.anchor, e.head) = (at, at + "Text".len());
+    assert!(e.run(&Op::Cut).is_ok());
+    assert_eq!(before_caret(&e), "", "the caret is not at the paragraph's start");
+    typed(&mut e, "New");
+    assert_eq!(e.text, "\\section{} Newafter it.");
+    assert_eq!(before_caret(&e), "New", "the text typed is not where the view showed the caret");
+}

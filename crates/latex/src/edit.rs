@@ -671,7 +671,11 @@ pub fn deleted_caret(text: &str, doc: &Doc, (a, b): (Pos, Pos), changes: &[Chang
         return Some(before.len() - 1);
     }
     let (lo, hi) = (a.min(b), a.max(b));
-    if lo.line == hi.line || doc.lines.get(lo.line)?.first_stop() != Some(lo.at) {
+    let from_start = doc.lines.get(lo.line)?.first_stop() == Some(lo.at);
+    if lo.line == hi.line && from_start {
+        return past_spaces_left(text, changes);
+    }
+    if lo.line == hi.line || !from_start {
         return None;
     }
     // A paragraph of the body: in a heading, a style, a cell or an item, the structure stays for
@@ -702,6 +706,18 @@ pub fn deleted_caret(text: &str, doc: &Doc, (a, b): (Pos, Pos), changes: &[Chang
         return None;
     }
     Some(map_offset(changes, doc.source(hi)?))
+}
+
+/// After the spaces a deletion from a line's start leaves before the rest of the line (`Text`
+/// of `\section{}Text after` deleted): the line shows from after them, and so does the caret.
+/// `None` when no space is left there.
+fn past_spaces_left(text: &str, changes: &[Change]) -> Option<usize> {
+    let at = changes.first()?.range.start;
+    let after = apply(text, changes);
+    let rest = after.get(at..)?;
+    let spaces = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    let more = rest.get(spaces..).is_some_and(|r| r.starts_with(|c: char| !matches!(c, '\n' | '\r' | '%')));
+    (spaces > 0 && more).then_some(at + spaces)
 }
 
 /// Where text replacing the selection from `a` to `b` goes: where the first run it deletes starts
