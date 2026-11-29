@@ -690,3 +690,51 @@ fn a_style_on_a_word_of_a_table_cell_keeps_that_word_selected() {
         shown.lines.get(a.line).filter(|_| a.line == h.line).map(|l| l.chars.iter().skip(a.at).take(h.at.saturating_sub(a.at)).collect());
     assert_eq!(selected.as_deref(), Some("9"), "the selection runs from {a:?} to {h:?}");
 }
+
+#[test]
+fn backspace_at_the_start_of_an_item_nested_in_an_empty_one_gives_it_that_items_place() {
+    // Enter at an item's end, then Tab on the next item, nests it in the empty item Enter made;
+    // Backspace at its start took it out of that list and left the empty item behind.
+    let text = "\\begin{itemize}\\item One.\\item Two.\\end{itemize}";
+    let at = text.find("One.").unwrap_or_default() + "One.".len();
+    let mut e = Editor::new(text);
+    (e.anchor, e.head) = (at, at);
+    for op in [Op::Enter, Op::Right { shift: false, word: false }, Op::Tab, Op::Backspace] {
+        assert!(e.run(&op).is_ok(), "{op:?} on {:?} made no sound edit", e.text);
+    }
+    assert_eq!(e.text.matches("\\item").count(), 2, "an empty item was left: {:?}", e.text);
+    assert_eq!(e.text.matches("\\begin{itemize}").count(), 1, "the item is still nested: {:?}", e.text);
+    typed(&mut e, "x");
+    assert!(e.text.contains("\\item xTwo."), "the caret is not at the start of the moved item: {:?}", e.text);
+}
+
+#[test]
+fn text_typed_in_a_frames_title_whose_brace_is_not_closed_shows() {
+    // As in a heading whose brace is not closed, the title runs to the end of the file.
+    let mut e = after("\\begin{frame}{", &[]);
+    typed(&mut e, "Title");
+    assert_eq!(e.shown().plain().trim(), "Title");
+    assert_eq!(before_caret(&e), "Title");
+}
+
+#[test]
+fn a_frame_that_does_not_end_has_no_empty_line_after_it_for_the_caret() {
+    // The view showed an empty line after the frame for the caret at the file's end (Right went
+    // there), but the text typed there goes in the frame.
+    for text in ["\\begin{frame}A \\(x\\)", "\\begin{frame}{T"] {
+        let mut e = after(text, &[Op::End { shift: false }, Op::Right { shift: false, word: false }]);
+        assert!(!before_caret(&e).is_empty(), "the caret is on a line of its own after {text:?}");
+        typed(&mut e, "b");
+        assert_eq!(e.shown().plain().lines().count(), 1, "the text typed went on another line: {:?}", e.shown().plain());
+    }
+}
+
+#[test]
+fn below_a_frames_title_before_source_there_is_no_empty_line_in_the_title() {
+    // The empty line the view showed before the frame's first block started inside the title (the
+    // title's closing brace shows nothing): Down went there, and the text typed went in the title.
+    let mut e = after("\\begin{frame}{T}\\begin{e}", &[Op::End { shift: false }, Op::Down { shift: false }]);
+    let typed_at = before_caret(&e);
+    typed(&mut e, "x");
+    assert_eq!(before_caret(&e), format!("{typed_at}x"), "the text typed is not where the caret was: {:?}", e.text);
+}

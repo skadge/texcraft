@@ -640,7 +640,8 @@ pub fn empty_view_caret(text: &str, caret: usize) -> usize {
 }
 
 /// Where what shows nothing before source offset `at` starts ([`declares_only`]: white space,
-/// empty groups and styles, declarations, `\par`), looking back a few dozen bytes.
+/// empty groups and styles, declarations, `\par`), looking back a few dozen bytes; not before a
+/// brace that closes what opens before it (a frame's title: the place is not in the title).
 pub fn invisible_before(text: &str, at: usize) -> usize {
     let mut start = at;
     let mut p = at;
@@ -649,7 +650,7 @@ pub fn invisible_before(text: &str, at: usize) -> usize {
         while !text.is_char_boundary(p) {
             p -= 1;
         }
-        if text.get(p..at).is_some_and(declares_only) {
+        if text.get(p..at).is_some_and(|s| declares_only(s) && brace_depth(s).is_some()) {
             start = p;
         }
     }
@@ -1919,6 +1920,12 @@ fn closes(s: &str) -> bool {
 }
 
 fn braces_balanced(s: &str) -> bool {
+    brace_depth(s) == Some(0)
+}
+
+/// How many of the braces of `s` (not escaped ones) are left open at its end; `None` when one
+/// closes a group opened before it.
+fn brace_depth(s: &str) -> Option<i64> {
     let mut depth = 0i64;
     let mut slashes = 0;
     for c in s.chars() {
@@ -1931,14 +1938,14 @@ fn braces_balanced(s: &str) -> bool {
             '}' if slashes % 2 == 0 => {
                 depth -= 1;
                 if depth < 0 {
-                    return false;
+                    return None;
                 }
             }
             _ => {}
         }
         slashes = 0;
     }
-    depth == 0
+    Some(depth)
 }
 
 /// Whether source offset `at` is in a command's argument.
@@ -2206,6 +2213,11 @@ pub fn empty_paragraph_at(text: &str, c: usize, b: Between) -> bool {
     if !inside || (c == b.next && b.next_paragraph) {
         return false;
     }
+    // At the end of a frame or a list that does not end (no `\end`, the file's end): what is typed
+    // goes in it.
+    if c == b.prev && !b.prev_paragraph && text.get(c..).is_some_and(|s| s.trim().is_empty()) && ends_unclosed_block(text, c) {
+        return false;
+    }
     let (Some(before), Some(after)) = (text.get(b.prev..c), text.get(c..b.next)) else { return false };
     // A letter's closing (its text is the paragraph after): what opens it shows nothing.
     let after = ["\\opening{", "\\closing{", "\\ps{", "\\encl{", "\\cc{"]
@@ -2215,6 +2227,18 @@ pub fn empty_paragraph_at(text: &str, c: usize, b: Between) -> bool {
     let apart_before = before.matches('\n').count() >= 2 || !b.prev_paragraph || has_par(before);
     let apart_after = after.matches('\n').count() >= 2 || !b.next_paragraph || has_par(after);
     declares_only(before) && declares_only(after) && apart_before && apart_after
+}
+
+/// Whether source offset `at` is at the end of an environment that does not end (`\begin{frame}`
+/// and no `\end{frame}`) the view shows as a block (any but the document's).
+fn ends_unclosed_block(text: &str, at: usize) -> bool {
+    fn walk(nodes: &[Node], at: usize) -> bool {
+        nodes.iter().any(|n| match &n.kind {
+            Kind::Environment { name, begin, body, end: None, .. } if begin.start < at && at <= n.range.end => name != "document" || walk(body, at),
+            _ => false,
+        })
+    }
+    walk(&tree::parse(text), at)
 }
 
 /// Whether source `s` holds a `\par` (which ends a paragraph as a blank line does).
@@ -2602,7 +2626,34 @@ pub fn backspace_at_start(text: &str, at: usize) -> Option<SourceEdit> {
         return Some(SourceEdit { changes, caret });
     }
     if at_item_start(text, &frames, at) {
-        return outdent(text, at);
+        let mut e = outdent(text, at)?;
+        // The first item of a list that an empty item holds (Tab nested it there): it takes that
+        // item's place, which is not left behind empty.
+        if let Some(parent) = emptied_parent(text, &frames, at)
+            && let Some(first) = e.changes.first_mut()
+            && first.range.start == parent.end
+        {
+            e.caret -= parent.len() + first.text.len();
+            first.range.start = parent.start;
+            first.text.clear();
+        }
+        return Some(e);
     }
     None
+}
+
+/// The `\item` (its source) of the item holding, before anything else, the list whose first item
+/// holds source offset `at`, when it has no label and no text of its own before that list.
+fn emptied_parent(text: &str, frames: &[Frame<'_>], at: usize) -> Option<Range<usize>> {
+    let list = list_at(frames, at)?;
+    if !list.outer || list.k != 0 {
+        return None;
+    }
+    let i = frames.iter().rposition(|f| matches!(f, Frame::Environment { name, .. } if is_list(name)))?;
+    let outer = list_at(frames.get(..i)?, at)?;
+    let parent = outer.item(outer.k)?;
+    let labelled = matches!(&parent.kind, Kind::Command { args, .. } if args.iter().any(|a| a.optional));
+    let begin = list.begin()?;
+    let bare = text.get(parent.range.end..begin.start).is_some_and(|s| s.trim().is_empty());
+    (bare && !labelled).then(|| parent.range.clone())
 }
