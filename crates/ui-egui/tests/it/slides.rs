@@ -1,10 +1,13 @@
 //! A presentation's slides in the formatted view: cards of one size, New Slide, and moving a
 //! slide by its handle (dragged, or from the keyboard).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
-use texcraft_compile::Unavailable;
+use texcraft_compile::{Backend, Job, Outcome, Unavailable};
 use texcraft_engine::Session;
 use texcraft_engine::project::ProjectPath;
 use texcraft_ui_egui::App;
@@ -153,4 +156,57 @@ fn a_slide_dragged_by_its_handle_drops_where_the_line_shows() {
     assert_eq!(order(&text(&mut h)), ["Gamma", "Alpha", "Beta"]);
     undo_all(&mut h, TALK);
     assert_eq!(text(&mut h), TALK);
+}
+
+/// A build that only counts the jobs it is given.
+struct Counting(Arc<AtomicUsize>);
+
+impl Backend for Counting {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Outcome::unavailable(job.id, "")
+    }
+}
+
+/// Lets the automatic build's delay pass and any build end: the builds started so far.
+fn settle(h: &mut Harness<'_, App>, builds: &AtomicUsize) -> usize {
+    for _ in 0..12 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    for _ in 0..100 {
+        if !h.state().session().is_building() {
+            break;
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.run();
+    builds.load(Ordering::SeqCst)
+}
+
+#[test]
+fn a_new_or_moved_slide_starts_the_automatic_build_as_typing_does() {
+    let builds = Arc::new(AtomicUsize::new(0));
+    let mut s = Session::with_backend(Box::new(Counting(builds.clone())));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": TALK})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: true, auto_compile_delay_ms: 200, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("Formatted").click();
+    let first = settle(&mut h, &builds);
+    // Nothing changed: no build.
+    assert_eq!(settle(&mut h, &builds), first, "a build started with nothing changed");
+    h.get_by_label("New Slide after slide 3").click();
+    let added = settle(&mut h, &builds);
+    assert!(added > first, "New Slide did not start the automatic build");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 2: Beta").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::ArrowUp);
+    let moved = settle(&mut h, &builds);
+    assert_eq!(order(&text(&mut h)), ["Beta", "Alpha", "Gamma", ""]);
+    assert!(moved > added, "moving a slide did not start the automatic build");
 }
