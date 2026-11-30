@@ -143,6 +143,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The build log's output files: `{"output": "pdf"}` (`build.outputs` lists them). Desktop only,
     // once the file is saved: the build keeps its files in memory.
     ui("view.show_output", "Show Build Output in Folder", "View", None),
+    // Every check of the last print or accessible build (`pdf.checks`), by category; Run Checks
+    // builds that PDF again.
+    ui("view.checks", "Pre-flight Checks…", "File", None),
     // Desktop only; closing the window, or choosing a layout, puts the PDF back.
     ui("view.pdf_window", "PDF in Its Own Window", "View", None),
     // The text's size, in the source and the formatted view (Ctrl with the mouse wheel over the
@@ -270,6 +273,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.save_as"),
             C("project.download_zip"),
             C("build.save_pdf"),
+            C("view.checks"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
             S,
@@ -571,6 +575,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
         "outline.expand_all" => crate::side::fold_all(app, false),
         "view.comments" => crate::review::toggle_margin(app),
         "view.logs" => app.view.logs = !app.view.logs,
+        "view.checks" => crate::preflight::open(app),
         "view.show_output" => show_output(app, params),
         "build.save_output" => save_output(app, params),
         "project.download_zip" => download_zip(app, params),

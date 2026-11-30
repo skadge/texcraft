@@ -42,6 +42,13 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
             // A phone's bar has the build's state alone, cut short when longer than the bar.
             let label = if app.view.narrow { ui.add(egui::Label::new(rich).truncate()) } else { ui.label(rich) };
             announce(ui, &label, &text);
+            // A print or accessible build's checks, a click from the dialog that lists them.
+            if !app.start && !app.view.narrow && !app.session.is_building() {
+                let t = app.tokens;
+                if crate::preflight::button(ui, &t, crate::preflight::short(app).as_ref()) {
+                    crate::ui_cmd::run(app, "view.checks");
+                }
+            }
         }
         // At the bar's end, made in the order they read: the caret, the language, the spelling
         // language, the comments, the engine, and focus mode's way out.

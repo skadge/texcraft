@@ -35,6 +35,7 @@ mod missing_packages;
 mod new_project;
 mod numbers;
 mod outside;
+mod preflight;
 mod rename;
 mod review;
 mod search;

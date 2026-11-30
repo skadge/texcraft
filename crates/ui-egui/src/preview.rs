@@ -449,6 +449,11 @@ fn export_menu(app: &mut App, ui: &mut egui::Ui) {
             ui_cmd::export(app, format);
         }
     }
+    ui.separator();
+    if top_bar::item(ui, &t, None, ui_cmd::menu_entry(app, "view.checks").0, None, Ok(())) {
+        ui.close();
+        ui_cmd::run(app, "view.checks");
+    }
 }
 
 /// The Page Layout menu (issue #59): the thumbnails beside the pages, and one or two pages side by
@@ -632,6 +637,8 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     let mut hide_kind: Option<(usize, &str)> = None;
     let mut show_again: Option<String> = None;
     let mut toggle_hidden = false;
+    let checks = crate::preflight::short(app);
+    let mut open_checks = false;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(t.unit * 2.0, t.unit * 2.0);
@@ -667,6 +674,8 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
             if let CardAction::Copy = print_summary(ui, &t, &outcome) {
                 copied = Some((print_summary_text(&outcome), tl!("The message is copied.")));
             }
+            // Every check of a print or accessible build, by category.
+            open_checks = crate::preflight::button(ui, &t, checks.as_ref());
             if let Status::Unavailable(reason) = &outcome.status {
                 let c = Card {
                     icon: "circle-exclamation-point",
@@ -751,6 +760,9 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     });
     if toggle_hidden {
         app.view.log_hidden = !app.view.log_hidden;
+    }
+    if open_checks {
+        ui_cmd::run(app, "view.checks");
     }
     if let Some((index, scope)) = hide_kind
         && let Some(done) = app.run("build.hide_messages", json!({"index": index, "scope": scope}))
@@ -1128,7 +1140,7 @@ fn print_summary_text(outcome: &Outcome) -> String {
 }
 
 /// Shows a print check's area on its page of the PDF, marked for a moment.
-fn show_on_page(app: &mut App, rect: PageRect) {
+pub(crate) fn show_on_page(app: &mut App, rect: PageRect) {
     reveal(app);
     app.view.logs = false;
     let now = app.ctx.input(|i| i.time);

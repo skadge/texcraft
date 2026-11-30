@@ -54,6 +54,7 @@ pub use cmd::forge_pick::Lookup as ForgeLookup;
 pub use cmd::git::{Hosting as GitHosting, hosting as git_hosting};
 /// What the end of an update check or installation was ([`Session::poll_update`]).
 pub use cmd::update::{Event as UpdateEvent, State as Updates};
+pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;

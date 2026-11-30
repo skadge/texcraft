@@ -120,6 +120,28 @@ fn a_print_build_writes_a_pdfx_with_bleed_and_places_a_low_resolution_image() ->
 }
 
 #[test]
+fn a_print_builds_checks_list_every_rule_and_print_check_with_the_low_resolution_image_placed() -> Result<(), String> {
+    use texcraft_compile::checks::{CheckStatus, checks};
+    let outcome = build("checks", Options { output: Output::Print, ..Options::default() })?;
+    let list = checks(&outcome).ok_or("a print build has no checks")?;
+    let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
+    let rules = outcome.preflight.as_ref().map_or(0, |p| p.rules.len());
+    // Every rule of the standard retex reported, and more besides (the print checks).
+    assert!(rules > 0 && all.len() > rules, "{} checks for {rules} rules", all.len());
+    assert_eq!(list.counts.checks, all.len());
+    assert!(list.categories.iter().all(|c| !c.id.starts_with("other")), "a check retex reports is not in the lists: {:?}", list.categories);
+    assert!(all.iter().any(|c| c.status == CheckStatus::Passed), "nothing passed");
+    let low = all.iter().find(|c| c.id == "low-resolution").ok_or("no image resolution check")?;
+    assert!(low.status.is_problem(), "the low-resolution image passed: {low:?}");
+    let f = low.findings.first().ok_or("the check has no finding")?;
+    assert_eq!((f.file.as_deref(), f.line, f.page), (Some("main.tex"), Some(6), Some(1)), "the finding is not placed");
+    assert!(!f.help.is_empty(), "the finding says nothing about how to fix it");
+    // A category with a problem says so; one without does not.
+    assert!(list.categories.iter().any(|c| c.has_problems()) && list.categories.iter().any(|c| !c.has_problems()));
+    Ok(())
+}
+
+#[test]
 fn minted_highlights_code_without_starting_a_program() -> Result<(), String> {
     // retex answers minted's `latexminted` itself; with the shell escape off it failed.
     let dir = std::env::temp_dir().join(format!("texcraft-output-minted-{}", std::process::id()));
