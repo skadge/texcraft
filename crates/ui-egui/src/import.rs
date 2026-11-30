@@ -919,10 +919,7 @@ pub(crate) fn cloned(app: &mut App, done: &Value) {
     if done["opened"] == false {
         let elsewhere = importing.as_ref().is_some_and(|i| !app.start || app.session.dir() != i.before.as_ref());
         if elsewhere {
-            app.prefs.recent.retain(|p| *p != folder);
-            app.prefs.recent.insert(0, folder.clone());
-            app.prefs.recent.truncate(crate::prefs::RECENT_MAX);
-            app.prefs_changed = true;
+            app.remember_recent(folder.clone());
             let said = tl!("Imported {name} ({branch}) into {folder}: it is in the recent projects.")
                 .replace("{name}", done["name"].as_str().unwrap_or_default())
                 .replace("{branch}", done["branch"].as_str().unwrap_or_default())

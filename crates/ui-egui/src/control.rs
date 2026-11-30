@@ -116,6 +116,9 @@ impl App {
                 "thumbnails": self.pdf.thumbnails(),
             },
             "building": self.session.is_building(),
+            // The start page: shown or not, its projects' view, order and search, and the projects
+            // it lists, in order (`project.open` takes one).
+            "start_page": crate::start::inspect(self),
         })
     }
 }

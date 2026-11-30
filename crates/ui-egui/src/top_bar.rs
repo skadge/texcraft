@@ -681,7 +681,7 @@ pub(crate) fn recent_menu(app: &mut App, ui: &mut egui::Ui) {
             return;
         }
         let current = app.session.dir().map(|d| d.display().to_string());
-        for path in &app.prefs.recent {
+        for path in app.prefs.recent.iter().take(crate::prefs::RECENT_MENU) {
             let p = std::path::Path::new(path);
             let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
             let parent = p.parent().map(|d| home_relative(&d.display().to_string())).unwrap_or_default();

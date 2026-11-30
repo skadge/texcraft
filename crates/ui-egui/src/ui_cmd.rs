@@ -190,6 +190,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // colour of `accent::PALETTE` by its name); without one it opens that section.
     ui("view.accent", "Accent Colour", "View", None),
     ui("app.start", "Start Page", "View", None),
+    // The start page's projects (issue #63): `{"view": "grid" | "list" | "auto"}` (switched without
+    // it), `{"by": "recent" | "name"}` (switched without it), and `{"text": …}` to search (without
+    // it, the search field takes the keyboard). Each shows the start page.
+    ui("start.view", "Show Projects as Cards or a List", "View", None),
+    ui("start.sort", "Sort Projects by Recent Change or Name", "View", None),
+    ui("start.search", "Search Projects", "View", None),
     // Import a Project (docs/design/import-dialog.md): GitLab, GitHub, Overleaf, a GitLab server,
     // a git address, a folder or a zip file. `{"source": "overleaf", "address": …}` opens it at a
     // source (`import.sources` lists them).
@@ -535,6 +541,15 @@ fn accent(app: &mut App, params: &serde_json::Value) {
 /// Runs `id` with `params`, for the view commands that take some (`view.zoom`); the others
 /// ignore them.
 pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
+    // The start page's, and on it Find, which searches the projects.
+    if crate::start::takes(app, id) {
+        crate::start::command(app, id, params);
+    } else {
+        run_view(app, id, params);
+    }
+}
+
+fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
     match id {
         "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
             Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
@@ -600,6 +615,7 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.accent" => accent(app, params),
         "project.clear_recent" => {
             app.prefs.recent.clear();
+            app.prefs.recent_times.clear();
             app.prefs_changed = true;
         }
         // The formatted view shares the source's caret: its line is the place to show.

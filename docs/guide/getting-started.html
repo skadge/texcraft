@@ -40,15 +40,28 @@
       <p class="lead">Make a project, type, and watch the PDF follow. This page walks through the start page and each part of the window.</p>
 
       <h2 id="start-page">The start page</h2>
-      <p>TeXCraft opens on its start page. From there:</p>
+      <p>TeXCraft opens on its start page. In a wide window it has two columns: your projects on the left, and starting a new one on the right; in a narrower window they are one under the other. From there:</p>
       <ul>
         <li><span class="ui">New Project</span> opens the template gallery (below).</li>
         <li><span class="ui">Import…</span> brings in a project you have elsewhere: from GitLab, GitHub or Overleaf, your organisation's GitLab server, any git address, a folder or a zip file; see <a href="projects.html#import-project">Importing a project</a>.</li>
         <li><span class="ui">Open Folder…</span> opens a folder that holds a LaTeX project, where it is. <span class="tag">Desktop only</span></li>
-        <li><span class="ui">Tip of the day</span> shows one tip about a feature that is easy to miss, a different one each day, in a small strip. The arrows at its end (<span class="ui">Previous Tip</span>, <span class="ui">Next Tip</span>) show others, and the link after a tip does what it describes (opens Settings, or the guide's page about it). The cross (<span class="ui">Hide Tips</span>) hides them; <a href="settings.html#appearance">Settings › Appearance</a> turns them on again.</li>
-        <li><span class="ui">Recent projects</span> shows the projects you opened, each with the first page of its last PDF. In the browser this is <span class="ui">Projects in this browser</span>, with a <span class="ui">Delete</span> button for each. Before your first project it says what to do first, with <span class="ui">Try an Example</span>.</li>
-        <li><span class="ui">Start from a template</span> lists the templates as cards, after <span class="ui">Blank project</span> and <span class="ui">Example project</span>.</li>
+        <li><span class="ui">Tip of the day</span> shows one tip about a feature that is easy to miss, a different one each day, in a single line under the title. The arrows at its end (<span class="ui">Previous Tip</span>, <span class="ui">Next Tip</span>) show others, and the link after a tip does what it describes (opens Settings, or the guide's page about it). The cross (<span class="ui">Hide Tips</span>) hides them; <a href="settings.html#appearance">Settings › Appearance</a> turns them on again.</li>
+        <li><span class="ui">Your projects</span> lists the projects you opened, the last 200 (see <a href="#projects">Your projects</a> below). In the browser this is <span class="ui">Projects in this browser</span>, every project it keeps, with a <span class="ui">Delete</span> button for each. Before your first project it says what to do first, with <span class="ui">Try an Example</span>.</li>
+        <li><span class="ui">Blank project</span> and <span class="ui">Example project</span>, then the templates as cards; <span class="ui">All Templates…</span> opens the gallery.</li>
       </ul>
+
+      <h3 id="projects">Your projects</h3>
+      <p>Above the projects, a toolbar:</p>
+      <dl>
+        <dt><span class="ui">Search projects</span></dt>
+        <dd>Narrows the projects to those whose name or place has every word you type. <kbd>Ctrl</kbd>+<kbd>F</kbd> (<kbd>Cmd</kbd>+<kbd>F</kbd> on a Mac) or <kbd>/</kbd> puts the keyboard in it; <kbd>Down</kbd> goes on to the first project found. When nothing matches, it says so, with <span class="ui">Clear Search</span>.</dd>
+        <dt><span class="ui">Recent</span> or <span class="ui">Name</span></dt>
+        <dd>The order: the project changed last first (the time it was last opened or saved here), or by name.</dd>
+        <dt><span class="ui">Grid</span> or <span class="ui">List</span></dt>
+        <dd>Cards with the first page of each project's last PDF, or a list with one line per project: a small page, the name, where it is (<code>~/papers</code>, or <span class="ui">In this browser</span>) and when it changed (<span class="ui">2 hours ago</span>, or the date when older). Until you choose, a few projects (up to 12) show as cards and more as a list, which is also the choice on a phone; your choice is kept.</dd>
+      </dl>
+      <p>In the list, <kbd>Tab</kbd> stops on one project; the arrows, <kbd>Home</kbd> and <kbd>End</kbd> move among them, <kbd>Enter</kbd> opens the project and <kbd>Delete</kbd> takes it off the list (in the browser, asks to delete it). The cross at the end of a row, shown on the row under the pointer or the keyboard, does the same.</p>
+      <p>For automation, <code>start.view</code> (<code>{"view": "grid"}</code>, <code>"list"</code> or <code>"auto"</code>), <code>start.sort</code> (<code>{"by": "recent"}</code> or <code>"name"</code>) and <code>start.search</code> (<code>{"text": "thesis"}</code>) do what the toolbar does, and <code>ui.inspect</code> lists the projects shown under <code>start_page</code>.</p>
 
       <h3 id="example">The example project</h3>
       <p><span class="ui">Try an Example</span> (or <span class="ui">Help › Open the Example Project…</span>) makes a short paper of ours into a project you can change and build: sections in two files, a list, a table, a figure drawn with TikZ, numbered equations, cross-references and a citation from a small bibliography. On the desktop TeXCraft asks for a new or empty folder to copy it to; in the browser it is kept under the name <span class="ui">Example paper</span>, which you can change. It needs no download.</p>

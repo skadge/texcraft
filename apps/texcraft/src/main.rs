@@ -141,6 +141,14 @@ impl eframe::App for Shell {
         for thumbnail in self.app.take_thumbnails() {
             thumbnails::store(&thumbnail);
         }
+        // Read when the start page first shows a project, not all at start: it lists up to
+        // two hundred.
+        for project in self.app.take_wanted_thumbnails() {
+            if let Some(thumbnail) = thumbnails::load(&project) {
+                self.app.set_thumbnail(thumbnail);
+                ui.ctx().request_repaint();
+            }
+        }
         if let Some(prefs) = self.app.take_changed_prefs() {
             self.settings.set(Stored(prefs));
         }
@@ -320,11 +328,6 @@ fn run() -> eframe::Result {
     app.set_file_manager(true);
     // Import a Project makes its folders in the documents folder until another is chosen.
     app.set_documents_dir(dirs::document_dir());
-    for project in &settings.get().0.recent {
-        if let Some(thumbnail) = thumbnails::load(project) {
-            app.set_thumbnail(thumbnail);
-        }
-    }
     match (&args.folder, args.folder.as_deref().and_then(server_link)) {
         (_, Some(query)) => {
             app.show_start_page();
