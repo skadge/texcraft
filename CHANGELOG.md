@@ -5,6 +5,62 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.32.0 (2026-11-30)
+
+### A website
+
+- TeXCraft has a website at <https://texcraft-893d51.gitlab.io/>, which says what it does today,
+  with screenshots and the downloads. The browser editor moves to
+  <https://texcraft-893d51.gitlab.io/edit/>, and the user guide stays at `/guide/`. Projects, sign-ins
+  and the TeX files kept by the browser are unaffected (same site).
+
+### Pre-flight checks
+
+- **File › Pre-flight Checks…** (also at the end of the Export menu, and from the checks' count in
+  the status bar) lists every check of the last print or accessible build, not only its problems:
+  for a PDF/X, the standard's rules and the print checks (image resolution, total ink, small text,
+  overprint, thin lines, safety margin and bleed, bitmap fonts…); for PDF/UA, the accessibility
+  checks. They are grouped by category with their counts; each check is marked passed, note,
+  warning, failed or not checked (with the reason), by shape as well as colour, and each problem
+  links to its line in the source and its place in the PDF. Run Checks builds the output again.
+  The list comes from retex itself (retex 2.9.0), on the desktop and in the browser.
+
+### Slides
+
+- **The slide overview** (Ctrl+Alt+O, the grid button in the Formatted toolbar): every slide as a
+  small page, from the last build when it is current, with the sections between them. Drag a slide
+  or press Alt+arrow to move it, Enter to open it (GitLab #59).
+- **Hide Slide / Show Slide**, in the slide's menu and Insert › Slides: the slide is left out of
+  the PDF (`\begin{frame}<0>`) and its card is marked Hidden (GitLab #61).
+- A new slide's content can be typed in the Formatted view, not only its title (GitLab #58).
+- Figures on a slide are drawn at their real width with their caption, and Edit Figure is a small
+  button over the picture (GitLab #57). "Longer than the slide" now follows an estimate of how
+  beamer sets the frame: the built-in decks no longer show it on slides that fit.
+- Adding or moving a slide, and editing a figure or table, start the automatic build like typing
+  does (GitLab #60).
+
+### The start page
+
+- On a wide screen, your projects are on the left and starting a new project on the right, with
+  the templates no longer cut off at the bottom (GitHub #62).
+- Projects can be searched (Ctrl+F or `/`), ordered by recent change or by name, and shown as
+  cards or as a list that shows where each project is and when it changed; the list is the default
+  beyond 12 projects. The desktop now remembers up to 200 projects (GitHub #63).
+
+### Smaller changes
+
+- The PDF's Page Layout menu: One Page is one page across at any zoom, also in a wide window
+  (GitLab #62); Page Thumbnails is a tick box (GitLab #63).
+- Settings: a setting's explanation no longer hides under a wide control; History's Restore button
+  wraps instead of being cut off.
+- Screen readers: content behind a dialog is no longer reachable, list rows and template cards say
+  "selected" without "not checked", and decorative icons are hidden.
+- retex 2.9.0.
+
+### Known limits
+
+- Several slides cannot be selected at once in the slide overview yet.
+
 ## 0.31.0 (2026-11-29)
 
 ### Presentations
