@@ -73,7 +73,7 @@
 </tr>
 <tr>
 <td colspan="2" valign="top">
-  <img src="docs/images/start.png" alt="The start page: New Project and Open Folder, and three recent projects as cards with the first page of their last PDF" width="100%">
+  <img src="docs/images/start.png" alt="The start page: your projects on the left, with search, order and a grid or list view; New Project, Import and the templates on the right" width="100%">
   <p align="center"><sub><b>Start page</b>: recent projects with the first page of their last PDF</sub></p>
 </td>
 </tr>
