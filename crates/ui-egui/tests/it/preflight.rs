@@ -50,8 +50,8 @@ pub(crate) fn print_build() -> Result<&'static Outcome, String> {
     built.as_ref().map_err(Clone::clone)
 }
 
-/// Gives back the real build's outcome for every build.
-pub(crate) struct Replay;
+/// Gives back the real build's outcome for every build, changed by its function.
+pub(crate) struct Replay(fn(&mut Outcome));
 
 impl Backend for Replay {
     fn name(&self) -> String {
@@ -59,7 +59,11 @@ impl Backend for Replay {
     }
     fn compile(&mut self, job: &Job) -> Outcome {
         match print_build() {
-            Ok(o) => Outcome { job: job.id, ..o.clone() },
+            Ok(o) => {
+                let mut o = Outcome { job: job.id, ..o.clone() };
+                (self.0)(&mut o);
+                o
+            }
             Err(e) => Outcome::unavailable(job.id, e),
         }
     }
@@ -67,8 +71,13 @@ impl Backend for Replay {
 
 /// The app after the print build, the dialog open, `dark` or not.
 pub(crate) fn opened(dark: bool) -> Result<Harness<'static, App>, String> {
+    opened_with(dark, |_| {})
+}
+
+/// The app after the print build as `change` leaves it, the dialog open.
+fn opened_with(dark: bool, change: fn(&mut Outcome)) -> Result<Harness<'static, App>, String> {
     print_build()?;
-    let mut s = Session::with_backend(Box::new(Replay));
+    let mut s = Session::with_backend(Box::new(Replay(change)));
     s.execute("file.write", &json!({"path": "main.tex", "text": DOCUMENT}))?;
     s.execute("build.options", &json!({"output": "print"}))?;
     s.execute("build.compile", &json!({}))?;
@@ -147,5 +156,26 @@ fn escape_closes_the_dialog_and_the_status_bar_opens_it() -> Result<(), String> 
     h.get_by_label_contains(": Pre-flight Checks").click();
     h.run();
     assert_eq!(h.state_mut().control("ui.inspect", &json!({}))["result"]["dialog"], "preflight", "the status bar's button does not open it");
+    Ok(())
+}
+
+#[test]
+fn a_check_retex_did_not_run_is_not_checked_with_its_reason() -> Result<(), String> {
+    // retex's print checks could not read the PDF/X: it reports them as not run, with why.
+    let mut h = opened_with(false, |o| {
+        for c in o.checks.iter_mut().filter(|c| c.section == texcraft_compile::CheckSection::Print) {
+            c.status = texcraft_engine::checks::CheckStatus::Unchecked;
+            c.reason = Some("the print checks could not read the file".to_owned());
+            c.findings.clear();
+        }
+    })?;
+    assert!(h.query_all_by_label_contains(" not checked").next().is_some(), "the summary does not count the checks not run");
+    h.get_by_label("Expand All").click();
+    h.run();
+    let shown = rows(&h);
+    assert!(!shown.iter().any(|r| r == "Line widths: Passed"), "a check that did not run is said as passed: {shown:?}");
+    let row = h.get_by_label("Line widths: Not checked");
+    let why = row.accesskit_node().description().unwrap_or_default();
+    assert!(why.contains("the print checks could not read the file"), "the reason is not said: {why:?}");
     Ok(())
 }

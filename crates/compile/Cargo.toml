@@ -38,7 +38,3 @@ retex = { workspace = true, optional = true }
 [dev-dependencies]
 texcraft-preview = { workspace = true }
 
-# retex's own lists of PDF/X rules and print checks, which `checks` follows (a test compares them).
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-retex-pdfx = "2.8"
-

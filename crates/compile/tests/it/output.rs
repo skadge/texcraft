@@ -91,6 +91,14 @@ fn an_accessible_build_declares_pdf_ua_and_finds_an_image_without_alternative_te
     let image = outcome.accessibility().find(|d| d.message.contains("alternative text")).ok_or("the image without alternative text was not found")?;
     assert_eq!((image.file.as_deref(), image.line), (Some("main.tex"), Some(6)), "the finding is not at the image's line");
 
+    // Its checks are retex's seven, the image's placed at its line; the PDF has a title.
+    let list = texcraft_compile::checks::checks(&outcome).ok_or("an accessible build has no checks")?;
+    let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
+    assert!(all.len() >= 7 && list.categories.iter().all(|c| c.section == "accessibility"), "{all:?}");
+    let alt = all.iter().find(|c| c.id == "image-alt-text").ok_or("no alternative text check")?;
+    assert!(alt.status.is_problem() && alt.findings.iter().any(|f| f.line == Some(6) && f.diagnostic.is_some()), "{alt:?}");
+    assert!(all.iter().any(|c| c.id == "title" && c.status == texcraft_compile::checks::CheckStatus::Passed), "{all:?}");
+
     let screen = build("screen", Options::default())?;
     assert_eq!(screen.accessibility().count(), 0, "a screen build was checked for accessibility");
     assert!(screen.preflight.is_none() && screen.print_problems().is_none());
@@ -125,11 +133,16 @@ fn a_print_builds_checks_list_every_rule_and_print_check_with_the_low_resolution
     let outcome = build("checks", Options { output: Output::Print, ..Options::default() })?;
     let list = checks(&outcome).ok_or("a print build has no checks")?;
     let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
-    let rules = outcome.preflight.as_ref().map_or(0, |p| p.rules.len());
+    let rules = outcome.checks.iter().filter(|c| c.section == texcraft_compile::CheckSection::Standard).count();
     // Every rule of the standard retex reported, and more besides (the print checks).
     assert!(rules > 0 && all.len() > rules, "{} checks for {rules} rules", all.len());
     assert_eq!(list.counts.checks, all.len());
-    assert!(list.categories.iter().all(|c| !c.id.starts_with("other")), "a check retex reports is not in the lists: {:?}", list.categories);
+    assert!(
+        list.categories.iter().all(|c| !c.id.starts_with("other")),
+        "a check retex reports is not in TeXCraft's categories: {:?}",
+        list.categories
+    );
+    assert!(list.conversion.iter().all(|f| f.diagnostic.is_some()));
     assert!(all.iter().any(|c| c.status == CheckStatus::Passed), "nothing passed");
     let low = all.iter().find(|c| c.id == "low-resolution").ok_or("no image resolution check")?;
     assert!(low.status.is_problem(), "the low-resolution image passed: {low:?}");
@@ -162,5 +175,30 @@ fn minted_highlights_code_without_starting_a_program() -> Result<(), String> {
     let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
     assert!(errors.is_empty(), "minted failed: {errors:?}");
     assert_eq!(outcome.status, Status::Built);
+    Ok(())
+}
+
+#[test]
+fn an_untagged_accessible_build_lists_the_checks_it_could_not_run() -> Result<(), String> {
+    use texcraft_compile::checks::{CheckStatus, checks};
+    // beamer does not support LaTeX's tagging yet: the PDF is not tagged, and retex does not
+    // check its structure.
+    let doc = "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}Hello\\end{frame}\n\\end{document}\n";
+    let dir = std::env::temp_dir().join(format!("texcraft-output-untagged-{}", std::process::id()));
+    let mut backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone()));
+    let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
+    let files = vec![(main.clone(), Arc::from(doc.as_bytes()))];
+    let options = Options { output: Output::Accessible, ..Options::default() };
+    let outcome =
+        backend.compile(&Job { files, main, id: 1, options, project: None, packages: Default::default(), missing_packages: Default::default() });
+    let _ = std::fs::remove_dir_all(&dir);
+    let list = checks(&outcome).ok_or("an accessible build has no checks")?;
+    let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
+    let tagged = all.iter().find(|c| c.id == "tagged").ok_or("no tagging check")?;
+    assert!(tagged.status.is_problem(), "{tagged:?}");
+    let title = all.iter().find(|c| c.id == "title").ok_or("no title check")?;
+    assert_eq!(title.status, CheckStatus::Unchecked, "a check that did not run passed: {title:?}");
+    assert!(title.reason.as_ref().is_some_and(|r| !r.is_empty()), "no reason: {title:?}");
+    assert!(list.counts.unchecked > 0 && list.counts.passed == 0, "{:?}", list.counts);
     Ok(())
 }

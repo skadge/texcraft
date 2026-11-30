@@ -7,7 +7,10 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::{Diagnostic, DiagnosticFix, Event, Options, Outcome, Output, PdfxRule, Preflight, PrintCheck, Severity, Status};
+use crate::checks::CheckStatus;
+use crate::{
+    CheckSection, Diagnostic, DiagnosticFix, Event, Options, Outcome, Output, PdfxRule, Preflight, PrintCheck, ReportedCheck, Severity, Status,
+};
 
 /// One line of retex's output, read.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +32,8 @@ pub enum Record {
     PrintCheck(PrintCheck),
     /// The PDF/X's rules and their problems.
     Pdfx(Vec<PdfxRule>),
+    /// A check of the PDF/X or of the tagged PDF, and its result.
+    Check(ReportedCheck),
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -94,11 +99,10 @@ fn diagnostic(v: &Value, main_dir: Option<&str>) -> Option<Diagnostic> {
             })
         })
         .collect();
-    let message = v.get("message")?.as_str()?.to_owned();
     Some(Diagnostic {
         severity,
-        origin: crate::origin(text(v, "origin"), &message),
-        message,
+        origin: text(v, "origin"),
+        message: v.get("message")?.as_str()?.to_owned(),
         file: text(v, "file").and_then(|f| project_file(&f, main_dir)),
         line: number(v, "line"),
         column: number(v, "column"),
@@ -150,8 +154,29 @@ pub fn parse(line: &str, main_dir: Option<&str>) -> Option<Record> {
                 .filter_map(|r| Some(PdfxRule { rule: text(r, "rule")?, problems: texts(r, "problems") }))
                 .collect(),
         )),
+        "check" => check(&v, main_dir).map(Record::Check),
         _ => None,
     }
+}
+
+/// A `check` record (retex 2.9's `checks.rs`): `section`, `check` (its id), `title`, `status`,
+/// `reason`, `findings` (diagnostic objects).
+fn check(v: &Value, main_dir: Option<&str>) -> Option<ReportedCheck> {
+    let section = match v.get("section")?.as_str()? {
+        "standard" => CheckSection::Standard,
+        "print" => CheckSection::Print,
+        "accessibility" => CheckSection::Accessibility,
+        _ => return None,
+    };
+    let status = match v.get("status")?.as_str()? {
+        "passed" => CheckStatus::Passed,
+        "note" => CheckStatus::Note,
+        "warning" => CheckStatus::Warning,
+        "error" => CheckStatus::Failed,
+        _ => CheckStatus::Unchecked,
+    };
+    let findings = v.get("findings").and_then(Value::as_array).into_iter().flatten().filter_map(|f| diagnostic(f, main_dir)).collect();
+    Some(ReportedCheck { section, id: text(v, "check")?, title: text(v, "title").unwrap_or_default(), status, reason: text(v, "reason"), findings })
 }
 
 /// A `print_check` record (retex's `json.rs`): its page from 1, its area in points.
@@ -232,6 +257,7 @@ pub fn outcome(job: u64, output: &str, main_dir: Option<&str>, options: &Options
     let mut log = String::new();
     let mut checks = Vec::new();
     let mut rules = Vec::new();
+    let mut reported = Vec::new();
     for line in output.lines() {
         match parse(line, main_dir) {
             Some(Record::Diagnostic(d)) => diagnostics.push(d),
@@ -239,6 +265,7 @@ pub fn outcome(job: u64, output: &str, main_dir: Option<&str>, options: &Options
             Some(Record::Finished { pages: n }) => pages = n,
             Some(Record::PrintCheck(c)) => checks.push(c),
             Some(Record::Pdfx(r)) => rules = r,
+            Some(Record::Check(c)) => reported.push(c),
             Some(_) => {}
             None => {
                 log.push_str(line);
@@ -265,6 +292,7 @@ pub fn outcome(job: u64, output: &str, main_dir: Option<&str>, options: &Options
             checks,
             rules,
         }),
+        checks: reported,
         // The browser's engine follows its package server, not the desktop's setting.
         missing: Vec::new(),
     }
@@ -303,11 +331,15 @@ mod tests {
         assert!(o.log.contains("This is retex") && !o.log.contains("\"type\""), "the log keeps the text, not the records");
     }
 
-    // A print build's records, as retex 2.5.0 writes them (`-output-format=pdf,pdf-x4`).
+    // A print build's records, as retex 2.9.0 writes them (`-output-format=pdf,pdf-x4`): two of
+    // its checks among the others.
     const PRINT: &str = r#"{"type":"pdfx","file":"doc.pdf-x4.pdf","variant":"PDF/X-4","rules":[{"rule":"fonts embedded","problems":[]},{"rule":"output intent with its ICC profile","problems":["no output intent"]}],"checked":true}
 {"type":"print_check","kind":"low-resolution","title":"images of 150 ppi or more","severity":"warning","page":2,"area":{"x":148.71,"y":135.87,"width":226.96,"height":226.96},"count":1,"value":5.076,"limit":150,"detail":null,"file":"./doc.tex","line":6,"image":"low.png"}
-{"type":"diagnostic","severity":"warning","message":"page 2: image low.png prints at 5 ppi, below 150 ppi","origin":"print","file":"doc.tex","line":6,"column":null,"end_column":null,"source":null,"notes":[],"help":[],"fixes":[]}
-{"type":"diagnostic","severity":"warning","message":"image `low.png` has no alternative text","origin":null,"file":"doc.tex","line":6,"column":null,"end_column":null,"source":null,"notes":[],"help":[],"fixes":[]}
+{"type":"diagnostic","severity":"warning","message":"page 2: image low.png prints at 5 ppi, below 150 ppi","origin":"print","file":"doc.tex","line":6,"column":null,"end_column":null,"source":null,"notes":[],"help":["use a larger image"],"fixes":[]}
+{"type":"diagnostic","severity":"warning","message":"image `low.png` has no alternative text","origin":"accessibility","file":"doc.tex","line":6,"column":null,"end_column":null,"source":null,"notes":[],"help":[],"fixes":[]}
+{"type":"check","section":"standard","check":"output-intent","title":"output intent with its ICC profile","status":"error","reason":null,"findings":[{"type":"diagnostic","severity":"error","message":"not a PDF/X-4: no output intent","origin":"PDF/X","file":"doc.pdf-x4.pdf","line":null,"column":null,"end_column":null,"source":null,"notes":[],"help":[],"fixes":[]}]}
+{"type":"check","section":"print","check":"low-resolution","title":"images of 150 ppi or more","status":"warning","reason":null,"findings":[{"type":"diagnostic","severity":"warning","message":"page 2: image low.png prints at 5 ppi, below 150 ppi","origin":"print","file":"doc.tex","line":6,"column":null,"end_column":null,"source":null,"notes":[],"help":["use a larger image"],"fixes":[]}]}
+{"type":"check","section":"print","check":"hairline","title":"lines of 0.25 pt or more","status":"passed","reason":null,"findings":[]}
 {"type":"finished","status":"ok","output":"doc.pdf","pages":2,"also_output":"doc.pdf-x4.pdf","seconds":0.5}
 "#;
 
@@ -322,10 +354,33 @@ mod tests {
         assert_eq!(preflight.rules[1].problems, ["no output intent"]);
         assert_eq!(o.place_on_page(&o.diagnostics[0]), Some(check));
         assert_eq!(o.print_problems(), Some(1));
-        assert!(o.diagnostics[1].is_accessibility(), "a rewritten tagging message is not an accessibility finding");
         assert!(o.place_on_page(&o.diagnostics[1]).is_none());
+        // The checks' list, as the dialog shows it: retex's statuses, the finding placed.
+        let list = crate::checks::checks(&o).expect("a print build has checks");
+        let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
+        let low = all.iter().find(|c| c.id == "low-resolution").expect("the image check");
+        let f = &low.findings[0];
+        assert_eq!((low.status, f.file.as_deref(), f.line, f.page), (CheckStatus::Warning, Some("paper/doc.tex"), Some(6), Some(2)));
+        assert_eq!(f.diagnostic, Some(0), "the finding is not the build's message");
+        let intent = all.iter().find(|c| c.id == "output-intent").expect("the output intent rule");
+        assert_eq!((intent.status, intent.findings[0].file.as_ref()), (CheckStatus::Failed, None), "a rule's finding is in the PDF/X");
+        assert!(all.iter().any(|c| c.id == "hairline" && c.status == CheckStatus::Passed));
+        assert!(list.conversion.is_empty(), "a rule's finding is also the conversion's: {:?}", list.conversion);
         let screen = outcome(1, PRINT, None, &Options::default(), pdf(b"%PDF"), 0.0);
         assert!(screen.preflight.is_none(), "a screen build has no preflight");
+    }
+
+    #[test]
+    fn a_check_that_did_not_run_says_why() {
+        let run = r#"{"type":"check","section":"accessibility","check":"tagged","title":"the PDF is tagged","status":"error","reason":null,"findings":[{"type":"diagnostic","severity":"error","message":"the PDF is not tagged","origin":"accessibility","file":null,"line":null,"notes":[],"help":[],"fixes":[]}]}
+{"type":"check","section":"accessibility","check":"title","title":"the PDF has a title","status":"not-run","reason":"the PDF is not tagged","findings":[]}
+"#;
+        let options = Options { output: Output::Accessible, ..Options::default() };
+        let list = crate::checks::checks(&outcome(1, run, None, &options, pdf(b"%PDF"), 0.0)).expect("an accessible build has checks");
+        let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
+        let title = all.iter().find(|c| c.id == "title").expect("the title check");
+        assert_eq!((title.status, title.reason.as_deref()), (CheckStatus::Unchecked, Some("the PDF is not tagged")));
+        assert_eq!((list.counts.unchecked, list.counts.failed, list.counts.passed), (1, 1, 0));
     }
 
     #[test]

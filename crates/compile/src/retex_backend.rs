@@ -24,10 +24,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::checks::CheckStatus;
 use crate::missing::{self, Lack, MissingPackages};
 use crate::{
-    Backend, Canceller, Cleaner, Diagnostic, DiagnosticFix, Engine, Event, Job, Options, Outcome, Output, PdfX, PdfxRule, Preflight, PrintCheck,
-    Severity, Status,
+    Backend, Canceller, CheckSection, Cleaner, Diagnostic, DiagnosticFix, Engine, Event, Job, Options, Outcome, Output, PdfX, PdfxRule, Preflight,
+    PrintCheck, ReportedCheck, Severity, Status,
 };
 
 pub struct Retex {
@@ -275,7 +276,8 @@ impl Backend for Retex {
         let synctex = outcome.outputs.synctex().map(|s| Arc::new(s.to_vec()));
         let aux = aux_of(outcome.outputs.written());
         let preflight = (job.options.output == Output::Print).then(|| preflight(&outcome.outputs, job.options.pdfx, &src, main_dir.as_deref()));
-        let base = Outcome { symbols, synctex, aux, seconds, output: job.options.output, preflight, ..Outcome::unavailable(job.id, "") };
+        let checks = outcome.outputs.checks().iter().map(|c| reported(c, &src, main_dir.as_deref())).collect();
+        let base = Outcome { symbols, synctex, aux, seconds, output: job.options.output, preflight, checks, ..Outcome::unavailable(job.id, "") };
         if outcome.cancelled {
             return Outcome { status: Status::Cancelled, log: "The build was stopped.".to_owned(), ..base };
         }
@@ -477,7 +479,7 @@ fn convert(d: &retex::Diagnostic, src: &Path, main_dir: Option<&str>) -> Diagnos
     Diagnostic {
         severity: severity(d.severity),
         message: d.message.clone(),
-        origin: crate::origin(d.origin.clone(), &d.message),
+        origin: d.origin.clone(),
         file,
         line: d.line,
         column: d.column,
@@ -517,6 +519,30 @@ fn preflight(outputs: &retex::Outputs, standard: PdfX, src: &Path, main_dir: Opt
         .collect();
     let rules = outputs.pdfx_rules().iter().map(|r| PdfxRule { rule: r.rule.clone(), problems: r.problems.clone() }).collect();
     Preflight { standard, pdfx: outputs.pdfx().map(|p| Arc::new(p.to_vec())), checks, rules }
+}
+
+/// A check retex reports, its findings' files as project paths.
+fn reported(c: &retex::Check, src: &Path, main_dir: Option<&str>) -> ReportedCheck {
+    let section = match c.section {
+        retex::CheckSection::Standard => CheckSection::Standard,
+        retex::CheckSection::Print => CheckSection::Print,
+        _ => CheckSection::Accessibility,
+    };
+    let status = match c.status {
+        retex::CheckStatus::Passed => CheckStatus::Passed,
+        retex::CheckStatus::Note => CheckStatus::Note,
+        retex::CheckStatus::Warning => CheckStatus::Warning,
+        retex::CheckStatus::Error => CheckStatus::Failed,
+        _ => CheckStatus::Unchecked,
+    };
+    ReportedCheck {
+        section,
+        id: c.id.clone(),
+        title: c.title.clone(),
+        status,
+        reason: c.reason.clone(),
+        findings: c.findings.iter().map(|d| convert(d, src, main_dir)).collect(),
+    }
 }
 
 fn severity(s: retex::Severity) -> Severity {

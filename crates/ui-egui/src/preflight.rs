@@ -88,6 +88,10 @@ fn category_counts(c: &Category) -> String {
     if warnings > 0 {
         parts.push(crate::i18n::trn(warnings, "{n} warning", "{n} warnings"));
     }
+    let unchecked = c.count(CheckStatus::Unchecked);
+    if unchecked > 0 {
+        parts.push(tf!("{n} not checked", n = unchecked));
+    }
     parts.push(tf!("{passed} of {n} passed", passed = c.count(CheckStatus::Passed), n = n));
     parts.join(", ")
 }
@@ -109,10 +113,11 @@ fn category_name(c: &Category) -> &'static str {
         "lines" => tn!("Thin lines"),
         "trim" => tn!("Safety margin and bleed"),
         "print-fonts" => tn!("Bitmap fonts"),
-        "other-print" => tn!("Other print messages"),
+        "other-print" => tn!("Other print checks"),
         "document" => tn!("Structure, title and language"),
         "alternative-text" => tn!("Alternative text"),
         "formulas" => tn!("Formulas and other tagging"),
+        "other-accessibility" => tn!("Other accessibility checks"),
         _ => c.name,
     })
 }
@@ -389,12 +394,16 @@ fn category(ui: &mut egui::Ui, t: &Tokens, c: &Category, open: bool) -> Option<A
     act
 }
 
-/// One check: its mark, its name and what passes; for one that did not pass, its findings.
+/// One check: its mark, its name and what passes (for one that did not run, why not, as retex
+/// says); for one that did not pass, its findings.
 fn check_row(ui: &mut egui::Ui, t: &Tokens, c: &Check, id: egui::Id) -> Option<Act> {
     let mut act = None;
     let (icon, color, word) = mark(t, c.status);
     let name = crate::i18n::msg(&c.name);
-    let rule = crate::i18n::msg(&c.rule);
+    let rule = match (&c.reason, c.status) {
+        (Some(reason), CheckStatus::Unchecked) => tf!("Not checked: {reason}", reason = crate::i18n::msg(reason)),
+        _ => crate::i18n::msg(&c.rule),
+    };
     let indent = t.unit * 6.0;
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), t.row_height), Sense::focusable_noninteractive());
     let label = format!("{name}: {word}");
