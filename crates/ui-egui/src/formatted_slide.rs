@@ -44,6 +44,9 @@ pub(super) struct Slides<'a> {
     pub focus_handle: Option<usize>,
     /// The shortcuts of New Slide, Move Slide Up and Move Slide Down, for the handle's menu.
     pub shortcuts: [Option<String>; 3],
+    /// While a card's content is drawn: what is in it is set as on the slide (a figure compact,
+    /// its image at its share of the slide's text width).
+    pub in_card: bool,
 }
 
 /// What a card asks for.
@@ -89,7 +92,18 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
     let height = width / (cx.slides.page.width / cx.slides.page.height).clamp(0.5, 4.0);
     // Whether beamer would likely set more than the slide holds, which the card's own height
     // cannot tell.
-    let over = texcraft_latex::slides::overfull(cx.text, blocks, !titles.is_empty(), &cx.slides.page);
+    let over = {
+        // The shapes of its images, as the view loaded them.
+        let shapes: Vec<(String, f32)> = texcraft_latex::slides::images(cx.text, blocks)
+            .into_iter()
+            .filter_map(|name| {
+                let (_, size) = super::picture(ui, cx, &name).ok()?;
+                Some((name, size.y / size.x.max(1.0)))
+            })
+            .collect();
+        let shape = |name: &str| shapes.iter().find(|(n, _)| n == name).map(|(_, s)| *s);
+        texcraft_latex::slides::overfull(cx.text, blocks, !titles.is_empty(), &cx.slides.page, &shape)
+    };
     let margin = 4.0 * t.unit;
     let top = ui.cursor().top();
     let slide_bottom = top + height;
@@ -108,8 +122,10 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
             let _ = field(ui, cx, sub, (t.reading_size, false, t.text_muted, egui::Role::Paragraph));
         }
         ui.add_space(t.reading_size * 0.5);
+        let outer = std::mem::replace(&mut cx.slides.in_card, true);
         let first_line = cx.lines.len();
         aligned(ui, cx, blocks, depth, align);
+        cx.slides.in_card = outer;
         // The end of the last line of its content (an empty slide's empty line).
         let content_end = cx.lines.get(first_line..).and_then(|l| l.last()).and_then(|d| d.line.span()).map(|s| s.end);
         // Down to the slide's end (egui's minimum height counts from the cursor, not the top):

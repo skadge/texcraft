@@ -258,3 +258,65 @@ fn a_new_slides_body_is_reached_by_down_enter_or_a_click_with_its_title_still_em
         assert!(frame.starts_with("\\begin{frame}{}\nBody\n\n") && frame.contains("More"), "{how}: {frame:?}");
     }
 }
+
+/// A square picture.
+const SQUARE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"400\" viewBox=\"0 0 400 400\"><rect width=\"400\" height=\"400\" fill=\"#d4b820\"/><circle cx=\"200\" cy=\"200\" r=\"120\"/></svg>";
+
+/// A presentation with `slide` as its one slide, and a square picture `bird.svg`.
+fn with_picture(slide: &str) -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let text = format!("\\documentclass[aspectratio=169]{{beamer}}\n\\begin{{document}}\n\n{slide}\n\n\\end{{document}}\n");
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
+    let written = s.execute("file.new", &json!({"path": "bird.svg", "text": SQUARE}));
+    assert!(written.is_ok(), "{written:?}");
+    assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run();
+    h
+}
+
+#[test]
+fn a_figure_on_a_slide_is_drawn_at_its_share_of_the_slide_and_compact() {
+    // The slide of issue #57: built, it fits on its page (the last line well above the page's
+    // bottom), so it must not be said to be longer.
+    let slide = "\\begin{frame}{Bla bla}\nLa la la\n\n\\begin{figure}\n\\includegraphics[width=0.3\\textwidth]{bird.svg}\n\\caption{Bird}\n\\end{figure}\n\nEeeeet voila\n\\end{frame}";
+    let h = with_picture(slide);
+    assert_eq!(h.query_all_by_label("Longer than the slide").count(), 0, "a slide that fits is said to be too long");
+    let head = handle(&h, "Slide 1: Bla bla");
+    let image = h.get_by_label_contains("Image bird.svg").rect();
+    let caption = h.get_by_label_contains("Bird").rect();
+    let after = h.get_by_label("Eeeeet voila").rect();
+    // The picture at about 30 % of the card's width, as on the slide.
+    let share = image.width() / head.width();
+    assert!(share > 0.2 && share < 0.4, "the picture takes {share} of the slide's width");
+    // The caption right under it, and the line after the figure close under the caption: Edit
+    // Figure takes no row of its own.
+    assert!(caption.top() - image.bottom() < 20.0, "the caption is far from the picture: {image:?} {caption:?}");
+    assert!(after.top() - caption.bottom() < 40.0, "the figure takes room under its caption: {caption:?} {after:?}");
+    // Edit Figure is over the picture, at its top right corner.
+    let edit = h.get_by_role_and_label(egui::accesskit::Role::Button, "Edit Figure…").rect();
+    assert!(image.contains(edit.center()), "Edit Figure is not over the picture: {edit:?} {image:?}");
+}
+
+#[test]
+fn a_tall_picture_makes_the_slide_longer_than_its_page() {
+    let slide = "\\begin{frame}{Bla bla}\nLa la la\n\n\\begin{figure}\n\\includegraphics[width=0.6\\textwidth]{bird.svg}\n\\caption{Bird}\n\\end{figure}\n\nEeeeet voila\n\\end{frame}";
+    let h = with_picture(slide);
+    assert_eq!(h.query_all_by_label("Longer than the slide").count(), 1, "a square across most of the slide fits on it");
+}
+
+#[test]
+fn edit_figure_on_a_slide_is_reached_by_the_keyboard_and_opens_the_dialog() {
+    let slide =
+        "\\begin{frame}{Bla bla}\n\\begin{figure}\n\\includegraphics[width=0.3\\textwidth]{bird.svg}\n\\caption{Bird}\n\\end{figure}\n\\end{frame}";
+    let mut h = with_picture(slide);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Edit Figure…").focus();
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    let dialog = h.state_mut().control("ui.inspect", &json!({}))["result"]["dialog"].as_str().unwrap_or_default().to_owned();
+    assert_eq!(dialog, "figure", "Edit Figure did not open the figure dialog");
+}
