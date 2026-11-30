@@ -58,6 +58,7 @@ mod history;
 mod import;
 mod panes;
 mod picks;
+mod preflight;
 mod preview;
 mod rail;
 mod review;

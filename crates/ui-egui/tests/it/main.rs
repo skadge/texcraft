@@ -60,6 +60,7 @@ mod paste;
 mod pdf_preview;
 mod pdf_window;
 mod phone_dialogs;
+mod preflight;
 mod progress;
 mod raw_log;
 mod reading_order;

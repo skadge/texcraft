@@ -118,6 +118,16 @@
       <p>With <span class="ui">PDF for print (PDF/X)</span> chosen, the build also makes a PDF/X file as printers expect it. In <a href="settings.html#building">Settings › Building</a>, choose the standard (PDF/X-4 keeps colour profiles and transparency; PDF/X-1a is CMYK only, for older workflows), the bleed (how far the art runs past the page's edges, often 3 mm) and crop marks.</p>
       <p>The build checks the file as a printer would (image resolution, ink coverage, fonts…). The log then starts with <span class="ui">Ready for print</span> or the number of problems, lists them under the <span class="ui">Print</span> filter, and <span class="ui">Show it on the page</span> marks where each one is. The print PDF is one of the <a href="#raw-log">output files</a>, to save from the log.</p>
 
+      <h3 id="preflight">Pre-flight Checks</h3>
+      <p><span class="ui">File › Pre-flight Checks…</span> (also at the end of the PDF pane's <span class="ui">Export</span> menu, and the checks' count in the status bar and at the top of the build log) lists every check of the last print or accessible build, not only the problems: for a PDF/X, the rules of the standard (identification, page boxes, fonts, colour spaces, transparency, interactive content) and the print checks (image resolution, total ink, small text, overprint, thin lines, registration colour, safety margin and bleed, bitmap fonts); for an accessible PDF, its tagging, title and language, alternative text and formulas. The top says which standard and file, and how many checks passed, warned or failed.</p>
+      <ul>
+        <li>Each check has a mark that differs in shape as well as colour: ✓ passed, ✗ failed, ⚠ warning, ℹ note, – not checked (when what it needs is missing, such as a PDF/X that could not be written, or tagging for the alternative text).</li>
+        <li>Categories with something to fix are open, the others closed; <span class="ui">Expand All</span> opens them all. Under a check that did not pass, each finding has its message, how to fix it when the engine says, its source line (click it, or press Enter on the finding, to go there in the editor) and its page (<span class="ui">Page 1</span> marks the place in the PDF).</li>
+        <li><span class="ui">Run Checks Again</span> builds the PDF again with the current settings. When the settings build for the screen, choose first what to check the PDF as (PDF/X-4, PDF/X-1a or PDF/UA): later builds make that kind of PDF too, until you change it in the Compile button's menu.</li>
+        <li>Agents get the same list with the command <code>pdf.checks</code>.</li>
+      </ul>
+      <p>The checks are the engine's, not a validation by a printer's own preflight tool, which remains the reference for what a press accepts.</p>
+
       <h2 id="save-pdf">Saving the PDF</h2>
       <p><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser) keeps the last build's PDF: the first entry of the PDF pane's <span class="ui">Export</span> menu, or <span class="ui">File › Save PDF As…</span>. On the desktop it asks where to save; in the browser the file is downloaded. For a print build it is the PDF/X.</p>
 

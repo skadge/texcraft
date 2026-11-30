@@ -118,6 +118,7 @@ Each feature has a code (P3, W5…) to refer to it by: in issues, commits and di
 | O1 | ✅ 0.5.0 | Export | The PDF pane's Export menu: PDF, DOCX, OpenDocument text, PPTX and OpenDocument presentations (first for beamer), HTML, Markdown, SVG; on the desktop and in the browser (as downloads). The pane always shows the PDF: HTML and Markdown are exports only (operator's decision, 2026-11-25). |
 | O2 | ✅ 0.6.0 | Accessible PDF | PDF/UA output, with retex's accessibility findings linked to the source. |
 | O3 | ✅ 0.6.0 | Print | PDF/X with bleed and crop marks, and preflight checks placed on the page and in the source. |
+| O4 | 🚧 | Pre-flight Checks | ✅ next release: File › Pre-flight Checks… (`view.checks`; `pdf.checks` for agents) lists every check of the last print or accessible build by category (the PDF/X standard's 11 rules and retex's 16 print checks; PDF/UA's 7), each passed, failed, warned, noted or not checked with a mark of its own shape, the problems' categories open, each finding with its source line and page; Run Checks builds the print or accessible PDF again. Still to do: the PDF/UA checks are TeXCraft's reading of retex's findings, and a print check that could not read the PDF/X is not told from one that passed, until retex reports every check with its result (docs/retex-changes.md, R20). |
 
 ## App, platforms and automation
 
