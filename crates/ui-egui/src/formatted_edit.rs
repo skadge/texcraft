@@ -1592,6 +1592,12 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
                     chosen = Some((id, serde_json::json!({})));
                 }
             }
+            let hidden = units.get(k).is_some_and(|u| u.hidden);
+            let label = if hidden { tl!("Show Slide") } else { tl!("Hide Slide") };
+            let id = "edit.hide_slide";
+            if crate::top_bar::item_response(ui, &t, crate::top_bar::icon_for(id), label, app.keys.shortcut_text(id), Ok(())).clicked() {
+                chosen = Some((id, serde_json::json!({"hidden": !hidden})));
+            }
         }
         if chosen.is_some() {
             ui.close();

@@ -29,6 +29,8 @@ pub struct Unit {
     pub frame: bool,
     /// A sectioning command (`\section`, `\subsection`…).
     pub heading: bool,
+    /// A frame left out of the presentation: `\begin{frame}<0>` ([`hidden`]).
+    pub hidden: bool,
 }
 
 /// Why a frame cannot be moved there.
@@ -80,7 +82,8 @@ pub fn units_of(text: &str, blocks: &[Block]) -> Vec<Unit> {
         let core = core(text, &b.range, floor, ceiling);
         let frame = is_frame(text, b);
         let heading = matches!(b.kind, BlockKind::Heading { .. });
-        out.push(Unit { range: b.range.clone(), core, frame, heading });
+        let hidden = frame && hidden(text, b.range.start);
+        out.push(Unit { range: b.range.clone(), core, frame, heading, hidden });
     }
     out
 }
@@ -307,6 +310,67 @@ pub fn title_slot(text: &str, start: usize) -> Option<usize> {
         };
         i += rest.get(i..)?.find(close)? + 1;
     }
+}
+
+/// The overlay specification right after the `\begin{frame}` starting at `start` (`<2->`): its
+/// range, `<` and `>` included, and what is between them.
+fn overlay_spec(text: &str, start: usize) -> Option<(Range<usize>, &str)> {
+    let head = start + "\\begin{frame}".len();
+    let rest = text.get(start..)?.strip_prefix("\\begin{frame}")?;
+    let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    let open = head + lead;
+    let inner = text.get(open..)?.strip_prefix('<')?;
+    let close = inner.find(['>', '\n', '{', '['])?;
+    if inner.get(close..)?.starts_with('>') { Some((open..open + close + 2, inner.get(..close)?)) } else { None }
+}
+
+/// Whether the frame whose source starts at `start` is left out of the presentation:
+/// `\begin{frame}<0>`. Beamer then sets none of its slides, in any mode, and does not count it:
+/// the frames after it keep their numbers.
+pub fn hidden(text: &str, start: usize) -> bool {
+    overlay_spec(text, start).is_some_and(|(_, spec)| spec.trim() == "0")
+}
+
+/// Why a frame cannot be hidden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HideRefusal {
+    /// The position is not in a top-level frame.
+    NoFrame,
+    /// The frame has an overlay specification of its own (`<2->`), which `<0>` would replace.
+    HasSpec(String),
+}
+
+impl HideRefusal {
+    /// In English, for agents.
+    pub fn describe(&self) -> String {
+        match self {
+            HideRefusal::NoFrame => Refusal::NoFrame.describe().to_owned(),
+            HideRefusal::HasSpec(spec) => format!(
+                "the slide has an overlay specification of its own (<{spec}>): hiding it would replace it with <0>; edit the source to hide it"
+            ),
+        }
+    }
+}
+
+/// The top-level frame holding byte `at` hidden (`on`: `<0>` written right after its
+/// `\begin{frame}`, before its options, as beamer reads it) or shown again (its `<0>` taken out).
+/// No changes when it is so already. [`Placed::start`] is the frame's `\begin`.
+pub fn hide_frame(text: &str, at: usize, on: bool) -> Result<Placed, HideRefusal> {
+    let units = units(text);
+    let unit = frame_at(&units, at).and_then(|k| units.get(k)).ok_or(HideRefusal::NoFrame)?;
+    let start = unit.range.start;
+    let spec = overlay_spec(text, start);
+    let changes = match (on, spec) {
+        (true, Some((_, s))) if s.trim() == "0" => Vec::new(),
+        (true, Some((_, s))) => return Err(HideRefusal::HasSpec(s.to_owned())),
+        (true, None) => {
+            let head = start + "\\begin{frame}".len();
+            vec![Change { range: head..head, text: "<0>".to_owned() }]
+        }
+        (false, Some((r, s))) if s.trim() == "0" => vec![Change { range: r, text: String::new() }],
+        (false, _) => Vec::new(),
+    };
+    Ok(Placed { changes, start })
 }
 
 /// The options of `\documentclass[…]{beamer}`; `None` when the class is not beamer.

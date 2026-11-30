@@ -363,6 +363,7 @@ pub(crate) fn icon_for(id: &str) -> Option<&'static str> {
         "edit.new_slide" => "plus",
         "edit.move_slide_up" => "arrow-up",
         "edit.move_slide_down" => "arrow-down",
+        "edit.hide_slide" => "eye-off",
         "edit.math_inline" | "edit.math_display" | "edit.equation" => "sigma",
         "edit.ref" => "tag",
         "edit.cite" => "book-open",

@@ -1,4 +1,5 @@
-//! A beamer presentation's slides (docs/ROADMAP.md, F6): list them, add one, move one, for the
+//! A beamer presentation's slides (docs/ROADMAP.md, F6): list them, add one, move one, hide one
+//! (`\begin{frame}<0>`: left out of the PDF, not counted, kept in the source), for the
 //! formatted view's cards and for agents alike. Each is one edit of the file that writes only the
 //! frame's lines ([`texcraft_latex::slides`]): one undo takes it back.
 //!
@@ -44,6 +45,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             run: move_slide,
             changes: true,
         },
+        CommandSpec {
+            id: "slide.hide",
+            label: "Hide Slide",
+            menu: &[],
+            shortcut: None,
+            params: hide_schema,
+            enabled: always,
+            run: hide,
+            changes: true,
+        },
     ]
 }
 
@@ -71,6 +82,14 @@ fn move_schema() -> Value {
     }, "required": ["path", "at"], "additionalProperties": false})
 }
 
+fn hide_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "path": {"type": "string", "description": "The .tex file."},
+        "at": {"type": "integer", "minimum": 0, "description": "A position inside the slide's frame."},
+        "hidden": {"type": "boolean", "description": "true leaves the slide out of the presentation (`\\begin{frame}<0>`: beamer sets none of it and does not count it), false puts it back."}
+    }, "required": ["path", "at", "hidden"], "additionalProperties": false})
+}
+
 fn position(p: &Value, name: &str) -> Option<u64> {
     p.get(name).and_then(Value::as_u64)
 }
@@ -95,6 +114,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
             "title": title,
             "section": section,
             "movable": u.core.is_some(),
+            "hidden": u.hidden,
         }));
     }
     Ok(json!({"slides": out, "aspectRatio": slides::aspect_ratio(text)}))
@@ -146,4 +166,15 @@ fn move_slide(s: &mut Session, p: &Value) -> Result<Value> {
     commit(s, &path, &text, &placed.changes)?;
     let after = s.project.text(&path).map_err(|e| e.to_string())?;
     Ok(json!({"revision": s.revision, "start": chars(after, placed.start), "moved": !placed.changes.is_empty()}))
+}
+
+fn hide(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = path_param(p, "path")?;
+    let on = p.get("hidden").and_then(Value::as_bool).ok_or("the parameter `hidden` (a boolean) is missing")?;
+    let text = s.project.text(&path).map_err(|e| e.to_string())?.to_owned();
+    let at = byte_at(&text, position(p, "at").ok_or("the parameter `at` (a character offset) is missing")?, &path)?;
+    let placed = slides::hide_frame(&text, at, on).map_err(|r| r.describe())?;
+    commit(s, &path, &text, &placed.changes)?;
+    let after = s.project.text(&path).map_err(|e| e.to_string())?;
+    Ok(json!({"revision": s.revision, "start": chars(after, placed.start), "hidden": on, "changed": !placed.changes.is_empty()}))
 }

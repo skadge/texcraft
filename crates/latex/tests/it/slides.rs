@@ -218,3 +218,42 @@ fn the_images_of_a_slide_are_named_for_their_shapes() {
         .collect();
     assert_eq!(names, ["bird"]);
 }
+
+/// The frames' hidden states, in order.
+fn hidden(text: &str) -> Vec<bool> {
+    slides::units(text).iter().filter(|u| u.frame).map(|u| u.hidden).collect()
+}
+
+#[test]
+fn a_frame_is_hidden_by_an_overlay_of_zero_before_its_options_and_shown_again() {
+    let text = "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}[fragile]{A}\nx\n\\end{frame}\n\n\\begin{frame}\n\\frametitle{B}\n\\begin{itemize}\n\\item<2-> y\n\\end{itemize}\n\\end{frame}\n\\end{document}\n";
+    assert_eq!(hidden(text), [false, false]);
+    let hide = |text: &str, title: &str, on: bool| {
+        let at = text.find(title).unwrap_or(0);
+        let placed = slides::hide_frame(text, at, on);
+        assert!(placed.is_ok(), "{placed:?}");
+        placed.map(|p| apply(text, &p.changes)).unwrap_or_default()
+    };
+    let one = hide(text, "{A}", true);
+    // Where beamer reads it: right after \begin{frame}, before the options (after them, the
+    // build fails).
+    assert!(one.contains("\\begin{frame}<0>[fragile]{A}"), "{one}");
+    assert_eq!(hidden(&one), [true, false]);
+    // The title is still found, and hiding again changes nothing.
+    assert!(slides::title_slot(&one, one.find("\\begin{frame}<0>").unwrap_or(0)).is_some());
+    assert_eq!(hide(&one, "{A}", true), one);
+    let both = hide(&one, "B}", true);
+    assert_eq!(hidden(&both), [true, true]);
+    // Shown again, the text is as it was.
+    assert_eq!(hide(&hide(&both, "{A}", false), "B}", false), text);
+}
+
+#[test]
+fn a_frame_with_an_overlay_of_its_own_is_not_hidden_over_it() {
+    let text = "\\begin{document}\n\\begin{frame}<2->{A}\nx\n\\end{frame}\n\\end{document}\n";
+    assert_eq!(hidden(text), [false]);
+    let refused = slides::hide_frame(text, text.find("{A}").unwrap_or(0), true);
+    assert!(matches!(refused, Err(slides::HideRefusal::HasSpec(ref s)) if s == "2-"), "{refused:?}");
+    // Showing it changes nothing.
+    assert!(slides::hide_frame(text, text.find("{A}").unwrap_or(0), false).is_ok_and(|p| p.changes.is_empty()));
+}

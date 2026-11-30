@@ -64,3 +64,23 @@ fn a_move_outside_a_slide_or_past_the_end_says_why() -> Result<(), String> {
     assert_eq!(read(&mut s), TALK);
     Ok(())
 }
+
+#[test]
+fn a_slide_is_hidden_and_shown_again_and_the_list_says_which_is() -> Result<(), String> {
+    let mut s = session()?;
+    let v = s.execute("slide.hide", &json!({"path": "talk.tex", "at": at(TALK, "A."), "hidden": true}))?;
+    assert_eq!(v["changed"], true);
+    assert!(read(&mut s).contains("\\begin{frame}<0>{Été}"));
+    let list = s.execute("slide.list", &json!({"path": "talk.tex"}))?;
+    let hidden: Vec<bool> = list["slides"].as_array().into_iter().flatten().map(|f| f["hidden"].as_bool().unwrap_or(false)).collect();
+    assert_eq!(hidden, [true, false]);
+    // Hidden twice, nothing changes; shown, the text is as it was.
+    let again = s.execute("slide.hide", &json!({"path": "talk.tex", "at": at(TALK, "A."), "hidden": true}))?;
+    assert_eq!(again["changed"], false);
+    s.execute("slide.hide", &json!({"path": "talk.tex", "at": at(TALK, "A."), "hidden": false}))?;
+    assert_eq!(read(&mut s), TALK);
+    // Outside a slide, or without saying which way: refused, with the reason.
+    assert!(s.execute("slide.hide", &json!({"path": "talk.tex", "at": 0, "hidden": true})).is_err_and(|e| e.contains("no slide")));
+    assert!(s.execute("slide.hide", &json!({"path": "talk.tex", "at": at(TALK, "A.")})).is_err_and(|e| e.contains("hidden")));
+    Ok(())
+}

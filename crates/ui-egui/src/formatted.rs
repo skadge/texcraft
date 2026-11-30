@@ -40,7 +40,7 @@ mod fig;
 
 #[path = "formatted_slide.rs"]
 mod slide;
-pub(crate) use slide::{command as slide_command, enabled as slide_enabled, shown as slides_shown};
+pub(crate) use slide::{command as slide_command, enabled as slide_enabled, hidden_at as slide_hidden, shown as slides_shown};
 
 #[path = "formatted_source.rs"]
 pub(crate) mod in_place;
@@ -455,7 +455,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let Some(cache) = app.editor.formatted.cache.as_ref() else { return };
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
     let (units, page) = (Arc::clone(&cache.units), cache.page);
-    let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down"].map(|id| app.keys.shortcut_text(id));
+    let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down", "edit.hide_slide"].map(|id| app.keys.shortcut_text(id));
     let focus_handle = app.editor.formatted.focus_handle.take();
     let ctx = ui.ctx().clone();
     let doc_id = text_id(path);

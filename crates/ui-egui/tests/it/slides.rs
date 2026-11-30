@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texcraft_compile::{Backend, Job, Outcome, Unavailable};
 use texcraft_engine::Session;
@@ -319,4 +319,61 @@ fn edit_figure_on_a_slide_is_reached_by_the_keyboard_and_opens_the_dialog() {
     h.run();
     let dialog = h.state_mut().control("ui.inspect", &json!({}))["result"]["dialog"].as_str().unwrap_or_default().to_owned();
     assert_eq!(dialog, "figure", "Edit Figure did not open the figure dialog");
+}
+
+/// The handles' names, in order.
+fn handles(h: &Harness<'_, App>) -> Vec<String> {
+    h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Button))
+        .filter_map(|n| n.accesskit_node().label())
+        .filter(|l| l.starts_with("Slide ") || l.starts_with("Hidden slide"))
+        .filter(|l| l.contains(": "))
+        .collect()
+}
+
+#[test]
+fn a_hidden_slide_stays_editable_says_so_and_the_others_are_numbered_as_the_pdf() {
+    let mut h = formatted(TALK);
+    let beta = h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 2: Beta");
+    beta.focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run();
+    h.get_by_label("Hide Slide").click();
+    h.run();
+    let now = text(&mut h);
+    assert!(now.contains("\\begin{frame}<0>{Beta}"), "{now}");
+    // Said in words; Gamma is the PDF's second slide now.
+    assert_eq!(handles(&h), ["Slide 1: Alpha", "Hidden slide: Beta", "Slide 2: Gamma"]);
+    // Its text can still be edited.
+    let first = h.get_by_label("First.").rect();
+    click(&mut h, egui::pos2(first.right() - 2.0, first.center().y));
+    h.get_by_label("main.tex formatted").type_text(" Edited");
+    h.run();
+    assert!(text(&mut h).contains("\\item First. Edited"), "the hidden slide's text cannot be edited");
+    // Shown again by the command, as agents do it; undo takes each change back.
+    texcraft_ui_egui::ui_cmd::run_with(h.state_mut(), "edit.hide_slide", &json!({"hidden": false}));
+    h.run();
+    assert_eq!(handles(&h), ["Slide 1: Alpha", "Slide 2: Beta", "Slide 3: Gamma"]);
+    undo_all(&mut h, TALK);
+    assert_eq!(text(&mut h), TALK);
+}
+
+#[test]
+fn hide_slide_reads_show_slide_on_a_hidden_one_and_a_slide_with_its_own_overlay_is_not_hidden() {
+    let talk = TALK.replace("\\begin{frame}{Beta}", "\\begin{frame}<0>{Beta}").replace("\\begin{frame}{Gamma}", "\\begin{frame}<2->{Gamma}");
+    let mut h = formatted(&talk);
+    assert_eq!(handles(&h), ["Slide 1: Alpha", "Hidden slide: Beta", "Slide 2: Gamma"]);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Hidden slide: Beta").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run();
+    assert!(h.query_by_label("Show Slide").is_some(), "a hidden slide's menu does not offer to show it");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 2: Gamma").focus();
+    h.run();
+    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "edit.hide_slide");
+    h.run();
+    assert_eq!(text(&mut h), talk, "a slide with its own overlay specification was changed");
+    assert!(h.query_by_label_contains("overlay specification").is_some(), "the refusal is not said");
 }
