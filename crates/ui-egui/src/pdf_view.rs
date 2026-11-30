@@ -1044,13 +1044,16 @@ impl Drawings {
 }
 
 /// What a link says: where it goes.
-/// How many pages go across: as many as fit in `width` at their width `page` (more as the zoom
-/// goes down), two at least with Two Pages on, and only those the fit makes room for at fit
-/// width; never more than there are.
+/// How many pages go across: one with One Page, whatever the zoom (issue #62); with Two Pages,
+/// two at fit width and otherwise as many as fit in `width` at their width `page`, more as the zoom
+/// goes down (issue #39); never more than there are.
 fn columns(width: f32, page: f32, fit_width: bool, two_pages: bool, count: usize) -> usize {
-    let least = if two_pages { 2 } else { 1 };
     let fit = ((width - PAGE_GAP) / (page + PAGE_GAP)).floor().max(0.0) as usize;
-    let across = if fit_width { least } else { fit.max(least) };
+    let across = match (two_pages, fit_width) {
+        (false, _) => 1,
+        (true, true) => 2,
+        (true, false) => fit.max(2),
+    };
     across.min(count.max(1))
 }
 

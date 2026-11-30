@@ -288,9 +288,40 @@ fn two_pages_and_zooming_out_put_the_pages_side_by_side() {
     assert!(two.left() > one.right() && (two.top() - one.top()).abs() < 1.0, "two pages are not side by side: {one:?} {two:?}");
     assert!(two.width() < one.width() * 1.01 && one.width() * 2.0 < 1200.0, "the fit did not make room for both");
 
-    ui_cmd::run(harness.state_mut(), "view.two_pages");
+    // Zoomed out with Two Pages on, as many as fit go across (issue #39)…
     ui_cmd::run_with(harness.state_mut(), "view.zoom", &json!({"percent": 25}));
     settle(&mut harness);
+    assert!(preview(&mut harness)["columns"].as_u64() >= Some(2), "zoomed out, the pages are not side by side");
+    // …and One Page is one page across at any zoom (issue #62: it stayed two in a wide window).
+    ui_cmd::run_with(harness.state_mut(), "view.two_pages", &json!({"on": false}));
+    settle(&mut harness);
+    assert_eq!(preview(&mut harness)["columns"], 1, "One Page shows pages side by side");
     let (one, two) = (page(&harness, 1), page(&harness, 2));
-    assert!(two.left() > one.right() && (two.top() - one.top()).abs() < 1.0, "zoomed out, the pages stay one under the other");
+    assert!(two.top() > one.bottom(), "with One Page the second page is not under the first");
+}
+
+/// Issue #63: the Page Layout menu's thumbnails are a tick box, the pages a choice of two, and the
+/// menu does not say where the PDF is.
+#[test]
+fn the_page_layout_menu_has_a_tick_box_and_a_choice_of_two() {
+    use egui::accesskit::{Role, Toggled};
+    use egui_kittest::kittest::NodeT;
+    let mut harness = built();
+    harness.get_by_label("Page Layout").click();
+    settle(&mut harness);
+    let thumbnails = harness.get_by_label("Page Thumbnails");
+    assert_eq!(thumbnails.accesskit_node().role(), Role::CheckBox, "the thumbnails are not a tick box");
+    let before = thumbnails.accesskit_node().toggled();
+    thumbnails.click();
+    settle(&mut harness);
+    let after = harness.get_by_label("Page Thumbnails").accesskit_node().toggled();
+    assert!(before != after && matches!(after, Some(Toggled::True | Toggled::False)), "the tick box did not change: {before:?} {after:?}");
+    for choice in ["One Page", "Two Pages Side by Side"] {
+        assert_eq!(harness.get_by_label(choice).accesskit_node().role(), Role::RadioButton, "{choice} is not a choice of two");
+    }
+    assert_eq!(
+        harness.query_all_by_label("In the PDF's own window").count() + harness.query_all_by_label("Beside the editor").count(),
+        0,
+        "the menu says where the PDF is"
+    );
 }
