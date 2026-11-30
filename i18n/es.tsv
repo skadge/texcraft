@@ -2925,8 +2925,6 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… building the pdfLaTeX format	Preparando el motor de composición… creando el formato de pdfLaTeX
 	Preparing the typesetting engine… building the LaTeX format	Preparando el motor de composición… creando el formato de LaTeX
 	Page Layout	Disposición de páginas
-	In the PDF's own window	En la ventana propia del PDF
-	Beside the editor	Junto al editor
 	One Page	Una página
 	Two Pages Side by Side	Dos páginas una al lado de otra
 	Sync with {partner}	Sincronizar con {partner}
