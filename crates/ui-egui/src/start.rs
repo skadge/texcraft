@@ -1,13 +1,16 @@
 //! The start page, shown when TeXCraft starts without a project and from the app mark in the top bar:
 //! creating or opening a project, and the recent projects as cards with the first page of their
-//! last PDF. Thumbnails are made here after a successful build and stored by the shell (the
-//! desktop app keeps them in its data folder), which hands them back at the next start.
+//! last PDF, or as a list with a search (issues #62, #63). On a wide screen, two columns: the
+//! projects on the left, starting a new one on the right. Thumbnails are made here after a
+//! successful build and stored by the shell (the desktop app keeps them in its data folder), which
+//! hands them back when the start page first shows the project.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use egui::{Align, Layout, RichText, Sense, vec2};
 
 use crate::dialogs::{Confirm, Dialog, Next};
+use crate::prefs::{ProjectsSort, ProjectsView};
 use crate::theme::{Tokens, blend};
 use crate::{App, icons, widgets};
 
@@ -64,9 +67,12 @@ fn storage(app: &App, ui: &mut egui::Ui, t: &Tokens) {
         let left = quota.saturating_sub(used);
         lines.push(tl!("{used} used, {left} available.").replace("{used}", &size_text(used)).replace("{left}", &size_text(left)));
     }
-    for line in lines {
-        ui.horizontal_wrapped(|ui| ui.label(RichText::new(line).font(t.small()).color(t.text_muted)));
+    if lines.is_empty() {
+        return;
     }
+    // One quiet line under the title.
+    let line = lines.join(" ");
+    ui.horizontal_wrapped(|ui| ui.label(RichText::new(line).font(t.small()).color(t.text_muted)));
     ui.add_space(t.unit * 2.0);
 }
 
@@ -76,6 +82,10 @@ pub(crate) struct Thumbnails {
     images: HashMap<String, egui::ColorImage>,
     textures: HashMap<String, egui::TextureHandle>,
     new: Vec<Thumbnail>,
+    /// Projects whose thumbnail the start page wants, for the shell to read; and every one asked
+    /// for, so each is asked once.
+    wanted: Vec<String>,
+    asked: HashSet<String>,
 }
 
 impl App {
@@ -87,6 +97,12 @@ impl App {
         }
         self.thumbs.textures.remove(&thumbnail.project);
         self.thumbs.images.insert(thumbnail.project, egui::ColorImage::from_rgba_premultiplied(size, &thumbnail.rgba));
+    }
+
+    /// The projects whose stored thumbnail the start page wants to show, for the shell to read and
+    /// hand over with [`App::set_thumbnail`]; each project once.
+    pub fn take_wanted_thumbnails(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.thumbs.wanted)
     }
 
     /// Thumbnails made since the last call, for the shell to store.
@@ -119,30 +135,261 @@ impl App {
     }
 }
 
+/// At least this wide, the start page has two columns: the projects on the left, starting a new
+/// one on the right (issue #62).
+const WIDE: f32 = 1100.0;
+/// The two columns together are at most this wide, centred.
+const MAX_WIDE: f32 = 1680.0;
+/// The space between the two columns.
+const GAP: f32 = 48.0;
+/// Below this width the projects' toolbar takes two lines, and a list row says when its project
+/// changed under its place rather than at its end.
+const NARROW_TOOLS: f32 = 560.0;
+/// Up to this many projects show as cards until the user chooses; a list beyond (issue #63).
+const AUTO_LIST_ABOVE: usize = 12;
+/// A list row's height, and its page's.
+const ROW: f32 = 56.0;
+const ROW_PAGE: egui::Vec2 = egui::vec2(30.0, 40.0);
+
+/// The start page's own state: the projects' search, and the list's selected row.
+#[derive(Default)]
+pub(crate) struct StartPage {
+    pub search: String,
+    /// The search field gets the keyboard on the next frame (Ctrl+F, `/`, `start.search`).
+    pub focus_search: bool,
+    /// The list's selected row, by project: the one the keyboard is on.
+    selected: Option<String>,
+    /// The selected row gets the keyboard on the next frame (the arrows, Down from the search).
+    focus_selected: bool,
+    /// Whether each project's folder is there, and when that was looked at (seconds, egui's
+    /// clock): looked at again every few seconds, not at every frame for each of 200 projects.
+    exists: HashMap<String, (bool, f64)>,
+    /// How the projects were shown last (the automatic choice resolved), for `ui.inspect`.
+    pub shown: Option<ProjectsView>,
+}
+
+/// A project the start page lists.
+#[derive(Debug, Clone)]
+pub(crate) struct Entry {
+    /// The folder, or in the browser the project's name.
+    pub path: String,
+    pub name: String,
+    /// Where it is: its folder's parent (`~/papers`), or "In this browser".
+    pub place: String,
+    /// When it last changed here, in milliseconds since 1970 (UTC).
+    pub time: Option<i64>,
+}
+
+/// The projects, in the order chosen: the recent projects (in the browser, every project it
+/// keeps), the last changed first or by name.
+pub(crate) fn entries(app: &App) -> Vec<Entry> {
+    let mut all: Vec<Entry> = match app.session.library() {
+        Some(library) => library
+            .names()
+            .into_iter()
+            .map(|name| Entry { time: library.saved(&name), path: name.clone(), name, place: tl!("In this browser").to_owned() })
+            .collect(),
+        None => app
+            .prefs
+            .recent
+            .iter()
+            .map(|path| {
+                let p = std::path::Path::new(path);
+                let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                Entry { path: path.clone(), name, place: home_parent(p), time: app.prefs.recent_times.get(path).copied() }
+            })
+            .collect(),
+    };
+    match app.prefs.projects_sort {
+        // Stable: projects without a time keep the recent projects' order, after the others.
+        ProjectsSort::Recent => all.sort_by_key(|e| std::cmp::Reverse(e.time.unwrap_or(i64::MIN))),
+        ProjectsSort::Name => all.sort_by_cached_key(|e| e.name.to_lowercase()),
+    }
+    all
+}
+
+/// The projects a search for `search` finds: each of its words in the name or the place.
+pub(crate) fn matching(entries: Vec<Entry>, search: &str) -> Vec<Entry> {
+    let words: Vec<String> = search.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return entries;
+    }
+    entries
+        .into_iter()
+        .filter(|e| {
+            let hay = format!("{} {}", e.name.to_lowercase(), e.place.to_lowercase());
+            words.iter().all(|w| hay.contains(w.as_str()))
+        })
+        .collect()
+}
+
+/// Cards or a list: the user's choice, or cards for a few projects on a screen wide enough.
+pub(crate) fn view_for(app: &App, count: usize, narrow: bool) -> ProjectsView {
+    match app.prefs.projects_view {
+        ProjectsView::Auto if narrow || count > AUTO_LIST_ABOVE => ProjectsView::List,
+        ProjectsView::Auto => ProjectsView::Grid,
+        chosen => chosen,
+    }
+}
+
+/// Whether command `id` is the start page's: its own, and Find while it shows.
+pub(crate) fn takes(app: &App, id: &str) -> bool {
+    id.starts_with("start.") || (app.start && id == "edit.find")
+}
+
+/// `start.view`, `start.sort` and `start.search`: what the start page's toolbar does, for the
+/// automation interface. Each shows the start page. Find (`edit.find`) on it goes to the search.
+pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) {
+    let word = |key: &str| params.get(key).and_then(serde_json::Value::as_str);
+    app.start = true;
+    match id {
+        "start.view" => {
+            let view = match word("view") {
+                Some("grid") => ProjectsView::Grid,
+                Some("list") => ProjectsView::List,
+                Some("auto") => ProjectsView::Auto,
+                None => match app.start_page.shown {
+                    Some(ProjectsView::List) => ProjectsView::Grid,
+                    _ => ProjectsView::List,
+                },
+                Some(_) => {
+                    app.view.status = Some((tl!("Give the view as grid, list or auto.").to_owned(), true));
+                    return;
+                }
+            };
+            set_view(app, view);
+        }
+        "start.sort" => {
+            let sort = match word("by") {
+                Some("recent") => ProjectsSort::Recent,
+                Some("name") => ProjectsSort::Name,
+                None if app.prefs.projects_sort == ProjectsSort::Recent => ProjectsSort::Name,
+                None => ProjectsSort::Recent,
+                Some(_) => {
+                    app.view.status = Some((tl!("Give the order as recent or name.").to_owned(), true));
+                    return;
+                }
+            };
+            app.prefs.projects_sort = sort;
+            app.prefs_changed = true;
+        }
+        "edit.find" => app.start_page.focus_search = true,
+        _ => match word("text") {
+            Some(text) => text.clone_into(&mut app.start_page.search),
+            None => app.start_page.focus_search = true,
+        },
+    }
+}
+
+fn set_view(app: &mut App, view: ProjectsView) {
+    app.prefs.projects_view = view;
+    app.prefs_changed = true;
+}
+
+/// The start page's state for `ui.inspect`: shown or not, the view, the order, the search and the
+/// projects it lists, in order.
+pub(crate) fn inspect(app: &App) -> serde_json::Value {
+    let view = match app.start_page.shown {
+        Some(ProjectsView::List) => "list",
+        Some(_) => "grid",
+        None => "none",
+    };
+    let sort = if app.prefs.projects_sort == ProjectsSort::Name { "name" } else { "recent" };
+    let listed: Vec<String> = matching(entries(app), &app.start_page.search).into_iter().map(|e| e.path).collect();
+    serde_json::json!({"shown": app.start, "view": view, "sort": sort, "search": app.start_page.search, "projects": listed})
+}
+
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas)).show(ui, |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            // As wide as a whole number of template cards, so the header, the recent projects and
-            // the templates all end on one edge.
-            let step = crate::gallery::CARD.x + 12.0;
-            let room = (ui.available_width() - 96.0).clamp(320.0, 1040.0);
-            let width = ((room + 12.0) / step).floor().max(2.0) * step - 12.0;
-            ui.vertical_centered(|ui| {
-                ui.set_max_width(width);
-                ui.add_space(48.0);
-                header(app, ui, &t);
-                ui.add_space(36.0);
+        keys(app, ui);
+        if ui.available_width() >= WIDE {
+            wide(app, ui, &t);
+        } else {
+            single(app, ui, &t);
+        }
+    });
+}
+
+/// `/` takes the keyboard to the projects' search while no field has it (Ctrl+F does too, as
+/// Edit › Find).
+fn keys(app: &mut App, ui: &egui::Ui) {
+    if app.view.dialog.is_some() || app.gallery.open || ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let slash = ui.input_mut(|i| {
+        let pressed = i.consume_key(egui::Modifiers::NONE, egui::Key::Slash);
+        if pressed {
+            i.events.retain(|e| !matches!(e, egui::Event::Text(text) if text == "/"));
+        }
+        pressed
+    });
+    if slash {
+        app.start_page.focus_search = true;
+    }
+}
+
+/// A screen wide enough for two columns: the header and the tip across, then the projects on the
+/// left and starting a new one on the right, each scrolled on its own.
+fn wide(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let full = ui.max_rect();
+    let content = (full.width() - 2.0 * GAP).min(MAX_WIDE);
+    let left = full.center().x - content / 2.0;
+    let area = egui::Rect::from_min_max(egui::pos2(left, full.top() + 28.0), egui::pos2(left + content, full.bottom()));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Min)), |ui| {
+        compact_header(ui, t);
+        ui.add_space(t.unit * 4.0);
+        if app.prefs.show_tips {
+            crate::tips::show(app, ui, t);
+        }
+        ui.add_space(t.unit * 6.0);
+        // As many template cards across as about two fifths of the width holds: two or three.
+        let step = crate::gallery::CARD.x + 12.0;
+        let across = ((content * 0.38 + 12.0) / step).floor().clamp(2.0, 3.0);
+        let right_width = across * step - 12.0;
+        let top = ui.cursor().top();
+        let bottom = ui.max_rect().bottom();
+        let projects_rect = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(left + content - right_width - GAP, bottom));
+        let new_rect = egui::Rect::from_min_max(egui::pos2(left + content - right_width, top), egui::pos2(left + content, bottom));
+        let column = |rect: egui::Rect, name: &str| {
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::top_down(Align::Min))
+                .accessibility_role(egui::accesskit::Role::Region)
+                .accessibility_label(name)
+        };
+        let title = projects_title(app);
+        ui.scope_builder(column(projects_rect, title), |ui| projects(app, ui, t, true));
+        ui.scope_builder(column(new_rect, tl!("Start a new project")), |ui| new_column(app, ui, t));
+    });
+}
+
+/// A window too narrow for two columns: one, scrolled as a whole: the header with its buttons,
+/// the tip, the projects, then starting a new one.
+fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    egui::ScrollArea::vertical().id_salt("start-page").auto_shrink([false, false]).show(ui, |ui| {
+        // As wide as a whole number of template cards, so the header, the projects and the
+        // templates all end on one edge.
+        let step = crate::gallery::CARD.x + 12.0;
+        let phone = ui.available_width() < NARROW_HEADER;
+        let room = if phone { ui.available_width() - 32.0 } else { (ui.available_width() - 96.0).clamp(320.0, 1040.0) };
+        let width = if phone { room } else { ((room + 12.0) / step).floor().max(2.0) * step - 12.0 };
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(width);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                ui.add_space(if phone { 24.0 } else { 48.0 });
+                header(app, ui, t);
+                ui.add_space(t.unit * 6.0);
                 if app.prefs.show_tips {
-                    crate::tips::show(app, ui, &t);
-                    ui.add_space(24.0);
+                    crate::tips::show(app, ui, t);
+                    ui.add_space(t.unit * 6.0);
                 }
-                recent(app, ui, &t, width);
-                ui.add_space(24.0);
-                templates(app, ui, &t);
+                projects(app, ui, t, false);
+                ui.add_space(32.0);
+                templates(app, ui, t, false);
                 if app.session.library().is_some() {
                     ui.add_space(24.0);
-                    desktop_app(app, ui, &t);
+                    desktop_app(app, ui, t);
                 }
                 ui.add_space(48.0);
             });
@@ -171,6 +418,19 @@ fn desktop_app(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 /// Below this width the start page's buttons go under the title, one per line, the main one first.
 const NARROW_HEADER: f32 = 600.0;
 
+/// The app's mark, name and what it does, on one row: the wide page's header, whose buttons are
+/// in the right column.
+fn compact_header(ui: &mut egui::Ui, t: &Tokens) {
+    ui.horizontal(|ui| {
+        let (icon, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+        crate::app_icon::paint(ui, icon);
+        ui.add_space(t.unit * 2.0);
+        ui.label(RichText::new("TeXCraft").font(egui::FontId::new(22.0, crate::fonts::semibold())));
+        ui.add_space(t.unit * 2.0);
+        ui.label(RichText::new(tl!("Write LaTeX, see the PDF as you type.")).color(t.text_muted));
+    });
+}
+
 fn header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let narrow = ui.available_width() < NARROW_HEADER;
     let mut chosen = None;
@@ -184,7 +444,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
         if !narrow {
             // At the row's end, in reading order (the keyboard meets New Project first).
-            let buttons = buttons(app, t);
+            let buttons = buttons(app, t, true);
             widgets::right_aligned(ui, "start-buttons", |ui| {
                 ui.spacing_mut().item_spacing.x = t.unit * 2.0;
                 for (id, button) in buttons {
@@ -198,13 +458,18 @@ fn header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if narrow {
         // A phone: each button as wide as the page, so none is cut off at its edges.
         ui.add_space(t.unit * 4.0);
-        for (id, button) in buttons(app, t) {
+        for (id, button) in buttons(app, t, true) {
             if ui.add_sized(vec2(ui.available_width(), 40.0), button).clicked() {
                 chosen = Some(id);
             }
         }
     }
-    match chosen {
+    run_button(app, chosen);
+}
+
+/// Runs the start page's button `id`.
+fn run_button(app: &mut App, id: Option<&'static str>) {
+    match id {
         // A blank project or a template, from the gallery.
         Some(NEW) => app.open_gallery(),
         Some(id) => crate::ui_cmd::run(app, id),
@@ -216,9 +481,9 @@ fn header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 const NEW: &str = "";
 
 /// The start page's buttons with their commands, the main one first: New Project, Import… (Import
-/// a Project: GitLab, GitHub, Overleaf, a git address, a folder or a zip), and on the desktop Open
-/// Folder… (in the browser the projects are listed below: there are no folders).
-fn buttons(app: &App, t: &Tokens) -> Vec<(&'static str, egui::Button<'static>)> {
+/// a Project: GitLab, GitHub, Overleaf, a git address, a folder or a zip), and on the desktop, with
+/// `open`, Open Folder… (in the browser the projects are listed below: there are no folders).
+fn buttons(app: &App, t: &Tokens, open: bool) -> Vec<(&'static str, egui::Button<'static>)> {
     let new = egui::Button::image_and_text(
         icons::image("file-plus", t.icon_size, t.on_accent),
         RichText::new(tl!("New Project")).color(t.on_accent).font(t.strong()),
@@ -228,20 +493,68 @@ fn buttons(app: &App, t: &Tokens) -> Vec<(&'static str, egui::Button<'static>)> 
     .min_size(vec2(0.0, 34.0));
     let import = egui::Button::image_and_text(icons::image("import", t.icon_size, t.text), tl!("Import…")).min_size(vec2(0.0, 34.0));
     let mut all = vec![(NEW, new), ("project.import_dialog", import)];
-    if app.session.library().is_none() {
+    if open && app.session.library().is_none() {
         let open = egui::Button::image_and_text(icons::image("folder-open", t.icon_size, t.text), tl!("Open Folder…")).min_size(vec2(0.0, 34.0));
         all.push(("project.open", open));
     }
     all
 }
 
-/// A card per publisher's template, and the blank project. Choosing one asks for a folder and
-/// downloads that template only, if it is not kept yet.
-fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+/// The wide page's right column: New Project and Import…, then a blank project, the example and
+/// the templates, scrolled on their own.
+fn new_column(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    ui.horizontal(|ui| widgets::section_title(ui, t, tl!("Start a new project")));
+    ui.add_space(t.unit * 3.0);
+    let mut chosen = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = t.unit * 2.0;
+        for (id, button) in buttons(app, t, false) {
+            if ui.add(button).clicked() {
+                chosen = Some(id);
+            }
+        }
+    });
+    run_button(app, chosen);
+    ui.add_space(t.unit * 4.0);
+    egui::ScrollArea::vertical().id_salt("start-new").auto_shrink([false, false]).show(ui, |ui| {
+        templates(app, ui, t, true);
+        if app.session.library().is_some() {
+            ui.add_space(24.0);
+            desktop_app(app, ui, t);
+        }
+        ui.add_space(24.0);
+    });
+}
+
+/// A blank project and the example as two tiles, then a card per publisher's template. Choosing
+/// one asks for a folder and downloads that template only, if it is not kept yet. In the wide
+/// page's column (`column`) the templates have a title of their own under the tiles.
+fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens, column: bool) {
     let Ok(catalog) = texcraft_templates::Catalog::builtin() else { return };
     let in_browser = app.session.library().is_some();
-    ui.horizontal(|ui| widgets::section_title(ui, t, tl!("Start from a template")));
-    ui.add_space(t.unit * 3.0);
+    let mut all_templates = false;
+    let title_row = |ui: &mut egui::Ui, title: &str, all: &mut bool| {
+        ui.horizontal(|ui| {
+            widgets::section_title(ui, t, title);
+            widgets::right_aligned(ui, "all-templates", |ui| *all = widgets::text_button(ui, t, tl!("All Templates…"), true).clicked());
+        });
+        ui.add_space(t.unit * 3.0);
+    };
+    if !column {
+        title_row(ui, tl!("Start a new project"), &mut all_templates);
+    }
+    let mut blank = false;
+    let mut example = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+        blank = tile(ui, t, "file-plus", tl!("Blank project"), None);
+        let about = tl!("A short paper to explore: sections, a list, a table, a figure, equations and a citation.");
+        example = tile(ui, t, "book-open", tl!("Example project"), Some(about));
+    });
+    ui.add_space(t.unit * 6.0);
+    if column {
+        title_row(ui, tl!("Templates"), &mut all_templates);
+    }
     if let Some(job) = &app.gallery.job {
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
@@ -250,20 +563,12 @@ fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
         ui.add_space(t.unit * 2.0);
     } else if let Some(error) = &app.gallery.error {
-        ui.horizontal(|ui| ui.colored_label(t.error, crate::i18n::msg(error)));
+        ui.horizontal_wrapped(|ui| ui.colored_label(t.error, crate::i18n::msg(error)));
         ui.add_space(t.unit * 2.0);
     }
     let mut chosen = None;
-    let mut blank = false;
-    let mut example = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-        if crate::gallery::blank_card(ui, t, crate::gallery::card_size(ui, crate::gallery::PICTURE_HEIGHT)) {
-            blank = true;
-        }
-        if example_card(ui, t) {
-            example = true;
-        }
         for template in catalog.templates().iter().filter(|t| !t.is_example()) {
             let kept = app.template_kept(template);
             if crate::gallery::card(ui, t, template, None, kept, crate::gallery::PICTURE_HEIGHT) {
@@ -271,6 +576,9 @@ fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             }
         }
     });
+    if all_templates {
+        app.open_gallery();
+    }
     if blank {
         app.guard(Next::NewProject);
         app.start = false;
@@ -287,59 +595,441 @@ fn templates(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
 }
 
-/// The recent projects; in the browser, every project it keeps, the last saved first.
-fn recent(app: &mut App, ui: &mut egui::Ui, t: &Tokens, width: f32) {
-    let library = app.session.library().map(|l| l.names());
-    let title = if library.is_some() { tl!("Projects in this browser") } else { tl!("Recent projects") };
-    ui.horizontal(|ui| widgets::section_title(ui, t, title));
-    ui.add_space(t.unit * 3.0);
-    if library.is_some() {
+/// A small tile beside the template cards: an icon and a title (what it is, when given, is its
+/// tooltip and accessible description). Returns whether it was clicked.
+fn tile(ui: &mut egui::Ui, t: &Tokens, icon: &str, title: &str, about: Option<&str>) -> bool {
+    let (rect, r) = ui.allocate_exact_size(vec2(crate::gallery::CARD.x, 52.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+    if let Some(about) = about {
+        ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(about));
+    }
+    let base = if about.is_some() { blend(t.surface, t.accent_soft) } else { t.surface };
+    ui.painter().rect_filled(rect, t.corner_large(), widgets::state_fill(t, &r, base));
+    ui.painter().rect_stroke(rect, t.corner_large(), egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.left() + 26.0, rect.center().y), vec2(22.0, 22.0));
+    icons::paint(ui, icon_rect, icon, 20.0, if about.is_some() { t.accent } else { t.text_muted });
+    let mut job = egui::text::LayoutJob::simple_singleline(title.to_owned(), t.strong(), t.text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 56.0);
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(egui::pos2(rect.left() + 46.0, rect.center().y - galley.size().y / 2.0), galley, t.text);
+    widgets::focus_ring(ui, t, &r, rect, t.corner_large());
+    let r = match about {
+        Some(about) => r.on_hover_text(about),
+        None => r,
+    };
+    r.clicked()
+}
+
+/// The projects' title: on the desktop the recent projects, in the browser every one it keeps.
+fn projects_title(app: &App) -> &'static str {
+    if app.session.library().is_some() { tl!("Projects in this browser") } else { tl!("Your projects") }
+}
+
+/// The projects: their title, a toolbar (search, order, cards or list), then the projects as cards
+/// or as a list; with `scroll`, in an area scrolled on its own under the toolbar (the wide page's
+/// column). Without any, what to do first.
+fn projects(app: &mut App, ui: &mut egui::Ui, t: &Tokens, scroll: bool) {
+    let in_browser = app.session.library().is_some();
+    let all = entries(app);
+    let mut open = false;
+    ui.horizontal(|ui| {
+        widgets::section_title(ui, t, projects_title(app));
+        if !all.is_empty() {
+            ui.label(RichText::new(crate::i18n::number(all.len() as f64, 0)).font(t.small()).color(t.text_muted));
+        }
+        // The wide page's header has no buttons: opening a folder is here, by the projects.
+        if scroll && !in_browser {
+            widgets::right_aligned(ui, "open-folder", |ui| open = widgets::text_button(ui, t, tl!("Open Folder…"), true).clicked());
+        }
+    });
+    if open {
+        crate::ui_cmd::run(app, "project.open");
+    }
+    ui.add_space(t.unit * 2.0);
+    if in_browser {
         storage(app, ui, t);
     }
-    let recent = library.clone().unwrap_or_else(|| app.prefs.recent.clone());
     let importing = app.importing.is_some();
-    if recent.is_empty() && !importing {
-        first_visit(app, ui, t, library.is_some());
+    if all.is_empty() && !importing {
+        app.start_page.shown = None;
+        first_visit(app, ui, t, in_browser);
         return;
     }
+    ui.add_space(t.unit);
+    toolbar(app, ui, t);
+    ui.add_space(t.unit * 3.0);
+    let narrow = ui.available_width() < NARROW_TOOLS;
+    let view = view_for(app, all.len(), narrow);
+    app.start_page.shown = Some(view);
+    let search = app.start_page.search.trim().to_owned();
+    let shown = matching(all, &search);
+    let mut action = None;
+    let mut body = |app: &mut App, ui: &mut egui::Ui| {
+        if !search.is_empty() {
+            found(app, ui, t, &search, shown.len());
+        }
+        if shown.is_empty() && !importing {
+            return;
+        }
+        action = match view {
+            ProjectsView::List => list(app, ui, t, &shown),
+            _ => grid(app, ui, t, &shown),
+        };
+    };
+    if scroll {
+        egui::ScrollArea::vertical().id_salt("start-projects").auto_shrink([false, false]).show(ui, |ui| {
+            body(app, ui);
+            ui.add_space(24.0);
+        });
+    } else {
+        body(app, ui);
+    }
+    match action {
+        Some(CardAction::Open(path)) => app.guard(Next::OpenProject(path)),
+        Some(CardAction::Forget(path)) => forget(app, path),
+        None => {}
+    }
+}
+
+/// The toolbar over the projects: the search, the order, and cards or a list. On two lines when
+/// narrow.
+fn toolbar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let controls = |app: &mut App, ui: &mut egui::Ui| {
+        ui.spacing_mut().item_spacing.x = t.unit * 2.0;
+        let sort = [(tl!("Recent"), None), (tl!("Name"), None)];
+        let on = usize::from(app.prefs.projects_sort == ProjectsSort::Name);
+        let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Order"));
+        let picked = ui.scope_builder(group, |ui| widgets::segmented(ui, t, "projects-sort", &sort, on)).inner;
+        if let Some(i) = picked {
+            app.prefs.projects_sort = if i == 1 { ProjectsSort::Name } else { ProjectsSort::Recent };
+            app.prefs_changed = true;
+        }
+        let views = [(tl!("Grid"), None), (tl!("List"), None)];
+        let on = usize::from(app.start_page.shown == Some(ProjectsView::List));
+        let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Show as"));
+        let picked =
+            ui.scope_builder(group, |ui| widgets::segmented_with(ui, t, "projects-view", &views, on, Some(&["layout-grid", "list"][..]))).inner;
+        if let Some(i) = picked {
+            set_view(app, if i == 1 { ProjectsView::List } else { ProjectsView::Grid });
+        }
+    };
+    if ui.available_width() < NARROW_TOOLS {
+        search_field(app, ui, t, ui.available_width());
+        ui.add_space(t.unit * 2.0);
+        ui.horizontal(|ui| controls(app, ui));
+    } else {
+        ui.horizontal(|ui| {
+            let room = widgets::room_before_right(ui, "project-tools") - t.unit * 4.0;
+            search_field(app, ui, t, room.clamp(160.0, 420.0));
+            widgets::right_aligned(ui, "project-tools", |ui| controls(app, ui));
+        });
+    }
+}
+
+/// The projects' search field, `width` wide: Down goes on to the first project found.
+fn search_field(app: &mut App, ui: &mut egui::Ui, t: &Tokens, width: f32) {
+    let edit = egui::TextEdit::singleline(&mut app.start_page.search)
+        .id_salt("start-projects-search")
+        .hint_text(tl!("Search projects"))
+        .desired_width(width - 2.0 * t.unit)
+        .margin(vec2(t.unit * 2.0, t.unit * 1.5));
+    let r = ui.add(edit);
+    if std::mem::take(&mut app.start_page.focus_search) {
+        r.request_focus();
+    }
+    let r = r.accessible_name(tl!("Search projects"));
+    if !r.has_focus() {
+        return;
+    }
+    // Down is the field's: on to the first project, not egui's move to the control below.
+    let keys = egui::EventFilter { vertical_arrows: true, horizontal_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| m.set_focus_lock_filter(r.id, keys));
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)) {
+        app.start_page.selected = None;
+        app.start_page.focus_selected = true;
+    }
+}
+
+/// While searching: how many projects match, said as it changes; none, with a way back to all.
+fn found(app: &mut App, ui: &mut egui::Ui, t: &Tokens, search: &str, count: usize) {
+    ui.horizontal_wrapped(|ui| {
+        let said = if count == 0 {
+            tf!("No project matches “{search}”.", search = search)
+        } else {
+            crate::i18n::trn(count, "{n} project matches.", "{n} projects match.")
+        };
+        let label = ui.label(RichText::new(&said).color(t.text_muted));
+        crate::status::announce(ui, &label, &said);
+        if widgets::text_button(ui, t, tl!("Clear Search"), true).clicked() {
+            app.start_page.search.clear();
+            app.start_page.focus_search = true;
+        }
+    });
+    ui.add_space(t.unit * 3.0);
+}
+
+/// Removes `path` from the recent projects, or in the browser asks to delete it.
+fn forget(app: &mut App, path: String) {
+    if app.session.library().is_some() {
+        app.view.dialog = Some(Dialog::Confirm(Confirm {
+            title: tl!("Delete {project}?").replace("{project}", &path),
+            message: tl!("The project and its files are removed from this browser. This cannot be undone.").to_owned(),
+            action: tl!("Delete"),
+            command: "project.delete",
+            params: serde_json::json!({"name": path}),
+        }));
+    } else {
+        app.forget_recent(&path);
+    }
+}
+
+/// The projects as cards, the import under way first.
+fn grid(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entries: &[Entry]) -> Option<CardAction> {
+    let width = ui.available_width();
     let columns = ((width + 16.0) / (CARD.x + 16.0)).floor().max(1.0) as usize;
-    let mut open = None;
-    let mut forget = None;
+    let mut action = None;
     // The import under way first, as a card of its own (none: the import's).
-    let entries: Vec<Option<String>> = importing.then_some(None).into_iter().chain(recent.into_iter().map(Some)).collect();
-    for row in entries.chunks(columns) {
+    let all: Vec<Option<&Entry>> = app.importing.is_some().then_some(None).into_iter().chain(entries.iter().map(Some)).collect();
+    for row in all.chunks(columns) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 16.0;
             for entry in row {
-                let Some(path) = entry else {
+                let Some(entry) = entry else {
                     crate::import::card_of_import(app, ui, t, CARD);
                     continue;
                 };
-                match card(app, ui, t, path) {
-                    Some(CardAction::Open) => open = Some(path.clone()),
-                    Some(CardAction::Forget) => forget = Some(path.clone()),
-                    None => {}
+                if let Some(a) = card(app, ui, t, entry) {
+                    action = Some(a);
                 }
             }
         });
         ui.add_space(16.0);
     }
-    if let Some(path) = forget {
-        if library.is_some() {
-            app.view.dialog = Some(Dialog::Confirm(Confirm {
-                title: tl!("Delete {project}?").replace("{project}", &path),
-                message: tl!("The project and its files are removed from this browser. This cannot be undone.").to_owned(),
-                action: tl!("Delete"),
-                command: "project.delete",
-                params: serde_json::json!({"name": path}),
-            }));
-        } else {
-            app.prefs.recent.retain(|p| *p != path);
-            app.prefs_changed = true;
+    action
+}
+
+/// Whether the project at `path` is there, looked at again every few seconds.
+fn exists(app: &mut App, ui: &egui::Ui, path: &str) -> bool {
+    if app.session.library().is_some() {
+        return app.project_exists(path);
+    }
+    let now = ui.input(|i| i.time);
+    if let Some((there, at)) = app.start_page.exists.get(path)
+        && now - at < 3.0
+    {
+        return *there;
+    }
+    let there = app.project_exists(path);
+    app.start_page.exists.insert(path.to_owned(), (there, now));
+    there
+}
+
+/// The thumbnail of `path` as a texture; asked of the shell the first time it is wanted.
+fn thumbnail(app: &mut App, ui: &egui::Ui, path: &str) -> Option<egui::TextureHandle> {
+    if let Some(texture) = app.thumbs.textures.get(path) {
+        return Some(texture.clone());
+    }
+    let Some(image) = app.thumbs.images.get(path).cloned() else {
+        if app.thumbs.asked.insert(path.to_owned()) {
+            app.thumbs.wanted.push(path.to_owned());
+        }
+        return None;
+    };
+    let handle = ui.ctx().load_texture(format!("thumbnail-{path}"), image, egui::TextureOptions::LINEAR);
+    app.thumbs.textures.insert(path.to_owned(), handle.clone());
+    Some(handle)
+}
+
+/// When `entry` changed, in words ("2 hours ago", or the date), when it is known.
+fn changed(entry: &Entry) -> Option<String> {
+    let at = chrono::DateTime::from_timestamp_millis(entry.time?)?;
+    Some(crate::i18n::ago(at, chrono::Utc::now()))
+}
+
+/// The projects as a list box: a row each, with a small page, the name, the place and when it
+/// changed. Only the selected row takes Tab; the arrows, Home and End move among the rows, Enter
+/// opens and Delete removes (asks to delete, in the browser). Rows out of view are laid out but
+/// not drawn.
+fn list(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entries: &[Entry]) -> Option<CardAction> {
+    if app.importing.is_some() {
+        crate::import::card_of_import(app, ui, t, CARD);
+        ui.add_space(16.0);
+    }
+    let mut action = None;
+    let current = app.start_page.selected.as_ref().and_then(|s| entries.iter().position(|e| e.path == *s)).unwrap_or(0);
+    let focus_now = std::mem::take(&mut app.start_page.focus_selected);
+    let in_browser = app.session.library().is_some();
+    let narrow = ui.available_width() < NARROW_TOOLS;
+    let mut focused = None;
+    let mut ids = Vec::with_capacity(entries.len());
+    let region = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::ListBox).accessibility_label(tl!("Projects"));
+    ui.scope_builder(region, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let background = ui.painter().add(egui::Shape::Noop);
+        let mut all = egui::Rect::NOTHING;
+        for (i, entry) in entries.iter().enumerate() {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+            all = all.union(rect);
+            let id = egui::Id::unique(("start-project", &entry.path));
+            ids.push(id);
+            let selected = i == current;
+            // Only the selected row is a Tab stop: the arrows move among the others.
+            let r = ui.interact(rect, id, if selected { Sense::click() } else { Sense::CLICK });
+            let there = exists(app, ui, &entry.path);
+            let place = if there { entry.place.clone() } else { tl!("Folder not found").to_owned() };
+            let when = changed(entry);
+            let label = match &when {
+                Some(when) => tf!("{name}, {place}, changed {when}", name = entry.name, place = place, when = when),
+                None => format!("{}, {place}", entry.name),
+            };
+            widgets::item_info(&r, egui::Role::ListBoxOption, there, selected, &label);
+            if selected && focus_now {
+                r.request_focus();
+            }
+            if r.gained_focus() {
+                ui.scroll_to_rect(rect.expand(4.0), None);
+            }
+            if r.has_focus() {
+                focused = Some(i);
+                // Up and Down are the list's, not egui's move to the control above or below.
+                let keys = egui::EventFilter { vertical_arrows: true, ..Default::default() };
+                ui.memory_mut(|m| m.set_focus_lock_filter(r.id, keys));
+            }
+            // Remove: shown on the row the pointer or the keyboard is on.
+            let close = egui::Rect::from_center_size(egui::pos2(rect.right() - 22.0, rect.center().y), vec2(24.0, 24.0));
+            let c = ui.interact(close, id.with("forget"), if selected { Sense::click() } else { Sense::CLICK });
+            let (forget_name, forget_label) = forget_words(in_browser);
+            c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{forget_label} {}", entry.name)));
+            let active = r.hovered() || r.has_focus() || c.hovered() || c.has_focus();
+            if ui.is_rect_visible(rect) {
+                if i > 0 {
+                    ui.painter().hline(rect.x_range().shrink(12.0), rect.top(), egui::Stroke::new(1.0, t.separator));
+                }
+                row(app, ui, t, (entry, rect), (&place, when.as_deref()), (there, active, selected && r.has_focus(), narrow));
+                widgets::focus_ring(ui, t, &r, rect.shrink(1.0), t.corner());
+                if active || !there {
+                    let fill = if c.hovered() { blend(t.raised, t.pressed) } else { t.raised };
+                    ui.painter().circle_filled(close.center(), 11.0, fill);
+                    ui.painter().circle_stroke(close.center(), 11.0, t.hairline());
+                    icons::paint(ui, close, "x", 13.0, t.text_muted);
+                    widgets::focus_ring(ui, t, &c, close, 12);
+                }
+            }
+            let (forget, open) = (c.on_hover_text(forget_name).clicked(), r.on_hover_text(&entry.path).clicked());
+            if forget {
+                action = Some(CardAction::Forget(entry.path.clone()));
+            } else if open {
+                app.start_page.selected = Some(entry.path.clone());
+                if there {
+                    action = Some(CardAction::Open(entry.path.clone()));
+                }
+            }
+        }
+        if all.is_positive() {
+            ui.painter().set(background, egui::epaint::RectShape::new(all, t.corner_large(), t.surface, t.hairline(), egui::StrokeKind::Outside));
+        }
+    });
+    // The keyboard on a row: the arrows move it, Delete removes the project.
+    let Some(i) = focused else { return action };
+    let (up, down, home, end, delete) = ui.input(|input| {
+        let k = |key| input.key_pressed(key);
+        (k(egui::Key::ArrowUp), k(egui::Key::ArrowDown), k(egui::Key::Home), k(egui::Key::End), k(egui::Key::Delete))
+    });
+    let last = entries.len().saturating_sub(1);
+    let to = if up {
+        Some(i.saturating_sub(1))
+    } else if down {
+        Some((i + 1).min(last))
+    } else if home {
+        Some(0)
+    } else if end {
+        Some(last)
+    } else {
+        None
+    };
+    if let Some(to) = to.filter(|to| *to != i)
+        && let Some(entry) = entries.get(to)
+    {
+        app.start_page.selected = Some(entry.path.clone());
+        app.start_page.focus_selected = true;
+        // This row stops being a Tab stop: the keyboard goes on to the next one now.
+        if let Some(id) = ids.get(to).copied() {
+            ui.ctx().memory_mut(|m| m.request_focus(id));
+        }
+        ui.ctx().request_repaint();
+    }
+    if delete && let Some(entry) = entries.get(i) {
+        action = Some(CardAction::Forget(entry.path.clone()));
+    }
+    action
+}
+
+/// What removing a project is called: deleting it in the browser, forgetting it on the desktop.
+fn forget_words(in_browser: bool) -> (&'static str, &'static str) {
+    if in_browser {
+        (tl!("Delete project"), tl!("Delete project:"))
+    } else {
+        (tl!("Remove from recent projects"), tl!("Remove from recent projects:"))
+    }
+}
+
+/// Paints a list row: its page, its name and place, and when it changed (at the row's end, or
+/// after the place when `narrow`).
+fn row(
+    app: &mut App,
+    ui: &egui::Ui,
+    t: &Tokens,
+    (entry, rect): (&Entry, egui::Rect),
+    (place, when): (&str, Option<&str>),
+    (there, active, keyboard, narrow): (bool, bool, bool, bool),
+) {
+    let painter = ui.painter();
+    if keyboard {
+        painter.rect_filled(rect.shrink(1.0), t.corner(), blend(t.surface, t.accent_soft));
+    } else if active && there {
+        painter.rect_filled(rect.shrink(1.0), t.corner(), blend(t.surface, t.hover));
+    }
+    // The page.
+    let room = egui::Rect::from_center_size(egui::pos2(rect.left() + 12.0 + ROW_PAGE.x / 2.0, rect.center().y), ROW_PAGE);
+    match thumbnail(app, ui, &entry.path) {
+        Some(texture) => {
+            let page = fitted(room, texture.size_vec2());
+            ui.painter().rect_filled(page, 2, egui::Color32::WHITE);
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().image(texture.id(), page, uv, egui::Color32::WHITE);
+            ui.painter().rect_stroke(page, 2, t.hairline(), egui::StrokeKind::Outside);
+        }
+        None => {
+            ui.painter().rect_filled(room, 2, t.surface);
+            ui.painter().rect_stroke(room, 2, t.hairline(), egui::StrokeKind::Inside);
+            icons::paint(ui, room, "file-text", 16.0, t.text_muted);
         }
     }
-    if let Some(path) = open {
-        app.guard(Next::OpenProject(path));
+    let x = room.right() + 14.0;
+    let end = rect.right() - 44.0;
+    let when_width = if narrow { 0.0 } else { 140.0 };
+    let text_width = (end - when_width - x).max(40.0);
+    let color = if there { t.text } else { t.text_muted };
+    let line = |text: String, font: egui::FontId, color: egui::Color32, width: f32| {
+        let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+        ui.painter().layout_job(job)
+    };
+    let name = line(entry.name.clone(), t.strong(), color, text_width);
+    let below_text = match (narrow, when) {
+        // When first: the place is the longer, and is cut at the row's end.
+        (true, Some(when)) => format!("{when} · {place}"),
+        _ => place.to_owned(),
+    };
+    let below_color = if there { t.text_muted } else { t.error };
+    let below = line(below_text, t.small(), below_color, text_width);
+    let top = rect.center().y - (name.size().y + below.size().y + 2.0) / 2.0;
+    let below_top = top + name.size().y + 2.0;
+    ui.painter().galley(egui::pos2(x, top), name, color);
+    ui.painter().galley(egui::pos2(x, below_top), below, below_color);
+    if !narrow && let Some(when) = when {
+        let galley = line(when.to_owned(), t.small(), t.text_muted, when_width);
+        ui.painter().galley(egui::pos2(end - galley.size().x, rect.center().y - galley.size().y / 2.0), galley, t.text_muted);
     }
 }
 
@@ -370,42 +1060,16 @@ fn first_visit(app: &mut App, ui: &mut egui::Ui, t: &Tokens, in_browser: bool) {
     }
 }
 
-/// The example project's card, beside the blank project's; returns whether it was clicked.
-fn example_card(ui: &mut egui::Ui, t: &Tokens) -> bool {
-    let size = crate::gallery::CARD;
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let title = tl!("Example project");
-    let about = tl!("A short paper to explore: sections, a list, a table, a figure, equations and a citation.");
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
-    ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(about));
-    let base = blend(t.surface, t.accent_soft);
-    let fill = if r.hovered() { blend(base, t.hover) } else { base };
-    ui.painter().rect_filled(rect, t.corner_large(), fill);
-    ui.painter().rect_stroke(rect, t.corner_large(), egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
-    icons::paint(ui, egui::Rect::from_center_size(rect.center_top() + vec2(0.0, 56.0), vec2(28.0, 28.0)), "book-open", 26.0, t.accent);
-    let width = size.x - 24.0;
-    let galley = ui.painter().layout(title.to_owned(), t.strong(), t.text, width);
-    let top = rect.top() + 92.0;
-    ui.painter().galley(egui::pos2(rect.center().x - galley.size().x / 2.0, top), galley.clone(), t.text);
-    let mut job = egui::text::LayoutJob::simple(about.to_owned(), t.small(), t.text_muted, width);
-    job.halign = Align::Center;
-    job.wrap.max_rows = 5;
-    let about_galley = ui.painter().layout_job(job);
-    ui.painter().galley(egui::pos2(rect.center().x, top + galley.size().y + 6.0), about_galley, t.text_muted);
-    widgets::focus_ring(ui, t, &r, rect, t.corner_large());
-    r.clicked()
-}
-
 enum CardAction {
-    Open,
-    Forget,
+    Open(String),
+    Forget(String),
 }
 
-fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<CardAction> {
-    let p = std::path::Path::new(path);
-    let name = p.file_name().map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned());
+fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<CardAction> {
+    let path = entry.path.as_str();
+    let name = entry.name.clone();
     let in_browser = app.session.library().is_some();
-    let exists = app.project_exists(path);
+    let exists = exists(app, ui, path);
     let (rect, r) = ui.allocate_exact_size(CARD, if exists { Sense::click() } else { Sense::hover() });
     let label = if exists { name.clone() } else { format!("{name} ({})", tl!("folder not found")) };
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, exists, &label));
@@ -418,12 +1082,7 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
     // centred in it.
     let room = egui::Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(CARD.x - 24.0, (CARD.x - 24.0) * 1.294));
     let mut page = room;
-    let texture = app.thumbs.textures.get(path).cloned().or_else(|| {
-        let image = app.thumbs.images.get(path)?.clone();
-        let handle = ui.ctx().load_texture(format!("thumbnail-{path}"), image, egui::TextureOptions::LINEAR);
-        app.thumbs.textures.insert(path.to_owned(), handle.clone());
-        Some(handle)
-    });
+    let texture = if ui.is_rect_visible(rect) { thumbnail(app, ui, path) } else { None };
     if let Some(tex) = &texture {
         page = fitted(room, tex.size_vec2());
     }
@@ -450,11 +1109,7 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
     let name_galley = ui.painter().layout_job(job);
     let below_top = text_top + name_galley.size().y + 2.0;
     ui.painter().galley(egui::pos2(rect.left() + 12.0, text_top), name_galley, color);
-    let below = match (exists, in_browser) {
-        (true, true) => tl!("In this browser").to_owned(),
-        (true, false) => home_parent(p),
-        (false, _) => tl!("Folder not found").to_owned(),
-    };
+    let below = if exists { entry.place.clone() } else { tl!("Folder not found").to_owned() };
     let below_color = if exists { t.text_muted } else { t.error };
     let mut job = egui::text::LayoutJob::simple_singleline(below, t.small(), below_color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(CARD.x - 24.0);
@@ -464,11 +1119,7 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
     // Remove from the list: a small button on the card's corner, shown on hover.
     let close = egui::Rect::from_center_size(rect.right_top() + vec2(-16.0, 16.0), vec2(22.0, 22.0));
     let c = ui.interact(close, ui.scope_id().with(("forget", path)), Sense::click());
-    let (forget, forget_label) = if in_browser {
-        (tl!("Delete project"), tl!("Delete project:"))
-    } else {
-        (tl!("Remove from recent projects"), tl!("Remove from recent projects:"))
-    };
+    let (forget, forget_label) = forget_words(in_browser);
     c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{forget_label} {label}")));
     if hovered || c.hovered() || !exists {
         ui.painter().circle_filled(close.center(), 11.0, if c.hovered() { blend(t.raised, t.pressed) } else { t.raised });
@@ -478,9 +1129,9 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Card
     let c = c.on_hover_text(forget);
     let r = r.on_hover_text(path);
     if c.clicked() {
-        return Some(CardAction::Forget);
+        return Some(CardAction::Forget(path.to_owned()));
     }
-    if r.clicked() { Some(CardAction::Open) } else { None }
+    if r.clicked() { Some(CardAction::Open(path.to_owned())) } else { None }
 }
 
 /// The largest rectangle of `size`'s proportions in `room`, centred in it.

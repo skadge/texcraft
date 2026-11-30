@@ -72,6 +72,7 @@ impl App {
             .prefs
             .recent
             .iter()
+            .take(crate::prefs::RECENT_MENU)
             .map(|path| {
                 let name = std::path::Path::new(path).file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
                 let open = CommandRef::with_params("project.open", json!({ "path": path }));

@@ -255,6 +255,8 @@ pub struct App {
     /// The start page is shown in place of the project.
     start: bool,
     thumbs: start::Thumbnails,
+    /// The start page's search and list (issue #63).
+    start_page: start::StartPage,
     /// The start page's tip of the day.
     tips: tips::TipState,
     /// Picks for the shell to show.
@@ -433,6 +435,7 @@ impl App {
             gallery: gallery::Gallery::default(),
             start: false,
             thumbs: start::Thumbnails::default(),
+            start_page: start::StartPage::default(),
             tips: tips::TipState::default(),
             picks: Vec::new(),
             after_save: None,
@@ -610,6 +613,9 @@ impl App {
             if path == old {
                 new.clone_into(path);
             }
+        }
+        if let Some(time) = self.prefs.recent_times.remove(old) {
+            self.prefs.recent_times.insert(new.to_owned(), time);
         }
         self.prefs_changed = true;
         self.move_thumbnail(old, new);
@@ -814,11 +820,26 @@ impl App {
     pub(crate) fn remember_project(&mut self) {
         if let Some(dir) = self.session.dir() {
             let path = dir.display().to_string();
-            self.prefs.recent.retain(|p| *p != path);
-            self.prefs.recent.insert(0, path);
-            self.prefs.recent.truncate(prefs::RECENT_MAX);
-            self.prefs_changed = true;
+            self.remember_recent(path);
         }
+    }
+
+    /// Puts `path` first in the recent projects, opened now.
+    pub(crate) fn remember_recent(&mut self, path: String) {
+        self.prefs.recent.retain(|p| *p != path);
+        self.prefs.recent.insert(0, path.clone());
+        self.prefs.recent.truncate(prefs::RECENT_MAX);
+        self.prefs.recent_times.insert(path, now_ms());
+        let kept = &self.prefs.recent;
+        self.prefs.recent_times.retain(|p, _| kept.contains(p));
+        self.prefs_changed = true;
+    }
+
+    /// Takes `path` out of the recent projects.
+    pub(crate) fn forget_recent(&mut self, path: &str) {
+        self.prefs.recent.retain(|p| p != path);
+        self.prefs.recent_times.remove(path);
+        self.prefs_changed = true;
     }
 
     /// Applies a theme preference.
@@ -1004,6 +1025,7 @@ impl App {
     /// After a save: says which removed files went to the trash, or could not leave the folder.
     pub(crate) fn saved(&mut self, result: &Value) {
         self.autosave.clear_failure();
+        self.changed_now();
         let names = |key: &str| -> Vec<String> {
             result["removed"][key].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
         };
@@ -1012,6 +1034,22 @@ impl App {
             self.view.status = Some((error.to_owned(), true));
         } else if !trashed.is_empty() {
             self.view.status = Some((tl!("Moved to the trash: {files}.").replace("{files}", &trashed.join(", ")), false));
+        }
+    }
+
+    /// The open project folder was just saved: the start page's time for it says so. The
+    /// preferences are written for it at most every few minutes, not at every save (the browser's
+    /// library keeps its own time).
+    fn changed_now(&mut self) {
+        const WRITE_EVERY_MS: i64 = 10 * 60 * 1000;
+        let Some(dir) = self.session.dir().filter(|_| self.session.library().is_none()) else { return };
+        let path = dir.display().to_string();
+        if !self.prefs.recent.contains(&path) {
+            return;
+        }
+        let now = now_ms();
+        if self.prefs.recent_times.insert(path, now).is_none_or(|last| now - last > WRITE_EVERY_MS) {
+            self.prefs_changed = true;
         }
     }
 
@@ -1363,4 +1401,9 @@ fn not_loaded_words(opened: &Value) -> Option<String> {
         _ => tl!("These files were not loaded: {files}. Files larger than {limit} stay in the folder, unchanged, and are not part of the build."),
     };
     Some(i18n::fill(template, &[("files", &files.join(", ")), ("limit", &limit)]))
+}
+
+/// Now, in milliseconds since 1970 (UTC).
+pub(crate) fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
 }

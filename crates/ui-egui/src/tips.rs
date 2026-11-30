@@ -191,8 +191,9 @@ pub(crate) fn current(app: &App) -> Option<&'static Tip> {
     tips.get(usize::try_from(i).ok()?).copied()
 }
 
-/// The card, when tips are on: a quiet strip of two lines. Its title in the muted accent with
-/// Previous, Next and Hide at its end, then the tip with its action after it, as a link would be.
+/// The strip, when tips are on: one quiet line, as long as the tip is short enough. Its title in
+/// the muted accent, the tip and its action after it, as a link would be, then Previous, Next and
+/// Hide at its end.
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if !app.prefs.show_tips {
         return;
@@ -203,21 +204,46 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         left: 12,
         right: 4,
         top: 2,
-        bottom: 8,
+        bottom: 2,
     });
+    let button = t.toolbar_height - 2.0 * t.unit;
     // A region of its own, named, so a screen reader can find it and skip it.
     let region = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::Region).accessibility_label(tl!("Tip of the day"));
     ui.scope_builder(region, |ui| {
         frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing = vec2(t.unit * 1.5, 0.0);
-            // In reading order: the title, Previous, Next and Hide, the tip, its action.
-            ui.horizontal(|ui| {
-                let (icon, _) = ui.allocate_exact_size(vec2(t.icon_size, t.icon_size), egui::Sense::hover());
-                crate::icons::paint(ui, icon, "info", t.icon_size - 2.0, t.accent_muted);
-                let title = egui::FontId::new(t.small_size, crate::fonts::semibold());
-                ui.label(RichText::new(tl!("Tip of the day")).font(title).color(t.accent_muted));
-                crate::widgets::right_aligned(ui, "tip-buttons", |ui| {
+            ui.horizontal_top(|ui| {
+                // The words, wrapped in what the buttons leave; then the buttons, on the first line.
+                let words = vec2(ui.available_width() - 3.0 * button - t.unit * 2.0, button);
+                ui.allocate_ui_with_layout(words, egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| {
+                    ui.spacing_mut().item_spacing = vec2(t.unit * 1.5, 0.0);
+                    ui.set_min_height(button);
+                    let (icon, _) = ui.allocate_exact_size(vec2(t.icon_size, button), egui::Sense::hover());
+                    crate::icons::paint(ui, icon, "info", t.icon_size - 2.0, t.accent_muted);
+                    let title = egui::FontId::new(t.small_size, crate::fonts::semibold());
+                    ui.label(RichText::new(tl!("Tip of the day")).font(title).color(t.accent_muted));
+                    // Narrow (a phone): the tip under its title, not wrapped after it.
+                    if ui.available_width() < 360.0 {
+                        ui.end_row();
+                    }
+                    ui.label(RichText::new(crate::i18n::t(tip.text)).color(t.text));
+                    if let Some(action) = &tip.action {
+                        let label = crate::i18n::t(action.label);
+                        let link = egui::Button::new(RichText::new(label).color(t.accent)).frame(false);
+                        let r = ui.add(link);
+                        // Its name says it is the tip's, so it never reads as the button of the same
+                        // name elsewhere ("New Project", "Keyboard Shortcuts"), and starts with what it shows.
+                        let name = tf!("{label}, from the tip of the day", label = label);
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                        if r.clicked() {
+                            run = Some((action.command, (action.params)()));
+                        }
+                    }
+                });
+                // At the first line's end, as tall as a button.
+                let row = ui.max_rect();
+                let at = egui::Rect::from_min_size(egui::pos2(row.right() - 3.0 * button, row.top()), vec2(3.0 * button, button));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     if crate::widgets::icon_button(ui, t, "chevron-left", tl!("Previous Tip"), true).clicked() {
                         app.tips.offset -= 1;
@@ -230,21 +256,6 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                         set_shown(app, false);
                     }
                 });
-            });
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(crate::i18n::t(tip.text)).color(t.text));
-                if let Some(action) = &tip.action {
-                    let label = crate::i18n::t(action.label);
-                    let link = egui::Button::new(RichText::new(label).color(t.accent)).frame(false);
-                    let r = ui.add(link);
-                    // Its name says it is the tip's, so it never reads as the button of the same
-                    // name elsewhere ("New Project", "Keyboard Shortcuts"), and starts with what it shows.
-                    let name = tf!("{label}, from the tip of the day", label = label);
-                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-                    if r.clicked() {
-                        run = Some((action.command, (action.params)()));
-                    }
-                }
             });
         });
     });

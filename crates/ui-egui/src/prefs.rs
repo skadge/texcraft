@@ -6,8 +6,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Layout, Side};
 
-/// Most recent projects remembered.
-pub const RECENT_MAX: usize = 12;
+/// Most recent projects remembered: the start page lists them all (issue #63).
+pub const RECENT_MAX: usize = 200;
+
+/// The recent projects the menus' Open Recent lists, the latest first.
+pub const RECENT_MENU: usize = 12;
+
+/// How the start page shows the projects (issue #63).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectsView {
+    /// Cards while there are few projects, a list beyond, until the user chooses.
+    #[default]
+    Auto,
+    Grid,
+    List,
+}
+
+/// The order of the start page's projects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProjectsSort {
+    /// The last changed first.
+    #[default]
+    Recent,
+    Name,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -47,6 +71,12 @@ pub struct Prefs {
     pub side: String,
     /// Project folders, most recent first.
     pub recent: Vec<String>,
+    /// When each recent project was last opened or saved here, in milliseconds since 1970 (UTC),
+    /// by folder: the start page's "changed" time and its order (issue #63).
+    pub recent_times: std::collections::BTreeMap<String, i64>,
+    /// The start page's projects as cards or as a list, and their order.
+    pub projects_view: ProjectsView,
+    pub projects_sort: ProjectsSort,
     /// The user's shortcut changes, as craft-keymap stores them.
     #[serde(with = "craft_keymap::keymap::overrides_list")]
     pub shortcuts: craft_keymap::Overrides,
@@ -172,6 +202,9 @@ impl Default for Prefs {
             layout: "split".to_owned(),
             side: "files".to_owned(),
             recent: Vec::new(),
+            recent_times: std::collections::BTreeMap::new(),
+            projects_view: ProjectsView::Auto,
+            projects_sort: ProjectsSort::Recent,
             shortcuts: craft_keymap::Overrides::default(),
             vim: false,
             review_margin: true,

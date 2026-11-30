@@ -121,6 +121,11 @@ impl Library {
         names.into_iter().map(|(n, _)| n.clone()).collect()
     }
 
+    /// When the project named `name` was last saved, in milliseconds since 1970 (UTC).
+    pub fn saved(&self, name: &str) -> Option<i64> {
+        self.projects.get(name).map(|p| p.saved)
+    }
+
     /// The project named `name`.
     pub fn load(&self, name: &str) -> Result<Project> {
         let stored = self.projects.get(name).ok_or_else(|| format!("There is no project named {name} in this browser."))?;

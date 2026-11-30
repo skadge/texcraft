@@ -258,8 +258,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             Some(Dialog::Confirm(c)) => match confirmed(app, &c) {
                 Some(_) if c.command == "project.delete" => {
                     if let Some(name) = c.params["name"].as_str() {
-                        app.prefs.recent.retain(|p| p != name);
-                        app.prefs_changed = true;
+                        app.forget_recent(name);
                     }
                 }
                 Some(_) if c.command == "history.restore" => {
