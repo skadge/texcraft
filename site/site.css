@@ -615,6 +615,13 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
 }
 .foot p { max-width: 46rem; margin: 0 0 0.6rem; }
 
+/* Words that describe a picture shown in one colour scheme only (the hero's screenshot). */
+.for-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .for-light { display: none; }
+  .for-dark { display: inline; }
+}
+
 /* The bird. A strip of four wing positions steps through the beat while the bird crosses the
    page from the left, grows as it comes near and slows down; it settles with its eye on the
    icon's eye and fades into the icon, which appears in its place. It plays once.
