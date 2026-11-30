@@ -615,11 +615,15 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
 }
 .foot p { max-width: 46rem; margin: 0 0 0.6rem; }
 
-/* The bird. A sprite of four wing positions steps through one beat while the bird crosses the
+/* The bird. A strip of four wing positions steps through the beat while the bird crosses the
    page from the left, grows as it comes near and slows down; it settles with its eye on the
-   icon's eye and fades into the icon, which appears in its place. It plays once. The bird's
-   frame is 139.5 by 110 px at full size, the eye at (108.5, 39.5); the icon's eye is at
-   (66.4%, 21.7%) of the tile. */
+   icon's eye and fades into the icon, which appears in its place. It plays once.
+   Smoothness: the flight is three nested elements, each with one smooth motion (across, a rise
+   and fall, the size and tilt), so no keyframe changes its speed abruptly; only transforms and
+   opacity move, which the compositor draws without repainting, and the wings are an image
+   moved inside a clipping box rather than a background that would be repainted at each step.
+   The bird's frame is 139.5 by 110 px at full size, the eye at (108.5, 39.5); the icon's eye is
+   at (66.4%, 21.7%) of the tile. */
 .bird {
   position: absolute;
   --k: 1;
@@ -627,32 +631,57 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
   height: 110px;
   left: calc(66.4% - 108.5px);
   top: calc(21.7% - 39.5px);
-  transform-origin: 108.5px 39.5px;
   pointer-events: none;
-  opacity: 0;
-  animation: fly 2.9s cubic-bezier(0.33, 0.05, 0.25, 1) 0.25s 1 both;
   z-index: 2;
+  animation: fly-across 2.9s cubic-bezier(0.22, 0.55, 0.3, 1) 0.25s 1 both;
+}
+.bird-rise {
+  width: 100%;
+  height: 100%;
+  animation: fly-rise 2.9s linear 0.25s 1 both;
+}
+.bird-body {
+  width: 100%;
+  height: 100%;
+  transform-origin: 108.5px 39.5px;
+  animation: fly-body 2.9s linear 0.25s 1 both;
 }
 .bird-wings {
   width: 100%;
   height: 100%;
-  background: url("img/bird-sprite.webp") 0 0 / 400% 100% no-repeat;
-  animation: flap 0.34s steps(4, jump-none) 0.25s 6 both;
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.18));
+  overflow: hidden;
 }
+.bird-wings img {
+  display: block;
+  width: 400%;
+  height: 100%;
+  max-width: none;
+  animation: flap 0.36s steps(4, jump-none) 0.25s 6 both;
+}
+.bird, .bird-rise, .bird-body, .bird-wings img { will-change: transform; backface-visibility: hidden; }
 .mark-icon { animation: land 0.55s ease-out 2.7s 1 both; }
 
 @keyframes flap {
-  from { background-position: 0% 0; }
-  to { background-position: 100% 0; }
+  from { transform: translateX(0); }
+  to { transform: translateX(-75%); }
 }
-@keyframes fly {
-  0% { opacity: 1; transform: translate(-100vw, 22vh) scale(calc(0.42 * var(--k))) rotate(-6deg); }
-  30% { transform: translate(-66vw, 2vh) scale(calc(0.5 * var(--k))) rotate(-9deg); }
-  58% { transform: translate(-34vw, -9vh) scale(calc(0.62 * var(--k))) rotate(-3deg); }
-  80% { transform: translate(-9vw, -4vh) scale(calc(0.85 * var(--k))) rotate(5deg); }
-  88% { opacity: 1; transform: translate(-1vw, -0.3vh) scale(var(--k)) rotate(2deg); }
-  100% { opacity: 0; transform: translate(0, 0) scale(calc(2 * var(--k))) rotate(0deg); }
+/* Across: one deceleration from off-screen to the icon. */
+@keyframes fly-across {
+  from { transform: translateX(-100vw); }
+  to { transform: translateX(0); }
+}
+/* Up and down: low, a rise over the page, then a gentle settle; each part eased at both ends. */
+@keyframes fly-rise {
+  0% { transform: translateY(22vh); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  55% { transform: translateY(-9vh); animation-timing-function: cubic-bezier(0.45, 0, 0.4, 1); }
+  100% { transform: translateY(0); }
+}
+/* Size, tilt and the fade into the icon. */
+@keyframes fly-body {
+  0% { opacity: 1; transform: scale(calc(0.42 * var(--k))) rotate(-6deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  45% { transform: scale(calc(0.56 * var(--k))) rotate(-8deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  86% { opacity: 1; transform: scale(var(--k)) rotate(3deg); animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1); }
+  100% { opacity: 0; transform: scale(calc(2 * var(--k))) rotate(0deg); }
 }
 @keyframes land {
   from { opacity: 0; transform: scale(0.97); }
