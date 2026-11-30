@@ -1,0 +1,826 @@
+/* TeXCraft's website. Plain CSS, no scripts.
+   Faces: a renamed Latin subset of Source Serif 4 (text and headings, with its optical-size axis),
+   Inter 4 (labels, navigation, captions) and JetBrains Mono (LaTeX source), all SIL OFL 1.1
+   (fonts/OFL-*). Colours: ink, warm paper, the icon's mustard as the one accent, a slate for
+   focus and links' hover; checked for contrast in both themes (docs/progress.d/0-website.md). */
+
+@font-face {
+  font-family: "Craft Site Serif";
+  src: url("fonts/craft-serif-roman.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Craft Site Serif";
+  src: url("fonts/craft-serif-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter-4.woff2") format("woff2");
+  font-weight: 400 650;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --paper: #f5f0e4;
+  --paper-raised: #fbf8f1;
+  --paper-sunk: #ece5d5;
+  --ink: #19191b;
+  --ink-soft: #46423a;
+  --ink-faint: #5d584e;
+  --rule: #d6cdb8;
+  --rule-strong: #b9ae95;
+  --accent: #d6bc25;
+  --accent-ink: #6b5900;
+  --slate: #2d4a6b;
+  --focus: #1f5fa8;
+  --shot-shadow: 0 1px 2px rgb(40 32 10 / 0.08), 0 8px 28px -12px rgb(40 32 10 / 0.28);
+
+  --serif: "Craft Site Serif", "Source Serif 4", Charter, "Iowan Old Style", Georgia, serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
+
+  /* A modular scale on a perfect fourth (1.333) from the text size. */
+  --step--1: 0.8125rem;
+  --step-0: clamp(1.0625rem, 0.98rem + 0.3vw, 1.1875rem);
+  --step-1: clamp(1.25rem, 1.14rem + 0.45vw, 1.4rem);
+  --step-2: clamp(1.6rem, 1.35rem + 1vw, 2.1rem);
+  --step-3: clamp(2.1rem, 1.6rem + 2vw, 2.9rem);
+  --step-5: clamp(3.1rem, 2.1rem + 4.4vw, 5.6rem);
+
+  --line: 1.55;
+  --gutter: clamp(1rem, 0.5rem + 2.5vw, 2.5rem);
+  --page: 74rem;
+  --measure: 36rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #151517;
+    --paper-raised: #1c1c1f;
+    --paper-sunk: #111113;
+    --ink: #ece6d8;
+    --ink-soft: #c9c2b2;
+    --ink-faint: #a8a194;
+    --rule: #34322d;
+    --rule-strong: #4f4b42;
+    --accent: #d6bc25;
+    --accent-ink: #dcc34a;
+    --slate: #a9bfd8;
+    --focus: #8fbbef;
+    --shot-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px -12px rgb(0 0 0 / 0.7);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: 4.5rem;
+  hanging-punctuation: first allow-end last;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--step-0);
+  line-height: var(--line);
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+img, picture { display: block; max-width: 100%; height: auto; }
+
+p, li, dd, figcaption { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
+
+a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 0.06em;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.18em;
+  text-decoration-skip-ink: auto;
+}
+a:hover { text-decoration-thickness: 0.12em; color: var(--slate); }
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+abbr {
+  text-decoration: none;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.035em;
+  font-variant-numeric: oldstyle-nums;
+}
+
+em { font-style: italic; }
+strong { font-weight: 600; }
+
+code, kbd, pre {
+  font-family: var(--mono);
+  font-size: 0.84em;
+  font-variant-ligatures: none;
+  font-feature-settings: "zero" 0;
+}
+code { white-space: nowrap; }
+kbd {
+  font-family: var(--sans);
+  font-size: 0.74em;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  padding: 0.12em 0.42em 0.08em;
+  border: 1px solid var(--rule-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--paper-raised);
+  white-space: nowrap;
+}
+
+/* The TeX logos, set as typographers expect: the E lowered, the A raised and smaller. Their
+   letters are real text, so copying gives "LaTeX", and role="img" names them for screen readers. */
+.tex, .latex, .tex-name { white-space: nowrap; font-variant-caps: normal; letter-spacing: 0; }
+.tex .e, .latex .e, .tex-name .e {
+  display: inline-block;
+  text-transform: uppercase;
+  position: relative;
+  top: 0.22em;
+  margin-inline: -0.1667em -0.125em;
+}
+.latex .a {
+  display: inline-block;
+  text-transform: uppercase;
+  font-size: 0.72em;
+  position: relative;
+  top: -0.2em;
+  margin-inline: -0.36em -0.15em;
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  border-radius: 6px;
+}
+.skip:focus { top: 0.75rem; }
+
+/* The top bar: the name and the sections, kept in view. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  font-feature-settings: "cv05", "ss03", "case" 0;
+}
+.bar-inner {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: 0 var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 3.25rem;
+}
+.bar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  text-decoration: none;
+  flex: none;
+}
+.bar-brand img { border-radius: 5px; }
+.bar nav { margin-left: auto; min-width: 0; }
+.bar ul {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bar nav a {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.bar nav a:hover { color: var(--ink); background: var(--paper-sunk); }
+/* The bar's one button: the downloads, in the primary button's colours. */
+.bar-download {
+  flex: none;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: #d6bc25;
+  color: #0b0b0c;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.bar-download:hover { background: #e3cb3b; color: #0b0b0c; }
+.bar-download:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+main { display: block; }
+
+/* The opening: the name with the icon the bird lands in, what TeXCraft is, the two ways in. */
+.hero {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: clamp(2.5rem, 1rem + 5vw, 5rem) var(--gutter) 0;
+}
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: clamp(2rem, 1rem + 4vw, 5rem);
+}
+@media (min-width: 64rem) {
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); }
+  .hero-shot { grid-column: 1 / -1; }
+  .glance { align-self: end; }
+}
+.glance {
+  margin: 2.5rem 0 0;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-feature-settings: "cv05", "ss03";
+  border-top: 2px solid var(--ink);
+}
+.glance div {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.glance dt {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-feature-settings: "case", "cv05";
+  color: var(--accent-ink);
+  padding-top: 0.15rem;
+}
+.glance dd { margin: 0; color: var(--ink-soft); }
+.glance abbr { font-variant-caps: normal; letter-spacing: 0; }
+.glance .tex .e { top: 0.18em; }
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 0.5rem + 1.5vw, 1.75rem);
+}
+h1 {
+  margin: 0;
+  font-size: var(--step-5);
+  font-weight: 430;
+  line-height: 1;
+  letter-spacing: -0.012em;
+}
+.tex-name .e { top: 0.15em; margin-inline: -0.12em -0.1em; }
+
+.mark {
+  position: relative;
+  flex: none;
+  width: clamp(4.5rem, 2.5rem + 6vw, 8rem);
+  aspect-ratio: 1;
+}
+.mark-icon {
+  width: 100%;
+  height: auto;
+  border-radius: 22%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12), 0 6px 18px -8px rgb(40 32 10 / 0.5);
+}
+
+.lede {
+  max-width: 34rem;
+  margin: clamp(1.25rem, 0.8rem + 1vw, 1.75rem) 0 0;
+  font-size: var(--step-1);
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.875rem;
+  padding: 0.6rem 1.15rem;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  letter-spacing: 0.002em;
+  font-feature-settings: "cv05", "ss03";
+  text-decoration: none;
+  color: var(--ink);
+  background: transparent;
+  transition: background-color 0.15s, color 0.15s;
+}
+.button:hover { background: var(--paper-sunk); color: var(--ink); }
+.button.primary {
+  background: var(--accent);
+  border-color: #0b0b0c;
+  color: #0b0b0c;
+}
+.button.primary:hover { background: #e3cb3b; color: #0b0b0c; }
+.facts {
+  margin: 1rem 0 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.facts abbr, .bar abbr, figcaption abbr, .kicker abbr, caption abbr { font-variant-caps: normal; letter-spacing: 0; }
+
+.hero-shot { margin: clamp(2.5rem, 1.5rem + 3vw, 4rem) 0 0; }
+.hero-shot img, .shot img {
+  border-radius: 8px;
+  border: 1px solid var(--rule-strong);
+  box-shadow: var(--shot-shadow);
+  background: var(--paper-raised);
+}
+figcaption {
+  margin-top: 0.8rem;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--ink-faint);
+  font-feature-settings: "cv05", "ss03";
+  font-variant-numeric: lining-nums proportional-nums;
+  max-width: 44rem;
+}
+figure { margin: 0; }
+
+/* Chapters: a numbered kicker with a mustard rule, a heading, then text beside a figure. */
+main { counter-reset: chapter; }
+.chapter {
+  counter-increment: chapter;
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: clamp(4rem, 2.5rem + 5vw, 7rem) var(--gutter) 0;
+}
+.chapter-head { max-width: 48rem; }
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 0.9rem;
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-feature-settings: "case", "tnum", "cv05";
+  color: var(--accent-ink);
+}
+.kicker::before {
+  content: counter(chapter, decimal-leading-zero);
+  color: var(--ink-faint);
+  font-weight: 500;
+}
+.kicker::after {
+  content: "";
+  height: 2px;
+  width: 2.5rem;
+  background: var(--accent);
+  transform-origin: left;
+}
+h2 {
+  margin: 0;
+  font-size: var(--step-3);
+  font-weight: 440;
+  line-height: 1.12;
+  letter-spacing: -0.006em;
+}
+h3 {
+  margin: 0 0 0.4rem;
+  font-size: var(--step-1);
+  font-weight: 560;
+  line-height: 1.3;
+}
+
+.chapter-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.75rem, 1rem + 2vw, 3rem);
+  margin-top: clamp(1.5rem, 1rem + 1.5vw, 2.5rem);
+  align-items: start;
+}
+@media (min-width: 60rem) {
+  .chapter-body { grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); }
+  .chapter-body.wide-figure { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); }
+  .chapter-body.columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chapter-body.formats { grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); align-items: center; }
+}
+.prose { max-width: var(--measure); }
+.prose > p:first-child { margin-top: 0; }
+.prose p { margin: 0 0 1em; }
+.prose dl + p, .prose ul + p { margin-top: 1.25rem; }
+
+.points {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.points li {
+  position: relative;
+  padding-left: 1.25rem;
+  margin-bottom: 0.7em;
+}
+.points li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.68em;
+  width: 0.45rem;
+  height: 2px;
+  background: var(--accent);
+}
+
+dl.pair, dl.spec { margin: 1.25rem 0 0; }
+dl.pair dt, dl.spec dt {
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-feature-settings: "case", "cv05";
+  color: var(--ink-soft);
+  margin-top: 1.1rem;
+}
+dl.pair dt:first-child, dl.spec dt:first-child { margin-top: 0; }
+dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
+
+.with-logo .retex-logo {
+  float: left;
+  width: 3.25rem;
+  height: auto;
+  margin: 0.3rem 1rem 0.2rem 0;
+  border-radius: 12px;
+}
+
+/* The timing table: lining, tabular figures that line up on the decimal point's column. */
+.data { align-self: start; }
+.data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 0.95em;
+}
+.data caption {
+  caption-side: top;
+  text-align: left;
+  padding-bottom: 0.7rem;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.data thead th {
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-feature-settings: "case", "cv05";
+  color: var(--ink-faint);
+  border-bottom: 1px solid var(--ink);
+  padding: 0 0 0.45rem;
+  text-align: left;
+}
+.data th[scope="row"] { font-weight: 400; text-align: left; padding: 0.6rem 1rem 0.6rem 0; }
+.data td { padding: 0.6rem 0 0.6rem 1rem; }
+.data tbody tr { border-bottom: 1px solid var(--rule); }
+.data .num { text-align: right; white-space: nowrap; }
+.data td:last-child { font-weight: 600; }
+.data figcaption { margin-top: 0.9rem; }
+
+.snippet {
+  margin: 0;
+  padding: 1.1rem 1.25rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  color: var(--ink);
+}
+.snippet code { white-space: pre; font-size: inherit; }
+.snippet .c { color: var(--ink-faint); }
+
+.journals {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  color: var(--ink-soft);
+  font-feature-settings: "cv05", "ss03";
+}
+
+/* Typeset pages of the templates, in a row like plates. */
+.pages { margin-top: clamp(2rem, 1rem + 3vw, 3.5rem); }
+.pages .sheets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 0.5rem + 1.5vw, 2rem) clamp(0.75rem, 0.4rem + 1vw, 1.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  align-items: end;
+}
+.pages .sheets + .sheets { margin-top: clamp(1.5rem, 1rem + 1.5vw, 2.5rem); }
+@media (min-width: 48rem) {
+  .pages .sheets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.pages li img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule-strong);
+  box-shadow: var(--shot-shadow);
+  background: #fff;
+}
+.pages li span {
+  display: block;
+  margin-top: 0.6rem;
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-faint);
+  font-feature-settings: "cv05", "ss03";
+}
+.pages figcaption { margin-top: 1.5rem; }
+
+.columns h3 { font-size: 1.1rem; }
+.columns p { margin: 0; }
+
+.closing {
+  max-width: var(--page);
+  margin: clamp(4rem, 2.5rem + 5vw, 7rem) auto 0;
+  padding: 0 var(--gutter) clamp(1rem, 0.5rem + 2vw, 2rem);
+}
+.closing::before {
+  content: "";
+  display: block;
+  border-top: 1px solid var(--rule);
+  margin-bottom: clamp(2.5rem, 2rem + 2vw, 3.5rem);
+}
+.closing h2 { margin-bottom: 0.6rem; }
+.closing p { max-width: var(--measure); }
+
+.foot {
+  margin-top: clamp(3rem, 2rem + 3vw, 5rem);
+  border-top: 1px solid var(--rule);
+  background: var(--paper-sunk);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+  font-feature-settings: "cv05", "ss03";
+}
+.foot-inner {
+  max-width: var(--page);
+  margin-inline: auto;
+  padding: 2rem var(--gutter) 2.5rem;
+}
+.foot p { max-width: 46rem; margin: 0 0 0.6rem; }
+
+/* The first screenshot in either theme: the visitor's own at first, then the one chosen with the
+   two radio buttons above it (no script: the choice is read with :has()). */
+.shot-theme {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  border: 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+.shot-theme legend {
+  float: left;
+  margin-right: auto;
+  padding: 0;
+  color: var(--ink-faint);
+}
+.shot-theme input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.shot-theme label {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.shot-theme input:checked + label {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+/* Before a choice, the visitor's own theme shows as chosen. */
+.shot-theme:not(:has(:checked)) label[for="shot-light"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  .shot-theme:not(:has(:checked)) label[for="shot-light"] {
+    border-color: var(--rule);
+    background: none;
+    color: var(--ink-soft);
+  }
+  .shot-theme:not(:has(:checked)) label[for="shot-dark"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+.shot-theme input:focus-visible + label {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hero-shot picture.shot-dark, .hero-shot span.shot-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .hero-shot picture.shot-light, .hero-shot span.shot-light { display: none; }
+  .hero-shot picture.shot-dark { display: block; }
+  .hero-shot span.shot-dark { display: inline; }
+}
+.hero-shot:has(#shot-light:checked) picture.shot-light { display: block; }
+.hero-shot:has(#shot-light:checked) span.shot-light { display: inline; }
+.hero-shot:has(#shot-light:checked) .shot-dark { display: none; }
+.hero-shot:has(#shot-dark:checked) picture.shot-dark { display: block; }
+.hero-shot:has(#shot-dark:checked) span.shot-dark { display: inline; }
+.hero-shot:has(#shot-dark:checked) .shot-light { display: none; }
+
+/* The bird. A strip of four wing positions steps through the beat while the bird crosses the
+   page from the left, grows as it comes near and slows down; it settles with its eye on the
+   icon's eye and fades into the icon, which appears in its place. It plays once.
+   Smoothness: the flight is three nested elements, each with one smooth motion (across, a rise
+   and fall, the size and tilt), so no keyframe changes its speed abruptly; only transforms and
+   opacity move, which the compositor draws without repainting, and the wings are an image
+   moved inside a clipping box rather than a background that would be repainted at each step.
+   The bird's frame is 139.5 by 110 px at full size, the eye at (108.5, 39.5); the icon's eye is
+   at (66.4%, 21.7%) of the tile. */
+.bird {
+  position: absolute;
+  --k: 1;
+  width: 139.5px;
+  height: 110px;
+  left: calc(66.4% - 108.5px);
+  top: calc(21.7% - 39.5px);
+  pointer-events: none;
+  z-index: 2;
+  animation: fly-across 2.9s cubic-bezier(0.22, 0.55, 0.3, 1) 0.25s 1 both;
+}
+.bird-rise {
+  width: 100%;
+  height: 100%;
+  animation: fly-rise 2.9s linear 0.25s 1 both;
+}
+.bird-body {
+  width: 100%;
+  height: 100%;
+  transform-origin: 108.5px 39.5px;
+  animation: fly-body 2.9s linear 0.25s 1 both;
+}
+.bird-wings {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.bird-wings img {
+  display: block;
+  width: 400%;
+  height: 100%;
+  max-width: none;
+  animation: flap 0.36s steps(4, jump-none) 0.25s 6 both;
+}
+.bird, .bird-rise, .bird-body, .bird-wings img { will-change: transform; backface-visibility: hidden; }
+.mark-icon { animation: land 0.55s ease-out 2.7s 1 both; }
+
+@keyframes flap {
+  from { transform: translateX(0); }
+  to { transform: translateX(-75%); }
+}
+/* Across: one deceleration from off-screen to the icon. */
+@keyframes fly-across {
+  from { transform: translateX(-100vw); }
+  to { transform: translateX(0); }
+}
+/* Up and down: low, a rise over the page, then a gentle settle; each part eased at both ends. */
+@keyframes fly-rise {
+  0% { transform: translateY(22vh); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  55% { transform: translateY(-9vh); animation-timing-function: cubic-bezier(0.45, 0, 0.4, 1); }
+  100% { transform: translateY(0); }
+}
+/* Size, tilt and the fade into the icon. */
+@keyframes fly-body {
+  0% { opacity: 1; transform: scale(calc(0.42 * var(--k))) rotate(-6deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  45% { transform: scale(calc(0.56 * var(--k))) rotate(-8deg); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  86% { opacity: 1; transform: scale(var(--k)) rotate(3deg); animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1); }
+  100% { opacity: 0; transform: scale(calc(2 * var(--k))) rotate(0deg); }
+}
+@keyframes land {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* As each chapter comes into view, its mustard rule draws in, where the browser supports
+   animations tied to scrolling. */
+@supports (animation-timeline: view()) {
+  .kicker::after {
+    animation: draw linear both;
+    animation-timeline: view();
+    animation-range: entry 10% cover 30%;
+  }
+  @keyframes draw {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .bird { display: none; }
+  .mark-icon, .kicker::after { animation: none; }
+  .button { transition: none; }
+}
+
+@media (max-width: 60rem) {
+  .bird { --k: 0.75; }
+}
+@media (max-width: 40rem) {
+  .bird { --k: 0.6; }
+  .bar-inner { gap: 0.75rem; }
+  .bar-brand span { display: none; }
+  .bar nav { display: none; }
+  .bar-download { margin-left: auto; }
+  .actions .button { width: 100%; justify-content: center; }
+  .data th[scope="row"] { font-size: 0.92em; }
+}
+
+@media print {
+  .bar, .bird, .skip { display: none; }
+  .mark-icon { animation: none; }
+  body { background: #fff; color: #000; }
+}
+
+.duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+
+@media (prefers-color-scheme: dark) {
+  .with-logo .retex-logo { box-shadow: 0 0 0 1px var(--rule-strong); }
+  .shot img, .pages li img { filter: brightness(0.92); }
+}
