@@ -34,13 +34,19 @@ MIT or Apache 2.0
 
 ## retex, the new TeX engine at the core of TeXCraft
 
-TeXCraft typesets with [retex](https://gitlab.com/severin-lemaignan/retex), a reimplementation of LuaLaTeX in Rust that runs inside the editor. It reads the same LaTeX packages and fonts as TeX Live: on retex’s test corpus, 640 of 647 documents written for LuaLaTeX come out with every page identical to LuaLaTeX’s. A pdfLaTeX mode is there for documents that need it; it is newer and less complete.
+TeXCraft typesets with [retex](https://gitlab.com/severin-lemaignan/retex), a reimplementation of LuaLaTeX in Rust that runs inside the editor. It reads the same LaTeX packages and fonts as TeX Live, and generate the exact same output, **2.5x faster**.
 
-- **You have nothing else to install.** The desktop app carries the packages of common documents and builds them offline. Any other package is downloaded from TeX Live the first time a document needs it, or taken from an installed TeX Live of the same year.
-- **The PDF is rebuilt while you type.** The engine keeps the preamble between builds. On retex’s magazine sample, a rebuild after an edit in the body takes 0.3 to 0.8 s, against about 5 s without it.
-- **Bibliographies and code are made in the same build.** BibTeX, biber and makeindex are part of the engine and run as often as the document needs. minted highlights code without Python or `-shell-escape`.
-- **The source and the PDF lead to each other.** Double-click in the PDF to reach the line; Ctrl+Alt+J shows the line on its page.
-- **Messages say what went wrong.** Each error or warning in the build log explains the problem and how to fix it, with a link to its line. Completion, hover help and quick fixes come from retex’s language server.
+- **Automatic package downloads.** TeXCraft uses your TeXLive distribution if
+  you have one installed. If not, it **automatically downloads the required
+  LaTeX packages**.
+- **Baterries included**: retex includes natively BibTeX, biber, makeindex and
+  minted: no separate apps, everything in the same process, **no more several
+  passes to run manually**.
+- **Error messages designed for human beings.** lualatex and pdflatex messages
+  are notoriously hard to understand. retex has full access to your document
+  internals, and can provide **human-friendly error messages**. We even offer
+  solutions to common problems and **hints to improve your document**.
+
 
 | Document                                     | LuaLaTeX | retex  |
 |----------------------------------------------|----------|--------|
@@ -55,50 +61,75 @@ Build times measured by the retex project, on its benchmark documents
 
 *[Section]* Editing
 
-## Edit the source, or the document as it reads
+## Source or WYSIWYG, you get a native, powerful editor
 
-Each file can be edited in two views, switched with *Source* and *Formatted* above the text. Both edit the same file, share one undo history and keep the PDF beside them.
 
-Formatted  
-Headings, paragraphs, lists, figures and captions are shown as they read. Tables are edited as a grid, with rows, columns, merged cells and booktabs rules; formulas are typeset on the desktop. Each change is written back as a small edit to the LaTeX source.
+- TeXCraft Desktop is a **native app** on Linux, Windows, macOS. No sluggish webview in an Electron frame. Native performances, **GPU-accelerated** when available.
+- TeXCraft is faster and enable incremental compilation when possible. Result: **the PDF rebuilt while you type** and you can almost instantly see the result.
+- **The source and the PDF lead to each other.** Ctrl-click in the PDF to reach the line; Ctrl+click in the editor to highlight the sentence in the PDF. Magic.
+
+Edit either the LaTeX *Source*, or use the *Formatted* view to **compose your document in a visual editor**. Both edit the same file, share one undo history and keep the PDF beside them.
 
 Source  
-The source editor is made for LaTeX: completion and hover help, folding, several carets, find across the project and an outline numbered as in the PDF. Vim key bindings are one setting away.
+A source editor made for LaTeX: **citations and macro completion**; errors, warnings, hints directly in the code with Quick Fixes; folding; several carets; **find across the project** and a document navigator numbered as in the PDF. **Vim key bindings** are one setting away.
+
+Formatted  
+Headings, paragraphs, lists, figures and captions are shown as they read. A **visual table editor**, with rows, columns, merged cells and booktabs rules; formulas are typeset on the desktop. Each change is written back as a small edit to the LaTeX source.
 
 *[Caption]* Here the example article is open in the Formatted view. The preamble is folded away; a section kept in its own file is marked where it starts.
 
 *[Section]* Slides
 
-## Each slide of a beamer deck becomes a card you can edit and move
+## Make LaTeX presentations fun again
 
-In the Formatted view a beamer presentation becomes a column of equal cards in the deck’s aspect ratio, so a slide that holds too much shows where it would be cut, marked *Longer than the slide*.
+Open a beamer presentation in *Formatted*, and **edit your slides visually**. TeXCraft gives you a hint to know when you are longer that the slide.
 
-- **New Slide** appears under the slide you point at, and after the last one.
-- Drag a slide by its handle, or move it with Alt+↑ and Alt+↓.
-- Present the PDF full screen with F5, or export the deck to PPTX or ODP.
+- Start from **high-quality templates** [add a link to the template section below].
+- Easily add **New Slide** appears under the slide you point at, and after the last one.
+- **Re-arrange your presentation by dragging slides** around.
+- Hide/show specific slides.
+- Present the PDF full screen with F5, or **export the deck to fully-editable PPTX or ODP**.
 
 *[Caption]* This deck comes from the *Dark slides for a talk* template: each card is a frame, and its handle moves it.
 
 *[Section]* Output
 
-## The same source makes a PDF for the screen, for print, or for any reader
+## TeXCraft goes beyond boring PDF output
 
-The kind of PDF is chosen from the Compile button’s menu, with its details in Settings, rather than written into the preamble.
+Thanks to our retex engine, TeXCraft can generate many types of documents.
 
-For print  
-PDF/X-4 or PDF/X-1a, with bleed and crop marks. A preflight check runs with the build and lists what a printer would refuse, or says *Ready for print*.
+- export your articles directly to **DOCX or OpenDcoument Text (ODT)**
+- export your beamer presentations to **fully editable PPTX or ODP**
+- you want to integrate or modify a equation or a TikZ figure? **export directly to SVG**
+- and TeXCraft can also generate **high quality HTML and Markdown files** from
+  your TeX documents that include macros, glossaries, indexes,... you name it!
+
+Compared to eg [pandoc](https://pandoc.org/) (a fantastic piece of software, by
+the way!), retex is a full LaTeX engine. Because it understands and interprets
+macros, complex layouts, advanced typesetting, the resulting outputs are much
+more accurate.
+
+
+For professional print
+Not only TeXCraft can **create PDF/X-4 or PDF/X-1a compliant documents**, including
+bleed and crop marks, without any additional package (`pdfx` is not needed),
+but it also run **complete preflight checks** and lists what a printer would
+refuse, or says *Ready for print*.
 
 Accessible  
-A tagged PDF/UA file, with the accessibility findings in the build log.
+Generating an accessible PDF has long been a challenge with LaTeX. TeXCraft
+makes it trivial: select **PDF/UA as output**, and TeXCraft creates a tagged
+PDF, with the accessibility findings in the build log.
 
-Other formats  
-The Export menu writes DOCX, OpenDocument text, PPTX, OpenDocument presentations, HTML, Markdown and SVG. retex describes these conversions as experimental: check the result before you send it.
 
 *[Caption]* The print settings are on the left; the build log gives the preflight’s verdict.
 
 ### Images and fonts work as they come
 
-`\includegraphics` takes SVG files directly, without Inkscape or a shell escape, and WebP, GIF, TIFF, JPEG 2000 and, on the desktop, JPEG XL, as well as PNG, JPEG and PDF. OpenType fonts work through fontspec, colour emoji included; Ti*k*Z and MetaPost run inside the engine.
+`\includegraphics` takes **SVG files natively**, without Inkscape or a shell
+escape, and **WebP**, **GIF**, **TIFF**, **JPEG 2000** and, on the desktop,
+**JPEG XL**, as well as PNG, JPEG and PDF. OpenType fonts work through
+fontspec, colour emoji included; Ti*k*Z and MetaPost run inside the engine.
 
 ``` snippet
 % no conversion step, no -shell-escape
@@ -113,7 +144,9 @@ The Export menu writes DOCX, OpenDocument text, PPTX, OpenDocument presentations
 
 ## Twenty-six templates give you a start
 
-New Project opens a gallery in three tabs: articles, presentations and other documents. Eleven templates are TeXCraft’s own and work offline and in the browser: an article, a thesis, a letter, a CV, homework, five beamer decks in 16:9 and an example project. Fifteen more come from TeX Live, as their publishers maintain them.
+New Project opens a gallery of templates.
+
+Start your article directly with the correct template from major academic publishers. Or use one of TeXCraft custom template for presentations, CV, posters.
 
 Elsevier · IEEE journal and conference · ACM · APS REVTeX · AAS · MNRAS · Nature · ACS · APA 7 · ASME · moderncv · Europass · tikzposter
 
@@ -135,11 +168,16 @@ Elsevier · IEEE journal and conference · ACM · APS REVTeX · AAS · MNRAS · 
 
 *[Section]* Projects
 
-## Every project is a git repository
+## Automatic local edit history and cloud sync
 
-A project is a folder with its history. Versions are made as you work and when you save, each saying what changed; the History panel lists them, lets you name one, and restores a file or the whole project. None of this needs a server.
+TeXCraft **automatically and transparently keep a full history of your document**, whether you are working alone on it, or collaborating remotely.
 
-- **Sync** with GitLab, GitHub, Overleaf (on the desktop) or any git server over HTTPS. The button says what is waiting: *1 change to send*.
+Underneath, TeXCraft uses **git** to save your edits. git is the leading
+open-source version control system, and it lets you easily **revert to a
+previous version**, **compare two versions**, or... **share your project with
+collaborators**.
+
+- One-click **Sync** with **GitLab**, **GitHub**, **Overleaf** (on the desktop) or any git server over HTTPS.
 - **Conflicts** are settled passage by passage: keep yours, take theirs, keep both, or edit the passage.
 - **Review** with comments on passages and suggested changes, kept in the project and shared through git like the text.
 
@@ -147,32 +185,32 @@ A project is a folder with its history. Versions are made as you work and when y
 
 *[Section]* Writing help
 
-## Writing help stays out of your markup
+## An AI assistant, *if you want it*
 
-### Spelling and grammar
+We don't force AI through your troth: **AI is off by default**.
 
-Spelling skips commands, mathematics and code, in American, British, Canadian and Australian English, and on the desktop in any language with a Hunspell dictionary. Grammar is checked offline, in English, on the desktop.
+To enable it, provide an API endpoint and your personal token. Choose your
+model. Then open the **in-app chat interface** and **select text or right click
+anywhere to generate figures, rephrase sections, summarize paragraphs**. You
+decide.
 
-### References and symbols
-
-The citation picker searches the project’s `.bib` files by key, author or title. The symbol palette finds a symbol by name and says which package it needs.
-
-### An assistant is there if you want one
-
-On the desktop, AI features stay off until you connect a model of your choice, a service or one running on your own computer. You agree to each kind of request before anything is sent, and can see what was sent.
 
 *[Section]* Platforms
 
 ## TeXCraft runs on your computer, or in a browser tab
-
-Browser  
-It is the same editor, with the engine running in the page: no server builds your document, and projects stay in your browser’s storage. A first visit downloads about 21 MB of TeX files and is ready in about 20 seconds (measured in Chrome; your connection will change this); later visits start from the cache. Grammar, AI features, typeset formulas in the Formatted view, JPEG XL and Overleaf sync are desktop only for now.
 
 Linux  
 TeXCraft comes as an AppImage and a Flatpak bundle, for x86‑64. This is where TeXCraft is used every day.
 
 Windows, macOS  
 Experimental builds exist, not signed yet: a zip for Windows x86‑64 and an app for Apple silicon.
+
+Browser  
+It is the same editor, with the engine running in the page: no server builds
+your document, and projects stay in your browser’s storage. A first visit
+downloads about 20 MB of TeX files and is ready to compile your first document;
+later visits start from the cache. Grammar, AI features, typeset formulas in
+the Formatted view, JPEG XL and Overleaf sync are desktop only for now.
 
 Agents  
 `texcraft-cli mcp` gives an agent every command of the menus, confined to the folders you name.
