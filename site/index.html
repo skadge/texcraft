@@ -60,13 +60,20 @@
         <div><dt>Licence</dt><dd><abbr>MIT</abbr> or Apache&nbsp;2.0</dd></div>
       </dl>
       <figure class="hero-shot">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="img/editor-dark-1x.avif 1200w, img/editor-dark-2x.avif 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
-          <source media="(prefers-color-scheme: dark)" type="image/webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
+        <fieldset class="shot-theme">
+          <legend>Theme of the screenshot</legend>
+          <input type="radio" name="shot-theme" id="shot-light" value="light"><label for="shot-light">Light</label>
+          <input type="radio" name="shot-theme" id="shot-dark" value="dark"><label for="shot-dark">Dark</label>
+        </fieldset>
+        <picture class="shot-light">
           <source type="image/avif" srcset="img/editor-light-1x.avif 1200w, img/editor-light-2x.avif 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
-          <img src="img/editor-light-1x.webp" srcset="img/editor-light-1x.webp 1200w, img/editor-light-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="745" fetchpriority="high" alt="TeXCraft’s main window: the project’s files and outline on the left, a LaTeX source file in the middle and its typeset PDF on the right.">
+          <img src="img/editor-light-1x.webp" srcset="img/editor-light-1x.webp 1200w, img/editor-light-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="745" fetchpriority="high" alt="TeXCraft’s main window in the light theme: the project’s files and outline on the left, a LaTeX source file in the middle and its typeset PDF on the right.">
         </picture>
-        <figcaption>Files and outline, the source and the <abbr>PDF</abbr>, side by side: <span class="for-light">the example project that comes with TeXCraft.</span><span class="for-dark">a paper from retex’s samples, in the dark theme.</span></figcaption>
+        <picture class="shot-dark">
+          <source type="image/avif" srcset="img/editor-dark-1x.avif 1200w, img/editor-dark-2x.avif 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
+          <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="745" loading="lazy" alt="TeXCraft’s main window in the dark theme: the files on the left, a paper’s LaTeX source in the middle and its typeset PDF on the right.">
+        </picture>
+        <figcaption>Files and outline, the source and the <abbr>PDF</abbr>, side by side: <span class="shot-light">the example project that comes with TeXCraft.</span><span class="shot-dark">a paper from retex’s samples, in the dark theme.</span></figcaption>
       </figure>
     </section>
 

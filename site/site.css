@@ -615,12 +615,76 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
 }
 .foot p { max-width: 46rem; margin: 0 0 0.6rem; }
 
-/* Words that describe a picture shown in one colour scheme only (the hero's screenshot). */
-.for-dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  .for-light { display: none; }
-  .for-dark { display: inline; }
+/* The first screenshot in either theme: the visitor's own at first, then the one chosen with the
+   two radio buttons above it (no script: the choice is read with :has()). */
+.shot-theme {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  border: 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
 }
+.shot-theme legend {
+  float: left;
+  margin-right: auto;
+  padding: 0;
+  color: var(--ink-faint);
+}
+.shot-theme input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.shot-theme label {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.shot-theme input:checked + label {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+/* Before a choice, the visitor's own theme shows as chosen. */
+.shot-theme:not(:has(:checked)) label[for="shot-light"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  .shot-theme:not(:has(:checked)) label[for="shot-light"] {
+    border-color: var(--rule);
+    background: none;
+    color: var(--ink-soft);
+  }
+  .shot-theme:not(:has(:checked)) label[for="shot-dark"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+  }
+}
+.shot-theme input:focus-visible + label {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hero-shot picture.shot-dark, .hero-shot span.shot-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .hero-shot picture.shot-light, .hero-shot span.shot-light { display: none; }
+  .hero-shot picture.shot-dark { display: block; }
+  .hero-shot span.shot-dark { display: inline; }
+}
+.hero-shot:has(#shot-light:checked) picture.shot-light { display: block; }
+.hero-shot:has(#shot-light:checked) span.shot-light { display: inline; }
+.hero-shot:has(#shot-light:checked) .shot-dark { display: none; }
+.hero-shot:has(#shot-dark:checked) picture.shot-dark { display: block; }
+.hero-shot:has(#shot-dark:checked) span.shot-dark { display: inline; }
+.hero-shot:has(#shot-dark:checked) .shot-light { display: none; }
 
 /* The bird. A strip of four wing positions steps through the beat while the bird crosses the
    page from the left, grows as it comes near and slows down; it settles with its eye on the
