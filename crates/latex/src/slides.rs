@@ -29,6 +29,8 @@ pub struct Unit {
     pub frame: bool,
     /// A sectioning command (`\section`, `\subsection`…).
     pub heading: bool,
+    /// A frame left out of the presentation: `\begin{frame}<0>` ([`hidden`]).
+    pub hidden: bool,
 }
 
 /// Why a frame cannot be moved there.
@@ -80,7 +82,8 @@ pub fn units_of(text: &str, blocks: &[Block]) -> Vec<Unit> {
         let core = core(text, &b.range, floor, ceiling);
         let frame = is_frame(text, b);
         let heading = matches!(b.kind, BlockKind::Heading { .. });
-        out.push(Unit { range: b.range.clone(), core, frame, heading });
+        let hidden = frame && hidden(text, b.range.start);
+        out.push(Unit { range: b.range.clone(), core, frame, heading, hidden });
     }
     out
 }
@@ -309,6 +312,67 @@ pub fn title_slot(text: &str, start: usize) -> Option<usize> {
     }
 }
 
+/// The overlay specification right after the `\begin{frame}` starting at `start` (`<2->`): its
+/// range, `<` and `>` included, and what is between them.
+fn overlay_spec(text: &str, start: usize) -> Option<(Range<usize>, &str)> {
+    let head = start + "\\begin{frame}".len();
+    let rest = text.get(start..)?.strip_prefix("\\begin{frame}")?;
+    let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    let open = head + lead;
+    let inner = text.get(open..)?.strip_prefix('<')?;
+    let close = inner.find(['>', '\n', '{', '['])?;
+    if inner.get(close..)?.starts_with('>') { Some((open..open + close + 2, inner.get(..close)?)) } else { None }
+}
+
+/// Whether the frame whose source starts at `start` is left out of the presentation:
+/// `\begin{frame}<0>`. Beamer then sets none of its slides, in any mode, and does not count it:
+/// the frames after it keep their numbers.
+pub fn hidden(text: &str, start: usize) -> bool {
+    overlay_spec(text, start).is_some_and(|(_, spec)| spec.trim() == "0")
+}
+
+/// Why a frame cannot be hidden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HideRefusal {
+    /// The position is not in a top-level frame.
+    NoFrame,
+    /// The frame has an overlay specification of its own (`<2->`), which `<0>` would replace.
+    HasSpec(String),
+}
+
+impl HideRefusal {
+    /// In English, for agents.
+    pub fn describe(&self) -> String {
+        match self {
+            HideRefusal::NoFrame => Refusal::NoFrame.describe().to_owned(),
+            HideRefusal::HasSpec(spec) => format!(
+                "the slide has an overlay specification of its own (<{spec}>): hiding it would replace it with <0>; edit the source to hide it"
+            ),
+        }
+    }
+}
+
+/// The top-level frame holding byte `at` hidden (`on`: `<0>` written right after its
+/// `\begin{frame}`, before its options, as beamer reads it) or shown again (its `<0>` taken out).
+/// No changes when it is so already. [`Placed::start`] is the frame's `\begin`.
+pub fn hide_frame(text: &str, at: usize, on: bool) -> Result<Placed, HideRefusal> {
+    let units = units(text);
+    let unit = frame_at(&units, at).and_then(|k| units.get(k)).ok_or(HideRefusal::NoFrame)?;
+    let start = unit.range.start;
+    let spec = overlay_spec(text, start);
+    let changes = match (on, spec) {
+        (true, Some((_, s))) if s.trim() == "0" => Vec::new(),
+        (true, Some((_, s))) => return Err(HideRefusal::HasSpec(s.to_owned())),
+        (true, None) => {
+            let head = start + "\\begin{frame}".len();
+            vec![Change { range: head..head, text: "<0>".to_owned() }]
+        }
+        (false, Some((r, s))) if s.trim() == "0" => vec![Change { range: r, text: String::new() }],
+        (false, _) => Vec::new(),
+    };
+    Ok(Placed { changes, start })
+}
+
 /// The options of `\documentclass[…]{beamer}`; `None` when the class is not beamer.
 fn beamer_options(text: &str) -> Option<String> {
     let tree = crate::tree::parse(text);
@@ -373,10 +437,12 @@ pub fn page(text: &str) -> Option<Page> {
 /// Whether a frame's content (`blocks`, under a title when `titled`) is clearly longer than its
 /// slide holds: an estimate, in lines of the slide's text, of how beamer sets it (its margins and
 /// title, the width of its text, paragraphs wrapped at that width, the spacing of lists and blocks,
-/// columns side by side, code at its size), against the lines the slide has room for, with a
-/// margin: the estimate cannot know a theme's fonts and spacing, nor how tall a picture is, and a
-/// slide that fits must not be said not to. `text` is the source the blocks are of.
-pub fn overfull(text: &str, blocks: &[Block], titled: bool, page: &Page) -> bool {
+/// columns side by side, code at its size, a picture at its height), against the lines the slide
+/// has room for, with a margin: the estimate cannot know a theme's fonts and spacing, and a slide
+/// that fits must not be said not to. `text` is the source the blocks are of; `shape` gives the
+/// height over the width of an image by its name in `\includegraphics`, when it is known (a
+/// picture of unknown shape counts as a few lines).
+pub fn overfull(text: &str, blocks: &[Block], titled: bool, page: &Page, shape: &dyn Fn(&str) -> Option<f32>) -> bool {
     if blocks.iter().any(|b| matches!(b.kind, BlockKind::Title { .. })) {
         return false;
     }
@@ -386,74 +452,180 @@ pub fn overfull(text: &str, blocks: &[Block], titled: bool, page: &Page) -> bool
     let width = (page.width - 2.0 * 10.0 * MM) / page.body;
     let top = if titled { 3.0 } else { 1.0 };
     let room = page.height / line - top - 1.5;
-    lines(text, blocks, width) > room * 1.25
+    let set = Set { text, page, shape, line, text_height: room * line };
+    set.lines(blocks, width) > room * 1.25
 }
 
-/// About how many lines of body text `blocks` take at `width` ems.
-fn lines(text: &str, blocks: &[Block], width: f32) -> f32 {
-    let gap = 0.1;
-    let mut total = 0.0;
-    for (i, b) in blocks.iter().enumerate() {
-        if i > 0 {
-            total += gap;
+/// The names of the images `blocks` show (in figures, and `\includegraphics` on its own), for
+/// [`overfull`]'s `shape`.
+pub fn images(text: &str, blocks: &[Block]) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in blocks {
+        match &b.kind {
+            BlockKind::Figure { image: Some(i), .. } => out.push(i.path.clone()),
+            BlockKind::Source | BlockKind::Paragraph(_) => {
+                out.extend(graphic(text.get(b.range.clone()).unwrap_or_default()).map(|(_, name)| name.to_owned()));
+            }
+            BlockKind::Container { blocks, .. } | BlockKind::Theorem { blocks, .. } => out.extend(images(text, blocks)),
+            BlockKind::List { items, .. } => items.iter().for_each(|item| out.extend(images(text, &item.blocks))),
+            _ => {}
         }
-        total += block_lines(text, b, width);
     }
-    total
+    out
 }
 
-fn block_lines(text: &str, b: &Block, width: f32) -> f32 {
-    let source = text.get(b.range.clone()).unwrap_or_default();
-    match &b.kind {
-        BlockKind::Paragraph(inlines) => inline_lines(text, inlines, width),
-        BlockKind::Heading { .. } => 1.5,
-        BlockKind::List { items, .. } => {
-            let inner = (width - 2.0).max(4.0);
-            0.3 + items.iter().map(|item| lines(text, &item.blocks, inner).max(1.0) + 0.1).sum::<f32>()
+/// The options and the name of a lone `\includegraphics[…]{…}` (after `\centering`), a paragraph
+/// or a block of its own.
+fn graphic(source: &str) -> Option<(&str, &str)> {
+    let s = source.trim_start();
+    let s = s.strip_prefix("\\centering").map_or(s, str::trim_start);
+    let rest = s.strip_prefix("\\includegraphics")?.trim_start();
+    let (options, rest) = match rest.strip_prefix('[') {
+        Some(r) => {
+            let close = r.find(']')?;
+            (r.get(..close)?, r.get(close + 1..)?.trim_start())
         }
-        BlockKind::Container { name, titles, blocks } => match name.as_str() {
-            "columns" => {
-                let n = blocks.len().max(1) as f32;
-                blocks
-                    .iter()
-                    .map(|c| {
-                        let share = text.get(c.range.clone()).and_then(column_share).unwrap_or(1.0 / n);
-                        match &c.kind {
-                            BlockKind::Container { blocks, .. } => lines(text, blocks, width * share),
-                            _ => block_lines(text, c, width * share),
-                        }
-                    })
-                    .fold(0.0, f32::max)
-            }
-            "block" | "alertblock" | "exampleblock" => {
-                let title = if titles.is_empty() { 0.0 } else { 1.3 };
-                title + lines(text, blocks, width - 1.0) + 0.6
-            }
-            _ => lines(text, blocks, width),
-        },
-        BlockKind::Theorem { blocks, .. } => 1.3 + lines(text, blocks, width - 1.0) + 0.6,
-        BlockKind::Formula { source: math, .. } => {
-            let math = text.get(math.clone()).unwrap_or_default();
-            let rows = 1 + math.matches("\\\\").count();
-            let tall = ["\\frac", "\\sum", "\\int", "\\prod", "matrix", "\\over"].iter().any(|c| math.contains(c));
-            1.0 + rows as f32 * if tall { 2.0 } else { 1.3 }
+        None => ("", rest),
+    };
+    let name = rest.strip_prefix('{')?;
+    let close = name.find('}')?;
+    name.get(close + 1..)?.trim().is_empty().then_some((options, name.get(..close)?.trim()))
+}
+
+/// The value of key `key=` in an options list (`width=0.3\textwidth, keepaspectratio`).
+fn key<'a>(options: &'a str, key: &str) -> Option<&'a str> {
+    options.split(',').find_map(|o| {
+        let (k, v) = o.split_once('=')?;
+        (k.trim() == key).then_some(v.trim())
+    })
+}
+
+/// A length in points: `0.3\textwidth` (of `line`: the width of the text, or `tall`: of its
+/// height), `5cm`, `40mm`, `2in`, `100pt`.
+fn length(value: &str, line: f32, tall: f32) -> Option<f32> {
+    let value = value.trim();
+    for (unit, size) in [
+        ("\\linewidth", line),
+        ("\\textwidth", line),
+        ("\\columnwidth", line),
+        ("\\textheight", tall),
+        ("cm", 10.0 * MM),
+        ("mm", MM),
+        ("in", 72.27),
+        ("pt", 1.0),
+    ] {
+        if let Some(factor) = value.strip_suffix(unit) {
+            let factor = factor.trim();
+            let factor = if factor.is_empty() { 1.0 } else { factor.parse::<f32>().ok()? };
+            return Some(factor * size).filter(|l| *l > 0.0);
         }
-        BlockKind::Table(table) => 1.0 + table.cells.len() as f32 * 1.1,
-        BlockKind::UnsupportedTable(_) => 1.0 + (1 + source.matches("\\\\").count()) as f32 * 1.1,
-        // A picture: how tall it is drawn is not known here.
-        BlockKind::Figure { .. } => 5.0,
-        BlockKind::Source => {
-            let rows = source.lines().count().saturating_sub(2) as f32;
-            if ["verbatim", "lstlisting", "minted", "semiverbatim"].iter().any(|e| source.trim_start().starts_with(&format!("\\begin{{{e}}}"))) {
-                // Code, smaller than the text.
-                1.0 + rows * 0.8
-            } else if source.trim_start().starts_with("\\begin{tikzpicture}") || source.trim_start().starts_with("\\includegraphics") {
-                5.0
-            } else {
-                1.0
+    }
+    None
+}
+
+/// What the estimate of [`overfull`] knows of the slide.
+struct Set<'a> {
+    text: &'a str,
+    page: &'a Page,
+    shape: &'a dyn Fn(&str) -> Option<f32>,
+    /// A line of the slide's text, and the height of its text, in points.
+    line: f32,
+    text_height: f32,
+}
+
+impl Set<'_> {
+    /// About how many lines of body text `blocks` take at `width` ems.
+    fn lines(&self, blocks: &[Block], width: f32) -> f32 {
+        let gap = 0.1;
+        let mut total = 0.0;
+        for (i, b) in blocks.iter().enumerate() {
+            if i > 0 {
+                total += gap;
             }
+            total += self.block_lines(b, width);
         }
-        BlockKind::Preamble | BlockKind::Title { .. } | BlockKind::Include { .. } | BlockKind::FrontMatter(_) => 0.0,
+        total
+    }
+
+    fn block_lines(&self, b: &Block, width: f32) -> f32 {
+        let text = self.text;
+        let source = text.get(b.range.clone()).unwrap_or_default();
+        match &b.kind {
+            BlockKind::Paragraph(inlines) => match graphic(source) {
+                Some((options, name)) => self.picture(options, name, width),
+                None => inline_lines(text, inlines, width),
+            },
+            BlockKind::Heading { .. } => 1.5,
+            BlockKind::List { items, .. } => {
+                let inner = (width - 2.0).max(4.0);
+                0.3 + items.iter().map(|item| self.lines(&item.blocks, inner).max(1.0) + 0.1).sum::<f32>()
+            }
+            BlockKind::Container { name, titles, blocks } => match name.as_str() {
+                "columns" => {
+                    let n = blocks.len().max(1) as f32;
+                    blocks
+                        .iter()
+                        .map(|c| {
+                            let share = text.get(c.range.clone()).and_then(column_share).unwrap_or(1.0 / n);
+                            match &c.kind {
+                                BlockKind::Container { blocks, .. } => self.lines(blocks, width * share),
+                                _ => self.block_lines(c, width * share),
+                            }
+                        })
+                        .fold(0.0, f32::max)
+                }
+                "block" | "alertblock" | "exampleblock" => {
+                    let title = if titles.is_empty() { 0.0 } else { 1.3 };
+                    title + self.lines(blocks, width - 1.0) + 0.6
+                }
+                _ => self.lines(blocks, width),
+            },
+            BlockKind::Theorem { blocks, .. } => 1.3 + self.lines(blocks, width - 1.0) + 0.6,
+            BlockKind::Formula { source: math, .. } => {
+                let math = text.get(math.clone()).unwrap_or_default();
+                let rows = 1 + math.matches("\\\\").count();
+                let tall = ["\\frac", "\\sum", "\\int", "\\prod", "matrix", "\\over"].iter().any(|c| math.contains(c));
+                1.0 + rows as f32 * if tall { 2.0 } else { 1.3 }
+            }
+            BlockKind::Table(table) => 1.0 + table.cells.len() as f32 * 1.1,
+            BlockKind::UnsupportedTable(_) => 1.0 + (1 + source.matches("\\\\").count()) as f32 * 1.1,
+            // A picture at its height, and its caption under it.
+            BlockKind::Figure { image, caption, .. } => {
+                let picture = image.as_ref().map_or(1.0, |i| self.picture(&i.options, &i.path, width));
+                let caption = if caption.is_empty() { 0.0 } else { 0.5 + inline_lines(text, caption, width) };
+                0.5 + picture + caption
+            }
+            BlockKind::Source => {
+                let rows = source.lines().count().saturating_sub(2) as f32;
+                if ["verbatim", "lstlisting", "minted", "semiverbatim"].iter().any(|e| source.trim_start().starts_with(&format!("\\begin{{{e}}}"))) {
+                    // Code, smaller than the text.
+                    1.0 + rows * 0.8
+                } else if let Some((options, name)) = graphic(source) {
+                    self.picture(options, name, width)
+                } else if source.trim_start().starts_with("\\begin{tikzpicture}") {
+                    5.0
+                } else {
+                    1.0
+                }
+            }
+            BlockKind::Preamble | BlockKind::Title { .. } | BlockKind::Include { .. } | BlockKind::FrontMatter(_) => 0.0,
+        }
+    }
+
+    /// The lines an image takes at `width` ems of text: its height from its `height=`, or from its
+    /// `width=` and its shape; a few lines when neither is known.
+    fn picture(&self, options: &str, name: &str, width: f32) -> f32 {
+        let line_pt = width * self.page.body;
+        let high = key(options, "height").or_else(|| key(options, "totalheight")).and_then(|v| length(v, line_pt, self.text_height));
+        let wide = key(options, "width").and_then(|v| length(v, line_pt, self.text_height));
+        let shape = (self.shape)(name).filter(|s| s.is_finite() && *s > 0.0);
+        let tall = match (high, wide, shape) {
+            (Some(h), Some(w), Some(s)) if options.contains("keepaspectratio") => h.min(w * s),
+            (Some(h), _, _) => h,
+            (None, Some(w), Some(s)) => w * s,
+            _ => return 5.0,
+        };
+        tall / self.line
     }
 }
 

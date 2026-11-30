@@ -38,9 +38,12 @@ pub(crate) use table::CellAt;
 #[path = "formatted_figure.rs"]
 mod fig;
 
+#[path = "formatted_overview.rs"]
+mod overview;
 #[path = "formatted_slide.rs"]
 mod slide;
-pub(crate) use slide::{command as slide_command, enabled as slide_enabled, shown as slides_shown};
+pub(crate) use overview::{command as overview_command, enabled as overview_enabled};
+pub(crate) use slide::{command as slide_command, enabled as slide_enabled, hidden_at as slide_hidden, shown as slides_shown};
 
 #[path = "formatted_source.rs"]
 pub(crate) mod in_place;
@@ -152,6 +155,10 @@ pub(crate) struct Formatted {
     pub slide_focus: Option<usize>,
     /// The first byte of the slide whose handle takes the keyboard next frame.
     pub focus_handle: Option<usize>,
+    /// A presentation shown as its slide overview (`view.slide_overview`) rather than its cards.
+    pub overview: bool,
+    /// The overview's selected tile takes the keyboard next frame.
+    pub overview_focus: bool,
 }
 
 /// Typeset formulas as textures, by their batch's PDF, page and pixels per point; those not drawn
@@ -455,7 +462,11 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let Some(cache) = app.editor.formatted.cache.as_ref() else { return };
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
     let (units, page) = (Arc::clone(&cache.units), cache.page);
-    let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down"].map(|id| app.keys.shortcut_text(id));
+    if overview::shows(app, &units) {
+        overview::show(app, ui, path, (&text, &blocks), (&units, page));
+        return;
+    }
+    let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down", "edit.hide_slide"].map(|id| app.keys.shortcut_text(id));
     let focus_handle = app.editor.formatted.focus_handle.take();
     let ctx = ui.ctx().clone();
     let doc_id = text_id(path);

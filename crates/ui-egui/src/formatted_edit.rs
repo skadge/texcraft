@@ -148,6 +148,17 @@ pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Op
     if !app.editor.formatted.shows(&path) {
         return None;
     }
+    // The slide overview has no text to edit: undo and redo are the file's, the others wait for a
+    // slide opened.
+    if app.editor.formatted.overview && crate::formatted::slides_shown(app) {
+        if matches!(id, "edit.undo" | "edit.redo") {
+            return None;
+        }
+        if id.starts_with("edit.") && !id.contains("slide") {
+            app.view.status = Some((tl!("Open a slide (Enter) to edit its text: the slide overview only arranges the slides.").to_owned(), true));
+            return Some(true);
+        }
+    }
     let has = |k: &str| params.get(k).and_then(serde_json::Value::as_str).is_some();
     match id {
         "edit.bold" | "edit.italic" | "edit.code" | "edit.section" | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" | "edit.chapter"
@@ -1591,6 +1602,12 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
                 if item.clicked() && can {
                     chosen = Some((id, serde_json::json!({})));
                 }
+            }
+            let hidden = units.get(k).is_some_and(|u| u.hidden);
+            let label = if hidden { tl!("Show Slide") } else { tl!("Hide Slide") };
+            let id = "edit.hide_slide";
+            if crate::top_bar::item_response(ui, &t, crate::top_bar::icon_for(id), label, app.keys.shortcut_text(id), Ok(())).clicked() {
+                chosen = Some((id, serde_json::json!({"hidden": !hidden})));
             }
         }
         if chosen.is_some() {

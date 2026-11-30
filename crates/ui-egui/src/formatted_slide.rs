@@ -14,8 +14,13 @@
 //!   keyboard on it, Alt+Up and Alt+Down move the slide, Shift+F10 or the Menu key open its menu.
 //! - **New Slide:** under a card while the pointer is over it or the caret is in it, and always
 //!   under the last one: a new empty slide after it, the caret in its title.
+//! - **Hide Slide:** a slide left out of the presentation (`\begin{frame}<0>`: beamer sets none of
+//!   it and does not count it) keeps its card, still editable, its content dimmed, and its handle
+//!   says "Hidden slide" with a crossed-out eye: not by its shade alone. The other cards are
+//!   numbered as the PDF numbers them, without it. Show Slide puts it back.
 //!
-//! The edits are the engine's `slide.insert` and `slide.move`: one undoable edit each.
+//! The edits are the engine's `slide.insert`, `slide.move` and `slide.hide`: one undoable edit
+//! each.
 
 use std::ops::Range;
 
@@ -42,8 +47,12 @@ pub(super) struct Slides<'a> {
     pub handle_focus: Option<usize>,
     /// The first byte of the frame whose handle takes the keyboard (after it moved).
     pub focus_handle: Option<usize>,
-    /// The shortcuts of New Slide, Move Slide Up and Move Slide Down, for the handle's menu.
-    pub shortcuts: [Option<String>; 3],
+    /// The shortcuts of New Slide, Move Slide Up, Move Slide Down and Hide Slide, for the
+    /// handle's menu.
+    pub shortcuts: [Option<String>; 4],
+    /// While a card's content is drawn: what is in it is set as on the slide (a figure compact,
+    /// its image at its share of the slide's text width).
+    pub in_card: bool,
 }
 
 /// What a card asks for.
@@ -54,16 +63,28 @@ pub(crate) enum Action {
     /// The frame starting at `at` moved, by its handle (`handle`: the keyboard stays there) or
     /// dropped.
     Move { at: usize, to: Target, handle: bool },
+    /// The frame starting at `at` hidden (`on`) or shown again.
+    Hide { at: usize, on: bool },
     /// The caret to the title of the frame starting at this byte.
     Enter(usize),
+    /// The caret to this byte (a click in a card's free space: its content's end).
+    Caret(usize),
 }
 
-/// "Slide 3", or "Slide" for a frame the view does not number (in an included file).
-fn name(number: Option<usize>) -> String {
+/// "Slide 3", or "Slide" for a frame the view does not number (in an included file), or "Hidden
+/// slide" for one left out of the presentation.
+fn name(number: Option<usize>, hidden: bool) -> String {
     match number {
+        _ if hidden => tl!("Hidden slide").to_owned(),
         Some(n) => tl!("Slide {n}").replace("{n}", &n.to_string()),
         None => tl!("Slide").to_owned(),
     }
+}
+
+/// The number the PDF gives the frame of unit `k`: the frames up to it, the hidden ones not
+/// counted.
+pub(super) fn number_of(units: &[Unit], k: usize) -> usize {
+    units.iter().take(k + 1).filter(|u| u.frame && !u.hidden).count()
 }
 
 /// The plain text of a frame's title, for its handle's name.
@@ -82,12 +103,24 @@ fn title_text(titles: &[Field]) -> String {
 pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, titles: &[Field], blocks: &[Block], (depth, align): (usize, Align)) {
     let t = cx.t;
     let unit = if cx.within.is_empty() { cx.slides.units.iter().position(|u| u.frame && u.range.start == range.start) } else { None };
-    let number = unit.map(|k| cx.slides.units.iter().take(k + 1).filter(|u| u.frame).count());
+    let number = unit.map(|k| number_of(cx.slides.units, k));
+    let hidden = unit.and_then(|k| cx.slides.units.get(k)).map_or_else(|| texcraft_latex::slides::hidden(cx.text, range.start), |u| u.hidden);
     let width = ui.available_width();
     let height = width / (cx.slides.page.width / cx.slides.page.height).clamp(0.5, 4.0);
     // Whether beamer would likely set more than the slide holds, which the card's own height
     // cannot tell.
-    let over = texcraft_latex::slides::overfull(cx.text, blocks, !titles.is_empty(), &cx.slides.page);
+    let over = {
+        // The shapes of its images, as the view loaded them.
+        let shapes: Vec<(String, f32)> = texcraft_latex::slides::images(cx.text, blocks)
+            .into_iter()
+            .filter_map(|name| {
+                let (_, size) = super::picture(ui, cx, &name).ok()?;
+                Some((name, size.y / size.x.max(1.0)))
+            })
+            .collect();
+        let shape = |name: &str| shapes.iter().find(|(n, _)| n == name).map(|(_, s)| *s);
+        texcraft_latex::slides::overfull(cx.text, blocks, !titles.is_empty(), &cx.slides.page, &shape)
+    };
     let margin = 4.0 * t.unit;
     let top = ui.cursor().top();
     let slide_bottom = top + height;
@@ -97,7 +130,11 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
         .inner_margin(egui::Margin::same(margin.round() as i8));
     let shown = card.show(ui, |ui| {
         ui.set_width(ui.available_width());
-        let head = handle_row(ui, cx, range, unit, number);
+        let head = handle_row(ui, cx, range, unit, (number, hidden));
+        // A hidden slide's content dimmed (its handle says so in words).
+        if hidden {
+            ui.multiply_opacity(0.7);
+        }
         let size = t.heading_sizes.get(3).copied().unwrap_or(t.reading_size);
         if let Some(r) = titles.first().and_then(|f| field(ui, cx, f, (size, true, t.text, egui::Role::Heading))) {
             let _ = ui.ctx().accesskit_node_builder(r.id, |node| node.set_level(3));
@@ -106,11 +143,25 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
             let _ = field(ui, cx, sub, (t.reading_size, false, t.text_muted, egui::Role::Paragraph));
         }
         ui.add_space(t.reading_size * 0.5);
+        let outer = std::mem::replace(&mut cx.slides.in_card, true);
+        let first_line = cx.lines.len();
         aligned(ui, cx, blocks, depth, align);
-        // Down to the slide's end (egui's minimum height counts from the cursor, not the top).
+        cx.slides.in_card = outer;
+        // The end of the last line of its content (an empty slide's empty line).
+        let content_end = cx.lines.get(first_line..).and_then(|l| l.last()).and_then(|d| d.line.span()).map(|s| s.end);
+        // Down to the slide's end (egui's minimum height counts from the cursor, not the top):
+        // a click there puts the caret at the end of the content, as below a document's text.
         let room = slide_bottom - margin - ui.min_rect().bottom();
         if room > 0.0 {
-            ui.add_space(room);
+            let (_, free) = ui.allocate_exact_size(vec2(ui.available_width(), room), Sense::click());
+            if let Some(end) = content_end.filter(|_| unit.is_some()) {
+                if free.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                }
+                if free.clicked() {
+                    cx.slides.action = Some(Action::Caret(end));
+                }
+            }
         }
         if over {
             overflow_note(ui, cx, head.rect);
@@ -126,12 +177,18 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
         ui.painter().extend(egui::Shape::dashed_line(&[pos2(rect.left() + t.unit, y), pos2(rect.right() - t.unit, y)], stroke, 6.0, 4.0));
     }
     let Some(k) = unit else { return };
-    handle_input(ui, cx, &head, rect, (range.start, k), (number, &title_text(titles)));
-    new_slide_row(ui, cx, rect, (range.start, k), number);
+    handle_input(ui, cx, &head, rect, (range.start, k), (number, hidden, &title_text(titles)));
+    new_slide_row(ui, cx, rect, (range.start, k), (number, hidden));
 }
 
 /// The handle: "SLIDE 3" with a grip, over the title.
-fn handle_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, unit: Option<usize>, number: Option<usize>) -> egui::Response {
+fn handle_row(
+    ui: &mut egui::Ui,
+    cx: &mut Cx<'_>,
+    range: &Range<usize>,
+    unit: Option<usize>,
+    (number, hidden): (Option<usize>, bool),
+) -> egui::Response {
     let t = cx.t;
     let font = FontId::new(t.small_size, crate::fonts::semibold());
     let row = t.small_size * 1.9;
@@ -151,10 +208,19 @@ fn handle_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, unit: Op
         }
         x += 4.5 + 4.0 + 2.0 * t.unit;
     }
+    if hidden {
+        let icon = Rect::from_min_size(pos2(x, rect.top()), vec2(t.icon_size, rect.height()));
+        crate::icons::paint(ui, icon, "eye-off", t.icon_size - 2.0, color);
+        x += t.icon_size + t.unit;
+    }
     // Letter-spaced, as the other small capitals of the view.
     let job = {
         let mut j = egui::text::LayoutJob::default();
-        j.append(&name(number).to_uppercase(), 0.0, egui::TextFormat { font_id: font, color, extra_letter_spacing: 1.2, ..Default::default() });
+        j.append(
+            &name(number, hidden).to_uppercase(),
+            0.0,
+            egui::TextFormat { font_id: font, color, extra_letter_spacing: 1.2, ..Default::default() },
+        );
         ui.fonts_mut(|f| f.layout_job(j))
     };
     ui.painter().galley(pos2(x, rect.center().y - job.size().y / 2.0), job, color);
@@ -196,10 +262,10 @@ fn handle_input(
     r: &egui::Response,
     card: Rect,
     (start, k): (usize, usize),
-    (number, title): (Option<usize>, &str),
+    (number, hidden, title): (Option<usize>, bool, &str),
 ) {
     let t = cx.t;
-    let label = if title.is_empty() { name(number) } else { format!("{}: {title}", name(number)) };
+    let label = if title.is_empty() { name(number, hidden) } else { format!("{}: {title}", name(number, hidden)) };
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let _ = ui.ctx().accesskit_node_builder(r.id, |node| {
         node.set_description(tl!("Drag to move the slide, or press Alt+Up or Alt+Down. Enter goes to its title."));
@@ -236,11 +302,11 @@ fn handle_input(
     if r.clicked() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
         cx.slides.action = Some(Action::Enter(start));
     }
-    menu(ui, cx, r, start);
+    menu(ui, cx, r, (start, hidden));
 }
 
 /// The handle's context menu (right-click, Shift+F10 or the Menu key).
-fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, start: usize) {
+fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, (start, hidden): (usize, bool)) {
     let t = cx.t;
     let by_key = r.id.with("menu-by-key");
     let mut popup = egui::Popup::context_menu(r);
@@ -269,12 +335,17 @@ fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, start: usize) {
             (tl!("Move Slide Up"), Some("arrow-up"), Action::Move { at: start, to: Target::Up, handle: true }, can_up),
             (tl!("Move Slide Down"), Some("arrow-down"), Action::Move { at: start, to: Target::Down, handle: true }, can_down),
         ];
-        for ((label, icon, action, can), shortcut) in entries.into_iter().zip(cx.slides.shortcuts.clone()) {
+        for ((label, icon, action, can), shortcut) in entries.into_iter().zip(cx.slides.shortcuts.clone().into_iter().take(3)) {
             let enabled = if can { Ok(()) } else { Err(tl!("The slide is at that end already.").to_owned()) };
             let item = crate::top_bar::item_response(ui, &t, icon, label, shortcut, enabled);
             if item.clicked() && can {
                 chosen = Some(action);
             }
+        }
+        ui.separator();
+        let (label, shortcut) = (if hidden { tl!("Show Slide") } else { tl!("Hide Slide") }, cx.slides.shortcuts[3].clone());
+        if crate::top_bar::item_response(ui, &t, Some("eye-off"), label, shortcut, Ok(())).clicked() {
+            chosen = Some(Action::Hide { at: start, on: !hidden });
         }
         if chosen.is_some() {
             ui.close();
@@ -290,7 +361,7 @@ fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, start: usize) {
 
 /// Under a card: New Slide, while the pointer is over the card or the caret in it, and always
 /// under the last slide. The row is there either way, so the cards do not move.
-fn new_slide_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, card: Rect, (start, k): (usize, usize), number: Option<usize>) {
+fn new_slide_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, card: Rect, (start, k): (usize, usize), (number, hidden): (Option<usize>, bool)) {
     let t = cx.t;
     let h = t.toolbar_height;
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
@@ -302,7 +373,7 @@ fn new_slide_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, card: Rect, (start, k): (us
         return;
     }
     let text = tl!("New Slide");
-    let label = tl!("New Slide after {slide}").replace("{slide}", &name(number).to_lowercase());
+    let label = tl!("New Slide after {slide}").replace("{slide}", &name(number, hidden).to_lowercase());
     let w = crate::widgets::framed_button_width(&t, ui.painter().layout_no_wrap(text.to_owned(), t.body(), t.text).size().x, true);
     let at = Rect::from_center_size(pos2(row.center().x, row.center().y + t.unit * 0.5), vec2(w, t.toolbar_height - 3.0 * t.unit));
     let r = ui
@@ -376,21 +447,43 @@ pub(super) fn drop_zone(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     }
 }
 
-/// `edit.new_slide`, `edit.move_slide_up`, `edit.move_slide_down`: on the slide whose handle has
-/// the keyboard, else the one holding the caret, in either view.
-pub(crate) fn command(app: &mut crate::App, id: &str) {
+/// The byte the slide commands act at: the slide whose handle has the keyboard (last frame, in the
+/// formatted view shown now), else the caret.
+fn command_at(app: &crate::App, path: &texcraft_engine::project::ProjectPath) -> (usize, bool) {
+    let handle = app.editor.formatted.slide_focus.filter(|_| app.editor.formatted.shows(path));
+    (handle.unwrap_or_else(|| crate::formatted_edit::caret_byte(app)), handle.is_some())
+}
+
+/// Whether the slide the commands act at is hidden: Hide Slide reads Show Slide then.
+pub(crate) fn hidden_at(app: &crate::App) -> bool {
+    let Some(path) = app.session.current() else { return false };
+    let text = app.editor.source.doc.buffer.text();
+    if !text.contains("\\begin{frame}<") {
+        return false;
+    }
+    let (at, _) = command_at(app, path);
+    let units = texcraft_latex::slides::units(&text);
+    texcraft_latex::slides::frame_at(&units, at).and_then(|k| units.get(k)).is_some_and(|u| u.hidden)
+}
+
+/// `edit.new_slide`, `edit.move_slide_up`, `edit.move_slide_down`, `edit.hide_slide` (`{hidden}`,
+/// or toggled): on the slide whose handle has the keyboard, else the one holding the caret, in
+/// either view.
+pub(crate) fn command(app: &mut crate::App, id: &str, params: &serde_json::Value) {
     let Some(path) = app.session.current().cloned() else {
         app.view.status = Some((tl!("Open a presentation to work on its slides.").to_owned(), true));
         return;
     };
-    // A handle had the keyboard last frame, in the formatted view shown now.
-    let handle = app.editor.formatted.slide_focus.filter(|_| app.editor.formatted.shows(&path));
-    let at = handle.unwrap_or_else(|| crate::formatted_edit::caret_byte(app));
+    let (at, handle) = command_at(app, &path);
     match id {
         "edit.new_slide" => new_slide(app, &path, at),
+        "edit.hide_slide" => {
+            let on = params.get("hidden").and_then(serde_json::Value::as_bool).unwrap_or_else(|| !hidden_at(app));
+            hide_slide(app, &path, at, on);
+        }
         _ => {
             let to = if id == "edit.move_slide_up" { Target::Up } else { Target::Down };
-            move_slide(app, &path, at, to, handle.is_some());
+            move_slide(app, &path, at, to, handle);
         }
     }
 }
@@ -504,6 +597,39 @@ pub(super) fn move_slide(app: &mut crate::App, path: &texcraft_engine::project::
     app.view.status = Some((said, false));
 }
 
+/// `slide.hide` of the top-level frame holding byte `at`, on or off; says what it did, or why
+/// not.
+pub(super) fn hide_slide(app: &mut crate::App, path: &texcraft_engine::project::ProjectPath, at: usize, on: bool) {
+    if let Err(why) = enabled(app, "edit.hide_slide") {
+        app.view.status = Some((why, true));
+        return;
+    }
+    crate::editor::send_edits(app);
+    let Ok(text) = app.session.project().text(path).map(str::to_owned) else { return };
+    match texcraft_latex::slides::hide_frame(&text, at, on) {
+        Err(texcraft_latex::slides::HideRefusal::NoFrame) => {
+            app.view.status = Some((tl!("Put the caret in a slide (a beamer frame) to hide it.").to_owned(), false));
+            return;
+        }
+        Err(texcraft_latex::slides::HideRefusal::HasSpec(spec)) => {
+            let said =
+                tl!("This slide has its own overlay specification (<{spec}>): edit it in the source to hide the slide.").replace("{spec}", &spec);
+            app.view.status = Some((said, false));
+            return;
+        }
+        Ok(p) if p.changes.is_empty() => return,
+        Ok(_) => {}
+    }
+    if app.run("slide.hide", serde_json::json!({"path": path.as_str(), "at": chars(&text, at), "hidden": on})).is_none() {
+        return;
+    }
+    // The editor takes the edit, the caret mapped through it.
+    crate::editor::catch_up_now(app);
+    app.editor.formatted.editing.reveal = true;
+    let said = if on { tl!("Slide hidden: it is left out of the PDF.") } else { tl!("Slide shown: it is in the PDF again.") };
+    app.view.status = Some((said.to_owned(), false));
+}
+
 /// The caret to the title of the frame starting at byte `start` (its start when it has none), the
 /// keyboard to the text.
 pub(super) fn enter(app: &mut crate::App, text: &str, start: usize) {
@@ -520,6 +646,17 @@ pub(super) fn act(app: &mut crate::App, path: &texcraft_engine::project::Project
     match action {
         Action::New(start) => new_slide(app, path, start),
         Action::Move { at, to, handle } => move_slide(app, path, at, to, handle),
+        Action::Hide { at, on } => {
+            hide_slide(app, path, at, on);
+            app.editor.formatted.focus_handle = Some(at);
+        }
         Action::Enter(start) => enter(app, text, start),
+        Action::Caret(at) => {
+            let c = chars(text, at.min(text.len()));
+            let len = app.editor.source.doc.buffer.len_chars();
+            app.editor.source.select(c.min(len), c.min(len));
+            app.editor.formatted.editing.focus = true;
+            app.editor.formatted.editing.reveal = true;
+        }
     }
 }

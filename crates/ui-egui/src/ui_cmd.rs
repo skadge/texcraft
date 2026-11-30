@@ -105,6 +105,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.new_slide", "New Slide", "Insert", None),
     ui("edit.move_slide_up", "Move Slide Up", "Insert", Some("Alt+Up")),
     ui("edit.move_slide_down", "Move Slide Down", "Insert", Some("Alt+Down")),
+    // Left out of the presentation (`\begin{frame}<0>`) or put back; `{hidden}` sets it, without
+    // it the slide's state is toggled.
+    ui("edit.hide_slide", "Hide Slide", "Insert", None),
+    // A presentation's slides as a grid of small frames, to reorder them; `{on}` sets it.
+    ui("view.slide_overview", "Slide Overview", "View", Some("Cmd+Alt+O")),
     // In the formatted view these ask for what they insert (a picker of the project's labels and
     // bibliography entries, a field); `{key}`, `{url, text?}`, `{text}` give it.
     ui("edit.ref", "Cross-Reference", "Insert", Some("Cmd+Alt+R")),
@@ -352,7 +357,10 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
             C("edit.symbols"),
-            Sub(tn!("Slides"), &[C("edit.new_slide"), C("edit.move_slide_up"), C("edit.move_slide_down")]),
+            Sub(
+                tn!("Slides"),
+                &[C("edit.new_slide"), C("edit.move_slide_up"), C("edit.move_slide_down"), S, C("edit.hide_slide"), S, C("view.slide_overview")],
+            ),
             S,
             C("edit.ref"),
             C("edit.cite"),
@@ -425,7 +433,8 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
     }
     match id {
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
-        "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" => crate::formatted::slide_enabled(app, id),
+        "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_enabled(app, id),
+        "view.slide_overview" => crate::formatted::overview_enabled(app),
         "edit.rewrite" => crate::ai::can_rewrite(app, crate::ai::Kind::Rewrite),
         "edit.instruct" => crate::ai::can_rewrite(app, crate::ai::Kind::Instruct),
         "edit.ai_edit" => crate::ai::can_rewrite(app, crate::ai::Kind::Chat),
@@ -624,7 +633,8 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
         "edit.spelling.replace" | "edit.spelling.add" | "edit.spelling.ignore" | "edit.spelling.next" => crate::spell::run(app, id, params),
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),
-        "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" => crate::formatted::slide_command(app, id),
+        "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_command(app, id, params),
+        "view.slide_overview" => crate::formatted::overview_command(app, params),
         "edit.insert_symbol" => crate::symbols::run(app, params),
         id if id.starts_with("conflict.") && crate::conflicts::run(app, id) => {}
         id if id.starts_with("window.") => {
@@ -778,6 +788,7 @@ pub(crate) fn label(app: &App, id: &'static str, english: &'static str) -> &'sta
     match id {
         "build.save_pdf" if browser => tl!("Download PDF"),
         "project.save" if browser => tl!("Keep in This Browser"),
+        "edit.hide_slide" if crate::formatted::slide_hidden(app) => tl!("Show Slide"),
         _ => crate::forge::label(app, id).unwrap_or_else(|| crate::i18n::tid(id, english)),
     }
 }
@@ -793,7 +804,9 @@ pub fn in_menus(app: &App, id: &str) -> bool {
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" | "forge.save_to_gitlab" | "git.add_remote" => app.session.forge().is_none(),
         id if AI_COMMANDS.contains(&id) => crate::ai::offered(app),
-        "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" => crate::formatted::slides_shown(app),
+        "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" | "view.slide_overview" => {
+            crate::formatted::slides_shown(app)
+        }
         _ => true,
     }
 }

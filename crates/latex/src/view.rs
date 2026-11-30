@@ -674,6 +674,17 @@ pub fn body_start(text: &str, range: &Range<usize>) -> Option<usize> {
                 .take_while(|end| src.get(begin.end..*end).is_some_and(crate::edit::declares_only))
                 .last()
                 .unwrap_or(begin.end);
+            // A body that shows nothing, with a blank line in it (a new slide's): on that line, so
+            // that what is typed there is a line of its own, not glued to `\end`.
+            let decl = src.get(begin.end..end)?;
+            let shown = begin.end + decl.trim_end().len();
+            let rest = src.get(shown..)?;
+            if body.last().is_none_or(|n| n.range.end == end) && rest.trim_start().starts_with("\\end{") {
+                let blank = src.get(shown..end)?;
+                if blank.matches('\n').count() >= 2 && blank.trim().is_empty() {
+                    return Some(range.start + shown + blank.find('\n')? + 1);
+                }
+            }
             Some(range.start + end)
         }
         _ => None,

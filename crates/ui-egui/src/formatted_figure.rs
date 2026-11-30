@@ -9,6 +9,10 @@
 //!   Caption, which adds an empty `\caption{}` with the caret in it.
 //! - **Context menu** (right-click, Shift+F10 or the Menu key on the image): the width, where
 //!   LaTeX may place the figure, its label, and the figure dialog.
+//! - **On a slide** (a beamer frame's card): set as the slide sets it, compact: no card around it,
+//!   the image at its share of the slide's text width (the card's), the caption right under it,
+//!   and Edit Figure (Add Caption without one) a small button over the image's top right corner,
+//!   shown while the pointer is over the figure, the caret in it or the keyboard on it.
 
 use std::ops::Range;
 
@@ -59,13 +63,14 @@ pub(super) fn card(
     label: Option<&Inline>,
 ) {
     let t = cx.t;
+    let slide = cx.slides.in_card;
     let width = ui.available_width();
-    let pad = 4.0 * t.unit;
+    let pad = if slide { 0.0 } else { 4.0 * t.unit };
     let top = ui.cursor().top();
     let left = ui.cursor().left();
     // The card's frame goes under what is drawn in it.
     let frame_shape = ui.painter().add(egui::Shape::Noop);
-    ui.add_space(pad);
+    ui.add_space(if slide { t.unit } else { pad });
     let inner = width - 2.0 * pad;
     let max_h = t.reading_size * 20.0;
     let (shown, name) = match image {
@@ -75,7 +80,7 @@ pub(super) fn card(
     let fraction = image.and_then(|i| texcraft_latex::figure::width_fraction(&i.options));
     let drag_id = egui::Id::unique(("figure-width", range.start));
     let dragging: Option<f32> = ui.ctx().data(|d| d.get_temp(drag_id));
-    let image_r = match shown {
+    let (image_r, drawn) = match shown {
         Ok((texture, natural)) => {
             // At its width of the line while it has one, else as large as fits.
             let scale = match dragging.or(fraction) {
@@ -83,8 +88,10 @@ pub(super) fn card(
                 None => (inner / natural.x).min(max_h / natural.y).min(1.5),
             };
             let size = natural * scale;
-            let (row, r) = ui.allocate_exact_size(vec2(width, size.y), Sense::click());
+            // On a slide the picture alone takes the pointer; elsewhere its whole row does.
+            let (row, r) = ui.allocate_exact_size(vec2(width, size.y), if slide { Sense::hover() } else { Sense::click() });
             let rect = Rect::from_center_size(row.center(), size);
+            let r = if slide { ui.interact(rect, egui::Id::unique(("figure-image", cx.path.as_str(), range.start)), Sense::click()) } else { r };
             ui.painter().image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             let label = match fraction {
                 Some(f) => format!("{}, {}", tl!("Image {name}").replace("{name}", &name), share(f)),
@@ -101,9 +108,10 @@ pub(super) fn card(
                     cx.figure_action = Some(json!({"at": range.start, "width": f}));
                 }
             }
-            r.on_hover_text(tl!(
+            let r = r.on_hover_text(tl!(
                 "Drag the corner to resize the image (Shift for any width), or press - and +. Right-click for its placement and label."
-            ))
+            ));
+            (r, rect)
         }
         Err(why) => {
             let (row, r) = ui.allocate_exact_size(vec2(width, t.reading_size * 7.0), Sense::click());
@@ -114,17 +122,23 @@ pub(super) fn card(
             let at = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y + 10.0);
             ui.painter().galley(at, galley, t.text_muted);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &why));
-            r
+            (r, rect)
         }
     };
     let image_start = image.map_or(range.start, |i| i.range.start);
     let image_rect = image_r.rect;
     activate(ui, cx, &image_r, image_rect, image_start, None);
     menu(ui, cx, &image_r, range, fraction);
-    ui.add_space(3.0 * t.unit);
+    ui.add_space(if slide { t.unit } else { 3.0 * t.unit });
     caption_line(ui, cx, (range, inner, pad), caption, label);
     // The figure dialog: image, width, placement, caption and label.
     let has_caption = !caption.is_empty() || caption_slot(cx, range).is_some();
+    if slide {
+        ui.add_space(t.unit);
+        let figure = Rect::from_min_max(pos2(left, top), pos2(left + width, ui.cursor().top()));
+        overlay(ui, cx, range, (figure, drawn, &image_r), has_caption);
+        return;
+    }
     let (edit, add) = ui
         .with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(pad);
@@ -145,6 +159,43 @@ pub(super) fn card(
         frame_shape,
         egui::Shape::Rect(egui::epaint::RectShape::new(card, t.corner_large(), blend(t.surface, t.current_line), t.hairline(), StrokeKind::Inside)),
     );
+}
+
+/// On a slide: Edit Figure, and Add Caption when it has none, small buttons over the image's top
+/// right corner. They are always there for the keyboard (Tab reaches them), and drawn while the
+/// pointer is over the figure, the caret is in it, or the keyboard on its image or on them.
+fn overlay(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (figure, image, image_r): (Rect, Rect, &egui::Response), has_caption: bool) {
+    let t = cx.t;
+    let side = t.toolbar_height - 3.0 * t.unit;
+    let ids = [egui::Id::unique(("figure-edit", cx.path.as_str(), range.start)), egui::Id::unique(("figure-caption", cx.path.as_str(), range.start))];
+    let focused = ui.memory(|m| ids.iter().any(|id| m.has_focus(*id)));
+    let caret_in = cx.edit_caret.is_some_and(|c| range.start <= c && c <= range.end);
+    let shown = focused || caret_in || image_r.has_focus() || ui.rect_contains_pointer(figure);
+    let mut buttons: Vec<(egui::Id, &str, &str)> = vec![(ids[0], "pencil", tl!("Edit Figure…"))];
+    if !has_caption {
+        buttons.push((ids[1], "type", tl!("Add Caption")));
+    }
+    let mut right = image.right().min(figure.right()) - t.unit;
+    for (id, icon, label) in buttons {
+        let rect = Rect::from_min_size(pos2(right - side, image.top() + t.unit), Vec2::splat(side));
+        right -= side + t.unit;
+        let r = ui.interact(rect, id, Sense::click());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+        if shown || r.has_focus() {
+            let fill = crate::widgets::state_fill(&t, &r, t.raised);
+            ui.painter().rect(rect, t.corner(), fill, egui::Stroke::new(1.0, t.control_border), StrokeKind::Inside);
+            crate::icons::paint(ui, rect, icon, t.icon_size - 2.0, if r.hovered() { t.text } else { t.text_muted });
+            crate::widgets::focus_ring(ui, &t, &r, rect, t.corner());
+        }
+        let r = r.on_hover_text(label);
+        if r.clicked() {
+            if id == ids[0] {
+                cx.edit_figure = Some(range.start + 1);
+            } else {
+                cx.figure_action = Some(json!({"at": range.start, "caption": "", "caret_in_caption": true}));
+            }
+        }
+    }
 }
 
 /// Inside the braces of the `\caption{}` of the figure at `range` (where the caret stands in one
@@ -189,7 +240,11 @@ fn caption_line(ui: &mut egui::Ui, cx: &mut Cx<'_>, (range, inner, pad): (&Range
         ui.vertical(|ui| {
             ui.set_width(inner);
             let para = Para { size: t.reading_size * 0.9, bold: false, color: t.text, role: egui::Role::FigureCaption, empty_at, cell: None };
+            // On a slide the caption is centred, as beamer sets a short one.
+            let align = if cx.slides.in_card { Align::Center } else { cx.align };
+            let outer = std::mem::replace(&mut cx.align, align);
             let _ = paragraph(ui, cx, &inlines, range, &para);
+            cx.align = outer;
             if caption.is_empty() && empty_at.is_none() {
                 super::inert(cx);
             }

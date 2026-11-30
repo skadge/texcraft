@@ -973,10 +973,17 @@ impl App {
         forge_server::propose(self, query)
     }
 
-    /// Runs an engine command and puts its error, if any, on the status line.
+    /// Runs an engine command and puts its error, if any, on the status line. A command that
+    /// changed the sources (typing's `file.edit`, but also a slide added or moved, a figure or a
+    /// table edited) is an edit: the automatic build counts its delay from it.
     pub(crate) fn run(&mut self, id: &str, params: Value) -> Option<Value> {
+        let revision = self.session.revision();
         match self.session.execute(id, &params) {
             Ok(v) => {
+                // A build already due right away (`Some(0.0)`) stays due.
+                if self.session.revision() != revision && self.view.last_edit != Some(0.0) {
+                    self.view.last_edit = Some(self.ctx.input(|i| i.time));
+                }
                 if id == "file.open"
                     && let Some(path) = params["path"].as_str().and_then(|p| ProjectPath::new(p).ok())
                 {

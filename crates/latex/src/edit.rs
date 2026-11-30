@@ -1418,6 +1418,24 @@ fn has_comment(line: &str) -> bool {
     false
 }
 
+/// Enter in the title of a slide with no content yet (a new one: a frame's first title, written
+/// after `\begin{frame}` or as `\frametitle`): the caret goes to its empty line, where its content
+/// is typed, as Down does. In a slide with content a line break still cannot go in the title.
+fn enter_from_title(text: &str, at: usize) -> Option<SourceEdit> {
+    fn find(blocks: &[view::Block], at: usize) -> Option<(Range<usize>, bool)> {
+        blocks.iter().find_map(|b| match &b.kind {
+            view::BlockKind::Container { name, titles, blocks } if b.range.start <= at && at <= b.range.end => {
+                let in_title = name == "frame" && titles.first().is_some_and(|f| f.slot.start <= at && at <= f.slot.end);
+                if in_title { Some((b.range.clone(), blocks.is_empty())) } else { find(blocks, at) }
+            }
+            _ => None,
+        })
+    }
+    let (range, empty) = find(&view::view(text), at)?;
+    let body = view::body_start(text, &range).filter(|_| empty)?;
+    Some(SourceEdit { changes: Vec::new(), caret: body })
+}
+
 /// An empty paragraph at `pos`, between blank lines, with the caret in it.
 fn open_paragraph(text: &str, pos: usize) -> SourceEdit {
     let before = text.get(..pos).unwrap_or_default();
@@ -1436,6 +1454,9 @@ fn open_paragraph(text: &str, pos: usize) -> SourceEdit {
 /// out ([`outdent`]: out of the list at the top). `None` where a line break cannot go (a caption, a
 /// formula, a footnote).
 pub fn enter(text: &str, at: usize) -> Option<SourceEdit> {
+    if let Some(e) = enter_from_title(text, at) {
+        return Some(e);
+    }
     let at = into_arguments(text, at).unwrap_or(at);
     let tree = tree::parse(text);
     let mut frames = Vec::new();

@@ -119,12 +119,17 @@ fn the_aspect_ratio_is_the_class_options() {
 
 /// Whether each top-level frame of `text` is said to be longer than its slide.
 fn overfull_frames(text: &str) -> Vec<bool> {
+    overfull_shaped(text, None)
+}
+
+/// [`overfull_frames`] with every image of that height over its width.
+fn overfull_shaped(text: &str, shape: Option<f32>) -> Vec<bool> {
     let page = texcraft_latex::slides::page(text).unwrap_or_default();
     texcraft_latex::view::view(text)
         .iter()
         .filter_map(|b| match &b.kind {
             texcraft_latex::view::BlockKind::Container { name, titles, blocks } if name == "frame" => {
-                Some(texcraft_latex::slides::overfull(text, blocks, !titles.is_empty(), &page))
+                Some(texcraft_latex::slides::overfull(text, blocks, !titles.is_empty(), &page, &|_| shape))
             }
             _ => None,
         })
@@ -171,4 +176,84 @@ fn a_slide_is_too_long_only_well_past_what_its_page_holds() {
     };
     assert_eq!(overfull_frames(&paragraphs(false)), [false], "three paragraphs across the slide fit");
     assert_eq!(overfull_frames(&paragraphs(true)), [true], "the same in a narrow column does not");
+}
+
+/// A slide of a line, a figure of a square image `width` wide with a caption, and a line.
+fn figure_slide(width: &str) -> String {
+    format!(
+        "\\documentclass[aspectratio=169]{{beamer}}\n\\begin{{document}}\n\\begin{{frame}}{{Bla bla}}\nLa la la\n\n\\begin{{figure}}\n\\includegraphics[width={width}]{{bird}}\n\\caption{{Bird}}\n\\end{{figure}}\n\nEeeeet voila\n\\end{{frame}}\n\\end{{document}}\n"
+    )
+}
+
+#[test]
+fn a_figure_counts_as_tall_as_its_image_is_set() {
+    // Built, the square image at 0.3\textwidth leaves the last line on the slide; at
+    // 0.6\textwidth or across the slide it pushes it off.
+    assert_eq!(overfull_shaped(&figure_slide("0.3\\textwidth"), Some(1.0)), [false], "a small picture fits");
+    assert_eq!(overfull_shaped(&figure_slide("0.6\\textwidth"), Some(1.0)), [true], "a square across most of the slide does not");
+    assert_eq!(overfull_shaped(&figure_slide("\\linewidth"), Some(1.0)), [true]);
+    // A wide picture is not as tall.
+    assert_eq!(overfull_shaped(&figure_slide("\\linewidth"), Some(0.3)), [false], "a wide picture fits");
+    // Its height given, the shape does not matter; unknown, the picture is not said to overflow.
+    assert_eq!(overfull_shaped(&figure_slide("\\linewidth,height=3cm"), None), [false]);
+    assert_eq!(overfull_shaped(&figure_slide("\\linewidth"), None), [false], "a picture of unknown shape is guessed too tall");
+    // A lone \includegraphics, as slides often have one.
+    let lone = figure_slide("x").replace(
+        "\\begin{figure}\n\\includegraphics[width=x]{bird}\n\\caption{Bird}\n\\end{figure}",
+        "\\centering\\includegraphics[width=0.8\\textwidth]{bird}",
+    );
+    assert_eq!(overfull_shaped(&lone, Some(1.0)), [true], "{lone}");
+    assert_eq!(overfull_shaped(&lone, Some(0.4)), [false], "{lone}");
+}
+
+#[test]
+fn the_images_of_a_slide_are_named_for_their_shapes() {
+    let text = figure_slide("0.3\\textwidth");
+    let names: Vec<String> = texcraft_latex::view::view(&text)
+        .iter()
+        .flat_map(|b| match &b.kind {
+            texcraft_latex::view::BlockKind::Container { blocks, .. } => slides::images(&text, blocks),
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(names, ["bird"]);
+}
+
+/// The frames' hidden states, in order.
+fn hidden(text: &str) -> Vec<bool> {
+    slides::units(text).iter().filter(|u| u.frame).map(|u| u.hidden).collect()
+}
+
+#[test]
+fn a_frame_is_hidden_by_an_overlay_of_zero_before_its_options_and_shown_again() {
+    let text = "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}[fragile]{A}\nx\n\\end{frame}\n\n\\begin{frame}\n\\frametitle{B}\n\\begin{itemize}\n\\item<2-> y\n\\end{itemize}\n\\end{frame}\n\\end{document}\n";
+    assert_eq!(hidden(text), [false, false]);
+    let hide = |text: &str, title: &str, on: bool| {
+        let at = text.find(title).unwrap_or(0);
+        let placed = slides::hide_frame(text, at, on);
+        assert!(placed.is_ok(), "{placed:?}");
+        placed.map(|p| apply(text, &p.changes)).unwrap_or_default()
+    };
+    let one = hide(text, "{A}", true);
+    // Where beamer reads it: right after \begin{frame}, before the options (after them, the
+    // build fails).
+    assert!(one.contains("\\begin{frame}<0>[fragile]{A}"), "{one}");
+    assert_eq!(hidden(&one), [true, false]);
+    // The title is still found, and hiding again changes nothing.
+    assert!(slides::title_slot(&one, one.find("\\begin{frame}<0>").unwrap_or(0)).is_some());
+    assert_eq!(hide(&one, "{A}", true), one);
+    let both = hide(&one, "B}", true);
+    assert_eq!(hidden(&both), [true, true]);
+    // Shown again, the text is as it was.
+    assert_eq!(hide(&hide(&both, "{A}", false), "B}", false), text);
+}
+
+#[test]
+fn a_frame_with_an_overlay_of_its_own_is_not_hidden_over_it() {
+    let text = "\\begin{document}\n\\begin{frame}<2->{A}\nx\n\\end{frame}\n\\end{document}\n";
+    assert_eq!(hidden(text), [false]);
+    let refused = slides::hide_frame(text, text.find("{A}").unwrap_or(0), true);
+    assert!(matches!(refused, Err(slides::HideRefusal::HasSpec(ref s)) if s == "2-"), "{refused:?}");
+    // Showing it changes nothing.
+    assert!(slides::hide_frame(text, text.find("{A}").unwrap_or(0), false).is_ok_and(|p| p.changes.is_empty()));
 }
