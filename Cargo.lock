@@ -9202,7 +9202,6 @@ dependencies = [
  "js-sys",
  "log",
  "retex",
- "retex-pdfx",
  "serde",
  "serde_json",
  "texcraft-preview",

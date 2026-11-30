@@ -240,18 +240,6 @@ pub const PRINT: &str = "print";
 /// The origin of the PDF/X conversion's messages.
 pub const PDFX: &str = "PDF/X";
 
-/// A diagnostic's origin as this crate keeps it. retex 2.5.0 gives its own accessibility checks
-/// the origin `accessibility`, but rewrites LaTeX's tagging messages (an image without
-/// alternative text, formulas without MathML, the PDF's language, a class without tagging) with
-/// no origin; those are accessibility findings too.
-pub(crate) fn origin(origin: Option<String>, message: &str) -> Option<String> {
-    let tagging = message.ends_with("has no alternative text")
-        || message == "formulas are tagged without MathML"
-        || message.starts_with("the PDF's language is taken to be")
-        || message.ends_with("does not support LaTeX's tagging yet");
-    if origin.is_none() && tagging { Some(ACCESSIBILITY.to_owned()) } else { origin }
-}
-
 /// A finding of a print build's preflight, placed on the page and in the source (retex's
 /// `PrintCheck`, after GWG 2022).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -287,6 +275,52 @@ pub struct PrintCheck {
 pub struct PdfxRule {
     pub rule: String,
     pub problems: Vec<String>,
+}
+
+/// The print check among `checks` that places message `d` on the page: the one at its source
+/// line, or for a message without one, on the page it names first.
+pub(crate) fn place_among<'a>(d: &Diagnostic, checks: &[&'a PrintCheck]) -> Option<&'a PrintCheck> {
+    if d.line.is_some() {
+        return checks.iter().find(|c| c.line == d.line && c.file == d.file).copied();
+    }
+    // `page 3: …`, `pages 2–4: …`, `pages 2, 5 and 7: …`: the pages the check's worst object
+    // may be on.
+    let (pages, _) = d.message.strip_prefix("page")?.split_once(':')?;
+    let pages: Vec<u32> = pages.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect();
+    let on = |page: u32| match (pages.as_slice(), d.message.contains('–')) {
+        ([a, b], true) => (*a..=*b).contains(&page),
+        (list, _) => list.contains(&page),
+    };
+    checks.iter().find(|c| c.line.is_none() && on(c.page + 1)).copied()
+}
+
+/// The part of the list of checks a check belongs to (retex's `CheckSection`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CheckSection {
+    /// The rules of the PDF/X standard.
+    Standard,
+    /// The print checks of a PDF/X (GWG 2022).
+    Print,
+    /// The accessibility of a tagged PDF (PDF/UA).
+    Accessibility,
+}
+
+/// A check of a print or accessible build and its result as retex reports it (`retex::Check`,
+/// the `check` records of `--message-format=json`): passed checks and checks that could not run
+/// included. [`checks`] groups them for the Pre-flight Checks dialog.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ReportedCheck {
+    pub section: CheckSection,
+    /// retex's stable name: `fonts`, `output-intent`, `low-resolution`, `image-alt-text`.
+    pub id: String,
+    /// The check in words, as retex lists it (`images of 150 ppi or more`).
+    pub title: String,
+    pub status: checks::CheckStatus,
+    /// Why it did not run, for a check that did not.
+    pub reason: Option<String>,
+    /// What it found, its files as project paths.
+    pub findings: Vec<Diagnostic>,
 }
 
 /// What a print build made besides the PDF: the PDF/X and its checks.
@@ -333,6 +367,8 @@ pub struct Outcome {
     pub output: Output,
     /// A print build's PDF/X and checks.
     pub preflight: Option<Preflight>,
+    /// Every check of a print or accessible build with its result, in retex's order.
+    pub checks: Vec<ReportedCheck>,
     /// The TeX Live packages (or TeX Live itself) the build lacked, each once, in the order of
     /// their errors ([`missing`]).
     pub missing: Vec<missing::Lack>,
@@ -353,6 +389,7 @@ impl Outcome {
             aux: None,
             output: Output::Screen,
             preflight: None,
+            checks: Vec::new(),
             missing: Vec::new(),
         }
     }
@@ -376,19 +413,7 @@ impl Outcome {
         if d.origin.as_deref() != Some(PRINT) {
             return None;
         }
-        let checks = &self.preflight.as_ref()?.checks;
-        if d.line.is_some() {
-            return checks.iter().find(|c| c.line == d.line && c.file == d.file);
-        }
-        // `page 3: …`, `pages 2–4: …`, `pages 2, 5 and 7: …`: the pages the check's worst object
-        // may be on.
-        let (pages, _) = d.message.strip_prefix("page")?.split_once(':')?;
-        let pages: Vec<u32> = pages.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect();
-        let on = |page: u32| match (pages.as_slice(), d.message.contains('–')) {
-            ([a, b], true) => (*a..=*b).contains(&page),
-            (list, _) => list.contains(&page),
-        };
-        checks.iter().find(|c| c.line.is_none() && on(c.page + 1))
+        place_among(d, &self.preflight.as_ref()?.checks.iter().collect::<Vec<_>>())
     }
 
     pub fn errors(&self) -> usize {
