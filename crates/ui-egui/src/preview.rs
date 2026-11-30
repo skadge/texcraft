@@ -463,23 +463,27 @@ fn layout_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     let r = widgets::icon_menu_button(ui, &t, "columns-2", tl!("Page Layout"));
     crate::widgets::keyboard_menu(ui, &r);
-    egui::Popup::menu(&r).show(|ui| {
+    // Open while the tick box changes; a choice of the pages closes it.
+    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         ui.set_min_width(200.0);
-        let where_ = if app.view.pdf_window { tl!("In the PDF's own window") } else { tl!("Beside the editor") };
-        ui.label(RichText::new(where_).font(t.small()).color(t.text_muted));
+        // Kept for where the PDF is, which needs no saying (issue #63).
         let layout = app.pdf_layout();
         let thumbnails = ui_cmd::menu_entry(app, "view.thumbnails").0;
-        // Ticked when on: the switch, and the choice made for the pages.
-        let mut entry = |ui: &mut egui::Ui, label: &str, on: bool, id: &str, params: serde_json::Value| {
-            if ui.add(egui::Button::selectable(on, label)).clicked() {
-                ui_cmd::run_with(app, id, &params);
+        // A switch, so a tick box; the menu stays open to see it change.
+        let mut on = layout.thumbnails;
+        if ui.checkbox(&mut on, thumbnails).changed() {
+            ui_cmd::run_with(app, "view.thumbnails", &json!({"on": on}));
+        }
+        ui.separator();
+        // One choice of two: chosen like a radio button, the menu closed after.
+        let mut entry = |ui: &mut egui::Ui, label: &str, on: bool, params: serde_json::Value| {
+            if ui.radio(on, label).clicked() {
+                ui_cmd::run_with(app, "view.two_pages", &params);
                 ui.close();
             }
         };
-        entry(ui, thumbnails, layout.thumbnails, "view.thumbnails", json!({"on": !layout.thumbnails}));
-        ui.separator();
-        entry(ui, tl!("One Page"), !layout.two_pages, "view.two_pages", json!({"on": false}));
-        entry(ui, tl!("Two Pages Side by Side"), layout.two_pages, "view.two_pages", json!({"on": true}));
+        entry(ui, tl!("One Page"), !layout.two_pages, json!({"on": false}));
+        entry(ui, tl!("Two Pages Side by Side"), layout.two_pages, json!({"on": true}));
     });
 }
 
