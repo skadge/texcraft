@@ -56,6 +56,8 @@ pub(crate) enum Action {
     Move { at: usize, to: Target, handle: bool },
     /// The caret to the title of the frame starting at this byte.
     Enter(usize),
+    /// The caret to this byte (a click in a card's free space: its content's end).
+    Caret(usize),
 }
 
 /// "Slide 3", or "Slide" for a frame the view does not number (in an included file).
@@ -106,11 +108,23 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
             let _ = field(ui, cx, sub, (t.reading_size, false, t.text_muted, egui::Role::Paragraph));
         }
         ui.add_space(t.reading_size * 0.5);
+        let first_line = cx.lines.len();
         aligned(ui, cx, blocks, depth, align);
-        // Down to the slide's end (egui's minimum height counts from the cursor, not the top).
+        // The end of the last line of its content (an empty slide's empty line).
+        let content_end = cx.lines.get(first_line..).and_then(|l| l.last()).and_then(|d| d.line.span()).map(|s| s.end);
+        // Down to the slide's end (egui's minimum height counts from the cursor, not the top):
+        // a click there puts the caret at the end of the content, as below a document's text.
         let room = slide_bottom - margin - ui.min_rect().bottom();
         if room > 0.0 {
-            ui.add_space(room);
+            let (_, free) = ui.allocate_exact_size(vec2(ui.available_width(), room), Sense::click());
+            if let Some(end) = content_end.filter(|_| unit.is_some()) {
+                if free.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                }
+                if free.clicked() {
+                    cx.slides.action = Some(Action::Caret(end));
+                }
+            }
         }
         if over {
             overflow_note(ui, cx, head.rect);
@@ -521,5 +535,12 @@ pub(super) fn act(app: &mut crate::App, path: &texcraft_engine::project::Project
         Action::New(start) => new_slide(app, path, start),
         Action::Move { at, to, handle } => move_slide(app, path, at, to, handle),
         Action::Enter(start) => enter(app, text, start),
+        Action::Caret(at) => {
+            let c = chars(text, at.min(text.len()));
+            let len = app.editor.source.doc.buffer.len_chars();
+            app.editor.source.select(c.min(len), c.min(len));
+            app.editor.formatted.editing.focus = true;
+            app.editor.formatted.editing.reveal = true;
+        }
     }
 }

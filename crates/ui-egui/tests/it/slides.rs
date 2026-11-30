@@ -210,3 +210,51 @@ fn a_new_or_moved_slide_starts_the_automatic_build_as_typing_does() {
     assert_eq!(order(&text(&mut h)), ["Beta", "Alpha", "Gamma", ""]);
     assert!(moved > added, "moving a slide did not start the automatic build");
 }
+
+/// A click of the pointer at `at`.
+fn click(h: &mut Harness<'_, App>, at: egui::Pos2) {
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.run();
+}
+
+/// The new slide's lines, from its `\begin` to its `\end`.
+fn new_frame(text: &str) -> String {
+    let start = text.rfind("\\begin{frame}").unwrap_or(0);
+    let end = text[start..].find("\\end{frame}").map_or(text.len(), |e| start + e + "\\end{frame}".len());
+    text[start..end].to_owned()
+}
+
+#[test]
+fn a_new_slides_body_is_reached_by_down_enter_or_a_click_with_its_title_still_empty() {
+    for how in ["Down", "Enter", "a click"] {
+        let mut h = formatted(TALK);
+        h.get_by_label("New Slide after slide 3").click();
+        h.run();
+        match how {
+            "Down" => h.key_press(egui::Key::ArrowDown),
+            "Enter" => h.key_press(egui::Key::Enter),
+            _ => {
+                // In the card, under its handle and its empty title.
+                let head = handle(&h, "Slide 4");
+                click(&mut h, egui::pos2(head.center().x, head.bottom() + head.width() * 0.25));
+            }
+        }
+        h.run();
+        h.get_by_label("main.tex formatted").type_text("Body");
+        h.run();
+        // On a line of its own in the frame, the title still empty.
+        assert_eq!(new_frame(&text(&mut h)), "\\begin{frame}{}\nBody\n\\end{frame}", "{how}");
+        // Typing on: a second paragraph.
+        h.key_press(egui::Key::Enter);
+        h.run();
+        h.get_by_label("main.tex formatted").type_text("More");
+        h.run();
+        let frame = new_frame(&text(&mut h));
+        assert!(frame.starts_with("\\begin{frame}{}\nBody\n\n") && frame.contains("More"), "{how}: {frame:?}");
+    }
+}
