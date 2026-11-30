@@ -877,7 +877,22 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         if on {
-            crate::formatted_bar::show(app, ui, &mut chosen);
+            // A presentation's slide overview, and back.
+            if crate::formatted::slides_shown(app) {
+                ui.add_space(t.unit);
+                let label = tl!("Slide Overview");
+                let tip = match app.keys.shortcut_text("view.slide_overview") {
+                    Some(keys) => format!("{label} ({keys})"),
+                    None => label.to_owned(),
+                };
+                if widgets::icon_toggle_tip(ui, &t, "layout-grid", (label, &tip), app.editor.formatted.overview).clicked() {
+                    chosen = Some("view.slide_overview");
+                }
+            }
+            // The overview has no text to format.
+            if !(app.editor.formatted.overview && crate::formatted::slides_shown(app)) {
+                crate::formatted_bar::show(app, ui, &mut chosen);
+            }
             return;
         }
         // Room for Find and the More menu on the right.

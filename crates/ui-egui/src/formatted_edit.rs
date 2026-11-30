@@ -148,6 +148,17 @@ pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Op
     if !app.editor.formatted.shows(&path) {
         return None;
     }
+    // The slide overview has no text to edit: undo and redo are the file's, the others wait for a
+    // slide opened.
+    if app.editor.formatted.overview && crate::formatted::slides_shown(app) {
+        if matches!(id, "edit.undo" | "edit.redo") {
+            return None;
+        }
+        if id.starts_with("edit.") && !id.contains("slide") {
+            app.view.status = Some((tl!("Open a slide (Enter) to edit its text: the slide overview only arranges the slides.").to_owned(), true));
+            return Some(true);
+        }
+    }
     let has = |k: &str| params.get(k).and_then(serde_json::Value::as_str).is_some();
     match id {
         "edit.bold" | "edit.italic" | "edit.code" | "edit.section" | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" | "edit.chapter"

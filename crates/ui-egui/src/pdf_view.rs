@@ -212,6 +212,8 @@ pub(crate) struct PdfView {
     pages: Drawings,
     /// The pages as miniatures, for the thumbnails beside them.
     thumbs: Drawings,
+    /// The pages as miniatures, for the formatted view's slide overview.
+    overview: Drawings,
     sizes: Vec<[f32; 2]>,
     /// The paper's colour, which the drawn pages are multiplied by: white, or the dark theme's
     /// dimmed white ([`crate::theme::Tokens::page_dim`]). Slides in presentation stay white.
@@ -286,6 +288,7 @@ impl Default for PdfView {
             generation: 0,
             pages: Drawings::new("pdf-page"),
             thumbs: Drawings::new("pdf-thumbnail"),
+            overview: Drawings::new("slide-overview"),
             sizes: Vec::new(),
             error: None,
             fit: Fit::Width,
@@ -331,6 +334,7 @@ impl PdfView {
         self.generation += 1;
         self.pages.pending.clear();
         self.thumbs.pending.clear();
+        self.overview.pending.clear();
         self.links.clear();
         self.glyphs.clear();
         self.selection = None;
@@ -344,6 +348,7 @@ impl PdfView {
                     let count = self.sizes.len();
                     self.pages.textures.retain(|i, _| *i < count);
                     self.thumbs.textures.retain(|i, _| *i < count);
+                    self.overview.textures.retain(|i, _| *i < count);
                     self.doc = Some(Arc::new(doc));
                 }
                 Err(e) => self.error = Some(e.to_string()),
@@ -448,6 +453,18 @@ impl PdfView {
     /// Whether the pages' miniatures are shown beside them.
     pub fn thumbnails(&self) -> bool {
         self.thumbnails
+    }
+
+    /// Pages `pages` (from 0) drawn small for the slide overview, at `scale` pixels per point of
+    /// the page: those drawn, by page, an older drawing until the new one is ready; the others
+    /// are asked for. The others drawn before are let go.
+    pub(crate) fn miniatures(&mut self, ctx: &egui::Context, pages: &[usize], scale: f32) -> HashMap<usize, egui::TextureHandle> {
+        self.overview.receive(ctx, self.generation);
+        let Some(doc) = self.doc.clone() else { return HashMap::new() };
+        let pages: Vec<usize> = pages.iter().copied().filter(|i| *i < self.sizes.len()).collect();
+        self.overview.request(ctx, &doc, self.generation, &pages, scale);
+        self.overview.textures.retain(|i, _| pages.contains(i));
+        pages.iter().filter_map(|i| Some((*i, self.overview.texture(*i)?.clone()))).collect()
     }
 
     /// Shows or hides the miniatures; hidden, they are let go.
