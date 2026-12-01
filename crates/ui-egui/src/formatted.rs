@@ -43,7 +43,7 @@ mod overview;
 #[path = "formatted_slide.rs"]
 mod slide;
 pub(crate) use overview::{command as overview_command, enabled as overview_enabled};
-pub(crate) use slide::{command as slide_command, enabled as slide_enabled, hidden_at as slide_hidden, shown as slides_shown};
+pub(crate) use slide::{command as slide_command, enabled as slide_enabled, from_pdf_page, hidden_at as slide_hidden, shown as slides_shown};
 
 #[path = "formatted_source.rs"]
 pub(crate) mod in_place;
@@ -162,6 +162,12 @@ pub(crate) struct Formatted {
     /// Where the slides of the file shown were drawn last frame (their source and their card),
     /// and the lines in them (their first byte): an image dropped on a slide goes in it.
     slide_spots: Option<SlideSpots>,
+    /// The slide (its file and unit) the PDF last followed the caret to: the PDF moves when the
+    /// caret goes to another slide, not as it moves in one.
+    followed: Option<(ProjectPath, usize)>,
+    /// The overview's selected tile comes into view next frame, the keyboard staying where it is
+    /// (a page of the PDF clicked).
+    overview_reveal: bool,
 }
 
 /// The slides as last drawn, for a drop.
@@ -486,6 +492,8 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let Some(cache) = app.editor.formatted.cache.as_ref() else { return };
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
     let (units, page) = (Arc::clone(&cache.units), cache.page);
+    // The PDF shows the slide the caret is in.
+    slide::follow_caret(app, path, &text, &units);
     if overview::shows(app, &units) {
         app.editor.formatted.slide_spots = None;
         overview::show(app, ui, path, (&text, &blocks), (&units, page));

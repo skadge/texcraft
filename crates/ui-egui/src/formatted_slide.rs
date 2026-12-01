@@ -19,6 +19,10 @@
 //!   says "Hidden slide" with a crossed-out eye: not by its shade alone. The other cards are
 //!   numbered as the PDF numbers them, without it. Show Slide puts it back.
 //!
+//! - **The PDF:** a page clicked once (or Enter on it) shows its slide, the caret in its title;
+//!   the caret going to another slide shows that slide's page, scrolled to only when out of view
+//!   ([`from_pdf_page`], [`follow_caret`]).
+//!
 //! The edits are the engine's `slide.insert`, `slide.move` and `slide.hide`: one undoable edit
 //! each.
 
@@ -694,5 +698,89 @@ pub(super) fn act(app: &mut crate::App, path: &texcraft_engine::project::Project
             app.editor.formatted.editing.focus = true;
             app.editor.formatted.editing.reveal = true;
         }
+    }
+}
+
+/// The page of the last build the frame of `u` starts on (from 0), by SyncTeX: from the first
+/// of its lines that has a place in the PDF.
+pub(super) fn first_page(app: &crate::App, path: &texcraft_engine::project::ProjectPath, text: &str, u: &Unit) -> Option<usize> {
+    if !u.frame || u.hidden {
+        return None;
+    }
+    let first = text.get(..u.range.start).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
+    let last = text.get(..u.range.end).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
+    (first..=last.min(first + 6)).find_map(|line| app.session.locate(path, line).first().map(|r| r.page as usize))
+}
+
+/// The PDF follows the caret from slide to slide (issue #66): when the caret goes to another
+/// slide of a presentation shown formatted (a card's handle or free space clicked, its text
+/// entered, the arrows), the PDF shows that slide's first page, scrolling only when it is out of
+/// view and without marking it. Moving in a slide leaves the PDF alone.
+pub(super) fn follow_caret(app: &mut crate::App, path: &texcraft_engine::project::ProjectPath, text: &str, units: &[Unit]) {
+    let caret = crate::formatted_edit::caret_byte(app);
+    let k = texcraft_latex::slides::frame_at(units, caret);
+    let now = k.map(|k| (path.clone(), k));
+    if app.editor.formatted.followed == now {
+        return;
+    }
+    app.editor.formatted.followed = now;
+    if let Some(page) = k.and_then(|k| units.get(k)).and_then(|u| first_page(app, path, text, u)) {
+        app.pdf.follow_page(page);
+    }
+}
+
+/// The slide of the shown presentation that page `page` (from 0) of the PDF is a page of: the
+/// one holding the source of the point clicked (`point`, PDF points), else the last to start on
+/// that page or before it (a slide with overlays has several pages) while a slide of the file
+/// starts after it, or the file is the main document.
+fn slide_of_page(
+    app: &crate::App,
+    path: &texcraft_engine::project::ProjectPath,
+    text: &str,
+    units: &[Unit],
+    (page, point): (usize, Option<(f32, f32)>),
+) -> Option<usize> {
+    if let Some((file, line)) = point.and_then(|(x, y)| app.session.source_at(page as u32, x, y))
+        && &file == path
+    {
+        let byte: usize = text.split_inclusive('\n').take(line.saturating_sub(1) as usize).map(str::len).sum();
+        if let Some(k) = texcraft_latex::slides::frame_at(units, byte) {
+            return Some(k);
+        }
+    }
+    let starts: Vec<(usize, usize)> = units.iter().enumerate().filter_map(|(k, u)| Some((k, first_page(app, path, text, u)?))).collect();
+    let (k, _) = starts.iter().rev().find(|(_, p)| *p <= page)?;
+    let main = app.session.project().main().is_none_or(|m| m == path);
+    (main || starts.iter().any(|(_, p)| *p > page)).then_some(*k)
+}
+
+/// A page of the PDF clicked once, or chosen with the keyboard (`point` is then `None`): in a
+/// presentation shown formatted, the view goes to the page's slide (issue #66), the caret in its
+/// title, its card (or its tile in the overview) brought into view; the keyboard stays in the
+/// PDF. Elsewhere (an article, the source view) nothing happens: a double click or Ctrl+click
+/// goes to the source line.
+pub(crate) fn from_pdf_page(app: &mut crate::App, page: usize, point: Option<(f32, f32)>) {
+    let Some(path) = app.session.current().cloned() else { return };
+    if !app.editor.formatted.shows(&path) {
+        return;
+    }
+    let text = app.editor.source.doc.buffer.text();
+    if !text.contains("\\begin{frame}") {
+        return;
+    }
+    let units = texcraft_latex::slides::units(&text);
+    let Some(k) = slide_of_page(app, &path, &text, &units, (page, point)) else { return };
+    let Some(u) = units.get(k) else { return };
+    // The PDF stays on the page clicked, not on the slide's first page.
+    app.editor.formatted.followed = Some((path, k));
+    let at = texcraft_latex::slides::title_slot(&text, u.range.start).unwrap_or(u.range.start);
+    let c = chars(&text, at).min(app.editor.source.doc.buffer.len_chars());
+    app.editor.source.select(c, c);
+    app.editor.formatted.editing.reveal = true;
+    app.editor.formatted.overview_reveal = true;
+    if point.is_none() {
+        // From the keyboard, which stays on the page: the change in the editor is said.
+        let said = tl!("The editor shows slide {n}.").replace("{n}", &number_of(&units, k).to_string());
+        app.view.status = Some((said, false));
     }
 }

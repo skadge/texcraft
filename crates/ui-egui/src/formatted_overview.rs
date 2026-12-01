@@ -143,17 +143,7 @@ fn heading_of(text: &str, blocks: &[Block], u: &Unit) -> String {
 /// SyncTeX, from the first of its lines that has a place in the PDF.
 fn pages(app: &App, path: &ProjectPath, text: &str, units: &[Unit]) -> Vec<Option<usize>> {
     let fresh = app.session.pdf().is_some() && !app.session.is_stale() && !app.session.is_building();
-    units
-        .iter()
-        .map(|u| {
-            if !fresh || !u.frame || u.hidden {
-                return None;
-            }
-            let first = text.get(..u.range.start).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
-            let last = text.get(..u.range.end).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
-            (first..=last.min(first + 6)).find_map(|line| app.session.locate(path, line).first().map(|r| r.page as usize))
-        })
-        .collect()
+    units.iter().map(|u| if fresh { slide::first_page(app, path, text, u) } else { None }).collect()
 }
 
 /// The overview of the slides of `path`, in place of the cards.
@@ -162,6 +152,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
     let caret = crate::formatted_edit::caret_byte(app);
     let selected = texcraft_latex::slides::frame_at(units, caret).or_else(|| units.iter().position(|u| u.frame));
     let focus_now = std::mem::take(&mut app.editor.formatted.overview_focus);
+    let reveal = std::mem::take(&mut app.editor.formatted.overview_reveal);
     // The PDF's pages, while the PDF is the text's.
     app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf()));
     let on_pages = pages(app, path, text, units);
@@ -246,7 +237,7 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
                         if r.has_focus() {
                             tile_focused = Some(*k);
                         }
-                        if r.gained_focus() {
+                        if r.gained_focus() || (reveal && tile.selected) {
                             ui.scroll_to_rect(rect.expand(gap), None);
                         }
                         if r.dragged() || r.drag_stopped() {

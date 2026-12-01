@@ -74,6 +74,7 @@ mod settings;
 mod shortcuts;
 mod slide_insert;
 mod slide_overview;
+mod slide_sync;
 mod slides;
 mod source_toolbar;
 mod start_page;
