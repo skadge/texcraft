@@ -29,6 +29,7 @@ use texcraft_latex::slides::{Target, Unit};
 use texcraft_latex::view::{Block, Field};
 
 use super::{Cx, aligned, field};
+use crate::theme::Tokens;
 
 /// What the slides of the shown file need, and what their cards report.
 #[derive(Default)]
@@ -229,8 +230,41 @@ fn handle_row(
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         crate::widgets::focus_ring(ui, &t, &r, rect.expand(t.unit * 0.5), t.corner());
+        eye(ui, cx, rect, range.start, (number, hidden));
     }
     r
+}
+
+/// The width the eye takes at the handle row's right.
+fn eye_width(t: &Tokens) -> f32 {
+    t.icon_size + 3.0 * t.unit
+}
+
+/// Hide Slide or Show Slide, at the top right of the card: an eye (crossed out on a hidden
+/// slide), in the muted colour until the pointer or the keyboard is on it (issue #61).
+fn eye(ui: &mut egui::Ui, cx: &mut Cx<'_>, row: Rect, start: usize, (number, hidden): (Option<usize>, bool)) {
+    let t = cx.t;
+    let side = row.height().max(t.icon_size + 2.0 * t.unit);
+    let rect = Rect::from_center_size(pos2(row.right() - eye_width(&t) / 2.0, row.center().y), vec2(eye_width(&t), side));
+    let id = egui::Id::unique(("slide-eye", cx.path.as_str(), start));
+    let r = ui.interact(rect, id, Sense::click());
+    let label = match (hidden, number) {
+        (true, _) => tl!("Show Hidden Slide").to_owned(),
+        (false, Some(n)) => tl!("Hide Slide {n}").replace("{n}", &n.to_string()),
+        (false, None) => tl!("Hide Slide").to_owned(),
+    };
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let strong = r.hovered() || r.has_focus();
+    if strong {
+        ui.painter().rect_filled(rect, t.corner(), t.hover);
+    }
+    let color = if strong { t.text } else { t.text_muted };
+    crate::icons::paint(ui, rect, if hidden { "eye-off" } else { "eye" }, t.icon_size - 2.0, color);
+    crate::widgets::focus_ring(ui, &t, &r, rect, t.corner());
+    if r.clicked() {
+        cx.slides.action = Some(Action::Hide { at: start, on: !hidden });
+    }
+    let _ = r.on_hover_text(if hidden { tl!("Show Slide: put it back in the PDF") } else { tl!("Hide Slide: leave it out of the PDF") });
 }
 
 /// "Longer than the slide", at the handle's right.
@@ -239,7 +273,9 @@ fn overflow_note(ui: &mut egui::Ui, cx: &Cx<'_>, head: Rect) {
     let text = tl!("Longer than the slide");
     let galley = ui.painter().layout_no_wrap(text.to_owned(), t.small(), t.text);
     let w = galley.size().x + t.icon_size + t.unit;
-    let at = Rect::from_min_max(pos2(head.right() - w, head.top()), head.right_bottom());
+    // Left of the eye.
+    let right = head.right() - eye_width(&t) - t.unit;
+    let at = Rect::from_min_max(pos2(right - w, head.top()), pos2(right, head.bottom()));
     crate::icons::paint(
         ui,
         Rect::from_min_size(at.left_top(), vec2(t.icon_size, at.height())),

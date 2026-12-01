@@ -377,3 +377,24 @@ fn hide_slide_reads_show_slide_on_a_hidden_one_and_a_slide_with_its_own_overlay_
     assert_eq!(text(&mut h), talk, "a slide with its own overlay specification was changed");
     assert!(h.query_by_label_contains("overlay specification").is_some(), "the refusal is not said");
 }
+
+/// Issue #61: an eye at the top right of each card hides its slide, and shows it again.
+#[test]
+fn the_eye_on_a_card_hides_its_slide_and_shows_it_again() {
+    let mut h = formatted(TALK);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Hide Slide 2").click();
+    h.run();
+    assert!(text(&mut h).contains("\\begin{frame}<0>{Beta}"), "the eye did not hide the slide");
+    assert_eq!(handles(&h), ["Slide 1: Alpha", "Hidden slide: Beta", "Slide 2: Gamma"]);
+    // On the hidden slide the eye is crossed out and shows it again.
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Show Hidden Slide").click();
+    h.run();
+    assert_eq!(text(&mut h), TALK, "the eye did not show the slide again");
+    // At the card's top right, inside the card, right of its handle.
+    let eye = h.get_by_label("Hide Slide 1").rect();
+    let handle = h.get_by_role_and_label(egui::accesskit::Role::Button, "Slide 1: Alpha").rect();
+    assert!(
+        eye.center().x > handle.center().x && (eye.center().y - handle.center().y).abs() < handle.height(),
+        "the eye is not on the handle's row, at its right"
+    );
+}
