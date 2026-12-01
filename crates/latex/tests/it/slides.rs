@@ -257,3 +257,53 @@ fn a_frame_with_an_overlay_of_its_own_is_not_hidden_over_it() {
     // Showing it changes nothing.
     assert!(slides::hide_frame(text, text.find("{A}").unwrap_or(0), false).is_ok_and(|p| p.changes.is_empty()));
 }
+
+/// Issue #65: what is inserted from a slide (a table, a figure) goes in it, never after its
+/// `\end{frame}`: after the block holding the caret, or after the title from the title or on an
+/// empty slide.
+#[test]
+fn a_block_inserted_from_a_slide_goes_in_the_slide() {
+    let deck = "\\documentclass{beamer}\n\\begin{document}\n\n\\begin{frame}{Results}\n  First point.\n\n  Second point.\n\\end{frame}\n\n\\begin{frame}<0>\n  \\frametitle{Named}\n  Text.\n\\end{frame}\n\n\\begin{frame}{Empty}\n\n\\end{frame}\n\n\\end{document}\n";
+    // The frame holding `title`: from its `\begin` to its `\end`.
+    let frame_of = |title: &str| {
+        let start = deck.get(..deck.find(title).unwrap_or(0)).and_then(|s| s.rfind("\\begin{frame}")).unwrap_or(0);
+        let end = deck.get(start..).and_then(|s| s.find("\\end{frame}")).map_or(deck.len(), |i| start + i);
+        (start, end)
+    };
+    let inside = |at: usize, (start, end): (usize, usize), what: &str| {
+        let point = texcraft_latex::edit::block_point(deck, at);
+        assert!(start < point && point <= end, "{what}: the block goes at {point}, outside {start}..{end}");
+        point
+    };
+    // In the title: after it, before the slide's first text.
+    let results = frame_of("{Results}");
+    let in_title = deck.find("Results").unwrap_or(0) + 2;
+    let p = inside(in_title, results, "caret in the title");
+    assert!(p < deck.find("First point").unwrap_or(0), "from the title, the block goes before the slide's text");
+    // In the body: after the paragraph holding the caret, before the next.
+    let in_first = deck.find("First point").unwrap_or(0) + 3;
+    let p = inside(in_first, results, "caret in the first paragraph");
+    assert!(p > in_first && p < deck.find("Second point").unwrap_or(0), "after the paragraph holding the caret");
+    // In the last paragraph: still before `\end{frame}`.
+    inside(deck.find("Second point").unwrap_or(0) + 3, results, "caret in the last paragraph");
+    // A hidden slide whose title is `\frametitle`: after the title.
+    let named = frame_of("Named");
+    let p = inside(deck.find("Named").unwrap_or(0) + 1, named, "caret in a \\frametitle");
+    assert!(p > deck.find("Named}").unwrap_or(0), "the block goes after the \\frametitle");
+    // An empty slide.
+    let empty = frame_of("{Empty}");
+    inside(deck.find("Empty").unwrap_or(0) + 1, empty, "an empty slide");
+}
+
+/// What a frame's title point makes of the text: the figure on lines of its own in the slide, the
+/// slide's text after it, the frame closed after both.
+#[test]
+fn a_figure_inserted_from_a_slides_title_is_set_between_the_title_and_the_text() {
+    let deck = "\\begin{document}\n\\begin{frame}{T}\nText.\n\\end{frame}\n\\end{document}\n";
+    let at = texcraft_latex::edit::block_point(deck, deck.find("{T}").unwrap_or(0) + 1);
+    let mut out = deck.to_owned();
+    out.insert_str(at, "\n\\begin{figure}\\end{figure}\n");
+    let fig = out.find("\\begin{figure}").unwrap_or(0);
+    assert!(out.find("{T}").unwrap_or(0) < fig && fig < out.find("Text.").unwrap_or(0), "{out}");
+    assert!(out.find("\\end{figure}").unwrap_or(0) < out.find("\\end{frame}").unwrap_or(0), "{out}");
+}

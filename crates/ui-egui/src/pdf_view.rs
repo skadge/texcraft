@@ -243,6 +243,12 @@ pub(crate) struct PdfView {
     /// A page double-clicked or Ctrl+clicked: its index and the point, in PDF points from its
     /// top left corner. The preview pane takes it to the source.
     pub clicked: Option<(usize, f32, f32)>,
+    /// A page clicked once (not dragged over, no Ctrl), or activated by the keyboard: its index,
+    /// and the point clicked in PDF points (none from the keyboard). The preview pane shows a
+    /// slide's frame for it.
+    pub picked: Option<(usize, Option<(f32, f32)>)>,
+    /// The pages in view in the last frame.
+    in_view: Vec<usize>,
     /// Places marked on the pages (the caret's line, shown in the PDF) and when, to fade them.
     mark: Option<(Vec<texcraft_engine::PageRect>, f64)>,
     /// Scroll to this page and height (PDF points) next frame.
@@ -302,6 +308,8 @@ impl Default for PdfView {
             chosen: false,
             scroll_to: None,
             clicked: None,
+            picked: None,
+            in_view: Vec::new(),
             mark: None,
             reveal: None,
             jump: None,
@@ -510,6 +518,19 @@ impl PdfView {
         }
     }
 
+    /// Makes `page` the current one, scrolling to it only when it is not in view: the page of the
+    /// slide being edited, followed quietly.
+    pub fn follow_page(&mut self, page: usize) {
+        if page >= self.sizes.len() {
+            return;
+        }
+        if !self.in_view.contains(&page) {
+            self.scroll_to = Some(page);
+        }
+        self.page = page;
+        self.chosen = true;
+    }
+
     /// Marks `rects` (a source line's place) for a moment and scrolls to the first.
     pub fn show_place(&mut self, rects: Vec<texcraft_engine::PageRect>, now: f64) {
         if let Some(first) = rects.first() {
@@ -645,6 +666,7 @@ impl PdfView {
             i.modifiers.command || i.events.iter().any(|e| matches!(e, egui::Event::PointerButton { modifiers, .. } if modifiers.command))
         });
         let mut clicked = None;
+        let mut picked = None;
         let mut follow = None;
         let shadow = egui::Shadow { offset: [0, 2], blur: 10, spread: 0, color: t.shadow };
         let count = self.sizes.len();
@@ -658,6 +680,7 @@ impl PdfView {
             self.request(ui.ctx(), &wanted, pixels);
             // The current page: the one chosen while it is in view, else the first in view.
             let visible: Vec<usize> = (0..places.len()).filter(|i| viewport.intersects(places[*i])).collect();
+            self.in_view.clone_from(&visible);
             if !(self.chosen && visible.contains(&self.page)) {
                 self.chosen = false;
                 let first = visible.iter().copied().find(|i| places[*i].center().y > viewport.top());
@@ -686,6 +709,10 @@ impl PdfView {
                 ui.ctx().accesskit_node_builder(r.id, |node| node.set_selected(i == current));
                 if r.clicked() {
                     chose = Some(i);
+                    if !command && !r.double_clicked() {
+                        let point = r.interact_pointer_pos().map(|p| ((p.x - page.left()) / zoom, (p.y - page.top()) / zoom));
+                        picked = Some((i, point));
+                    }
                 }
                 if (r.double_clicked() || (r.clicked() && command))
                     && let Some(p) = r.interact_pointer_pos()
@@ -723,6 +750,9 @@ impl PdfView {
         });
         if clicked.is_some() {
             self.clicked = clicked;
+        }
+        if picked.is_some() {
+            self.picked = picked;
         }
         if let Some(target) = follow {
             self.follow(ui.ctx(), target);

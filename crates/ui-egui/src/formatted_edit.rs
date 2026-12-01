@@ -180,7 +180,7 @@ pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Op
         }
         "edit.figure" => {
             let image = params["image"].as_str().unwrap_or_default().to_owned();
-            app.figure_for_drop(&image);
+            app.figure_for_drop(&image, None);
             app.editor.formatted.editing.focus = true;
             return Some(true);
         }

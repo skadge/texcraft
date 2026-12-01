@@ -63,6 +63,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         } else {
             app.pdf.show(ui, &t, building.as_ref());
         }
+        // A page clicked once: in a presentation shown formatted, its slide (issue #66).
+        if let Some((page, point)) = app.pdf.picked.take() {
+            crate::formatted::from_pdf_page(app, page, point);
+        }
         if let Some((page, x, y)) = app.pdf.clicked.take() {
             go_to_source(app, page, x, y);
         }
