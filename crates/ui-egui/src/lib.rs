@@ -293,6 +293,9 @@ pub struct App {
     /// the shell reads next were dropped (one image then makes a figure in the formatted view).
     dropped: Vec<egui::DroppedFileHandle>,
     reading_drop: bool,
+    /// Where the pointer was when files were last dropped on the window, when known: an image
+    /// dropped on a slide becomes a figure in that slide.
+    drop_at: Option<egui::Pos2>,
     /// The name given to an untitled project on the desktop, while the user chooses the folder
     /// to make its folder in.
     pending_name: Option<String>,
@@ -454,6 +457,7 @@ impl App {
             decorations: None,
             dropped: Vec::new(),
             reading_drop: false,
+            drop_at: None,
             pending_name: None,
             recent_files: Vec::new(),
             forge_count: forge::Count::default(),

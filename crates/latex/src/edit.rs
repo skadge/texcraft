@@ -2565,12 +2565,40 @@ pub fn outdent(text: &str, at: usize) -> Option<SourceEdit> {
 /// Where a block inserted from the caret at source offset `at` goes (a table, an equation, a
 /// figure): at the end of the list item holding it, else after the block of the view holding it
 /// (not in the preamble, where the caret in the title stands: after the title block), else in the
-/// document's body.
+/// document's body. In a beamer frame, the slide stays whole: the block goes in it, after the
+/// block of the slide holding the caret, or after the slide's title when the caret is in it (or
+/// the slide is empty), never after its `\end{frame}` (issue #65).
 pub fn block_point(text: &str, at: usize) -> usize {
     let blocks = view::view(text);
     let shown = |b: &&Block| !matches!(b.kind, BlockKind::Preamble);
-    let after = blocks.iter().filter(shown).find(|b| b.range.end >= at).map_or_else(|| empty_view_caret(text, at), |b| b.range.end);
+    let after = blocks
+        .iter()
+        .filter(shown)
+        .find(|b| b.range.end >= at)
+        .map_or_else(|| empty_view_caret(text, at), |b| in_frame(text, b, at).unwrap_or(b.range.end));
     item_end(text, at).unwrap_or(after)
+}
+
+/// Where a block inserted from source offset `at` goes in the closed beamer frame `b` holding it:
+/// after the frame's block holding `at` (the last one when `at` is after them all), or after the
+/// frame's title (its line, when only white space or a comment follows on it) when `at` is in the
+/// title or the frame has no blocks. `None` when `b` is not such a frame.
+fn in_frame(text: &str, b: &Block, at: usize) -> Option<usize> {
+    let BlockKind::Container { name, titles, blocks } = &b.kind else { return None };
+    let src = text.get(b.range.clone())?;
+    if name != "frame" || !(b.range.start <= at && at < b.range.end) || !src.trim_end().ends_with("\\end{frame}") {
+        return None;
+    }
+    let head = view::body_start(text, &b.range)?;
+    // After a `\frametitle` (and `\framesubtitle`) too: their closing braces.
+    let head = titles.iter().map(|f| f.slot.end + 1).filter(|e| *e < b.range.end).fold(head, usize::max);
+    let line_end = text.get(head..).and_then(|s| s.find('\n')).map_or(text.len(), |i| head + i);
+    let rest = text.get(head..line_end).unwrap_or_default().trim_start();
+    let head = if rest.is_empty() || rest.starts_with('%') { line_end } else { head };
+    if at <= head || blocks.is_empty() {
+        return Some(head);
+    }
+    blocks.iter().find(|i| i.range.end >= at).or(blocks.last()).map(|i| i.range.end)
 }
 
 /// `insert` (a block put in after the caret at source offset `caret`) with the empty style or

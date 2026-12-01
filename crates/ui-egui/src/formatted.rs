@@ -159,6 +159,16 @@ pub(crate) struct Formatted {
     pub overview: bool,
     /// The overview's selected tile takes the keyboard next frame.
     pub overview_focus: bool,
+    /// Where the slides of the file shown were drawn last frame (their source and their card),
+    /// and the lines in them (their first byte): an image dropped on a slide goes in it.
+    slide_spots: Option<SlideSpots>,
+}
+
+/// The slides as last drawn, for a drop.
+struct SlideSpots {
+    path: ProjectPath,
+    cards: Vec<(Range<usize>, Rect)>,
+    lines: Vec<(Rect, usize)>,
 }
 
 /// Typeset formulas as textures, by their batch's PDF, page and pixels per point; those not drawn
@@ -239,6 +249,20 @@ impl Ink {
 }
 
 impl Formatted {
+    /// Where a block dropped at `pointer` goes when it lands on a slide the caret (source byte
+    /// `caret`) is not in: a byte of the line under the pointer, else of the slide's end (what
+    /// [`edit::block_point`] places after the slide's last block). `None` off the slides, or on the
+    /// caret's own slide (the block goes where the caret is).
+    pub(crate) fn slide_under(&self, pointer: Pos2, caret: usize) -> Option<usize> {
+        let spots = self.slide_spots.as_ref().filter(|s| self.files.contains(&s.path))?;
+        let (range, _) = spots.cards.iter().find(|(_, r)| r.contains(pointer))?;
+        if range.start <= caret && caret < range.end {
+            return None;
+        }
+        let line = spots.lines.iter().find(|(r, b)| r.y_range().contains(pointer.y) && range.contains(b)).map(|(_, b)| *b);
+        Some(line.unwrap_or(range.end.saturating_sub(1).max(range.start)))
+    }
+
     /// The misspelled word holding source byte `at` (its bytes), as last found.
     pub(crate) fn misspelling_at(&self, at: usize) -> Option<Range<usize>> {
         let (_, _, found) = self.misspelled.as_ref()?;
@@ -463,6 +487,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
     let (units, page) = (Arc::clone(&cache.units), cache.page);
     if overview::shows(app, &units) {
+        app.editor.formatted.slide_spots = None;
         overview::show(app, ui, path, (&text, &blocks), (&units, page));
         return;
     }
@@ -643,6 +668,11 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let edit_included = cx.edit_included.take();
     let show_in_pdf = cx.show_in_pdf.take();
     let slide_action = cx.slides.action.take();
+    app.editor.formatted.slide_spots = units.iter().any(|u| u.frame).then(|| {
+        let cards = cx.slides.drawn.iter().filter_map(|(k, r)| units.get(*k).filter(|u| u.frame).map(|u| (u.range.clone(), *r))).collect();
+        let lines = lines.iter().filter_map(|d| Some((d.response.rect, d.line.span()?.start))).collect();
+        SlideSpots { path: path.clone(), cards, lines }
+    });
     app.editor.formatted.slide_focus = cx.slides.handle_focus;
     app.region(crate::Region::Editor, if lines.is_empty() { first.unwrap_or(doc_id) } else { doc_id });
     // Escape on a table's toolbar gives the keyboard back to the cell.

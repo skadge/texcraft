@@ -187,11 +187,12 @@ impl App {
                 self.view.status = Some((said, error));
             }
         }
+        let pointer = self.drop_at.take();
         if figure
             && tally.files == 1
             && let Some(only) = tally.only
         {
-            self.figure_for_drop(&only);
+            self.figure_for_drop(&only, pointer);
         }
     }
 

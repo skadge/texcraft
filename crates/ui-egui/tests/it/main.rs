@@ -72,6 +72,7 @@ mod review;
 mod search;
 mod settings;
 mod shortcuts;
+mod slide_insert;
 mod slide_overview;
 mod slides;
 mod source_toolbar;

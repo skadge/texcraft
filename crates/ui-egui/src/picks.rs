@@ -136,6 +136,7 @@ impl App {
         if dropped.is_empty() {
             return;
         }
+        self.drop_at = ctx.input(|i| i.pointer.hover_pos());
         // On the desktop a dropped file has its path on disk; in the browser only a name, and
         // its contents are read asynchronously by the shell (`take_dropped_files`).
         if cfg!(target_arch = "wasm32") {
@@ -167,8 +168,10 @@ impl App {
     }
 
     /// An image dropped while the formatted view is shown becomes a figure after the block holding
-    /// the caret (`figure.insert`), its caption left for the figure dialog.
-    pub(crate) fn figure_for_drop(&mut self, image: &str) {
+    /// the caret (`figure.insert`), its caption left for the figure dialog. Dropped at `pointer` on
+    /// a slide the caret is not in, it goes in that slide: after the block under the pointer, else
+    /// at the end of the slide's content.
+    pub(crate) fn figure_for_drop(&mut self, image: &str, pointer: Option<egui::Pos2>) {
         let Some(path) = self.session.current().cloned() else { return };
         let is_image = texcraft_engine::project::ProjectPath::new(image).is_ok_and(|p| texcraft_engine::cmd::is_image(&p));
         if !is_image || !self.editor.formatted.shows(&path) {
@@ -177,8 +180,14 @@ impl App {
         crate::editor::send_edits(self);
         let Ok(mut text) = self.session.project().text(&path).map(str::to_owned) else { return };
         let mut caret = crate::formatted_edit::caret_byte(self).min(text.len());
+        let dropped_on = pointer.and_then(|p| self.editor.formatted.slide_under(p, caret)).filter(|b| *b <= text.len());
+        if let Some(byte) = dropped_on {
+            caret = byte;
+        }
         // An empty style or heading the caret stands in (Bold pressed, nothing typed) is not left.
-        if let Some(empty) = texcraft_latex::edit::empty_markup_at(&text, caret) {
+        if dropped_on.is_none()
+            && let Some(empty) = texcraft_latex::edit::empty_markup_at(&text, caret)
+        {
             let d = &mut self.editor.source.doc;
             let (s, e) = (d.buffer.byte_to_char(empty.start), d.buffer.byte_to_char(empty.end));
             let before = d.selection.clone();
