@@ -202,3 +202,29 @@ fn an_untagged_accessible_build_lists_the_checks_it_could_not_run() -> Result<()
     assert!(list.counts.unchecked > 0 && list.counts.passed == 0, "{:?}", list.counts);
     Ok(())
 }
+
+/// skadge/texcraft#64: a main file with spaces in its name builds, its references resolved
+/// (retex 2.9.1 quotes it on TeX's first line, and `\jobname` with it).
+#[test]
+fn a_main_file_with_spaces_in_its_name_builds() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("texcraft-output-spaces-{}", std::process::id()));
+    let mut backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone()));
+    let main = ProjectPath::new("Robots with personality.tex").map_err(|e| e.to_string())?;
+    let text = "\\documentclass{article}\n\\begin{document}\n\\section{One}\\label{s}See section~\\ref{s}.\n\\end{document}\n";
+    let files = vec![(main.clone(), Arc::from(text.as_bytes()))];
+    let outcome = backend.compile(&Job {
+        files,
+        main,
+        id: 1,
+        options: Options::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
+    assert!(errors.is_empty(), "the build failed: {errors:?}");
+    assert_eq!(outcome.status, Status::Built);
+    assert!(outcome.pdf.is_some(), "no PDF");
+    Ok(())
+}
