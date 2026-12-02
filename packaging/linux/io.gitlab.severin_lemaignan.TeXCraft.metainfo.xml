@@ -41,6 +41,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.32.1" date="2026-12-02" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.32.1</url>
+      <description>
+        <p>Files with spaces in their names build; slide fixes.</p>
+        <ul>
+          <li>A main file with spaces in its name builds again</li>
+          <li>Tables and figures inserted into a slide stay inside it</li>
+          <li>An eye on each slide hides or shows it; the PDF and the slides follow each other</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.32.0" date="2026-11-30" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.32.0</url>
       <description>

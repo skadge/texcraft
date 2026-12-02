@@ -5,6 +5,23 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.32.1 (2026-12-02)
+
+### Fixes
+
+- A main file with spaces in its name (`Robots with personality.tex`) failed at once with "file
+  `Robots` not found", on the desktop and in the browser. It builds now (retex 2.9.1)
+  (GitHub #64).
+- Slides: Insert › Table, Insert › Figure and a dropped image land inside the slide, where the
+  caret is or under the pointer, instead of after the slide (GitHub #65).
+
+### Slides
+
+- An eye at the top right of each slide in the Formatted view hides it, and shows it again
+  (GitLab #61).
+- In the Formatted view of a presentation, a click on a page of the PDF shows its slide, and the
+  PDF follows when the caret moves to another slide (GitHub #66).
+
 ## 0.32.0 (2026-11-30)
 
 ### A website
