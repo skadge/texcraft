@@ -85,7 +85,12 @@ fn opened_with(dark: bool, change: fn(&mut Outcome)) -> Result<Harness<'static, 
     let theme = if dark { texcraft_ui_egui::prefs::ThemePref::Dark } else { texcraft_ui_egui::prefs::ThemePref::Light };
     let build = texcraft_engine::BuildOptions { output: Output::Print, ..Default::default() };
     let app = App::with_prefs(s, Prefs { auto_compile: false, theme, build, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    // The PDF's pages are drawn on a thread of their own, which asks for a repaint as each one
+    // is done: on a loaded machine that takes more frames than kittest's default of 4.
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1200.0, 900.0))
+        .with_max_steps(16)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.state_mut().control("engine.execute", &json!({"command": "view.checks"}));
     for _ in 0..4 {
         h.run();
