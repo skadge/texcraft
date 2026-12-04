@@ -307,3 +307,14 @@ fn a_figure_inserted_from_a_slides_title_is_set_between_the_title_and_the_text()
     assert!(out.find("{T}").unwrap_or(0) < fig && fig < out.find("Text.").unwrap_or(0), "{out}");
     assert!(out.find("\\end{figure}").unwrap_or(0) < out.find("\\end{frame}").unwrap_or(0), "{out}");
 }
+
+#[test]
+fn an_end_of_document_in_a_code_sample_does_not_end_the_slides() {
+    let sample = "\\begin{frame}[fragile]{Code}\n\\begin{verbatim}\n\\begin{document}\nHi.\n\\end{document}\n\\end{verbatim}\n\\end{frame}\n\n";
+    let text = TALK.replacen("\\section{End}", &format!("{sample}\\section{{End}}"), 1);
+    let frames = |t: &str| slides::units(t).iter().filter(|u| u.frame).count();
+    assert_eq!(frames(&text), frames(TALK) + 1);
+    // What follows the document's end is not a slide.
+    let after = format!("{text}\\begin{{frame}}{{Gone}}\nX.\n\\end{{frame}}\n");
+    assert_eq!(frames(&after), frames(&text));
+}

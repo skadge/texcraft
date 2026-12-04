@@ -73,8 +73,12 @@ pub fn units(text: &str) -> Vec<Unit> {
 
 /// The top-level blocks of the body of `text` whose view is `blocks`.
 pub fn units_of(text: &str, blocks: &[Block]) -> Vec<Unit> {
-    let body = text.find("\\end{document}").unwrap_or(text.len());
-    let shown: Vec<&Block> = blocks.iter().filter(|b| !matches!(b.kind, BlockKind::Preamble) && b.range.start < body).collect();
+    // The view ends with what follows `\end{document}`, as source, when there is any; an
+    // `\end{document}` in the body (a code sample in a fragile frame, a comment) does not end it
+    // (issue #67).
+    let after_end =
+        |b: &Block| matches!(b.kind, BlockKind::Source) && text.get(..b.range.start).is_some_and(|s| s.trim_end().ends_with("\\end{document}"));
+    let shown: Vec<&Block> = blocks.iter().filter(|b| !matches!(b.kind, BlockKind::Preamble) && !after_end(b)).collect();
     let mut out: Vec<Unit> = Vec::with_capacity(shown.len());
     for (i, b) in shown.iter().enumerate() {
         let floor = i.checked_sub(1).and_then(|p| shown.get(p)).map_or(0, |p| p.range.end);
