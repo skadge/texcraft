@@ -71,6 +71,7 @@ texcraft-history = { path = "crates/history" }
 texcraft-forge = { path = "crates/forge" }
 texcraft-gitwire = { path = "crates/gitwire" }
 texcraft-wasi = { path = "crates/wasi" }
+texcraft-collab = { path = "crates/collab" }
 
 # foundation
 serde = { version = "1", features = ["derive"] }

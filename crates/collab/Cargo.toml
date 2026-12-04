@@ -1,0 +1,20 @@
+[package]
+name = "texcraft-collab"
+description = "Live editing together: the project as one shared document (yrs), presence, the session's chat and its wire protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+texcraft-buffer = { workspace = true }
+# The CRDT (docs/collaboration.md §5.1, decision 2): the Rust port of Yjs, MIT.
+yrs = { version = "0.25", features = ["sync"] }
+base64 = "0.22"
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
