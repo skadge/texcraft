@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, HashMap};
 use serde_json::{Value, json};
 use texcraft_buffer::{Origin, Transaction};
 use texcraft_collab::{Change, Event, Message, Msg, Presence, Shared, Transport};
-use texcraft_project::{Contents, Project, ProjectPath};
+#[cfg(not(target_arch = "wasm32"))]
+use texcraft_project::Project;
+use texcraft_project::{Contents, ProjectPath};
 
 use crate::{Result, Session};
 
@@ -181,8 +183,9 @@ impl Session {
         self.join_with(link, address, name)
     }
 
-    /// Joins with the project already emptied (tests, and the browser later).
-    pub(crate) fn join_with(&mut self, link: Box<dyn Transport>, address: &str, name: &str) -> Result<()> {
+    /// Joins with the project already emptied.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn join_with(&mut self, link: Box<dyn Transport>, address: &str, name: &str) -> Result<()> {
         let shared = Shared::new(random_id()?);
         let live = Live::new(shared, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Joining);
         live.hello();
@@ -196,6 +199,7 @@ impl Session {
         self.live_waker = Some(waker);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn live_waker(&self) -> texcraft_collab::Waker {
         self.live_waker.clone().unwrap_or_else(|| std::sync::Arc::new(|| {}))
     }
