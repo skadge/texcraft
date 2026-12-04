@@ -466,7 +466,7 @@ fn new_folder(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Makes `path` the shown tab, adding a tab for it.
-fn show(s: &mut Session, path: &ProjectPath) {
+pub(super) fn show(s: &mut Session, path: &ProjectPath) {
     if !s.open.contains(path) {
         s.open.push(path.clone());
     }

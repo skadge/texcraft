@@ -10,14 +10,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::link::{Event, Transport};
+use crate::link::{Event, Transport, Waker};
 use crate::wire::Msg;
 
 /// The longest line taken (a snapshot with figures in it can be large).
 const MAX_LINE: usize = 64 << 20;
-
-/// Called whenever something arrives, so a window that sleeps wakes up to show it.
-pub type Waker = Arc<dyn Fn() + Send + Sync>;
 
 struct Conn {
     id: usize,
