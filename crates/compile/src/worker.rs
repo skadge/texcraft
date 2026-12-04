@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use std::time::Instant;
 
-use crate::{Backend, Draft, Event, Job, Outcome, Progress};
+use crate::{Backend, Diagnostic, Draft, Event, Job, Outcome, Progress, Severity, Status};
 
 pub struct Worker {
     jobs: Sender<Job>,
@@ -36,15 +36,35 @@ impl Worker {
         let canceller = backend.canceller();
         let cleaner = backend.cleaner();
         let exporter = backend.exporter();
+        let stop = canceller.clone();
         let spawned = std::thread::Builder::new().name("texcraft-compile".to_owned()).spawn(move || {
+            // The pages of the last build that wrote a PDF: a build making far more is stopped.
+            let mut known = 0u32;
             for job in job_rx {
                 let id = job.id;
-                let events = event_tx.clone();
-                let mut report = move |e: Event| {
-                    let _ = events.send((id, e));
+                let mut stopped: Option<(u32, u32)> = None;
+                let mut report = |e: Event| {
+                    if let Event::Pages { shipped, expected } = &e
+                        && stopped.is_none()
+                        && let Some(stop) = &stop
+                    {
+                        let usual = known.max(expected.unwrap_or(0));
+                        if runaway(*shipped, usual) {
+                            stop();
+                            stopped = Some((*shipped, usual));
+                        }
+                    }
+                    let _ = event_tx.send((id, e));
                 };
                 let outcome = catch_unwind(AssertUnwindSafe(|| backend.compile_reporting(&job, &mut report)))
                     .unwrap_or_else(|_| Outcome::unavailable(id, "The typesetting engine stopped unexpectedly; the build was abandoned."));
+                let outcome = match stopped {
+                    Some((at, usual)) => stopped_runaway(outcome, at, usual),
+                    None => outcome,
+                };
+                if outcome.status == Status::Built && outcome.pages > 0 {
+                    known = outcome.pages;
+                }
                 if out_tx.send(outcome).is_err() {
                     break;
                 }
@@ -199,4 +219,36 @@ impl Worker {
             Err(_) => self.running.take().map(|id| Outcome::unavailable(id, "The typesetting engine is not running.")),
         }
     }
+}
+
+/// Whether a build that has made `pages` pages so far runs away from the `usual` count (the last
+/// build's, or the pass before's): three times as many, and 200 more at least (issue #69: a beamer
+/// overlay that never ends makes pages until memory runs out). Without a usual count, never.
+fn runaway(pages: u32, usual: u32) -> bool {
+    usual > 0 && pages > usual.saturating_mul(3).max(usual.saturating_add(200))
+}
+
+/// The outcome of a build stopped at page `at` for running away from its `usual` page count: a
+/// failure that says so.
+fn stopped_runaway(outcome: Outcome, at: u32, usual: u32) -> Outcome {
+    let message = format!(
+        "The build was stopped at page {at}: the document usually has {usual} pages and kept making more. \
+         Something in the last change repeats without end, such as an overlay specification (`<+->`) that \
+         never runs out."
+    );
+    let diagnostic = Diagnostic {
+        severity: Severity::Error,
+        message,
+        origin: Some("TeXCraft".to_owned()),
+        file: None,
+        line: None,
+        column: None,
+        end_column: None,
+        help: Vec::new(),
+        fixes: Vec::new(),
+        noticed: None,
+    };
+    let mut diagnostics = outcome.diagnostics;
+    diagnostics.push(diagnostic);
+    Outcome { status: Status::Failed, pdf: None, synctex: None, diagnostics, ..outcome }
 }
