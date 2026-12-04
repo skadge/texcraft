@@ -136,6 +136,9 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
     let shown = card.show(ui, |ui| {
         ui.set_width(ui.available_width());
         let head = handle_row(ui, cx, range, unit, (number, hidden));
+        if cx.text.get(range.start..).is_some_and(|s| s.starts_with('{')) {
+            settings_row(ui, cx, range);
+        }
         // A hidden slide's content dimmed (its handle says so in words).
         if hidden {
             ui.multiply_opacity(0.7);
@@ -184,6 +187,67 @@ pub(super) fn card(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, tit
     let Some(k) = unit else { return };
     handle_input(ui, cx, &head, rect, (range.start, k), (number, hidden, &title_text(titles)));
     new_slide_row(ui, cx, rect, (range.start, k), (number, hidden));
+}
+
+/// The commands a slide is set with in the group around it (`{\setbeamertemplate{background}{…}`
+/// before its `\begin{frame}`: issue #72), folded under a row that names them; opened, their
+/// source, edited where it is.
+fn settings_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>) {
+    let t = cx.t;
+    let begin = texcraft_latex::slides::frame_begin(cx.text, range.start);
+    let src = cx.text.get(range.start..begin).unwrap_or_default().trim_end();
+    // The commands at the group's level, each named once.
+    let mut names: Vec<&str> = Vec::new();
+    let (mut depth, mut i) = (0usize, 0usize);
+    while let Some(c) = src.get(i..).and_then(|r| r.chars().next()) {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            '%' => i += src.get(i..).and_then(|r| r.find('\n')).unwrap_or(src.len() - i),
+            '\\' => {
+                let rest = src.get(i + 1..).unwrap_or_default();
+                let len = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_alphabetic()).len();
+                if let Some(name) =
+                    src.get(i..i + 1 + len).filter(|_| depth == 1 && len > 0 && !names.contains(&src.get(i..i + 1 + len).unwrap_or_default()))
+                {
+                    names.push(name);
+                }
+                i += len.max(1);
+            }
+            _ => {}
+        }
+        i += c.len_utf8();
+    }
+    let id = egui::Id::unique(("slide-settings", cx.path.as_str(), range.start));
+    let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let height = t.small_size * 1.9;
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let label = tl!("Slide settings");
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
+    ui.ctx().accesskit_node_builder(r.id, |node| node.set_expanded(open));
+    if r.hovered() || r.has_focus() {
+        ui.painter().rect_filled(rect, t.corner(), t.hover);
+    }
+    let chevron = Rect::from_min_size(rect.min, vec2(t.icon_size, height));
+    crate::icons::paint(ui, chevron, if open { "chevron-down" } else { "chevron-right" }, t.icon_size - 2.0, t.text_muted);
+    let x = chevron.right() + t.unit;
+    let title = ui.painter().text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, label, t.small(), t.text_muted);
+    let summary = names.join(" ");
+    if !summary.is_empty() {
+        let at = pos2(title.right() + 2.0 * t.unit, rect.center().y);
+        let font = FontId::new(t.small_size, egui::FontFamily::Monospace);
+        let g = ui.painter().layout(summary, font, t.text_muted, (rect.right() - at.x).max(0.0));
+        ui.painter().with_clip_rect(rect).galley(pos2(at.x, at.y - g.size().y / 2.0), g, t.text_muted);
+    }
+    crate::widgets::focus_ring(ui, &t, &r, rect, t.corner());
+    if r.clicked() {
+        ui.data_mut(|d| d.insert_temp(id, !open));
+    }
+    let _ = r.on_hover_text(tl!("What this slide is set with, in a group around it (a background, colours): click to show its source."));
+    if open {
+        let _ = super::code(ui, cx, src, range.start, None, None);
+        ui.add_space(t.unit);
+    }
 }
 
 /// The handle: "SLIDE 3" with a grip, over the title.
@@ -587,6 +651,7 @@ pub(super) fn move_slide(app: &mut crate::App, path: &texcraft_engine::project::
             }
             Refusal::AtEdge => tl!("The slide is at that end already."),
             Refusal::NoTarget => tl!("There is nothing there to move the slide next to."),
+            Refusal::Shared => tl!("This slide shares a group, and its settings, with other slides: move it in the source."),
         }
     };
     let placed = match texcraft_latex::slides::move_in(&text, &units, at, to) {

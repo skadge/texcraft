@@ -31,6 +31,8 @@ pub struct Unit {
     pub heading: bool,
     /// A frame left out of the presentation: `\begin{frame}<0>` ([`hidden`]).
     pub hidden: bool,
+    /// A frame in a group with other frames and the settings they share: it does not move.
+    pub shared: bool,
 }
 
 /// Why a frame cannot be moved there.
@@ -44,6 +46,9 @@ pub enum Refusal {
     AtEdge,
     /// The place given is not at a top-level block.
     NoTarget,
+    /// The frame shares a group, and its settings, with other frames (`{\setbeamercolor{…}
+    /// \begin{frame}…\end{frame} \begin{frame}…\end{frame}}`).
+    Shared,
 }
 
 impl Refusal {
@@ -54,6 +59,7 @@ impl Refusal {
             Refusal::SharesLine => "the slide, or the block it would go next to, shares a line with other text: put each on lines of its own first",
             Refusal::AtEdge => "the slide is at that end of the document already",
             Refusal::NoTarget => "there is no block of the document at the place to move the slide to",
+            Refusal::Shared => "the slide is in a group with other slides and the settings they share: move it in the source",
         }
     }
 }
@@ -73,8 +79,13 @@ pub fn units(text: &str) -> Vec<Unit> {
 
 /// The top-level blocks of the body of `text` whose view is `blocks`.
 pub fn units_of(text: &str, blocks: &[Block]) -> Vec<Unit> {
-    let body = text.find("\\end{document}").unwrap_or(text.len());
-    let shown: Vec<&Block> = blocks.iter().filter(|b| !matches!(b.kind, BlockKind::Preamble) && b.range.start < body).collect();
+    // The view ends with what follows `\end{document}`, as source, when there is any; an
+    // `\end{document}` in the body (a code sample in a fragile frame, a comment) does not end it
+    // (issue #67).
+    let after_end =
+        |b: &Block| matches!(b.kind, BlockKind::Source) && text.get(..b.range.start).is_some_and(|s| s.trim_end().ends_with("\\end{document}"));
+    let shown: Vec<&Block> = blocks.iter().filter(|b| !matches!(b.kind, BlockKind::Preamble) && !after_end(b)).collect();
+    let groups = shared_groups(text);
     let mut out: Vec<Unit> = Vec::with_capacity(shown.len());
     for (i, b) in shown.iter().enumerate() {
         let floor = i.checked_sub(1).and_then(|p| shown.get(p)).map_or(0, |p| p.range.end);
@@ -83,15 +94,58 @@ pub fn units_of(text: &str, blocks: &[Block]) -> Vec<Unit> {
         let frame = is_frame(text, b);
         let heading = matches!(b.kind, BlockKind::Heading { .. });
         let hidden = frame && hidden(text, b.range.start);
-        out.push(Unit { range: b.range.clone(), core, frame, heading, hidden });
+        // A frame sharing a group with others does not move: its settings and braces are theirs.
+        let shared = groups.iter().any(|g| g.start <= b.range.start && b.range.end <= g.end);
+        out.push(Unit { range: b.range.clone(), core, frame, heading, hidden, shared });
     }
     out
 }
 
-/// Whether `b` is a closed `frame` environment.
+/// The groups of the body holding several frames with their settings ([`view::grouped_frames`]).
+fn shared_groups(text: &str) -> Vec<Range<usize>> {
+    if !text.contains("\\begin{frame}") {
+        return Vec::new();
+    }
+    let tree = crate::tree::parse(text);
+    let body = tree.iter().find_map(|n| match &n.kind {
+        crate::tree::Kind::Environment { name, body, .. } if name == "document" => Some(body.as_slice()),
+        _ => None,
+    });
+    body.unwrap_or_default().iter().filter(|n| view::grouped_frames(text, n).is_some_and(|f| f.len() > 1)).map(|n| n.range.clone()).collect()
+}
+
+/// Whether `b` is a closed `frame` environment, alone or in a group with its settings
+/// ([`view::grouped_frame`]).
 fn is_frame(text: &str, b: &Block) -> bool {
-    let src = text.get(b.range.clone()).unwrap_or_default();
-    src.starts_with("\\begin{frame}") && src.trim_end().ends_with("\\end{frame}")
+    let src = text.get(frame_begin(text, b.range.start)..b.range.end).unwrap_or_default().trim_end();
+    // The last of the frames of a group ends with the group's `}`.
+    let src = if src.ends_with("\\end{frame}") { src } else { src.strip_suffix('}').unwrap_or_default().trim_end() };
+    matches!(b.kind, BlockKind::Container { .. }) && src.starts_with("\\begin{frame}") && src.ends_with("\\end{frame}")
+}
+
+/// The `\begin{frame}` of the frame whose source starts at `start`: there, or for a frame in a
+/// group with its settings (which starts at the group's `{`), after the settings.
+pub fn frame_begin(text: &str, start: usize) -> usize {
+    if !text.get(start..).is_some_and(|s| s.starts_with('{')) {
+        return start;
+    }
+    let tree = crate::tree::parse(text);
+    fn find(nodes: &[crate::tree::Node], text: &str, start: usize) -> Option<usize> {
+        for n in nodes {
+            if n.range.start == start {
+                return view::grouped_frames(text, n).and_then(|f| f.first().map(|f| f.range.start));
+            }
+            if n.range.start < start && start < n.range.end {
+                let inner = match &n.kind {
+                    crate::tree::Kind::Group { body, .. } | crate::tree::Kind::Environment { body, .. } => body.as_slice(),
+                    _ => return None,
+                };
+                return find(inner, text, start);
+            }
+        }
+        None
+    }
+    find(&tree, text, start).unwrap_or(start)
 }
 
 /// The start of the line holding byte `at`.
@@ -229,6 +283,9 @@ pub fn move_frame(text: &str, at: usize, to: Target) -> Result<Placed, Refusal> 
 /// [`move_frame`] with the units of `text` made already.
 pub fn move_in(text: &str, units: &[Unit], at: usize, to: Target) -> Result<Placed, Refusal> {
     let k = frame_at(units, at).ok_or(Refusal::NoFrame)?;
+    if units.get(k).is_some_and(|u| u.shared) {
+        return Err(Refusal::Shared);
+    }
     let g = match to {
         Target::Up => k.checked_sub(1).ok_or(Refusal::AtEdge)?,
         Target::Down if k + 1 >= units.len() => return Err(Refusal::AtEdge),
@@ -297,6 +354,7 @@ fn body_start(text: &str) -> usize {
 /// Inside the braces of the title of the frame whose source starts at `start`
 /// (`\begin{frame}<…>[…]{…}`), where its title is typed.
 pub fn title_slot(text: &str, start: usize) -> Option<usize> {
+    let start = frame_begin(text, start);
     let head = "\\begin{frame}";
     let rest = text.get(start..)?.strip_prefix(head)?;
     let mut i = 0;
@@ -315,6 +373,7 @@ pub fn title_slot(text: &str, start: usize) -> Option<usize> {
 /// The overlay specification right after the `\begin{frame}` starting at `start` (`<2->`): its
 /// range, `<` and `>` included, and what is between them.
 fn overlay_spec(text: &str, start: usize) -> Option<(Range<usize>, &str)> {
+    let start = frame_begin(text, start);
     let head = start + "\\begin{frame}".len();
     let rest = text.get(start..)?.strip_prefix("\\begin{frame}")?;
     let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
@@ -364,7 +423,7 @@ pub fn hide_frame(text: &str, at: usize, on: bool) -> Result<Placed, HideRefusal
         (true, Some((_, s))) if s.trim() == "0" => Vec::new(),
         (true, Some((_, s))) => return Err(HideRefusal::HasSpec(s.to_owned())),
         (true, None) => {
-            let head = start + "\\begin{frame}".len();
+            let head = frame_begin(text, start) + "\\begin{frame}".len();
             vec![Change { range: head..head, text: "<0>".to_owned() }]
         }
         (false, Some((r, s))) if s.trim() == "0" => vec![Change { range: r, text: String::new() }],

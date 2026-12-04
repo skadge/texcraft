@@ -398,3 +398,19 @@ fn the_eye_on_a_card_hides_its_slide_and_shows_it_again() {
         "the eye is not on the handle's row, at its right"
     );
 }
+
+#[test]
+fn a_slide_in_a_group_with_its_settings_is_a_card_with_the_settings_folded() {
+    // `{\setbeamertemplate…\begin{frame}…\end{frame}}` (issue #72).
+    let group = "{\n\\setbeamertemplate{background}{%\n  \\includegraphics{hero.png}%\n}\n\\begin{frame}{Hero}\nH.\n\\end{frame}\n}\n\n";
+    let mut h = formatted(&TALK.replacen("\\section{Later}", &format!("{group}\\section{{Later}}"), 1));
+    assert!(h.query_by_label("Slide 3: Hero").is_some(), "the slide in a group is not a numbered card");
+    assert!(h.query_by_label("Slide 4: Gamma").is_some(), "the slides after it lost their numbers");
+    let source = |h: &Harness<'_, App>| h.query_all_by(|n| n.value().is_some_and(|v| v.contains("includegraphics"))).count();
+    assert_eq!(source(&h), 0, "the settings are shown, not folded");
+    let settings = h.get_by_label("Slide settings");
+    assert_eq!(settings.accesskit_node().data().is_expanded(), Some(false));
+    settings.click();
+    h.run();
+    assert_eq!(h.get_by_label("Slide settings").accesskit_node().data().is_expanded(), Some(true));
+}
