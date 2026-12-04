@@ -5,9 +5,11 @@
 //! No sockets here except in [`net`], the plain TCP link of the first version (desktop only).
 
 pub mod doc;
+pub mod link;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod net;
 pub mod wire;
 
 pub use doc::{Change, Error, Message, Result, Shared};
+pub use link::{Event, Loopback, Transport};
 pub use wire::{Msg, Presence};
