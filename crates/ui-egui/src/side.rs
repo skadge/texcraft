@@ -121,6 +121,10 @@ fn content(app: &mut App, ui: &mut egui::Ui) {
         crate::ai_chat::panel(app, ui);
         return;
     }
+    if app.view.side == Some(Side::Live) {
+        crate::live::panel(app, ui);
+        return;
+    }
     if app.view.side == Some(Side::Symbols) {
         crate::symbols::panel(app, ui);
         return;

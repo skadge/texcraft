@@ -82,6 +82,7 @@ impl App {
             Some(Side::History) => "history",
             Some(Side::Symbols) => "symbols",
             Some(Side::Ask) => "ask",
+            Some(Side::Live) => "live",
             None => "hidden",
         };
         let dialog = self.view.dialog.as_ref().map(crate::dialogs::Dialog::name);
