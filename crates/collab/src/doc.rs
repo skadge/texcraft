@@ -100,9 +100,11 @@ impl std::fmt::Debug for Shared {
 }
 
 impl Shared {
-    /// An empty document, for replica `client` (a random id per session, as Yjs).
+    /// An empty document, for replica `client` (a random id per session, as Yjs). Only its low
+    /// 32 bits are used: Yjs's ids are 32-bit, and yrs cannot place the edits of a copy whose id
+    /// is wider.
     pub fn new(client: u64) -> Self {
-        let doc = Doc::with_options(Options { client_id: client, offset_kind: OffsetKind::Bytes, ..Options::default() });
+        let doc = Doc::with_options(Options { client_id: client & u64::from(u32::MAX), offset_kind: OffsetKind::Bytes, ..Options::default() });
         let files = doc.get_or_insert_map("files");
         let blobs = doc.get_or_insert_map("blobs");
         let meta = doc.get_or_insert_map("meta");
@@ -339,6 +341,8 @@ impl Shared {
         }
         let seen = std::mem::take(&mut *self.seen.lock().map_err(|_| Error("the document's observers failed".into()))?);
         let mut changes = Vec::new();
+        // The main document is said after the files, so that it names one that is there.
+        let mut main_change = None;
         // Files added or replaced whole are read after the transaction; edits inside them are
         // part of their text then.
         let whole: Vec<String> = seen.iter().filter_map(|s| if let Seen::File { path } = s { Some(path.clone()) } else { None }).collect();
@@ -389,11 +393,12 @@ impl Shared {
                         && self.main.as_deref() != Some(path.as_str())
                     {
                         self.main = Some(path.clone());
-                        changes.push(Change::Main { path });
+                        main_change = Some(Change::Main { path });
                     }
                 }
             }
         }
+        changes.extend(main_change);
         let len = self.chat.len(&self.doc.transact()) as usize;
         if len != self.chat_len {
             changes.push(Change::Chat { from: self.chat_len.min(len) });
