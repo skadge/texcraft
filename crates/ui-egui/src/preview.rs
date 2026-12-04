@@ -180,6 +180,8 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     // Whether the pages and the zoom go on a second row: in a narrow window, or when the buttons
     // before them leave no room (longer languages).
+    // Whether Play is on the first row (else it goes beside the pages, on the second).
+    let mut play_placed = false;
     let second_row = ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.frame);
         // In the PDF's own window, the toolbar is its title bar: its empty space moves the window.
@@ -265,6 +267,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let room = widgets::room_before_right(ui, key);
         ui.allocate_ui_with_layout(vec2(room, ui.available_height()), Layout::left_to_right(Align::Center), |ui| {
             ui.set_width(room);
+            // With the pages on a row of their own, Play goes beside them when it fits better there.
+            let below = (app.view.narrow || !fits) && !app.view.logs && app.pdf.has_pdf();
+            if !below || play_fits(app, ui, room) {
+                play_placed = play_in(app, ui, room, !below);
+            }
             show_progress(ui);
         });
         widgets::right_aligned(ui, key, |ui| {
@@ -291,8 +298,83 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.add_space(t.unit * 2.0);
             page_tools(app, ui);
+            let room = ui.available_width() - 2.0 * t.unit;
+            if !play_placed {
+                play_in(app, ui, room, true);
+            }
         });
     }
+}
+
+/// Play and Play from Here, centred in the room the toolbar leaves, for a presentation whose PDF
+/// is shown (issue #70): the presentation from its first slide, or from the slide in view. With
+/// less room, one Play button whose menu has both; with less still, Play alone, as an icon.
+/// `icon_ok`: as an icon when nothing else fits. Whether it was shown.
+fn play_in(app: &mut App, ui: &mut egui::Ui, room: f32, icon_ok: bool) -> bool {
+    if app.view.logs || !app.pdf.has_pdf() || !app.session.is_presentation() {
+        return false;
+    }
+    let t = app.tokens;
+    let (play, here) = (tl!("Play"), tl!("Play from Here"));
+    let text_w = |text: &str, font: egui::FontId| ui.painter().layout_no_wrap(text.to_owned(), font, t.text).size().x;
+    let both = widgets::framed_button_width(&t, text_w(play, t.body()), true)
+        + widgets::framed_button_width(&t, text_w(here, t.body()), true)
+        + t.unit * 2.0;
+    let split = 8.0 * t.unit + t.icon_size + text_w(play, t.strong()) + 7.0 * t.unit;
+    let icon = t.icon_size + 4.0 * t.unit;
+    let name = |label: &str, cmd: &str| app.keys.shortcut_text(cmd).map_or_else(|| label.to_owned(), |k| format!("{label} ({k})"));
+    let (start_name, here_name) =
+        (name(tl!("Play from the first slide"), "view.present_start"), name(tl!("Play from the slide in view"), "view.present"));
+    let margin = 2.0 * t.unit;
+    let mut run = None;
+    if room >= both + 2.0 * margin {
+        ui.add_space((room - both) / 2.0);
+        if widgets::framed_button(ui, &t, Some("play"), play, &start_name, true).clicked() {
+            run = Some("view.present_start");
+        }
+        ui.add_space(t.unit * 2.0);
+        if widgets::framed_button(ui, &t, Some("play"), here, &here_name, true).clicked() {
+            run = Some("view.present");
+        }
+    } else if room >= split + 2.0 * margin {
+        ui.add_space((room - split) / 2.0);
+        let (main, menu) = widgets::primary_split(ui, &t, "play", play, &start_name, false, widgets::Tone::Neutral);
+        if main.clicked() {
+            run = Some("view.present_start");
+        }
+        let _ = main.on_hover_text(&start_name);
+        widgets::keyboard_menu(ui, &menu);
+        egui::Popup::menu(&menu).show(|ui| {
+            for (label, cmd) in [(tl!("Play from the First Slide"), "view.present_start"), (tl!("Play from Here"), "view.present")] {
+                let mut b = egui::Button::new(label);
+                if let Some(k) = app.keys.shortcut_text(cmd) {
+                    b = b.shortcut_text(k);
+                }
+                if ui.add(b).clicked() {
+                    ui.close();
+                    run = Some(cmd);
+                }
+            }
+        });
+    } else if icon_ok && room >= icon + margin {
+        ui.add_space((room - icon) / 2.0);
+        if widgets::icon_button(ui, &t, "play", &start_name, true).clicked() {
+            run = Some("view.present_start");
+        }
+    } else {
+        return false;
+    }
+    if let Some(cmd) = run {
+        ui_cmd::run(app, cmd);
+    }
+    true
+}
+
+/// Whether the labelled Play control fits in `room` ([`play_in`] without its icon form).
+fn play_fits(app: &App, ui: &egui::Ui, room: f32) -> bool {
+    let t = app.tokens;
+    let w = ui.painter().layout_no_wrap(tl!("Play").to_owned(), t.strong(), t.text).size().x;
+    room >= 8.0 * t.unit + t.icon_size + w + 7.0 * t.unit + 4.0 * t.unit
 }
 
 /// The button that opens the PDF in its own window, or puts it back. The browser cannot open a
