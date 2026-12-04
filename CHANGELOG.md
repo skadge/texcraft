@@ -5,6 +5,42 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.33.0 (2026-12-04)
+
+### Presentations
+
+- The PDF of a presentation has Play (from the first slide, Shift+F5) and Play from Here (from the
+  slide in view, F5) in its toolbar (GitHub #70). Presenter view on a second monitor will come
+  later (GitHub #76).
+- The PDF shows each slide once, at its last step, with a "3 steps" badge that unfolds its steps
+  in place. Previous and Next Page skip folded steps, and presenting still plays every step
+  (GitHub #71). Steps are not folded when the slides are in other files (`\input`).
+- A slide set in a group with its own settings
+  (`{\setbeamertemplate{background}{…} \begin{frame}…\end{frame}}`) is now a slide card like the
+  others. Its settings are folded under its handle (GitHub #72).
+- The slide overview has an eye on each tile that hides a slide, or shows it again, in one click.
+  A hidden slide is crossed with faint stripes (GitHub #74).
+- The slide overview zooms with the text: Ctrl with the wheel, or the text size commands
+  (GitHub #75).
+
+### Git
+
+- On the desktop, a project whose remote is an SSH address is pulled and pushed with git's own
+  command line, using your SSH keys and agent, and no token is asked for. For an HTTPS remote, the
+  credentials git already keeps are used before a token is asked for (GitHub #73). This needs git
+  installed. Clone and Link to a Repository still go over HTTPS.
+
+### Fixes
+
+- Slides after a code sample showing `\end{document}` were lost. Some markup between slides also
+  lost slides or added false ones: a definition holding `\begin{frame}`, a group of settings around
+  several slides, and a slide turned off by `\iffalse`. All slides are now kept (GitHub #67).
+- In the Formatted view, a space typed right after a command's argument (`\code{lualatex}|and`)
+  now shows: it goes after the brace instead of inside it (GitHub #68).
+- A build that makes pages without end (beamer looping on a typo) is stopped, with an error that
+  says where and why, instead of filling the memory (GitHub #69). Browser builds are not watched
+  yet.
+
 ## 0.32.1 (2026-12-02)
 
 ### Fixes

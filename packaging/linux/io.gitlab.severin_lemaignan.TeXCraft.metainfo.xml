@@ -41,6 +41,19 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.33.0" date="2026-12-04" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.33.0</url>
+      <description>
+        <p>Playing presentations, slide steps folded, sync over SSH.</p>
+        <ul>
+          <li>Play and Play from Here in a presentation's PDF toolbar</li>
+          <li>A slide's overlay steps fold under its last page, with a badge to unfold them</li>
+          <li>Projects with an SSH remote sync with your SSH keys, no token needed</li>
+          <li>Slides set in a group with their settings, and slides after code samples, are kept</li>
+          <li>A build that makes pages without end is stopped</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.32.1" date="2026-12-02" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.32.1</url>
       <description>
