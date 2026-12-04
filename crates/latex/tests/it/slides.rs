@@ -318,3 +318,26 @@ fn an_end_of_document_in_a_code_sample_does_not_end_the_slides() {
     let after = format!("{text}\\begin{{frame}}{{Gone}}\nX.\n\\end{{frame}}\n");
     assert_eq!(frames(&after), frames(&text));
 }
+
+#[test]
+fn a_frame_in_a_group_with_its_settings_is_a_slide_that_hides_and_moves_with_them() {
+    let group = "{\n\\setbeamertemplate{background}{%\n  \\includegraphics{hero.png}%\n}\n\\begin{frame}{Hero}\nH.\n\\end{frame}\n}\n\n";
+    let text = TALK.replacen("\\section{End}", &format!("{group}\\section{{End}}"), 1);
+    let units = slides::units(&text);
+    let frames = || units.iter().filter(|u| u.frame);
+    assert_eq!(frames().count(), 4);
+    let hero = frames().find(|u| text[u.range.clone()].contains("{Hero}")).map(|u| u.range.start).unwrap_or(0);
+    assert!(text[hero..].starts_with("{\n\\setbeamertemplate"), "the slide is not the whole group");
+    // Its title is typed in its title, and hiding it marks its frame.
+    let slot = slides::title_slot(&text, hero).unwrap_or(0);
+    assert!(text[slot..].starts_with("Hero}"));
+    let hidden = apply(&text, &slides::hide_frame(&text, hero, true).map(|p| p.changes).unwrap_or_default());
+    assert!(hidden.contains("\\begin{frame}<0>{Hero}"), "{hidden}");
+    assert!(slides::units(&hidden).iter().any(|u| u.hidden));
+    // Moved up, its settings and its group go with it.
+    let placed = slides::move_frame(&text, hero, Target::Up);
+    let up = apply(&text, &placed.as_ref().map(|p| p.changes.clone()).unwrap_or_default());
+    assert!(placed.is_ok_and(|p| up[p.start..].starts_with("{\n\\setbeamertemplate")), "the start given is not the group's");
+    assert_eq!(order(&up), ["Start", "One", "Hero", "Two", "End", "Three"]);
+    assert!(up.contains(&group.trim_end().to_owned()), "{up}");
+}

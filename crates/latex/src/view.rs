@@ -593,6 +593,30 @@ fn build_with(text: &str, tree: &[Node], declared: &[TheoremKind]) -> Vec<Block>
     blocks
 }
 
+/// The frame of `n` when `n` is a closed group holding nothing but commands (beamer's settings for
+/// it, with their arguments), comments and white space before one closed `frame` environment, and
+/// white space or comments after it.
+pub fn grouped_frame<'n>(text: &str, n: &'n Node) -> Option<&'n Node> {
+    let Kind::Group { body, closed: true } = &n.kind else { return None };
+    let blank = |m: &Node| match m.kind {
+        Kind::Comment | Kind::ParBreak => true,
+        Kind::Text => text.get(m.range.clone()).is_some_and(|t| t.trim().is_empty()),
+        _ => false,
+    };
+    // A setting: a command, with the groups and the options in brackets of the commands the parser
+    // gives no arguments (`\setbeamertemplate{footline}[frame number]`).
+    let setting = |m: &Node| match m.kind {
+        Kind::Command { .. } | Kind::Group { .. } => true,
+        Kind::Text => text.get(m.range.clone()).is_some_and(|t| t.trim_start().starts_with('[')),
+        _ => false,
+    };
+    let at = body.iter().position(|m| !blank(m) && !setting(m))?;
+    let frame = body.get(at)?;
+    let Kind::Environment { name, end: Some(_), .. } = &frame.kind else { return None };
+    let settings = body.get(..at)?.iter().any(|m| matches!(m.kind, Kind::Command { .. }));
+    (name == "frame" && settings && body.get(at + 1..)?.iter().all(blank)).then_some(frame)
+}
+
 struct View<'a> {
     text: &'a str,
     /// The arguments of the commands of [`TITLE_PARTS`]: the last one of each, and of `\author`
@@ -1177,6 +1201,11 @@ impl<'a> View<'a> {
     /// The block a node makes, if it is one.
     fn block(&self, n: &Node, style: Style) -> Option<Block> {
         let range = n.range.clone();
+        // A frame in a group with the settings it is set with (`{\setbeamertemplate{background}{…}
+        // \begin{frame}…\end{frame}}`): the frame, standing for the whole group (issue #72).
+        if let Some(frame) = grouped_frame(self.text, n) {
+            return self.block(frame, style).map(|b| Block { range, ..b });
+        }
         let kind = match &n.kind {
             Kind::Command { name, star, args } => {
                 if name == "maketitle" || name == "titlepage" {

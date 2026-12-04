@@ -92,10 +92,37 @@ pub fn units_of(text: &str, blocks: &[Block]) -> Vec<Unit> {
     out
 }
 
-/// Whether `b` is a closed `frame` environment.
+/// Whether `b` is a closed `frame` environment, alone or in a group with its settings
+/// ([`view::grouped_frame`]).
 fn is_frame(text: &str, b: &Block) -> bool {
-    let src = text.get(b.range.clone()).unwrap_or_default();
+    let src = text.get(frame_begin(text, b.range.start)..b.range.end).unwrap_or_default();
+    let src = if text.get(b.range.clone()).is_some_and(|s| s.starts_with('{')) { src.trim_end().strip_suffix('}').unwrap_or_default() } else { src };
     src.starts_with("\\begin{frame}") && src.trim_end().ends_with("\\end{frame}")
+}
+
+/// The `\begin{frame}` of the frame whose source starts at `start`: there, or for a frame in a
+/// group with its settings (which starts at the group's `{`), after the settings.
+pub fn frame_begin(text: &str, start: usize) -> usize {
+    if !text.get(start..).is_some_and(|s| s.starts_with('{')) {
+        return start;
+    }
+    let tree = crate::tree::parse(text);
+    fn find(nodes: &[crate::tree::Node], text: &str, start: usize) -> Option<usize> {
+        for n in nodes {
+            if n.range.start == start {
+                return view::grouped_frame(text, n).map(|f| f.range.start);
+            }
+            if n.range.start < start && start < n.range.end {
+                let inner = match &n.kind {
+                    crate::tree::Kind::Group { body, .. } | crate::tree::Kind::Environment { body, .. } => body.as_slice(),
+                    _ => return None,
+                };
+                return find(inner, text, start);
+            }
+        }
+        None
+    }
+    find(&tree, text, start).unwrap_or(start)
 }
 
 /// The start of the line holding byte `at`.
@@ -301,6 +328,7 @@ fn body_start(text: &str) -> usize {
 /// Inside the braces of the title of the frame whose source starts at `start`
 /// (`\begin{frame}<…>[…]{…}`), where its title is typed.
 pub fn title_slot(text: &str, start: usize) -> Option<usize> {
+    let start = frame_begin(text, start);
     let head = "\\begin{frame}";
     let rest = text.get(start..)?.strip_prefix(head)?;
     let mut i = 0;
@@ -319,6 +347,7 @@ pub fn title_slot(text: &str, start: usize) -> Option<usize> {
 /// The overlay specification right after the `\begin{frame}` starting at `start` (`<2->`): its
 /// range, `<` and `>` included, and what is between them.
 fn overlay_spec(text: &str, start: usize) -> Option<(Range<usize>, &str)> {
+    let start = frame_begin(text, start);
     let head = start + "\\begin{frame}".len();
     let rest = text.get(start..)?.strip_prefix("\\begin{frame}")?;
     let lead = rest.len() - rest.trim_start_matches([' ', '\t']).len();
@@ -368,7 +397,7 @@ pub fn hide_frame(text: &str, at: usize, on: bool) -> Result<Placed, HideRefusal
         (true, Some((_, s))) if s.trim() == "0" => Vec::new(),
         (true, Some((_, s))) => return Err(HideRefusal::HasSpec(s.to_owned())),
         (true, None) => {
-            let head = start + "\\begin{frame}".len();
+            let head = frame_begin(text, start) + "\\begin{frame}".len();
             vec![Change { range: head..head, text: "<0>".to_owned() }]
         }
         (false, Some((r, s))) if s.trim() == "0" => vec![Change { range: r, text: String::new() }],
