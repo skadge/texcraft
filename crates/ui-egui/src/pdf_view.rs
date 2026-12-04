@@ -370,8 +370,13 @@ impl PdfView {
 
     /// Starts presenting from the first page in view.
     pub fn present(&mut self) {
+        self.present_from(self.page);
+    }
+
+    /// Starts presenting from page `page` (from 0).
+    pub fn present_from(&mut self, page: usize) {
         if self.doc.is_some() {
-            self.presenting = Some(self.page);
+            self.presenting = Some(page.min(self.sizes.len().saturating_sub(1)));
             self.presenting_since = None;
         }
     }

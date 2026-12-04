@@ -325,3 +325,43 @@ fn the_page_layout_menu_has_a_tick_box_and_a_choice_of_two() {
         "the menu says where the PDF is"
     );
 }
+
+#[test]
+fn a_presentations_pdf_has_play_buttons_from_the_start_and_from_the_slide_in_view() {
+    // Issue #70. An article's PDF has none.
+    let mut harness = built();
+    assert!(harness.query_by_label_contains("Play from").is_none(), "an article's PDF has Play buttons");
+    let mut s = Session::with_backend(Box::new(Sample));
+    assert!(
+        s.execute(
+            "file.write",
+            &json!({"path": "main.tex", "text": "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}A\\end{frame}\n\\end{document}\n"})
+        )
+        .is_ok()
+    );
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    ui_cmd::run(harness.state_mut(), "build.compile");
+    for _ in 0..400 {
+        harness.step();
+        if harness.query_by_label_contains("1 / 2").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    settle(&mut harness);
+    // From the slide in view: the second.
+    harness.get_by_label("Next Page").click();
+    settle(&mut harness);
+    // The PDF beside the text leaves room for one Play button, whose menu has both.
+    harness.get_by_label("Play options").click();
+    settle(&mut harness);
+    harness.get_by_label_contains("Play from Here").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 2 of 2").is_some(), "Play from Here did not start at the page in view");
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+    harness.get_by_label_contains("Play from the first slide").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 1 of 2").is_some(), "Play did not start at the first page");
+}

@@ -172,6 +172,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
     ui("view.zoom", "Zoom To", "View", None),
     ui("view.present", "Present the PDF", "View", Some("F5")),
+    ui("view.present_start", "Present from the Start", "View", Some("Shift+F5")),
     // In presentation mode the arrows, Space, Page Up and Page Down, and Escape run these.
     ui("view.present.next", "Next Page", "View", None),
     ui("view.present.previous", "Previous Page", "View", None),
@@ -549,6 +550,19 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
+/// Presentation mode from the slide in view, or from the first (`view.present_start`).
+fn present(app: &mut App, id: &str) {
+    crate::preview::sync(app);
+    if id == "view.present_start" {
+        app.pdf.present_from(0);
+    } else {
+        app.pdf.present();
+    }
+    if app.pdf.presenting().is_none() {
+        app.view.status = Some((tl!("There is no PDF to present yet: compile the project first.").to_owned(), true));
+    }
+}
+
 fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
     match id {
         "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
@@ -632,13 +646,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.text_default" => app.set_text_size(crate::prefs::TEXT_SIZE_DEFAULT),
         "view.zoom_in" => app.pdf.zoom_by(1.25),
         "view.zoom_out" => app.pdf.zoom_by(0.8),
-        "view.present" => {
-            crate::preview::sync(app);
-            app.pdf.present();
-            if app.pdf.presenting().is_none() {
-                app.view.status = Some((tl!("There is no PDF to present yet: compile the project first.").to_owned(), true));
-            }
-        }
+        "view.present" | "view.present_start" => present(app, id),
         "view.present.next" => app.pdf.present_step(1),
         "view.present.previous" => app.pdf.present_step(-1),
         "view.present.end" => app.pdf.present_end(),
