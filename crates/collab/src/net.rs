@@ -10,18 +10,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::link::{Event, Transport};
 use crate::wire::Msg;
 
 /// The longest line taken (a snapshot with figures in it can be large).
 const MAX_LINE: usize = 64 << 20;
-
-/// What the link reports.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Event {
-    Message(Msg),
-    /// The connection to the host is lost (guests only).
-    Lost(String),
-}
 
 /// Called whenever something arrives, so a window that sleeps wakes up to show it.
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -107,13 +100,20 @@ impl Link {
         Ok(Self { inbox, hub, stop: Arc::new(AtomicBool::new(false)), host: None })
     }
 
+    /// How many copies are connected to this one.
+    pub fn connections(&self) -> usize {
+        self.hub.lock().map(|h| h.conns.len()).unwrap_or(0)
+    }
+}
+
+impl Transport for Link {
     /// The port this copy listens on, when it is the host.
-    pub fn port(&self) -> Option<u16> {
+    fn port(&self) -> Option<u16> {
         self.host.map(|a| a.port())
     }
 
     /// Sends `msg` to every other copy.
-    pub fn send(&self, msg: &Msg) {
+    fn send(&self, msg: &Msg) {
         let line = msg.to_line();
         if let Ok(hub) = self.hub.lock() {
             for c in &hub.conns {
@@ -123,13 +123,8 @@ impl Link {
     }
 
     /// The next thing that arrived, if any.
-    pub fn try_recv(&self) -> Option<Event> {
+    fn try_recv(&self) -> Option<Event> {
         self.inbox.try_recv().ok()
-    }
-
-    /// How many copies are connected to this one.
-    pub fn connections(&self) -> usize {
-        self.hub.lock().map(|h| h.conns.len()).unwrap_or(0)
     }
 }
 
