@@ -760,6 +760,13 @@ fn type_text(app: &mut App, f: &Frame<'_>, s: &str) {
         if before.is_none_or(|c| c.is_whitespace()) || chars.get(h.at).is_some_and(|c| *c == ' ') {
             return;
         }
+        // At the end of an argument, before text: after its brace, where it shows.
+        let at = insertion(app, f);
+        let to = edit::space_point(f.text, at);
+        if to != at && pending_styles(app).is_empty() {
+            commit(app, f, &[Change { range: to..to, text: " ".to_owned() }], (to + 1, to + 1), EditKind::Typing { at: f.now });
+            return;
+        }
     }
     if takes_structure(app, f) {
         // Whole list items go first; the text comes on the view without them.

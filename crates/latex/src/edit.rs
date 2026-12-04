@@ -778,6 +778,16 @@ pub fn typing_point(text: &str, at: usize) -> usize {
     out_of_comment(text, found.or_else(|| into_arguments(text, at)).unwrap_or_else(|| past_leading_space(text, at)))
 }
 
+/// Where a space typed at source offset `at` goes: after the closing braces `at` is right before
+/// when text follows them (`\code{lualatex|}and`: `\code{lualatex} and`), as the view does not
+/// show a space at the end of an argument or a group (issue #68); else `at`.
+pub fn space_point(text: &str, at: usize) -> usize {
+    let Some(rest) = text.get(at..) else { return at };
+    let braces = rest.len() - rest.trim_start_matches('}').len();
+    let after = &rest[braces..];
+    if braces > 0 && after.starts_with(|c: char| !c.is_whitespace() && c != '%') { at + braces } else { at }
+}
+
 /// At the start of a line, before the spaces and comment lines a paragraph starts with (which
 /// show nothing): after them, where its text starts. Text typed before them would be joined to
 /// the paragraph's first word by a space (the line's end) it does not show.

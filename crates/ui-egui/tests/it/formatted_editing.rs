@@ -501,3 +501,22 @@ fn typing_over_everything_selected_keeps_the_keyboard_in_the_text() {
     let focused = h.query_by_label("main.tex formatted").is_some_and(|n| n.is_focused());
     assert!(focused, "the keyboard went to {holder:?}: {:?}", text(&mut h));
 }
+
+#[test]
+fn a_space_typed_at_the_end_of_an_argument_before_text_shows() {
+    // `\code{lualatex}and`: before "and", the caret is at the argument's end, where a space shows
+    // nothing (issue #68).
+    let doc = "\\documentclass{beamer}\n\\newcommand\\code[1]{{\\ttfamily#1}}\n\\begin{document}\n\\begin{frame}{T}\nWith \\code{lualatex}and more.\n\\end{frame}\n\\end{document}\n";
+    let mut h = formatted(doc);
+    key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowDown);
+    key(&mut h, egui::Modifiers::NONE, egui::Key::End);
+    keys(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft, "and more.".len());
+    h.event(egui::Event::Text(" ".into()));
+    h.run();
+    assert!(text(&mut h).contains("\\code{lualatex} and more."), "{}", text(&mut h));
+    assert!(line_texts(&h).iter().any(|l| l.contains("lualatex and")), "{:?}", line_texts(&h));
+    // The caret is after the space: the next letter goes before "and".
+    h.event(egui::Event::Text("x".into()));
+    h.run();
+    assert!(text(&mut h).contains("\\code{lualatex} xand more."), "{}", text(&mut h));
+}
