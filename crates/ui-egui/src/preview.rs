@@ -122,7 +122,49 @@ pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
 
 /// Shows the PDF to show: the running build's draft, or the last build's.
 pub(crate) fn sync(app: &mut App) {
-    app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf()));
+    let draft = app.view.draft.is_some();
+    if app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) && !draft {
+        let steps = slide_steps(app);
+        app.pdf.set_steps(steps);
+    }
+}
+
+/// The pages of each slide of the presentation built (issue #71), by SyncTeX: from the page a
+/// slide starts on to the page the next part of the document (a slide, a section) starts on.
+/// None for an article, a presentation whose slides are in other files, or when SyncTeX does not
+/// place the parts in the document's order.
+fn slide_steps(app: &App) -> Vec<std::ops::Range<usize>> {
+    if !app.session.is_presentation() {
+        return Vec::new();
+    }
+    let project = app.session.project();
+    let Some(main) = project.main().cloned() else { return Vec::new() };
+    let Ok(text) = project.text(&main) else { return Vec::new() };
+    let body = text.split_once("\\begin{document}").map_or("", |(_, b)| b);
+    if ["\\input", "\\include", "\\subfile", "\\import"].iter().any(|c| body.contains(c)) {
+        return Vec::new();
+    }
+    let line = |at: usize| text.get(..at).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
+    let mut starts: Vec<(usize, bool)> = Vec::new();
+    for u in texcraft_latex::slides::units(text).iter().filter(|u| !u.hidden) {
+        let (first, last) = (line(u.range.start), line(u.range.end));
+        let Some(page) = (first..=last.min(first + 6)).find_map(|l| app.session.locate(&main, l).first().map(|r| r.page as usize)) else {
+            continue;
+        };
+        if starts.last().is_some_and(|(p, _)| *p > page) {
+            return Vec::new();
+        }
+        starts.push((page, u.frame));
+    }
+    let count = app.pdf.page_count();
+    let mut steps = Vec::new();
+    for (k, (page, frame)) in starts.iter().enumerate() {
+        let end = starts.get(k + 1).map_or(count, |(p, _)| *p);
+        if *frame && end > page + 1 {
+            steps.push(*page..end);
+        }
+    }
+    steps
 }
 
 /// Presentation mode: the page presented takes the whole window. The arrows, Space, Enter,
@@ -397,12 +439,14 @@ fn page_tools(app: &mut App, ui: &mut egui::Ui) {
     layout_menu(app, ui);
     ui.add_space(t.unit * 2.0);
     let (page, count) = (app.pdf.page, app.pdf.page_count());
-    if widgets::icon_button(ui, &t, "chevron-left", tl!("Previous Page"), page > 0).clicked() {
-        app.pdf.go_to_page(page.saturating_sub(1));
+    // A slide's folded steps are skipped.
+    let (previous, next) = (app.pdf.neighbour(-1), app.pdf.neighbour(1));
+    if widgets::icon_button(ui, &t, "chevron-left", tl!("Previous Page"), previous != page).clicked() {
+        app.pdf.go_to_page(previous);
     }
     ui.label(RichText::new(format!("{} / {count}", page + 1)).font(t.small()).color(t.text_muted));
-    if widgets::icon_button(ui, &t, "chevron-right", tl!("Next Page"), page + 1 < count).clicked() {
-        app.pdf.go_to_page(page + 1);
+    if widgets::icon_button(ui, &t, "chevron-right", tl!("Next Page"), next != page).clicked() {
+        app.pdf.go_to_page(next);
     }
     ui.add_space(t.unit * 2.0);
     if widgets::icon_button(ui, &t, "zoom-out", tl!("Zoom Out"), true).clicked() {

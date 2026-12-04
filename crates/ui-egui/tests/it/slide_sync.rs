@@ -24,7 +24,7 @@ const HEIGHT: f32 = 273.0;
 
 /// A PDF of `pages` pages of `WIDTH` × `HEIGHT` points (written here, for these tests), each with
 /// "Slide n" in Helvetica at (36, 200).
-fn pdf(pages: usize) -> Vec<u8> {
+pub(crate) fn pdf(pages: usize) -> Vec<u8> {
     let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         format!(
@@ -54,7 +54,7 @@ fn pdf(pages: usize) -> Vec<u8> {
 }
 
 /// SyncTeX data putting lines 3n+3 and 3n+4 (a frame's `\begin` and its text) on page n+1.
-fn synctex(pages: usize) -> String {
+pub(crate) fn synctex(pages: usize) -> String {
     let mut s =
         "SyncTeX Version:1\nInput:1:/tmp/texcraft-build/src/./main.tex\nOutput:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:0\nContent:\n"
             .to_owned();

@@ -274,6 +274,11 @@ pub(crate) struct PdfView {
     panning: bool,
     /// When the presentation started (egui time), once drawn.
     presenting_since: Option<f64>,
+    /// The pages of each slide of a presentation that has several (its overlays' steps, issue
+    /// #71): the pane shows its last page only, with a badge that unfolds the others.
+    steps: Vec<std::ops::Range<usize>>,
+    /// The first pages of the slides whose steps are unfolded.
+    unfolded: std::collections::HashSet<usize>,
 }
 
 /// A link to outside the document, clicked.
@@ -320,6 +325,8 @@ impl Default for PdfView {
             copied: None,
             presenting: None,
             presenting_since: None,
+            steps: Vec::new(),
+            unfolded: std::collections::HashSet::new(),
             offset: egui::Vec2::ZERO,
             panning: false,
         }
@@ -327,17 +334,18 @@ impl Default for PdfView {
 }
 
 impl PdfView {
-    /// Opens `pdf` if it is not the one shown.
-    pub fn sync(&mut self, pdf: Option<&Arc<Vec<u8>>>) {
+    /// Opens `pdf` if it is not the one shown; whether it did.
+    pub fn sync(&mut self, pdf: Option<&Arc<Vec<u8>>>) -> bool {
         let same = match (pdf, &self.source) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (None, None) => true,
             _ => false,
         };
         if same {
-            return;
+            return false;
         }
         self.source = pdf.cloned();
+        self.steps.clear();
         // The pages drawn stay on screen until the new PDF's are drawn.
         self.generation += 1;
         self.pages.pending.clear();
@@ -365,6 +373,48 @@ impl PdfView {
         self.page = self.page.min(self.sizes.len().saturating_sub(1));
         if let Some(p) = &mut self.presenting {
             *p = (*p).min(self.sizes.len().saturating_sub(1));
+        }
+        true
+    }
+
+    /// The pages of each slide with several (from 0), as the document says them: a slide's steps
+    /// show folded, under its last page. Pages outside the PDF are left out.
+    pub fn set_steps(&mut self, steps: Vec<std::ops::Range<usize>>) {
+        let count = self.sizes.len();
+        self.steps = steps.into_iter().filter(|r| r.len() > 1 && r.end <= count).collect();
+        let starts: Vec<usize> = self.steps.iter().map(|r| r.start).collect();
+        self.unfolded.retain(|s| starts.contains(s));
+        self.page = self.shown_page(self.page);
+    }
+
+    /// The slide with several pages that `page` is one of, and whether its steps are folded.
+    fn steps_of(&self, page: usize) -> Option<(&std::ops::Range<usize>, bool)> {
+        self.steps.iter().find(|r| r.contains(&page)).map(|r| (r, !self.unfolded.contains(&r.start)))
+    }
+
+    /// Whether the pane shows page `page`: not a step folded under its slide's last page.
+    fn is_shown(&self, page: usize) -> bool {
+        self.steps_of(page).is_none_or(|(r, folded)| !folded || page + 1 == r.end)
+    }
+
+    /// The page the pane shows for page `page`: itself, or the last page of its folded slide.
+    pub fn shown_page(&self, page: usize) -> usize {
+        match self.steps_of(page) {
+            Some((r, true)) => r.end - 1,
+            _ => page,
+        }
+    }
+
+    /// The page shown before (`by` < 0) or after the current one, skipping folded steps; the
+    /// current one at either end.
+    pub fn neighbour(&self, by: isize) -> usize {
+        let mut page = self.page;
+        loop {
+            let Some(next) = page.checked_add_signed(by.signum()).filter(|p| *p < self.sizes.len()) else { return self.page };
+            page = next;
+            if by == 0 || self.is_shown(page) {
+                return page;
+            }
         }
     }
 
@@ -516,7 +566,7 @@ impl PdfView {
     /// Scrolls to `page` and makes it the current one.
     pub fn go_to_page(&mut self, page: usize) {
         if !self.sizes.is_empty() {
-            let page = page.min(self.sizes.len() - 1);
+            let page = self.shown_page(page.min(self.sizes.len() - 1));
             self.scroll_to = Some(page);
             self.page = page;
             self.chosen = true;
@@ -529,6 +579,7 @@ impl PdfView {
         if page >= self.sizes.len() {
             return;
         }
+        let page = self.shown_page(page);
         if !self.in_view.contains(&page) {
             self.scroll_to = Some(page);
         }
@@ -610,13 +661,14 @@ impl PdfView {
         let zoom = self.zoom;
         self.columns = columns(rect.width(), widest * zoom, self.fit == Fit::Width, self.two_pages, self.sizes.len());
         let pixels = ui.ctx().pixels_per_point() * zoom;
-        let (places, total) = layout(&self.sizes, zoom, self.columns, rect.width());
+        let shown: Vec<bool> = (0..self.sizes.len()).map(|i| self.is_shown(i)).collect();
+        let (places, total) = layout(&self.sizes, &shown, zoom, self.columns, rect.width());
         let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
         if let Some(p) = anchor
             && (zoom - before.0).abs() > f32::EPSILON
         {
             let at = p - rect.min;
-            let (old, _) = layout(&self.sizes, before.0, before.1, rect.width());
+            let (old, _) = layout(&self.sizes, &shown, before.0, before.1, rect.width());
             let content = (self.offset + at).to_pos2();
             // The point under the pointer, in the page's points, stays under it.
             let page = old.iter().position(|r| r.contains(content)).or_else(|| old.iter().rposition(|r| r.top() <= content.y)).unwrap_or(0);
@@ -647,16 +699,16 @@ impl PdfView {
             let area = area.vertical_scroll_offset(y.max(0.0));
             if wide { area.horizontal_scroll_offset((place.left() - PAGE_GAP).max(0.0)) } else { area }
         };
-        if let Some(page) = self.scroll_to.take() {
+        if let Some(page) = self.scroll_to.take().map(|p| self.shown_page(p)) {
             let top = places.get(page).map_or(0.0, |r| r.top());
             area = go(area, page, top - PAGE_GAP);
         }
         // A place shown from the source: a third of the way down the pane.
-        if let Some((page, y)) = self.reveal.take() {
+        if let Some((page, y)) = self.reveal.take().map(|(p, y)| (self.shown_page(p), y)) {
             let top = places.get(page).map_or(0.0, |r| r.top());
             area = go(area, page, top + y * zoom - rect.height() / 3.0);
         }
-        if let Some((page, y)) = self.jump.take() {
+        if let Some((page, y)) = self.jump.take().map(|(p, y)| (self.shown_page(p), y)) {
             let top = places.get(page).map_or(0.0, |r| r.top());
             area = go(area, page, top + y * zoom - PAGE_GAP);
         }
@@ -673,6 +725,7 @@ impl PdfView {
         let mut clicked = None;
         let mut picked = None;
         let mut follow = None;
+        let mut toggled = None;
         let shadow = egui::Shadow { offset: [0, 2], blur: 10, spread: 0, color: t.shadow };
         let count = self.sizes.len();
         area.show_viewport(ui, |ui, viewport| {
@@ -725,6 +778,9 @@ impl PdfView {
                     clicked = Some((i, (p.x - page.left()) / zoom, (p.y - page.top()) / zoom));
                 }
                 self.select(ui, t, i, page, zoom, &r);
+                if let Some(start) = self.steps_badge(ui, t, i, page) {
+                    toggled = Some(start);
+                }
                 match self.page_links(ui, t, i, page, zoom) {
                     Some((point, _)) if command => clicked = Some((i, point.x, point.y)),
                     Some((_, target)) => follow = Some(target),
@@ -733,7 +789,7 @@ impl PdfView {
                 // The place shown from the source, fading.
                 if let Some((rects, since)) = &mark {
                     let fade = (1.0 - ((now - since) / MARK_SECONDS) as f32).clamp(0.0, 1.0);
-                    for m in rects.iter().filter(|m| m.page as usize == i) {
+                    for m in rects.iter().filter(|m| self.shown_page(m.page as usize) == i) {
                         let r = egui::Rect::from_min_size(page.min + egui::vec2(m.x * zoom, m.y * zoom), egui::vec2(m.width * zoom, m.height * zoom))
                             .expand(2.0);
                         ui.painter().rect_filled(r, 2.0, t.search_match.gamma_multiply(fade));
@@ -753,6 +809,11 @@ impl PdfView {
                 self.chosen = true;
             }
         });
+        if let Some(start) = toggled
+            && !self.unfolded.remove(&start)
+        {
+            self.unfolded.insert(start);
+        }
         if clicked.is_some() {
             self.clicked = clicked;
         }
@@ -765,6 +826,39 @@ impl PdfView {
         if let Some(pass) = building.and_then(|b| b.draft) {
             draft_badge(ui, t, rect, pass);
         }
+    }
+
+    /// The badge of a slide with several steps, at the top right of page `i` (`page`, on screen):
+    /// "3 steps" on its last page while they are folded, on its first while they are not. The
+    /// slide's first page when it was clicked.
+    fn steps_badge(&self, ui: &mut egui::Ui, t: &Tokens, i: usize, page: egui::Rect) -> Option<usize> {
+        let (r, folded) = self.steps_of(i)?;
+        if i != if folded { r.end - 1 } else { r.start } {
+            return None;
+        }
+        let n = r.len();
+        let text = tl!("{n} steps").replace("{n}", &n.to_string());
+        let font = t.small();
+        let galley = ui.painter().layout_no_wrap(text.clone(), font, t.text);
+        let size = egui::vec2(galley.size().x + t.icon_size + 4.0 * t.unit, galley.size().y + 2.0 * t.unit);
+        let at = egui::Rect::from_min_size(egui::pos2(page.right() - size.x - 2.0 * t.unit, page.top() + 2.0 * t.unit), size);
+        let id = ui.scope_id().with(("pdf-steps", r.start));
+        let b = ui.interact(at, id, egui::Sense::click());
+        let name = if folded {
+            tl!("{n} steps of this slide: show them").replace("{n}", &n.to_string())
+        } else {
+            tl!("{n} steps of this slide: show the last only").replace("{n}", &n.to_string())
+        };
+        b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        ui.ctx().accesskit_node_builder(b.id, |node| node.set_expanded(!folded));
+        let fill = crate::widgets::state_fill(t, &b, t.surface);
+        ui.painter().rect(at, at.height() / 2.0, fill, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
+        let icon = egui::Rect::from_min_size(at.min + egui::vec2(1.5 * t.unit, 0.0), egui::vec2(t.icon_size, at.height()));
+        crate::icons::paint(ui, icon, if folded { "chevron-down" } else { "chevron-up" }, t.icon_size - 4.0, t.text_muted);
+        ui.painter().galley(egui::pos2(icon.right() + t.unit, at.center().y - galley.size().y / 2.0), galley, t.text);
+        crate::widgets::focus_ring(ui, t, &b, at, at.height() / 2.0);
+        let b = b.on_hover_text(&name);
+        b.clicked().then_some(r.start)
     }
 
     /// The pages' miniatures, one under the other in `ui`: the page in view framed in the accent
@@ -1095,19 +1189,23 @@ fn columns(width: f32, page: f32, fit_width: bool, two_pages: bool, count: usize
 /// Where each page is at `zoom`, `columns` to a row, from the top left of the pages, in a pane
 /// `width` wide; and the size of them all. The rows are centred in the pane, each page in its
 /// column, and a row is as tall as its tallest page.
-fn layout(sizes: &[[f32; 2]], zoom: f32, columns: usize, width: f32) -> (Vec<egui::Rect>, egui::Vec2) {
+/// The pages not `shown` (steps folded under their slide's last page) have no place: an empty
+/// rectangle, in view nowhere.
+fn layout(sizes: &[[f32; 2]], shown: &[bool], zoom: f32, columns: usize, width: f32) -> (Vec<egui::Rect>, egui::Vec2) {
     let columns = columns.max(1);
     let column = sizes.iter().map(|s| s[0]).fold(0.0_f32, f32::max) * zoom;
     let row_width = columns as f32 * column + (columns as f32 - 1.0) * PAGE_GAP;
     let total_width = (row_width + 2.0 * PAGE_GAP).max(width);
     let left = (total_width - row_width) / 2.0;
-    let mut places = Vec::with_capacity(sizes.len());
+    let mut places = vec![egui::Rect::NOTHING; sizes.len()];
+    let order: Vec<usize> = (0..sizes.len()).filter(|i| shown.get(*i).copied().unwrap_or(true)).collect();
     let mut y = PAGE_GAP;
-    for row in sizes.chunks(columns) {
-        let height = row.iter().map(|s| s[1]).fold(0.0_f32, f32::max) * zoom;
-        for (c, s) in row.iter().enumerate() {
+    for row in order.chunks(columns) {
+        let height = row.iter().map(|i| sizes[*i][1]).fold(0.0_f32, f32::max) * zoom;
+        for (c, i) in row.iter().enumerate() {
+            let s = sizes[*i];
             let x = left + c as f32 * (column + PAGE_GAP) + (column - s[0] * zoom) / 2.0;
-            places.push(egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(s[0] * zoom, s[1] * zoom)));
+            places[*i] = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(s[0] * zoom, s[1] * zoom));
         }
         y += height + PAGE_GAP;
     }
