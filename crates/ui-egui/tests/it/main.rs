@@ -48,6 +48,7 @@ mod insert;
 mod keyboard_paths;
 mod languages;
 mod link;
+mod live;
 mod log_copy;
 mod menu_bar;
 mod missing_packages;
