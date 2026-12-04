@@ -23,6 +23,7 @@ impl Rng {
 const WORDS: &[&str] = &["a", "é", "\\section{", "}", " ", "\n", "naïve ", "日本", "x", "🙂"];
 
 /// A random edit of `text`, in characters.
+#[cfg(test)]
 fn random_edit(rng: &mut Rng, text: &str) -> Transaction {
     let len = text.chars().count();
     let start = rng.below(len + 1);
@@ -32,6 +33,7 @@ fn random_edit(rng: &mut Rng, text: &str) -> Transaction {
 }
 
 /// Applies `changes` to the texts a copy's editor would hold.
+#[cfg(test)]
 fn follow(editor: &mut std::collections::BTreeMap<String, String>, changes: &[Change]) {
     for c in changes {
         match c {
@@ -56,11 +58,12 @@ fn follow(editor: &mut std::collections::BTreeMap<String, String>, changes: &[Ch
 
 /// Three copies edit at once for `rounds`; `deliver` picks, from each copy's queue of updates in
 /// flight, which one arrives next (by index), and whether it arrives twice.
+#[cfg(test)]
 fn run(seed: u64, mut deliver: impl FnMut(&mut Rng, &[(usize, Vec<u8>)]) -> (usize, bool), resync: bool) {
     let mut rng = Rng(seed);
     let mut first = Shared::new(1);
     let start = first.put_text("main.tex", "\\documentclass{article}\nHello, world.\n");
-    let mut copies = vec![first, Shared::new(2), Shared::new(3)];
+    let mut copies = [first, Shared::new(2), Shared::new(3)];
     let mut editors: Vec<std::collections::BTreeMap<String, String>> = vec![Default::default(); 3];
     editors[0].insert("main.tex".into(), copies[0].text("main.tex").unwrap().to_owned());
     for i in 1..3 {
