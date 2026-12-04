@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use texcraft_collab::Msg;
 use texcraft_collab::net::{Event, Link};
 
+#[cfg(test)]
 fn wait_for(link: &Link, what: impl Fn(&Msg) -> bool) -> Msg {
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until {
