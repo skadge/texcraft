@@ -651,6 +651,7 @@ pub(super) fn move_slide(app: &mut crate::App, path: &texcraft_engine::project::
             }
             Refusal::AtEdge => tl!("The slide is at that end already."),
             Refusal::NoTarget => tl!("There is nothing there to move the slide next to."),
+            Refusal::Shared => tl!("This slide shares a group, and its settings, with other slides: move it in the source."),
         }
     };
     let placed = match texcraft_latex::slides::move_in(&text, &units, at, to) {

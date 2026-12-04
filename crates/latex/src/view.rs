@@ -597,6 +597,16 @@ fn build_with(text: &str, tree: &[Node], declared: &[TheoremKind]) -> Vec<Block>
 /// it, with their arguments), comments and white space before one closed `frame` environment, and
 /// white space or comments after it.
 pub fn grouped_frame<'n>(text: &str, n: &'n Node) -> Option<&'n Node> {
+    match grouped_frames(text, n)?.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    }
+}
+
+/// The frames of `n` when `n` is a closed group holding nothing but settings (as for
+/// [`grouped_frame`]) before one or more closed `frame` environments, with white space or comments
+/// between and after them: the settings apply to them all.
+pub fn grouped_frames<'n>(text: &str, n: &'n Node) -> Option<Vec<&'n Node>> {
     let Kind::Group { body, closed: true } = &n.kind else { return None };
     let blank = |m: &Node| match m.kind {
         Kind::Comment | Kind::ParBreak => true,
@@ -611,10 +621,37 @@ pub fn grouped_frame<'n>(text: &str, n: &'n Node) -> Option<&'n Node> {
         _ => false,
     };
     let at = body.iter().position(|m| !blank(m) && !setting(m))?;
-    let frame = body.get(at)?;
-    let Kind::Environment { name, end: Some(_), .. } = &frame.kind else { return None };
-    let settings = body.get(..at)?.iter().any(|m| matches!(m.kind, Kind::Command { .. }));
-    (name == "frame" && settings && body.get(at + 1..)?.iter().all(blank)).then_some(frame)
+    if !body.get(..at)?.iter().any(|m| matches!(m.kind, Kind::Command { .. })) {
+        return None;
+    }
+    let frame = |m: &Node| matches!(&m.kind, Kind::Environment { name, end: Some(_), .. } if name == "frame");
+    let rest = body.get(at..)?;
+    let frames: Vec<&Node> = rest.iter().filter(|m| frame(m)).collect();
+    (!frames.is_empty() && rest.iter().all(|m| frame(m) || blank(m))).then_some(frames)
+}
+
+/// The `\fi` that ends the `\iffalse` at `nodes[i]`, among the nodes after it (the conditionals
+/// between them counted).
+fn turned_off(nodes: &[Node], i: usize) -> Option<&Node> {
+    fn name(m: &Node) -> Option<&str> {
+        match &m.kind {
+            Kind::Command { name, .. } => Some(name.as_str()),
+            _ => None,
+        }
+    }
+    if name(nodes.get(i)?) != Some("iffalse") {
+        return None;
+    }
+    let mut depth = 0usize;
+    for m in nodes.get(i + 1..)? {
+        match name(m) {
+            Some("fi") if depth == 0 => return Some(m),
+            Some("fi") => depth -= 1,
+            Some(n) if n.starts_with("if") && !matches!(n, "ifthenelse") => depth += 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 struct View<'a> {
@@ -1165,6 +1202,28 @@ impl<'a> View<'a> {
             if n.kind == Kind::ParBreak || matches!(&n.kind, Kind::Command { name, args, .. } if name == "par" && args.is_empty()) {
                 f.flush(self.text);
                 i += 1;
+                continue;
+            }
+            // Frames in a group with the settings they share: each a frame, the first with the
+            // group's start and its settings, the last with its end.
+            if let Some(frames) = grouped_frames(self.text, n).filter(|f| f.len() > 1) {
+                f.flush(self.text);
+                let last = frames.len() - 1;
+                for (k, frame) in frames.into_iter().enumerate() {
+                    let start = if k == 0 { n.range.start } else { frame.range.start };
+                    let end = if k == last { n.range.end } else { frame.range.end };
+                    if let Some(b) = self.block(frame, f.style) {
+                        f.blocks.push(Block { range: start..end, ..b });
+                    }
+                }
+                i += 1;
+                continue;
+            }
+            // What `\iffalse` turns off, to its `\fi`: its source, set by nothing.
+            if let Some(fi) = turned_off(nodes, i) {
+                f.flush(self.text);
+                f.blocks.push(Block { kind: BlockKind::Source, range: n.range.start..fi.range.end });
+                i = nodes.iter().position(|m| std::ptr::eq(m, fi)).map_or(i + 1, |p| p + 1);
                 continue;
             }
             if let Some(block) = self.block(n, f.style) {

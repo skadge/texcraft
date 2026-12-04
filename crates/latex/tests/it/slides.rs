@@ -341,3 +341,72 @@ fn a_frame_in_a_group_with_its_settings_is_a_slide_that_hides_and_moves_with_the
     assert_eq!(order(&up), ["Start", "One", "Hero", "Two", "End", "Three"]);
     assert!(up.contains(&group.trim_end().to_owned()), "{up}");
 }
+
+/// The titles of the slides of `text`, in order ("" for an untitled one).
+fn slide_titles(text: &str) -> Vec<String> {
+    slides::units(text)
+        .iter()
+        .filter(|u| u.frame)
+        .map(|u| slides::title_slot(text, u.range.start).map_or(String::new(), |a| text[a..].split('}').next().unwrap_or_default().to_owned()))
+        .collect()
+}
+
+#[test]
+fn markup_around_frames_keeps_every_slide_and_adds_none() {
+    // Between two slides (issue #67), or in the preamble ("PRE:"): the slides after it keep their
+    // numbers; what it holds of frames is a slide only when beamer sets it.
+    let cases: &[(&str, &[&str])] = &[
+        ("\\setbeamertemplate{footline}[frame number]", &[]),
+        ("\\setbeamercolor{background canvas}{bg=black}", &[]),
+        ("\\usebackgroundtemplate{\\includegraphics[width=\\paperwidth]{bg.png}}", &[]),
+        ("\\setbeamertemplate{background}{%\n  \\begin{tikzpicture}[overlay]\\node{x};\\end{tikzpicture}%\n}", &[]),
+        ("{\n\\setbeamertemplate{background}{}\n\\begin{frame}{G}\ng\n\\end{frame}\n}", &["G"]),
+        ("\\begingroup\n\\setbeamertemplate{background}{}\n\\begin{frame}{G}\ng\n\\end{frame}\n\\endgroup", &["G"]),
+        ("{\n\\setbeamercolor{normal text}{fg=red}\n\\begin{frame}{G1}\ng\n\\end{frame}\n\\begin{frame}{G2}\ng\n\\end{frame}\n}", &["G1", "G2"]),
+        ("\\againframe<2>{alpha}", &[]),
+        ("\\note{Remember this.}", &[]),
+        ("\\appendix", &[]),
+        ("\\AtBeginSection[]{\\begin{frame}{Outline}\\tableofcontents[currentsection]\\end{frame}}", &[]),
+        ("\\mode<presentation>{\\setbeamertemplate{navigation symbols}{}}", &[]),
+        ("\\iffalse\n\\begin{frame}{Off}\nx\n\\end{frame}\n\\fi", &[]),
+        ("% \\begin{frame}{Commented}\n% \\end{frame}", &[]),
+        ("% a { brace in a comment", &[]),
+        ("% \\end{document}", &[]),
+        ("\\pause", &[]),
+        ("\\vspace{1em}", &[]),
+        ("\\input{slides/part2}", &[]),
+        ("\\begin{frame}[fragile]{Verb}\n\\verb|{|\n\\end{frame}", &["Verb"]),
+        ("\\begin{frame}[fragile]{Code}\n\\begin{lstlisting}\n\\begin{frame}\n{ \\end{frame}\n\\end{lstlisting}\n\\end{frame}", &["Code"]),
+        ("\\setbeamertemplate{headline}{\\hfill\\insertframenumber}", &[]),
+        ("\\only<presentation>{\\setbeamertemplate{background}{}}", &[]),
+        ("\\begin{frame}[label=alpha]{Labelled}\nl\n\\end{frame}", &["Labelled"]),
+        ("\\begin{frame}[plain,noframenumbering]\n\\titlepage\n\\end{frame}", &[""]),
+        ("\\begin{frame}<1-2>[t]{Spec}\na\n\\end{frame}", &["Spec"]),
+        ("\\def\\foo{\\begin{frame}}", &[]),
+        ("\\newcommand{\\mytitle}[1]{\\frametitle{#1}}", &[]),
+        ("PRE:\\def\\foo{\\begin{frame}}", &[]),
+        ("PRE:\\newenvironment{myframe}{\\begin{frame}}{\\end{frame}}", &[]),
+        ("PRE:\\newenvironment{sframe}[1]{\\begin{frame}{#1}}{\\end{frame}}", &[]),
+        ("PRE:\\AtBeginSection[]{\\begin{frame}\\tableofcontents\\end{frame}}", &[]),
+        ("PRE:\\def\\bf{\\end{frame}}", &[]),
+        ("\\def\\endit{\\end{frame}}", &[]),
+    ];
+    for (markup, inner) in cases {
+        let (pre, between) = markup.strip_prefix("PRE:").map_or(("", *markup), |p| (p, ""));
+        let text = format!(
+            "\\documentclass{{beamer}}\n{pre}\n\\begin{{document}}\n\n\\begin{{frame}}{{A}}\na\n\\end{{frame}}\n\n{between}\n\n\\begin{{frame}}{{B}}\nb\n\\end{{frame}}\n\n\\begin{{frame}}{{C}}\nc\n\\end{{frame}}\n\n\\end{{document}}\n"
+        );
+        let mut expected = vec!["A"];
+        expected.extend(inner.iter());
+        expected.extend(["B", "C"]);
+        assert_eq!(slide_titles(&text), expected, "{markup}");
+    }
+}
+
+#[test]
+fn frames_sharing_a_group_do_not_move_out_of_it() {
+    let group = "{\n\\setbeamercolor{normal text}{fg=red}\n\\begin{frame}{G1}\ng\n\\end{frame}\n\n\\begin{frame}{G2}\ng\n\\end{frame}\n}\n\n";
+    let text = TALK.replacen("\\section{End}", &format!("{group}\\section{{End}}"), 1);
+    let at = text.find("{G2}").unwrap_or(0);
+    assert_eq!(slides::move_frame(&text, at, Target::Up).err(), Some(Refusal::Shared), "a frame left its group");
+}
