@@ -1,8 +1,8 @@
 # Roadmap: review and working together
 
-> **Status:** plan, 2026-11-22. F1, R1 and R2 are done; the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
+> **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
 
-## Decisions (operator, 2026-11-22)
+## Decisions (operator, 2026-11-22 and 2026-12-04)
 
 | # | Question | Decision | What it means for the work |
 |---|---|---|---|
@@ -12,6 +12,9 @@
 | 4 | Where review data lives | In a hidden folder next to the sources, added to git. | `.texcraft/review/`, one file per thread or suggestion, committed with the project. The build ignores it. |
 | 5 | Identity | No accounts to start. | A display name and a per-person key made on first use. Accounts can be added behind the same author field later. |
 | 6 | Order | Review first; it is useful on its own, without collaboration. | Milestones R1 to R6 (review) come before L1 to L6 (live editing). Review must be complete and pleasant for one person alone, with no network at all. |
+| 7 | Offline work (2026-12-04) | Every copy keeps its shared document on disk. | L1 keeps the yrs document per project in the user's data folder; work done offline or alone merges in the CRDT. A project's document is created once and every other copy starts from it. |
+| 8 | Who may join (2026-12-04) | The git repository decides. | Inviting adds the person to the primary repository on its forge (L3). Write access is the right to edit live, read access the right to watch. The link holds no secret; the room key lives in the repository. This replaces "the link is the permission". |
+| 9 | When nobody else is online (2026-12-04) | The repository is the meeting place. | CRDT updates travel on a `texcraft-live` branch beside the sources (L2), so TeXCraft users never get a git conflict among themselves; only commits made outside TeXCraft can conflict. |
 
 ## Overview
 
@@ -24,12 +27,12 @@
 | **R4** Review that lasts | Re-anchoring after outside edits, unanchored threads, history | R1 |
 | **R5** Review for others | Export as a list and as PDF annotations; review by agents | R1–R4 |
 | **R6** Review with git | Open, commit and pull a repository; review travels with it | R4 |
-| **L1** The shared document | Live editing between two windows on one machine (tests, demo) | F1, R1, R2 |
-| **L2** Sessions | Invites, presence, others' carets, follow | L1 |
-| **L3** On one network | Live editing between machines on a local network | L2 |
-| **L4** Anywhere | Live editing over the internet, with no server of ours | L3 |
-| **L5** Live with git | A session keeps the repository: auto-commit, others' pushes merged | L4, R6 |
-| **L6** With the browser | TeXCraft's web build in sessions; sessions with retex's web editor | L4, plan phase 6 |
+| **L1** The shared document | Live editing between two windows on one machine; a copy kept on disk between runs | F1, R1, R2 |
+| **L2** The repository as the meeting place | Taking turns and working offline through one git repository, merged without conflicts | L1, R6 |
+| **L3** Invites and members | Invite by forge user name, a join link, watchers for those who may not edit | L2, C5 |
+| **L4** Sessions on one network | Live editing between machines on a local network: presence, carets, follow, one committer | L3 |
+| **L5** Anywhere | Live editing over the internet, with no server of ours | L4 |
+| **L6** With the browser | TeXCraft's web build in sessions; sessions with retex's web editor | L5, plan phase 6 |
 
 Later, outside this roadmap: cloud backends and named-people sharing (`craft-cloud`, `craft_ui::share`), one-time-key invites, notifications of mentions, and moving the traits to craft-libs.
 
@@ -231,6 +234,7 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 - **The yrs engine behind `Texts`:**
   - The project document: `files` (path to `Y.Text`; binary files as SHA-256 references), `review` (threads and suggestions as maps), `meta` (main file, shared build options, the project id).
   - The project id is a stable UUID kept in `.texcraft/project.json`, never a path (RFC-0020 constraint 5).
+- **The kept document** (design §5.4): each copy's document in the user's data folder, keyed by the project id, written after each batch of changes with an append log, loaded on open with a new client id. Files changed on disk while the project was closed are applied as external edits.
 - **The buffer bridge:** local edits (F1) become yrs edits; remote yrs updates become remote-origin buffer transactions. Live anchors switch to yrs sticky indices while a session runs, and back to marks and quotes afterwards.
 - **Per-person undo** (yrs `UndoManager` tracking the local origin).
 - **Structural changes:**
@@ -244,67 +248,90 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 - **Differential:** the same traces through loro (dev-dependency only); identical final texts.
 - **Delete while typing:** the delete wins everywhere, and the typist's text is kept locally.
 - **Replay:** a snapshot plus updates already in it gives no double apply. Reconnecting with the same identity keeps it.
+- **Kept document:** a copy closed and reopened, with a file changed on disk meanwhile, carries on with both changes; two copies that went apart and edited merge with nothing lost.
 - **Undo:** two peers type; each undo removes only one's own text.
 
-**Done when:** two TeXCraft windows on one machine edit the same project at once and always agree.
+**Done when:** two TeXCraft windows on one machine edit the same project at once and always agree, and a copy closed and reopened carries on where it was.
 
 ---
 
-## L2: Sessions
+## L2: The repository as the meeting place
+
+The asynchronous half of the walk-through (design §5.5, §5.6 steps 4 to 8), with no network but git.
+
+**Deliverables:**
+- **The live branch** `texcraft-live`: `room.json`, `members/`, `updates/<fingerprint>/<seq>.bin`, each update recording the sources' commit it corresponds to. Written through the local repository (`gitwire`, `history`) and through the forges' web APIs (`forge`), so the browser build can use it later. Its format documented with a version, beside `review-format.md`.
+- **Each person writes only their own files;** a refused push is fetched, merged (disjoint files) and retried. A person's files compacted into one update now and then.
+- **The committer:** alone, one is one's own committer; commits of the sources every 10 seconds when there are changes, with the updates beside them, pushed when online, kept locally when not.
+- **Coming back:** fetch both branches, apply unseen updates, write the merged sources, publish offline work as a merge commit (parents: both heads; tree: the merged text) with its updates, retrying on a refused push.
+- **Commits made outside TeXCraft:** commits no update points to, applied as external edits three-way against the document's last commit; conflicts shown with both versions kept (C12).
+- **Passages changed while apart** marked in the review margin after a merge.
+
+**Tests** (two copies of one project and a bare repository in a temporary folder):
+- Turns: A edits and pushes, B fetches and edits and pushes, A fetches: identical texts, no conflict.
+- Apart: A edits offline (local commits), B edits and pushes, A comes back: the merge commit has both heads as parents, its tree equals the merged document, and nobody's text is lost. Both pushing at once: one is refused, retries, and both end identical.
+- A commit made with plain git between them appears in both copies; one that conflicts with a TeXCraft edit shows the conflict view.
+- Applying the live branch twice, or after a compaction, changes nothing.
+
+**Done when:** two copies that take turns through one repository, each also editing offline, always merge without a conflict and lose nothing.
+
+---
+
+## L3: Invites and members
+
+Steps 1 to 3 of the walk-through, and someone with the link who is not on the project (design §5.3, §5.7).
+
+**Deliverables:**
+- **`forge`:** search users; add and remove a member (GitLab: project members, Developer role; GitHub: collaborators, write access, with its invitation to accept); read one's own access to a repository.
+- **Share › Invite to the Project:** a user name, added on the forge, and the link to send. Hosts without an API: the steps to do by hand, and the same link. The live branch created on the first invite: room key, the inviter's member file, the document's first state.
+- **Join links:** `texcraft://join#repo=…&branch=…` and the web build's address; the desktop app registers the scheme (Linux `.desktop`, macOS Info.plist, Windows registry through the installer). Opening one signs in to the forge if needed, clones the repository, and starts from the live branch's document, never from the files alone.
+- **Members:** one's own `members/<fingerprint>.json` pushed on first joining. Removing someone: on the forge, then a new room key and their file deleted, said plainly in the dialog.
+- **Without write access:** a private repository says it cannot be opened and gives one's user name to send; read access without write opens the project as a watcher (read-only, Ask to Edit, Work on a Copy).
+- **Commands:** `session.invite {user}`, `session.link`, `session.join {link}`, `session.members`, `session.remove {user}`.
+
+**Tests** (with the forge test double, `forge::fake`):
+- Inviting adds the member on the fake forge and creates the live branch; the link holds no key.
+- Joining by the link clones, pushes one's member file and gives the same text as the inviter.
+- Without access: a private repository gives the message with the user name; a read-only one opens as a watcher whose edits are refused.
+- Removing a member rotates the key and deletes their file.
+
+**Done when:** A invites B by user name from TeXCraft, B opens the link and has the project, and C, who has the link only, is told why they cannot edit.
+
+---
+
+## L4: Sessions on one network
 
 **Deliverables:**
 - **The encrypted envelope:**
-  - A room key: 256 bits, random.
-  - Every frame encrypted with AES-256-GCM (RustCrypto) and signed with the sender's per-session ed25519 key.
+  - Every frame encrypted with the room key from the live branch (AES-256-GCM, RustCrypto) and signed with the sender's ed25519 key.
   - The room's public name derived from the key with HKDF.
-- **Invites:**
-  - Two links per session: edit and review-only, as `texcraft://join#room=…&k=…&role=…`.
-  - The desktop app registers the `texcraft:` scheme (Linux `.desktop`, macOS Info.plist, Windows registry through the installer).
-  - Share › Invite to Edit Live and Invite to Review copy the links.
-  - The link is the permission; revoking means moving to a new key (Share › Reset Links), and the UI says that plainly.
-- **Roles:**
-  - A review-only peer's updates are accepted only on the `review` map. Every peer enforces this; frames are signed with keys the link's role authorises.
-  - Suggest mode is forced for review-only peers.
+  - Peers accept edits only from keys in `members/`, and fetch the list again when an unknown key announces itself. Watchers' frames carry presence only.
+- **Local transport (`texcraft-net`):**
+  - mDNS announces the room's public name (never the key).
+  - Peers connect over TCP with the envelope.
+  - A mesh: each peer connects to every other, which is fine up to about ten.
 - **Presence** (ephemeral, latest-wins per peer and kind, never saved; RFC-0020 surface 1):
-  - Badges in the top bar (`craft_ui::presence`).
+  - Badges in the top bar (`craft_ui::presence`), watchers marked as such.
   - Others' carets and selections in their colour, with a name flag that fades when idle.
   - Files others have open, marked in the file tree.
   - Their place in the PDF (forward search), as a mark.
   - Follow a peer (click their badge): your view tracks their file and caret until you move.
-- **Session status:** connected, reconnecting, offline with your changes kept, waiting for someone. Changes made offline merge on reconnect.
-- **Commands:** `session.share`, `session.join {link}`, `session.leave`, `session.peers`, `session.follow`.
-- **Replica ids:** random 64-bit per session, as Yjs; a clash is detected on join (two peers announcing one id) and the newcomer re-keys. This departs from RFC-0020 constraint 3 (ids granted by a relay), since no relay is assumed; it is recorded as such.
+- **The committer in a session:** the earliest joiner still present, handed over when they leave; the others do not commit.
+- **Session status:** connected, reconnecting, offline with your changes kept, alone.
+- **Commands:** `session.peers`, `session.follow`, `session.leave`.
+- **Replica ids:** a new random 64-bit id per loaded document, as Yjs; a clash is detected on join (two peers announcing one id) and the newcomer re-keys. This departs from RFC-0020 constraint 3 (ids granted by a relay), since no relay is assumed; it is recorded as such.
 
 **Tests:**
-- The envelope round-trips. A frame with a wrong key or tampered bytes is refused. A review-only peer's edit to a source is refused by every other peer.
-- Presence is never written into the project.
-- An id clash on join is detected and resolved.
-- kittest of the presence bar and carets.
+- The envelope round-trips. A frame with a wrong key or tampered bytes is refused; an edit signed by a key not in `members/` is refused by every peer.
+- Two processes on loopback addresses with mDNS find each other, join and converge. A process killed during a session: the others continue; restarting it rejoins without double apply.
+- Only the committer commits, at most once per interval; its leaving hands the role over.
+- Presence is never written into the project. kittest of the presence bar and carets.
 
-**Done when:** a session can be shared by link with edit or review rights, and everyone sees who is where.
+**Done when:** the whole walk-through (design §5.6) works between two laptops on the same Wi-Fi with a forge reachable.
 
 ---
 
-## L3: On one network
-
-**Deliverables:**
-- **`texcraft-net` local transport:**
-  - mDNS announces the room's public name (never the key).
-  - Peers connect over TCP with the envelope.
-  - A mesh: each peer connects to every other, which is fine up to about ten.
-- **Joining without the project:** the joiner receives the project's files from a peer (sources through the CRDT, binary files by hash, in chunks) and chooses where to keep it.
-- **Leaving and rejoining:** the project stays on disk; rejoining syncs by state vectors.
-
-**Tests:**
-- Two processes on loopback addresses with mDNS find each other, join and converge.
-- A process killed during a session: the others continue. Restarting it rejoins without double apply.
-- Large binary files transfer intact (hash checked) without blocking the text.
-
-**Done when:** two laptops on the same Wi-Fi can write together with nothing else running.
-
----
-
-## L4: Anywhere
+## L5: Anywhere
 
 **Deliverables:**
 - **Meeting over public relays:**
@@ -314,8 +341,8 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
   - WebRTC data channels with `str0m` (sans-IO) on the desktop, driven by TeXCraft's own I/O thread.
   - STUN from free public servers.
   - No TURN by default (a service to maintain); a TURN server can be configured in settings by those who have one.
-- **When direct fails** (symmetric NATs): the envelope's frames go through the meeting relays themselves. This is slow and limited in size, enough for text and presence, not for large figures, which then wait for a direct path or are announced as missing.
-- **Waiting for someone:** a link opened while nobody is online says so. If the joiner can reach the project's repository (R6), it opens from the last commit and syncs when someone arrives.
+- **When direct fails** (symmetric NATs): the envelope's frames go through the meeting relays themselves. This is slow and limited in size, enough for text and presence, not for large figures, which then wait for a direct path or for the repository.
+- **When nobody can be reached,** the repository (L2) carries the work, so no one waits: the session status says "alone".
 - **The test relay** (decision 3): a small relay binary in the repository (`xtask` or `tools/test-relay`), WebSocket, passing encrypted frames by room. Used only by tests and by the operator for trials, behind the same transport trait. Documented as not a service.
 
 **Tests:**
@@ -323,40 +350,21 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 - Signalling over a local Nostr relay test double: offers are exchanged encrypted, and the relay never sees plaintext (asserted on its logs).
 - Manual checks against real public relays and two networks (home and mobile), listed in the release checklist, with results recorded.
 
-**Done when:** two people on different networks write together, with no server of ours, and the app says clearly when it cannot connect.
-
----
-
-## L5: Live with git
-
-**Deliverables:**
-- **The committer** (`collaboration-severin.md`):
-  - In a session on a repository, one participant commits: the earliest joiner still present, recomputed when someone leaves.
-  - It commits every 10 seconds when there are changes, with a message naming the session's participants ("TeXCraft session with A, B"), and pushes when the user allowed it.
-  - The other participants never commit during the session.
-- **Pushes from outside:**
-  - The committer fetches every 30 seconds. A new commit not made by the session is merged three-way against the session's base: the diff becomes remote edits in the CRDT, so everyone sees it.
-  - What cannot merge (a binary file, a file deleted while someone types) is shown as a conflict with both versions kept.
-- **Two sessions on one repository:** a commit made by another TeXCraft session is recognised by its message trailer, and its participants are offered to join each other's session.
-
-**Tests:**
-- A session of two peers on a temporary repository: commits happen only from the committer, at most one per interval; the committer leaving hands the role over.
-- An outside commit during a session appears in both peers' texts. A conflicting one shows the conflict view.
-
-**Done when:** a live session keeps the repository up to date, and a co-author using their own editor and git stays in the loop.
+**Done when:** the walk-through works between two people on different networks, with no server of ours, and the app says clearly when it cannot connect.
 
 ---
 
 ## L6: With the browser
 
 **Deliverables:**
-- **TeXCraft's web build in sessions:** the browser's `RTCPeerConnection` through web-sys, signalling over WebSocket to the same public relays, storage in IndexedDB.
+- **TeXCraft's web build in sessions:** the browser's `RTCPeerConnection` through web-sys, signalling over WebSocket to the same public relays, the kept document in IndexedDB, the live branch through the forges' web APIs.
 - **Sessions with retex's web editor:** agree with retex on the wire format:
+  - the live branch's layout and the permission model (the repository decides, design §5.3);
   - the room naming;
   - the envelope (key derivation, cipher, signing);
   - the yrs/Yjs document layout (file map, binary references);
   - the presence fields.
-  
+
   Record it in a shared note in both repositories, and add a test session between the two.
 
 **Tests:**
@@ -374,9 +382,12 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 | Public relays disappear or limit use | Several kinds at once; the list in settings, updated per release; LAN and git keep working without them. |
 | Users who cannot connect directly | Frames through the meeting relays (slow); TURN in settings for those who have one; git as the fallback for working together. |
 | Re-anchoring lands on wrong text | Quote verification on every anchor; "moved" marking; the mutation sweep in R4 is a release gate. |
-| The link is the only permission | Said plainly in the Share dialog; Reset Links; review-only links. |
+| Forge access is the permission | Only forges with a member API can invite from TeXCraft; other hosts get the steps to do by hand. GitHub's invitation must be accepted on GitHub, and the dialog says so. Removing someone rotates the room key; what they already cloned stays theirs, said plainly. |
+| The live branch grows | Each person's updates compacted now and then; updates written with the commits (every 10 seconds at most), not per keystroke. Its size watched on long projects. |
+| Concurrent edits of one passage while apart | The CRDT keeps both, interleaved; TeXCraft marks those passages after the merge so somebody reads them. |
+| Someone edits the live branch by hand | Its format is versioned and checked on load; an update that fails to apply is reported and skipped, never guessed at. |
 | yrs as a dependency | MIT, maintained, used widely. The differential test against loro catches engine defects. `Texts` keeps it replaceable. |
-| Departures from RFC-0020 (self-assigned ids, no relay sequencing) | Written down where they occur (L2, L4), and revisited when the suite's contracts land. |
+| Departures from RFC-0020 (self-assigned ids, no relay sequencing) | Written down where they occur (L4, L5), and revisited when the suite's contracts land. |
 | Scope: review becomes a product of its own | R1–R4 are the core. Export and import (R5) and forges (R6) can slip without blocking live editing. |
 
 ## New dependencies (all to check against the licence allowlist when added)
@@ -385,10 +396,10 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 |---|---|---|
 | `yrs` | MIT | The CRDT (L1) |
 | `loro` | MIT | Differential tests only (L1, dev-dependency) |
-| `ed25519-dalek`, `aes-gcm`, `hkdf`, `sha2` | Apache-2.0 OR MIT / BSD-3-Clause | Keys, envelope, room names (R1, L2) |
+| `ed25519-dalek`, `aes-gcm`, `hkdf`, `sha2` | Apache-2.0 OR MIT / BSD-3-Clause | Keys, envelope, room names (R1, L4) |
 | `ulid` | MIT | Review ids (R1) |
 | `gix` | MIT OR Apache-2.0 | Git (R6) |
-| `mdns-sd` | Apache-2.0 OR MIT | Local discovery (L3) |
-| `str0m` | MIT OR Apache-2.0 | WebRTC on the desktop (L4) |
-| `nostr` | MIT | Meeting over Nostr relays (L4) |
-| `rumqttc` | Apache-2.0 | Meeting over MQTT brokers (L4) |
+| `mdns-sd` | Apache-2.0 OR MIT | Local discovery (L4) |
+| `str0m` | MIT OR Apache-2.0 | WebRTC on the desktop (L5) |
+| `nostr` | MIT | Meeting over Nostr relays (L5) |
+| `rumqttc` | Apache-2.0 | Meeting over MQTT brokers (L5) |
