@@ -164,7 +164,10 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
     let margin = 6.0 * t.unit;
     area.show(ui, |ui| {
         let avail = (ui.available_width() - 2.0 * margin).max(60.0);
-        let least = (t.thumbnail_width * 1.6).max(140.0);
+        // Larger or smaller with the text (Ctrl with the mouse wheel, the text size commands: issue
+        // #75).
+        let zoom = t.reading_size / crate::theme::Tokens::dark().reading_size;
+        let least = (t.thumbnail_width * 1.6).max(140.0) * zoom;
         let cols = (((avail + gap) / (least + gap)).floor() as usize).clamp(1, 8);
         let tile_w = ((avail - gap * (cols - 1) as f32) / cols as f32).max(60.0);
         let tile_h = tile_w / aspect;
