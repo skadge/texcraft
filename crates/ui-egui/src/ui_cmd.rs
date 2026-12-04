@@ -152,6 +152,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.side.search", "Search", "View", None),
     ui("view.side.history", "History", "View", None),
     ui("view.side.ask", "AI Chat", "View", None),
+    ui("view.side.live", "Live Session", "View", None),
     ui("view.side.hide", "Hide Side Panel", "View", None),
     // The outline's sections, folded to their first level or unfolded, in the outline shown;
     // the folds are kept per document for the session.
@@ -341,6 +342,8 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("forge.pull"),
             Sub(tn!("Save Project to GitLab or GitHub"), &[C("forge.save_to_gitlab"), C("forge.save_to_github")]),
             C("git.add_remote"),
+            S,
+            Sub(tn!("Live Session"), &[C("session.start"), C("session.join"), C("session.leave"), C("view.side.live")]),
         ],
     ),
     (
@@ -657,6 +660,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.files" => app.view.side = Some(Side::Files),
         "view.side.outline" => app.view.side = Some(Side::Outline),
         "view.side.review" => app.view.side = Some(Side::Review),
+        "view.side.live" => app.view.side = Some(Side::Live),
+        // From a menu, the panel's forms; with parameters (automation), at once.
+        "session.start" | "session.join" if params.as_object().is_none_or(serde_json::Map::is_empty) => crate::live::open(app),
         "view.side.search" => app.view.side = Some(Side::Search),
         "view.side.history" => app.view.side = Some(Side::History),
         "view.find_in_project" => crate::search::open(app),

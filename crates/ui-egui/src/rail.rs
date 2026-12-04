@@ -21,6 +21,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     (Side::History, "rotate-ccw-clock", tl!("History")),
                     (Side::Review, "message-square-text", tl!("Review")),
                     (Side::Ask, crate::ai::ICON, tl!("AI Chat")),
+                    (Side::Live, "people", tl!("Live Session")),
                 ];
                 // AI Chat only while AI is offered (issue #43): nothing of AI's shows otherwise.
                 let ai = crate::ai::offered(app);

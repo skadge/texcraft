@@ -258,6 +258,7 @@ impl Prefs {
             "history" => Some(Side::History),
             "symbols" => Some(Side::Symbols),
             "ask" => Some(Side::Ask),
+            "live" => Some(Side::Live),
             "" => None,
             _ => Some(Side::Files),
         }
@@ -278,6 +279,7 @@ impl Prefs {
             Some(Side::History) => "history",
             Some(Side::Symbols) => "symbols",
             Some(Side::Ask) => "ask",
+            Some(Side::Live) => "live",
             None => "",
         }
         .to_owned();
