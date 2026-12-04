@@ -102,3 +102,57 @@ fn cancelling_stops_the_running_build() {
     let outcome = worker.wait().unwrap();
     assert_eq!(outcome.status, texcraft_compile::Status::Cancelled);
 }
+
+/// Builds 10 pages the first time; the next times makes pages until stopped (or 100 000).
+struct Looping(Arc<std::sync::atomic::AtomicBool>, u32);
+
+impl Backend for Looping {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        Outcome::unavailable(job.id, "test")
+    }
+    fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
+        use std::sync::atomic::Ordering;
+        self.1 += 1;
+        self.0.store(false, Ordering::SeqCst);
+        report(Event::Pass { n: 1, reason: None });
+        let last = if self.1 == 1 { 10 } else { 100_000 };
+        for shipped in 1..=last {
+            if self.0.load(Ordering::SeqCst) {
+                return Outcome { status: texcraft_compile::Status::Cancelled, pages: shipped, ..Outcome::unavailable(job.id, "") };
+            }
+            report(Event::Pages { shipped, expected: None });
+        }
+        Outcome { status: texcraft_compile::Status::Built, pages: last, ..Outcome::unavailable(job.id, "") }
+    }
+    fn can_cancel(&self) -> bool {
+        true
+    }
+    fn canceller(&self) -> Option<texcraft_compile::Canceller> {
+        let flag = self.0.clone();
+        Some(Arc::new(move || flag.store(true, std::sync::atomic::Ordering::SeqCst)))
+    }
+}
+
+#[test]
+fn a_build_making_pages_far_past_the_last_ones_is_stopped_and_says_why() {
+    let mut worker = Worker::new(Box::new(Looping(Arc::default(), 0)));
+    let job = |id| Job {
+        files: Vec::new(),
+        main: ProjectPath::new("main.tex").unwrap(),
+        id,
+        options: Default::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+    };
+    worker.submit(job(1));
+    assert_eq!(worker.wait().map(|o| o.status), Some(texcraft_compile::Status::Built));
+    worker.submit(job(2));
+    let outcome = worker.wait().unwrap();
+    assert_eq!(outcome.status, texcraft_compile::Status::Failed);
+    assert!(outcome.pages < 1000, "the build was not stopped early: {} pages", outcome.pages);
+    assert!(outcome.diagnostics.iter().any(|d| d.message.contains("stopped at page")), "{:?}", outcome.diagnostics);
+}
