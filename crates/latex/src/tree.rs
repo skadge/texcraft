@@ -538,8 +538,10 @@ impl Parser<'_> {
         let args = self.args(signature(&name), depth);
         let begin = start..self.i;
         self.envs.push(name.clone());
-        // An environment's body is its own: the braces around it do not end it.
-        let braces = std::mem::take(&mut self.braces);
+        // An environment's body is its own: the braces around it do not end it, unless its
+        // `\end` is not in them (`\def\foo{\begin{frame}}`): it then ends, unclosed, where they
+        // close, and does not take the rest of the text (issue #67).
+        let braces = if self.braces > 0 && !ends_in_group(self.text, self.i, &name) { self.braces } else { std::mem::take(&mut self.braces) };
         let body = self.seq(&Until::End(name.clone()), depth + 1);
         self.braces = braces;
         self.envs.pop();
@@ -590,6 +592,34 @@ fn env_name(text: &str, at: usize) -> Option<(Range<usize>, usize)> {
 }
 
 /// The end of the group opened at `start`, counting braces without parsing (too deep to parse).
+/// Whether `\end{name}` comes after `at` before the group around `at` closes.
+fn ends_in_group(text: &str, at: usize, name: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut j = at;
+    while j < bytes.len() {
+        match bytes[j] {
+            b'\\' => {
+                if text.get(j..).and_then(|r| r.strip_prefix("\\end{")).is_some_and(|r| r.strip_prefix(name).is_some_and(|r| r.starts_with('}'))) {
+                    return true;
+                }
+                j = control_end(text, j);
+                continue;
+            }
+            b'%' => {
+                j = text.get(j..).and_then(|r| r.find('\n')).map_or(bytes.len(), |n| j + n);
+                continue;
+            }
+            b'{' => depth += 1,
+            b'}' if depth == 0 => return false,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        j += 1;
+    }
+    false
+}
+
 fn raw_group_end(text: &str, start: usize) -> usize {
     let bytes = text.as_bytes();
     let mut depth = 0usize;
