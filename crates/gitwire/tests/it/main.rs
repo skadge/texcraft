@@ -2,4 +2,5 @@
 //! memory over a bare repository (built from this crate's own pieces), so no network is used.
 
 mod repo;
+mod system;
 mod wire;

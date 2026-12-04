@@ -11,6 +11,7 @@
 //! - [`pack`]: which objects the server lacks, and a pack of them (whole objects, no deltas).
 //! - [`push`]: one ref updated on the server, fast-forward only unless forced.
 //! - [`fetch`]: a ref's commits received into the repository (no thin packs).
+//! - [`system`]: git's own command line, for a remote over SSH and the credentials git keeps.
 //!
 //! Credentials go in HTTP basic authentication and nowhere else: they are never printed
 //! ([`Credentials`]'s `Debug` hides the password), logged or put in an error.
@@ -31,6 +32,8 @@ pub mod fetch;
 pub mod pack;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod push;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod system;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use advertise::{Advertised, Service, advertised};

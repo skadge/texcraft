@@ -249,6 +249,30 @@ fn a_pull_or_a_push_waits_for_the_project_to_be_saved_and_runs_in_the_background
 }
 
 #[test]
+fn an_ssh_remote_is_reached_with_git_and_no_token_is_asked_for() -> R {
+    // With git installed (opt-in): the user's SSH keys sign in, as `git push` does (issue #73).
+    if !texcraft_engine::gitwire::system::available() {
+        return Ok(());
+    }
+    let dir = temp("ssh")?;
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = server(&dir)?;
+    let mut s = session(&fake, &server);
+    write(&mut s, "main.tex", "one\n")?;
+    s.execute("project.save_as", &json!({"path": dir.join("p").display().to_string()}))?;
+    // A host that does not exist (RFC 6761): git's own error, no network used.
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "ssh://git@texcraft-test.invalid/ada/paper.git"}))?;
+    for op in ["git.push", "git.pull"] {
+        let refused = s.execute(op, &json!({})).unwrap_err();
+        assert!(!refused.to_lowercase().contains("token"), "{op}: {refused}");
+        assert!(s.forge_problem().is_none(), "{op} asked for a token: {:?}", s.forge_problem());
+    }
+    assert_eq!(server.count("POST") + server.count("GET"), 0, "the SSH remote was reached over HTTPS");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
 fn a_wrong_token_is_said_in_words_and_never_shown() -> R {
     let dir = temp("auth")?;
     let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);

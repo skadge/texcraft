@@ -214,6 +214,51 @@ struct Target {
     https: String,
     service: Service,
     instance: String,
+    /// Reached with git's command line over SSH (the user's keys), not over HTTPS.
+    ssh: bool,
+}
+
+/// How a transfer signs in: a key for the server, the credentials git keeps for it, git over SSH
+/// (issue #73), or nothing (a public repository read).
+enum SignIn {
+    Key(super::super::forge::Key),
+    Saved(texcraft_gitwire::Credentials),
+    Ssh,
+    None,
+}
+
+impl SignIn {
+    /// The key the session keeps once the server took it.
+    fn key(&self) -> Option<super::super::forge::Key> {
+        match self {
+            SignIn::Key(k) => Some(k.clone()),
+            _ => None,
+        }
+    }
+}
+
+/// How `target` is reached: over SSH with git's command line when it is an SSH address, git is
+/// installed and no token is given; else with the key [`git_key`] finds, or the credentials git keeps for the server
+/// when it finds none (no token asked for then).
+fn sign_in(s: &mut Session, p: &Value, target: &Target, write: bool) -> Result<SignIn> {
+    // A token given asks for HTTPS.
+    let given = p.get("token").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty());
+    if target.ssh && !given && texcraft_gitwire::system::available() {
+        return Ok(SignIn::Ssh);
+    }
+    let saved = |s: &mut Session| {
+        if given || hosting(&target.url).is_some() {
+            return None;
+        }
+        let found = texcraft_gitwire::system::credential(&target.https)?;
+        s.forge_problem = None;
+        Some(SignIn::Saved(found))
+    };
+    match git_key(s, p, target, write) {
+        Ok(Some(key)) => Ok(SignIn::Key(key)),
+        Ok(None) => Ok(saved(s).unwrap_or(SignIn::None)),
+        Err(e) => saved(s).ok_or(e),
+    }
 }
 
 /// `push`: the target of a push (its refusal says how to get a remote).
@@ -229,7 +274,8 @@ fn target(s: &Session, p: &Value, push: bool) -> Result<Target> {
     })?;
     let https = https_url(&url)?;
     let (service, instance) = server_of(s, &https);
-    Ok(Target { remote, branch, url, https, service, instance })
+    let ssh = texcraft_gitwire::system::is_ssh(&url);
+    Ok(Target { remote, branch, url, https, service, instance, ssh })
 }
 
 /// The key for `target`'s server: the token given, the one given earlier in this session, or the
@@ -348,22 +394,30 @@ fn start_push(s: &mut Session, p: &Value, sync: Option<Box<Syncing>>, made: Opti
     let h = history(s)?;
     let head = h.head()?.ok_or("The project has no commit yet: save it first.")?;
     let git_dir = h.git_dir().to_path_buf();
-    let key = git_key(s, p, &target, true)?.ok_or("No credentials for the remote's server.")?;
+    let signed = sign_in(s, p, &target, true)?;
+    if matches!(signed, SignIn::None) {
+        return Err("No credentials for the remote's server.".to_owned());
+    }
+    let key = signed.key();
     let (connect, clients, slot, http) = (s.forge_transport.clone(), s.forge_auth_clients(), Renewed::default(), s.git_http.clone());
     let filled = slot.clone();
     let reference = format!("refs/heads/{}", target.branch);
-    let sent = key.clone();
     let (url, https, service) = (target.url.clone(), target.https.clone(), target.service);
     let make = move || async move {
-        let token = sent.token(&*connect(), &clients, &filled).await?;
-        let remote = texcraft_gitwire::Remote::new(&https, Some(remote_credentials(&url, service, &token)));
+        let credentials = match signed {
+            SignIn::Ssh => return Ok(texcraft_gitwire::system::push(&git_dir, &url, &head, &reference).map_err(|e| e.to_string())),
+            SignIn::Key(key) => Some(remote_credentials(&url, service, &key.token(&*connect(), &clients, &filled).await?)),
+            SignIn::Saved(c) => Some(c),
+            SignIn::None => None,
+        };
+        let remote = texcraft_gitwire::Remote::new(&https, credentials);
         Ok(texcraft_gitwire::push(&*http(), &remote, &git_dir, &head, &reference, false).map_err(|e| e.to_string()))
     };
     let background = super::super::forge::background(p) || sync.as_ref().is_some_and(|s| super::super::forge::background(&s.params));
     let started = start(&json!({"background": background}), make);
     s.keep_renewed(&slot);
     let Target { remote, branch, instance, url, .. } = target;
-    let kept = Kept { instance, url, key: Some(key) };
+    let kept = Kept { instance, url, key };
     match started.map_err(|e| s.forge_failed(e))? {
         Ok(pending) => {
             s.git_task = Some(Task::Push { pending, remote, branch, renewed: slot, kept, sync, made });
@@ -420,16 +474,18 @@ fn start_pull(s: &mut Session, p: &Value, sync: Option<Box<Syncing>>) -> Result<
     let h = history(s)?;
     let tips: Vec<String> = [h.head()?, h.ref_id(&format!("refs/remotes/{}/{}", target.remote, target.branch))?].into_iter().flatten().collect();
     let git_dir = h.git_dir().to_path_buf();
-    let key = git_key(s, p, &target, false)?;
+    let signed = sign_in(s, p, &target, false)?;
+    let key = signed.key();
     let (connect, clients, slot, http) = (s.forge_transport.clone(), s.forge_auth_clients(), Renewed::default(), s.git_http.clone());
     let filled = slot.clone();
     let reference = format!("refs/heads/{}", target.branch);
-    let sent = key.clone();
     let (url, https, service) = (target.url.clone(), target.https.clone(), target.service);
     let make = move || async move {
-        let credentials = match sent {
-            Some(key) => Some(remote_credentials(&url, service, &key.token(&*connect(), &clients, &filled).await?)),
-            None => None,
+        let credentials = match signed {
+            SignIn::Ssh => return Ok(texcraft_gitwire::system::fetch(&git_dir, &url, &reference, &tips).map_err(|e| e.to_string())),
+            SignIn::Key(key) => Some(remote_credentials(&url, service, &key.token(&*connect(), &clients, &filled).await?)),
+            SignIn::Saved(c) => Some(c),
+            SignIn::None => None,
         };
         let remote = texcraft_gitwire::Remote::new(&https, credentials);
         Ok(texcraft_gitwire::fetch(&*http(), &remote, &git_dir, &reference, &tips).map_err(|e| e.to_string()))
