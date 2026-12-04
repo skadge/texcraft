@@ -6,6 +6,9 @@ use std::sync::{Arc, Mutex};
 
 use crate::wire::Msg;
 
+/// Called whenever something arrives, so a window that sleeps wakes up to show it.
+pub type Waker = Arc<dyn Fn() + Send + Sync>;
+
 /// What a link reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {

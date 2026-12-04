@@ -126,7 +126,7 @@ fn updates_out_of_order_converge_after_a_sync() {
 
 #[test]
 fn a_new_copy_gets_everything_from_one_snapshot() {
-    let mut host = Shared::new(1);
+    let mut host = Shared::new(2);
     host.put_text("main.tex", "\\input{intro}");
     host.put_text("intro.tex", "Intro");
     host.put_blob("plot.png", &[137, 80, 78, 71]);
@@ -136,7 +136,10 @@ fn a_new_copy_gets_everything_from_one_snapshot() {
     let changes = guest.apply(&host.snapshot()).unwrap();
     assert_eq!(guest.texts(), host.texts());
     assert_eq!(guest.blob("plot.png"), host.blob("plot.png"));
-    assert!(changes.contains(&Change::Main { path: "main.tex".into() }));
+    // The main document comes after the files, so that it names one that is there.
+    let main = changes.iter().position(|c| *c == Change::Main { path: "main.tex".into() }).expect("the main document is said");
+    let file = changes.iter().position(|c| matches!(c, Change::Text { path, .. } if path == "main.tex")).expect("the main file is sent");
+    assert!(file < main);
     assert!(changes.iter().any(|c| matches!(c, Change::Blob { path, .. } if path == "plot.png")));
     assert!(changes.contains(&Change::Chat { from: 0 }));
     assert_eq!(guest.messages(), host.messages());
@@ -183,4 +186,21 @@ fn removing_a_file_reaches_the_others() {
     let changes = b.apply(&a.remove("old.tex")).unwrap();
     assert_eq!(changes, vec![Change::Removed { path: "old.tex".into() }]);
     assert!(b.text("old.tex").is_none());
+}
+
+#[test]
+fn copies_with_ids_past_32_bits_still_meet() {
+    // yrs cannot place another copy's edits when its id has more than 32 bits; ids are cut to 32.
+    let mut host = Shared::new(2398662040231017);
+    host.put_text("intro.tex", "Live editing, together.\n");
+    let mut guest = Shared::new(6420962057917846);
+    let empty = guest.state_vector();
+    guest.apply(&host.missing(&empty).unwrap()).unwrap();
+    let u1 = host.edit("intro.tex", &Transaction::insert(24, "a0 ")).unwrap();
+    let u2 = guest.edit("intro.tex", &Transaction::insert(0, "b0 ")).unwrap();
+    guest.apply(&u1).unwrap();
+    host.apply(&u2).unwrap();
+    assert!(!host.waiting());
+    assert_eq!(host.text("intro.tex"), Some("b0 Live editing, together.\na0 "));
+    assert_eq!(host.text("intro.tex"), guest.text("intro.tex"));
 }

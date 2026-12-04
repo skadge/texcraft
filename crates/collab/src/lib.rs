@@ -11,5 +11,5 @@ pub mod net;
 pub mod wire;
 
 pub use doc::{Change, Error, Message, Result, Shared};
-pub use link::{Event, Loopback, Transport};
+pub use link::{Event, Loopback, Transport, Waker};
 pub use wire::{Msg, Presence};

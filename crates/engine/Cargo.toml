@@ -30,6 +30,7 @@ texcraft-compile = { workspace = true, default-features = false }
 texcraft-templates = { workspace = true }
 texcraft-buffer = { workspace = true }
 texcraft-review = { workspace = true }
+texcraft-collab = { workspace = true }
 texcraft-history = { workspace = true }
 texcraft-forge = { workspace = true }
 chrono = { workspace = true }
