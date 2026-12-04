@@ -1,0 +1,1 @@
+- 2026-12-04: **The slide overview zooms with the text** (issue #75). Ctrl with the mouse wheel over the overview, and the text size commands, make its tiles larger or smaller with the section titles. Test: larger text, larger tiles.

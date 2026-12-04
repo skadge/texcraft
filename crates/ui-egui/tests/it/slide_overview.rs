@@ -141,6 +141,30 @@ fn a_slide_is_hidden_and_shown_from_the_overview() {
 }
 
 #[test]
+fn the_eye_on_a_tile_hides_and_shows_its_slide_in_one_click() {
+    let mut h = overview();
+    h.get_by_role_and_label(Role::Button, "Hide Slide 2: Beta").click();
+    h.run();
+    assert!(text(&mut h).contains("\\begin{frame}<0>{Beta}"), "the eye did not hide the slide");
+    assert_eq!(tiles(&h).0, ["Slide 1: Alpha", "Hidden slide: Beta", "Hidden slide: Gamma", "Slide 2: Delta"]);
+    h.get_by_role_and_label(Role::Button, "Show Hidden Slide: Beta").click();
+    h.run();
+    assert_eq!(text(&mut h), TALK);
+}
+
+#[test]
+fn larger_text_makes_larger_tiles() {
+    let mut h = overview();
+    let before = h.get_by_label("Slide 1: Alpha").rect().width();
+    for _ in 0..6 {
+        texcraft_ui_egui::ui_cmd::run(h.state_mut(), "view.text_larger");
+    }
+    h.run();
+    let after = h.get_by_label("Slide 1: Alpha").rect().width();
+    assert!(after > before, "the tiles did not grow with the text: {before} then {after}");
+}
+
+#[test]
 fn the_overview_is_left_by_escape_and_its_command_and_only_a_presentation_has_one() {
     let mut h = overview();
     h.get_by_label("Slide 1: Alpha").click();

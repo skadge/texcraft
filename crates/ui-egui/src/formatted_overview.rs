@@ -164,7 +164,10 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
     let margin = 6.0 * t.unit;
     area.show(ui, |ui| {
         let avail = (ui.available_width() - 2.0 * margin).max(60.0);
-        let least = (t.thumbnail_width * 1.6).max(140.0);
+        // Larger or smaller with the text (Ctrl with the mouse wheel, the text size commands: issue
+        // #75).
+        let zoom = t.reading_size / crate::theme::Tokens::dark().reading_size;
+        let least = (t.thumbnail_width * 1.6).max(140.0) * zoom;
         let cols = (((avail + gap) / (least + gap)).floor() as usize).clamp(1, 8);
         let tile_w = ((avail - gap * (cols - 1) as f32) / cols as f32).max(60.0);
         let tile_h = tile_w / aspect;
@@ -231,6 +234,9 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
                         let tile =
                             Tile { k: *k, start: u.range.start, rect: *rect, label_h, hidden: u.hidden, number, selected: selected == Some(*k) };
                         let r = draw_tile(ui, app, path, &tile, (&title, content), texture);
+                        if let Some(a) = tile_eye(ui, app, path, (&tile, &title), &r) {
+                            ask = Some(a);
+                        }
                         if focus_now && tile.selected {
                             r.request_focus();
                         }
@@ -353,12 +359,11 @@ fn draw_tile(
     }
     let painter = ui.painter().clone();
     let fill = if r.hovered() { crate::theme::blend(t.surface, t.hover) } else { t.surface };
-    let opacity = if tile.hidden { 0.7 } else { 1.0 };
     match texture {
         Some(tex) => {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             painter.rect_filled(rect, 2.0, app.pdf.paper);
-            painter.image(tex.id(), rect, uv, app.pdf.paper.gamma_multiply(opacity));
+            painter.image(tex.id(), rect, uv, app.pdf.paper);
         }
         None => {
             painter.rect_filled(rect, t.corner(), fill);
@@ -366,7 +371,7 @@ fn draw_tile(
             let inner = rect.shrink(rect.width() * 0.06);
             let title_size = (rect.width() / 16.0).clamp(8.0, t.reading_size);
             let body_size = (title_size * 0.8).max(7.0);
-            let ink = t.text.gamma_multiply(opacity);
+            let ink = t.text;
             let mut y = inner.top();
             if !title.is_empty() {
                 let g = painter.layout(title.to_owned(), FontId::new(title_size, crate::fonts::semibold()), ink, inner.width());
@@ -380,7 +385,7 @@ fn draw_tile(
                 if y > inner.bottom() {
                     break;
                 }
-                let g = painter.layout(line, FontId::proportional(body_size), t.text_muted.gamma_multiply(opacity), inner.width());
+                let g = painter.layout(line, FontId::proportional(body_size), t.text_muted, inner.width());
                 let h = g.size().y;
                 painter.with_clip_rect(inner).galley(pos2(inner.left(), y), g, t.text_muted);
                 y += h + body_size * 0.3;
@@ -391,10 +396,9 @@ fn draw_tile(
     let stroke = if tile.selected { Stroke::new(3.0, t.accent) } else { Stroke::new(1.0, t.control_border) };
     painter.rect_stroke(rect, t.corner(), stroke, StrokeKind::Outside);
     if tile.hidden {
-        // A crossed-out eye over the slide: hidden, not only paler.
-        let badge = Rect::from_min_size(rect.right_top() + vec2(-(t.icon_size + 2.0 * t.unit), t.unit), Vec2::splat(t.icon_size + t.unit));
-        painter.rect(badge, t.corner(), t.raised, Stroke::new(1.0, t.control_border), StrokeKind::Inside);
-        crate::icons::paint(ui, badge, "eye-off", t.icon_size - 2.0, t.text);
+        // Dim stripes across the slide: hidden, not only paler (issue #74); the crossed-out eye
+        // at its top right and its label say so in words.
+        stripes(&painter.with_clip_rect(rect.intersect(painter.clip_rect())), rect, &t);
     }
     // Its number (bold when selected) and its title, under it.
     let label = Rect::from_min_max(pos2(rect.left(), rect.bottom() + t.unit), whole.right_bottom());
@@ -412,6 +416,45 @@ fn draw_tile(
     painter.galley(pos2(label.left(), label.center().y - g.size().y / 2.0), g, t.text);
     crate::widgets::focus_ring(ui, &t, &r, rect, t.corner());
     r.on_hover_text(name)
+}
+
+/// Faint diagonal stripes in the theme's muted text colour over `rect`, through `painter`
+/// (clipped to it).
+fn stripes(painter: &egui::Painter, rect: Rect, t: &crate::theme::Tokens) {
+    let step = 6.0 * t.unit;
+    let stroke = Stroke::new(2.0 * t.unit, t.text_muted.gamma_multiply(0.3));
+    let mut x = rect.left() - rect.height();
+    while x < rect.right() {
+        painter.line_segment([pos2(x, rect.bottom()), pos2(x + rect.height(), rect.top())], stroke);
+        x += step;
+    }
+}
+
+/// Hide Slide or Show Hidden Slide in one click, at the tile's top right (issue #74): a crossed-out
+/// eye always on a hidden slide, an eye on the others while the pointer or the keyboard is on the
+/// tile.
+fn tile_eye(ui: &mut egui::Ui, app: &App, path: &ProjectPath, (tile, title): (&Tile, &str), tile_r: &egui::Response) -> Option<Ask> {
+    let t = app.tokens;
+    let side = t.icon_size + t.unit;
+    let rect = Rect::from_min_size(tile.rect.right_top() + vec2(-(side + t.unit), t.unit), Vec2::splat(side));
+    let id = egui::Id::unique(("overview-eye", path.as_str(), tile.start));
+    let r = ui.interact(rect, id, Sense::click());
+    let mut label = if tile.hidden { tl!("Show Hidden Slide").to_owned() } else { tl!("Hide Slide {n}").replace("{n}", &tile.number.to_string()) };
+    if !title.is_empty() {
+        label = format!("{label}: {title}");
+    }
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+    let on_tile = tile_r.hovered() || tile_r.has_focus() || tile.selected;
+    let strong = r.hovered() || r.has_focus();
+    if (tile.hidden || on_tile || strong) && ui.is_rect_visible(rect) {
+        let fill = if strong { crate::theme::blend(t.raised, t.hover) } else { t.raised };
+        ui.painter().rect(rect, t.corner(), fill, Stroke::new(1.0, t.control_border), StrokeKind::Inside);
+        crate::icons::paint(ui, rect, if tile.hidden { "eye-off" } else { "eye" }, t.icon_size - 2.0, if strong { t.text } else { t.text_muted });
+        crate::widgets::focus_ring(ui, &t, &r, rect, t.corner());
+    }
+    let clicked = r.clicked();
+    let _ = r.on_hover_text(if tile.hidden { tl!("Show Slide: put it back in the PDF") } else { tl!("Hide Slide: leave it out of the PDF") });
+    clicked.then_some(Ask::Slide(Action::Hide { at: tile.start, on: !tile.hidden }))
 }
 
 /// The tile's pointer and keys.
