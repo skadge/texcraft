@@ -31,6 +31,7 @@ mod import;
 mod language;
 mod library;
 mod link;
+mod live;
 mod missing_packages;
 mod new_project;
 mod numbers;

@@ -33,6 +33,7 @@ pub use texcraft_buffer::{Change, Origin, Transaction};
 pub mod guard;
 pub mod import;
 pub mod library;
+pub mod live;
 mod review_store;
 pub use texcraft_review as review;
 
@@ -282,6 +283,10 @@ pub struct Session {
     packages: PackageQuestion,
     /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
     preparing: Option<texcraft_compile::warm_up::Preparing>,
+    /// The live session this copy is in (docs/collaboration.md §5).
+    live: Option<live::Live>,
+    /// What wakes the window when something arrives from the session.
+    live_waker: Option<texcraft_collab::Waker>,
 }
 
 /// The question of what to do about missing packages, while the setting is Ask: only a window
@@ -370,6 +375,8 @@ impl Session {
             update: cmd::update::State::default(),
             packages: PackageQuestion::default(),
             preparing: None,
+            live: None,
+            live_waker: None,
         }
     }
 
@@ -1048,6 +1055,8 @@ impl Session {
     }
 
     pub(crate) fn replace_project(&mut self, project: Project, dir: Option<PathBuf>) {
+        // Another project: this copy leaves the session it was in.
+        self.live_leave();
         self.forget_conflicts();
         self.current = project.main().cloned();
         self.open = self.current.iter().cloned().collect();
