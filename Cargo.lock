@@ -9465,6 +9465,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "texcraft-buffer",
+ "texcraft-collab",
  "texcraft-compile",
  "texcraft-engine",
  "texcraft-latex",
