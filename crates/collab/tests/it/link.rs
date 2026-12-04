@@ -3,11 +3,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use texcraft_collab::Msg;
-use texcraft_collab::net::{Event, Link};
+use texcraft_collab::net::Link;
+use texcraft_collab::{Event, Msg, Transport};
 
 #[cfg(test)]
-fn wait_for(link: &Link, what: impl Fn(&Msg) -> bool) -> Msg {
+fn wait_for(link: &dyn Transport, what: impl Fn(&Msg) -> bool) -> Msg {
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until {
         match link.try_recv() {
