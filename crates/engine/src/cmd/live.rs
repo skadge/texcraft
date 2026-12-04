@@ -107,6 +107,7 @@ fn in_session(s: &Session) -> Result<()> {
     if s.live_role().is_some() { Ok(()) } else { Err("There is no live session.".to_owned()) }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn name(s: &Session, p: &Value) -> String {
     p.get("name")
         .and_then(Value::as_str)

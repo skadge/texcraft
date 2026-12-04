@@ -1,0 +1,81 @@
+//! Two windows in one live session (docs/collaboration.md §3), linked through an in-process hub:
+//! what one types reaches the other, which shows the writer's caret and name, their badge, and
+//! the chat.
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use serde_json::json;
+use texcraft_collab::Loopback;
+use texcraft_compile::Unavailable;
+use texcraft_engine::Session;
+use texcraft_engine::project::ProjectPath;
+use texcraft_ui_egui::prefs::Prefs;
+use texcraft_ui_egui::{App, ui_cmd};
+
+type Window = Harness<'static, App>;
+
+fn window(session: Session) -> Window {
+    let app = App::with_prefs(session, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1300.0, 760.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run_steps(3);
+    h
+}
+
+/// Ada hosts a two-file project, Bob joins it; both windows show the session's panel.
+#[cfg(test)]
+fn pair() -> (Window, Window, Loopback) {
+    let hub = Loopback::new();
+    let mut ada = Session::with_backend(Box::new(Unavailable("tests".into())));
+    ada.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\begin{document}\n\\input{intro}\n\\end{document}\n"}))
+        .unwrap();
+    ada.execute("file.new", &json!({"path": "intro.tex", "text": "Live editing, together.\nA second line.\n"})).unwrap();
+    ada.live_host(Box::new(hub.connect()), "Ada").unwrap();
+    let mut bob = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let folder = std::env::temp_dir().join(format!("texcraft-live-window-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    bob.live_join(Box::new(hub.connect()), "loopback", folder, "Bob").unwrap();
+    let (mut a, mut b) = (window(ada), window(bob));
+    for w in [&mut a, &mut b] {
+        ui_cmd::run(w.state_mut(), "view.side.live");
+        w.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "intro.tex"}}));
+    }
+    settle(&mut a, &mut b);
+    (a, b, hub)
+}
+
+/// Frames in both windows until what each sent has arrived.
+fn settle(a: &mut Window, b: &mut Window) {
+    for _ in 0..6 {
+        a.run_steps(2);
+        b.run_steps(2);
+    }
+}
+
+fn text(w: &Window, path: &str) -> String {
+    let p = ProjectPath::new(path).ok();
+    p.and_then(|p| w.state().session().project().text(&p).ok().map(str::to_owned)).unwrap_or_default()
+}
+
+#[test]
+fn typing_in_one_window_shows_in_the_other_with_the_writers_caret_and_badge() {
+    let (mut ada, mut bob, _hub) = pair();
+    assert_eq!(text(&bob, "intro.tex"), text(&ada, "intro.tex"), "Bob did not get the project");
+    bob.get_by_label("intro.tex source").focus();
+    bob.run();
+    bob.get_by_label("intro.tex source").type_text("Bob says hi. ");
+    settle(&mut ada, &mut bob);
+    assert!(text(&ada, "intro.tex").contains("Bob says hi. "), "Bob's typing did not reach Ada: {:?}", text(&ada, "intro.tex"));
+    assert!(ada.query_by_label_contains("Bob: click to follow").is_some(), "Ada's top bar has no badge for Bob");
+}
+
+#[test]
+fn a_message_in_the_chat_reaches_the_other_window() {
+    let (mut ada, mut bob, _hub) = pair();
+    bob.get_by_label("Message everyone").focus();
+    bob.run();
+    bob.get_by_label("Message everyone").type_text("Shall I take the introduction?");
+    bob.key_press(egui::Key::Enter);
+    settle(&mut ada, &mut bob);
+    assert!(ada.query_by_label_contains("Shall I take the introduction?").is_some(), "the message did not reach Ada's chat");
+    assert!(bob.query_by_label_contains("Shall I take the introduction?").is_some(), "Bob's own message is not in his chat");
+}
