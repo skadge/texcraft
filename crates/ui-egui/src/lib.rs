@@ -44,6 +44,7 @@ mod grammar;
 pub mod icons;
 mod insert_pick;
 mod keys;
+mod live;
 pub use keys::CommandKeys;
 mod missing_packages;
 mod outside;
@@ -125,6 +126,8 @@ pub enum Side {
     Symbols,
     /// Questions to the connected model about the file or the project (`view.side.ask`).
     Ask,
+    /// The live session: starting and joining, who is here, the chat (`view.side.live`).
+    Live,
 }
 
 /// How the editor and the preview share the window.
@@ -313,6 +316,7 @@ pub struct App {
     fields: fields::Fields,
     /// Settings › AI's form, and the AI settings last kept in the preferences.
     ai: ai::AiView,
+    live: live::State,
     /// The symbol palette's search.
     symbols: symbols::Palette,
     /// Writing the project by itself, and versions made by themselves.
@@ -466,6 +470,7 @@ impl App {
             system_menu: None,
             fields: fields::Fields::default(),
             ai: ai::AiView::default(),
+            live: live::State::default(),
             symbols: symbols::Palette::default(),
             autosave: autosave::Autosave::default(),
             outside: outside::Outside::default(),
@@ -1112,6 +1117,7 @@ impl App {
         outside::tick(self, ctx);
         autosave::tick(self, ctx);
         ai::poll(self, ctx);
+        live::tick(self, ctx);
         updates::tick(self, ctx);
         if self.session.exporting() {
             // Look again until it ends.

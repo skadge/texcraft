@@ -83,6 +83,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         let end = ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(EguiLayout::left_to_right(Align::Center)), |ui| {
             widgets::right_aligned(ui, "bar-end-controls", |ui| {
                 if !app.start {
+                    crate::live::badges(app, ui);
                     crate::forge::badge(app, ui);
                     if !app.view.narrow {
                         ui.add_space(t.unit * 2.0);
