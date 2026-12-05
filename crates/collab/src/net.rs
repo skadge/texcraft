@@ -69,13 +69,23 @@ impl Link {
         Ok(Self { inbox, hub, stop, host: Some(addr) })
     }
 
-    /// Connects to the host at `address` (`host:port`).
+    /// Connects to the host at `address` (`host:port`; several separated by commas are tried in
+    /// turn, as a session found on the network gives them).
     pub fn join(address: &str, waker: Waker) -> std::io::Result<Self> {
-        let addr = address
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("no address for {address}")))?;
-        let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
+        let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, format!("no address for {address}"));
+        let mut connected = None;
+        let several = address.contains(',');
+        for one in address.split(',').map(str::trim).filter(|a| !a.is_empty()) {
+            let Some(addr) = one.to_socket_addrs()?.next() else { continue };
+            match TcpStream::connect_timeout(&addr, Duration::from_secs(if several { 2 } else { 5 })) {
+                Ok(s) => {
+                    connected = Some(s);
+                    break;
+                }
+                Err(e) => last = e,
+            }
+        }
+        let stream = connected.ok_or(last)?;
         stream.set_nodelay(true)?;
         let (tx, inbox) = channel();
         let hub: Arc<Mutex<Hub>> = Arc::default();
