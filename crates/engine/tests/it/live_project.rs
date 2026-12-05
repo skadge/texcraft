@@ -1,0 +1,148 @@
+//! Live projects (docs/collaboration.md §5.4–§5.6) over the in-memory backend: copies that take
+//! turns, work apart and meet again, keep their document between runs, take in commits made
+//! outside TeXCraft, and join a session with the work they did alone.
+
+use serde_json::json;
+use texcraft_collab::Loopback;
+use texcraft_collab::backend::{Memory, Sources};
+use texcraft_engine::Session;
+use texcraft_engine::review::Author;
+
+const MAIN: &str = "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n";
+
+fn store(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("texcraft-live-project-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// A person's copy: their name and key, the shared store for their kept documents.
+fn person(name: &str, key: &str, store: &std::path::Path) -> Session {
+    let mut s = Session::with_backend(Box::new(texcraft_compile::Unavailable("tests".into())));
+    s.set_author(Some(Author::new(name, key.repeat(64 / key.len()))));
+    s.set_live_store(store.join(name));
+    s
+}
+
+fn text(s: &mut Session) -> String {
+    let v = s.execute("file.read", &json!({"path": "main.tex"})).unwrap_or_default();
+    v["text"].as_str().unwrap_or_default().to_owned()
+}
+
+fn write(s: &mut Session, text: &str) {
+    s.execute("file.write", &json!({"path": "main.tex", "text": text})).unwrap_or_default();
+}
+
+fn settle(s: &mut Session) {
+    assert!(s.live_repo_wait(10.0), "the backend did not settle: {}", s.execute("live.status", &json!({})).unwrap_or_default());
+}
+
+/// Ada shares her project; Bob opens it from the backend.
+#[cfg(test)]
+fn shared(name: &str) -> (Memory, Session, Session, std::path::PathBuf) {
+    let dir = store(name);
+    let backend = Memory::new();
+    let mut ada = person("Ada", "a1", &dir);
+    write(&mut ada, MAIN);
+    ada.live_share_with(Box::new(backend.clone())).unwrap();
+    settle(&mut ada);
+    let mut bob = person("Bob", "b2", &dir);
+    assert!(bob.live_open_with(Box::new(backend.clone())).unwrap());
+    settle(&mut bob);
+    (backend, ada, bob, dir)
+}
+
+#[test]
+fn a_copy_opened_from_the_backend_gets_the_project_and_becomes_a_member() {
+    let (backend, mut ada, mut bob, _) = shared("open");
+    assert_eq!(text(&mut bob), text(&mut ada));
+    let members = backend.store.lock().unwrap().members.len();
+    assert_eq!(members, 2, "Bob did not add himself as a member");
+}
+
+#[test]
+fn turns_through_the_backend_end_with_the_same_text() {
+    let (_, mut ada, mut bob, _) = shared("turns");
+    write(&mut bob, &MAIN.replace("Hello.", "Hello from Bob."));
+    bob.live_checkpoint_soon();
+    settle(&mut bob);
+    ada.live_fetch();
+    settle(&mut ada);
+    assert_eq!(text(&mut ada), text(&mut bob));
+    assert!(text(&mut ada).contains("Hello from Bob."));
+}
+
+#[test]
+fn work_done_apart_merges_with_nothing_lost() {
+    let (_, mut ada, mut bob, _) = shared("apart");
+    write(&mut bob, &MAIN.replace("Hello.", "Hello. Bob's sentence."));
+    write(&mut ada, &MAIN.replace("\\begin{document}\n", "\\begin{document}\nAda's opening.\n"));
+    bob.live_checkpoint_soon();
+    settle(&mut bob);
+    // Ada publishes on a stale version: refused, she takes Bob's work in, and publishes again.
+    ada.live_checkpoint_soon();
+    settle(&mut ada);
+    bob.live_fetch();
+    settle(&mut bob);
+    let merged = text(&mut ada);
+    assert_eq!(text(&mut bob), merged);
+    assert!(merged.contains("Ada's opening.") && merged.contains("Bob's sentence."), "a side's edit was lost: {merged:?}");
+}
+
+#[test]
+fn a_copy_reopened_carries_on_from_its_kept_document() {
+    let (backend, mut ada, mut bob, dir) = shared("kept");
+    // Ada edits without publishing, and closes.
+    write(&mut ada, &MAIN.replace("Hello.", "Hello, kept."));
+    ada.live_step();
+    let on_disk = text(&mut ada);
+    drop(ada);
+    // Meanwhile Bob publishes.
+    write(&mut bob, &MAIN.replace("\\end{document}", "Bob's end.\n\\end{document}"));
+    bob.live_checkpoint_soon();
+    settle(&mut bob);
+    // Ada opens the project again: her files as she left them, her kept document.
+    let mut ada = person("Ada", "a1", &dir);
+    write(&mut ada, &on_disk);
+    assert!(ada.live_open_with(Box::new(backend.clone())).unwrap());
+    settle(&mut ada);
+    let t = text(&mut ada);
+    assert!(t.contains("Hello, kept.") && t.contains("Bob's end."), "work was lost on reopening: {t:?}");
+}
+
+#[test]
+fn a_change_made_outside_texcraft_is_merged_in() {
+    let (backend, mut ada, _bob, _) = shared("outside");
+    write(&mut ada, &MAIN.replace("\\begin{document}\n", "\\begin{document}\nLive line.\n"));
+    ada.live_checkpoint_soon();
+    settle(&mut ada);
+    // A co-author using git alone changes another line.
+    let published = text(&mut ada);
+    let theirs = published.replace("Hello.", "Hello, by hand.");
+    backend.edit_outside(Sources { files: vec![("main.tex".into(), theirs.into_bytes())], main: None, owned_dirs: Vec::new() });
+    // Ada typed meanwhile on yet another line.
+    write(&mut ada, &published.replace("\\end{document}", "Ada again.\n\\end{document}"));
+    ada.live_fetch();
+    settle(&mut ada);
+    let t = text(&mut ada);
+    assert!(t.contains("Hello, by hand.") && t.contains("Ada again.") && t.contains("Live line."), "a side was lost: {t:?}");
+}
+
+#[test]
+fn joining_a_session_with_work_done_alone_brings_it_to_the_others() {
+    let (_, mut ada, mut bob, _) = shared("session");
+    // Bob works alone, then joins Ada's session with his copy.
+    write(&mut bob, &MAIN.replace("Hello.", "Hello, written alone."));
+    let hub = Loopback::new();
+    ada.live_host(Box::new(hub.connect()), "Ada").unwrap();
+    bob.live_join_here(Box::new(hub.connect()), "loopback", "Bob").unwrap();
+    for _ in 0..20 {
+        ada.live_step();
+        bob.live_step();
+    }
+    assert_eq!(text(&mut ada), text(&mut bob));
+    assert!(text(&mut ada).contains("written alone"));
+    // In the session, Ada (the host) commits for both.
+    assert!(bob.execute("live.publish", &json!({})).is_err(), "a guest may publish for the session");
+    assert!(ada.execute("live.publish", &json!({})).is_ok());
+}

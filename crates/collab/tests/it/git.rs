@@ -36,7 +36,17 @@ fn member(name: &str, key: &str) -> Member {
 }
 
 fn backend(dir: &Path, server: &Server) -> Git {
-    Git::new(dir, Remote::new(URL, None), Wire::Http(Box::new(server.clone())), "origin", "main")
+    Git::new(
+        dir,
+        URL,
+        Box::new(|| Ok(None)),
+        Wire::Http({
+            let server = server.clone();
+            std::sync::Arc::new(move || Box::new(server.clone()))
+        }),
+        "origin",
+        "main",
+    )
 }
 
 /// One person's copy: its folder (a clone), its backend and shared document, and what it has
@@ -250,7 +260,7 @@ fn a_checkpoint_made_offline_comes_back_as_a_merge_commit_of_both_histories() {
     let scratch = Scratch::new("offline");
     let (server, mut ada, mut bob) = shared(&scratch);
     // Ada, offline: her checkpoint is committed here, and cannot be pushed.
-    ada.git = Git::new(&ada.dir, Remote::new(URL, None), Wire::Http(Box::new(Offline)), "origin", "main");
+    ada.git = Git::new(&ada.dir, URL, Box::new(|| Ok(None)), Wire::Http(std::sync::Arc::new(|| Box::new(Offline))), "origin", "main");
     ada.type_at("main.tex", 51, "[Ada offline] ");
     let bytes = ada.doc.missing(&ada.published).unwrap();
     let p = Publish {

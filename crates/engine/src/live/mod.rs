@@ -1,23 +1,24 @@
-//! A live session (docs/collaboration.md §5): this copy's project kept in one shared document
-//! with the others', their presence, and the session's chat.
+//! A live session (docs/collaboration.md §5): the project's shared document ([`doc`]) edited
+//! with the others', their presence, and the session's chat; and the live project ([`repo`]),
+//! which keeps the document on disk and meets the others' work through the project's backend
+//! when they are not online.
 //!
-//! The session's edit log is the way in: each step sends the edits made here since the last
-//! one, and applies the others' as edits of origin `Remote`, which the editor follows as it
-//! follows an agent's. A file whose text differs from the shared one anyway (replaced whole, or
-//! an edit log that overflowed) is brought back by a diff.
-//!
-//! First version: one copy hosts over TCP and the others join it (`texcraft_collab::net`). The
-//! shared document lives as long as the session; it is not kept on disk yet, review threads are
-//! not shared yet, and the session ends for everyone when the host leaves.
+//! First version of the session: one copy hosts over TCP and the others join it
+//! (`texcraft_collab::net`); review threads are not shared yet, and the session ends for everyone
+//! when the host leaves.
 
-use std::collections::{BTreeMap, HashMap};
+pub(crate) mod doc;
+pub(crate) mod repo;
+
+use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use texcraft_buffer::{Origin, Transaction};
-use texcraft_collab::{Change, Event, Message, Msg, Presence, Shared, Transport};
+use texcraft_collab::{Event, Message, Msg, Presence, Transport};
 #[cfg(not(target_arch = "wasm32"))]
 use texcraft_project::Project;
-use texcraft_project::{Contents, ProjectPath};
+use texcraft_project::ProjectPath;
+
+pub(crate) use doc::Kept;
 
 use crate::{Result, Session};
 
@@ -61,17 +62,14 @@ struct Known {
 }
 
 pub(crate) struct Live {
-    shared: Shared,
     link: Box<dyn Transport>,
     me: u64,
     name: String,
     role: Role,
     state: State,
     peers: BTreeMap<u64, Known>,
-    /// The session revision whose edits are in the shared document.
-    seen: u64,
-    /// The binary files sent, by path: their length and a hash, to see a change.
-    blobs: HashMap<String, (usize, u64)>,
+    /// The others' peer ids in the order they arrived: the committer is the earliest still here.
+    order: Vec<u64>,
     messages: Vec<Message>,
     unread: usize,
     /// This copy's presence: what was last sent, and what is wanted.
@@ -90,32 +88,17 @@ fn now() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64 / 1000.0
 }
 
-fn random_id() -> Result<u64> {
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes).map_err(|e| format!("no random source for the session: {e}"))?;
-    // 32 bits, as Yjs's client ids (texcraft_collab::Shared::new).
-    Ok(u64::from_le_bytes(bytes) & u64::from(u32::MAX))
-}
-
-fn hash(bytes: &[u8]) -> u64 {
-    // FNV-1a: enough to notice a changed figure.
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
-}
-
 impl Live {
-    fn new(shared: Shared, link: Box<dyn Transport>, name: String, role: Role, state: State) -> Self {
-        let me = shared.client();
+    fn new(me: u64, link: Box<dyn Transport>, name: String, role: Role, state: State) -> Self {
         let wanted = Presence { peer: me, name: name.clone(), ..Presence::default() };
         Self {
-            shared,
             link,
             me,
             name,
             role,
             state,
             peers: BTreeMap::new(),
-            seen: 0,
-            blobs: HashMap::new(),
+            order: Vec::new(),
             messages: Vec::new(),
             unread: 0,
             sent: None,
@@ -128,8 +111,8 @@ impl Live {
         self.link.send(&Msg::Update { peer: self.me, update });
     }
 
-    fn hello(&self) {
-        self.link.send(&Msg::Hello { peer: self.me, name: self.name.clone(), project: None });
+    fn hello(&self, project: Option<String>) {
+        self.link.send(&Msg::Hello { peer: self.me, name: self.name.clone(), project });
     }
 }
 
@@ -140,30 +123,13 @@ impl Session {
         if self.live.is_some() {
             return Err("A live session is already running: leave it first.".to_owned());
         }
-        if self.project.not_loaded().next().is_some() {
-            return Err("Some of the project's files are too large to load, so they cannot be shared live.".to_owned());
-        }
         let port = link.port().unwrap_or_default();
-        let mut shared = Shared::new(random_id()?);
-        let mut blobs = HashMap::new();
-        for (path, contents) in self.project.files() {
-            match contents {
-                Contents::Text(t) => {
-                    shared.put_text(path.as_str(), t);
-                }
-                Contents::Binary(b) => {
-                    shared.put_blob(path.as_str(), b);
-                    blobs.insert(path.as_str().to_owned(), (b.len(), hash(b)));
-                }
-            }
-        }
-        if let Some(main) = self.project.main() {
-            shared.set_main(main.as_str());
-        }
-        let mut live = Live::new(shared, link, name.to_owned(), Role::Host { port }, State::Connected);
-        live.seen = self.revision;
-        live.blobs = blobs;
-        live.hello();
+        self.doc_or_make()?;
+        // Anything typed before the session is in the document, not news to the others.
+        self.doc_take_local();
+        let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
+        let live = Live::new(me, link, name.to_owned(), Role::Host { port }, State::Connected);
+        live.hello(self.live_project_id());
         self.live = Some(live);
         Ok(())
     }
@@ -180,18 +146,38 @@ impl Session {
         }
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         self.replace_project(Project::new(), Some(folder));
-        self.join_with(link, address, name)
+        self.doc = Some(Kept::empty()?);
+        let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
+        let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Joining);
+        live.hello(None);
+        self.live = Some(live);
+        self.live_ask();
+        Ok(())
     }
 
-    /// Joins with the project already emptied.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn join_with(&mut self, link: Box<dyn Transport>, address: &str, name: &str) -> Result<()> {
-        let shared = Shared::new(random_id()?);
-        let live = Live::new(shared, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Joining);
-        live.hello();
-        live.link.send(&Msg::Sync1 { peer: live.me, sv: live.shared.state_vector() });
+    /// Joins a live session of this live project through `link`, with this copy's document: what
+    /// was done here while apart goes to the others, and theirs comes here.
+    pub fn live_join_here(&mut self, link: Box<dyn Transport>, address: &str, name: &str) -> Result<()> {
+        if self.live.is_some() {
+            return Err("A live session is already running: leave it first.".to_owned());
+        }
+        if self.doc.is_none() || self.live_project_id().is_none() {
+            return Err("This project is not live here: join into a new folder instead.".to_owned());
+        }
+        self.doc_take_local();
+        let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
+        let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Connected);
+        live.hello(self.live_project_id());
         self.live = Some(live);
+        self.live_ask();
         Ok(())
+    }
+
+    /// Sync step 1: asks the others for what this copy's document lacks.
+    fn live_ask(&self) {
+        if let (Some(live), Some(doc)) = (&self.live, &self.doc) {
+            live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+        }
     }
 
     /// What wakes the window when something arrives from the others (a repaint request).
@@ -204,11 +190,34 @@ impl Session {
         self.live_waker.clone().unwrap_or_else(|| std::sync::Arc::new(|| {}))
     }
 
-    /// Leaves the live session; the project stays as it is.
+    /// Leaves the live session; the project stays as it is. The committer publishes what the
+    /// session did (docs/collaboration.md §5.8: a checkpoint when someone leaves).
     pub fn live_leave(&mut self) {
+        let was_committer = self.live_is_committer();
         if let Some(live) = self.live.take() {
             live.link.send(&Msg::Bye { peer: live.me });
         }
+        if was_committer {
+            self.live_checkpoint_soon();
+        }
+        // A document made for the session alone goes with it.
+        if self.repo.is_none() {
+            self.doc = None;
+        }
+    }
+
+    /// Whether this copy commits for the session: alone, or the earliest joiner still here (the
+    /// host, who is always first in this version).
+    pub(crate) fn live_is_committer(&self) -> bool {
+        match &self.live {
+            None => true,
+            Some(live) => matches!(live.role, Role::Host { .. }) || live.state != State::Connected,
+        }
+    }
+
+    /// The others in the session, by name.
+    pub(crate) fn live_names(&self) -> Vec<String> {
+        self.live.as_ref().map(|l| l.peers.values().map(|k| k.presence.name.clone()).collect()).unwrap_or_default()
     }
 
     pub fn live_role(&self) -> Option<&Role> {
@@ -227,12 +236,13 @@ impl Session {
     /// The others in the session, their places resolved in the text as it is here.
     pub fn live_peers(&self) -> Vec<Peer> {
         let Some(live) = &self.live else { return Vec::new() };
+        let Some(doc) = &self.doc else { return Vec::new() };
         let t = now();
         live.peers
             .iter()
             .map(|(id, k)| {
                 let p = &k.presence;
-                let at = |s: &Option<Vec<u8>>| p.file.as_deref().zip(s.as_deref()).and_then(|(f, s)| live.shared.resolve(f, s));
+                let at = |s: &Option<Vec<u8>>| p.file.as_deref().zip(s.as_deref()).and_then(|(f, s)| doc.shared.resolve(f, s));
                 Peer {
                     id: *id,
                     name: p.name.clone(),
@@ -279,9 +289,9 @@ impl Session {
     pub fn live_place(&mut self, file: Option<&ProjectPath>, anchor: usize, head: usize) {
         let Some(live) = &mut self.live else { return };
         let file = file.map(|f| f.as_str().to_owned());
-        let (anchor, head) = match &file {
-            Some(f) => (live.shared.sticky(f, anchor), live.shared.sticky(f, head)),
-            None => (None, None),
+        let (anchor, head) = match (&file, &self.doc) {
+            (Some(f), Some(doc)) => (doc.shared.sticky(f, anchor), doc.shared.sticky(f, head)),
+            _ => (None, None),
         };
         live.wanted.file = file;
         live.wanted.anchor = anchor;
@@ -298,79 +308,45 @@ impl Session {
     /// One round of the session: sends what changed here, takes what came from the others. The
     /// frontends call it each frame; it says whether anything arrived.
     pub fn live_step(&mut self) -> bool {
-        let Some(mut live) = self.live.take() else { return false };
+        let mut arrived = self.repo_step();
+        let Some(mut live) = self.live.take() else {
+            // Alone: what is typed goes into the kept document too.
+            if self.repo.is_some() {
+                self.doc_take_local();
+            }
+            self.doc_save_soon();
+            return arrived;
+        };
         if live.state != State::Joining {
-            self.send_local(&mut live);
+            for update in self.doc_take_local() {
+                live.send_update(update);
+            }
         }
-        let arrived = self.receive(&mut live);
+        arrived |= self.receive(&mut live);
         let t = now();
         if live.sent.as_ref() != Some(&live.wanted) {
             live.link.send(&Msg::Presence(live.wanted.clone()));
             live.sent = Some(live.wanted.clone());
         }
-        if live.shared.waiting() && t - live.asked_at >= RESYNC_EVERY {
-            live.link.send(&Msg::Sync1 { peer: live.me, sv: live.shared.state_vector() });
+        if let Some(doc) = &self.doc
+            && doc.shared.waiting()
+            && t - live.asked_at >= RESYNC_EVERY
+        {
+            live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
             live.asked_at = t;
         }
         self.live = Some(live);
+        self.doc_save_soon();
         arrived
     }
 
-    /// The edits made here since the last step, and files added, removed or replaced.
-    fn send_local(&mut self, live: &mut Live) {
-        if live.seen == self.revision {
-            return;
-        }
-        if let Some(edits) = self.edits.all_since(live.seen) {
-            for e in edits.into_iter().filter(|e| e.origin != Origin::Remote) {
-                if let Ok(update) = live.shared.edit(e.path.as_str(), &e.changes) {
-                    live.send_update(update);
-                }
-            }
-        }
-        // Whatever the edits did not account for.
-        let mut here: Vec<&str> = Vec::new();
-        for (path, contents) in self.project.files() {
-            let p = path.as_str();
-            here.push(p);
-            match contents {
-                Contents::Text(text) => match live.shared.text(p) {
-                    Some(shared) if shared == text => {}
-                    Some(shared) => {
-                        let tx = Transaction::diff(shared, text);
-                        if let Ok(update) = live.shared.edit(p, &tx) {
-                            live.send_update(update);
-                        }
-                    }
-                    None => {
-                        let update = live.shared.put_text(p, text);
-                        live.send_update(update);
-                    }
-                },
-                Contents::Binary(bytes) => {
-                    let mark = (bytes.len(), hash(bytes));
-                    if live.blobs.get(p) != Some(&mark) {
-                        let update = live.shared.put_blob(p, bytes);
-                        live.blobs.insert(p.to_owned(), mark);
-                        live.send_update(update);
-                    }
-                }
-            }
-        }
-        let gone: Vec<String> =
-            live.shared.texts().keys().map(|p| (*p).to_owned()).chain(live.blobs.keys().cloned()).filter(|p| !here.contains(&p.as_str())).collect();
-        for p in gone {
-            live.blobs.remove(&p);
-            let update = live.shared.remove(&p);
-            live.send_update(update);
-        }
-        if let Some(main) = self.project.main()
-            && live.shared.main() != Some(main.as_str())
+    /// Sends updates that reached the document another way (the backend) to the others.
+    pub(crate) fn live_forward(&self, update: &[u8]) {
+        if let Some(live) = &self.live
+            && live.state == State::Connected
         {
-            let update = live.shared.set_main(main.as_str());
-            live.send_update(update);
+            live.send_update(update.to_vec());
         }
-        live.seen = self.revision;
     }
 
     /// Takes what arrived; says whether anything did.
@@ -388,13 +364,53 @@ impl Session {
 
     fn take(&mut self, live: &mut Live, msg: Msg) {
         match msg {
-            Msg::Hello { peer, name, .. } if peer != live.me => {
+            Msg::Hello { peer, name, project } if peer != live.me => {
+                let ours = self.live_project_id();
+                if let (Some(ours), Some(theirs)) = (&ours, &project)
+                    && ours != theirs
+                {
+                    live.state = State::Lost("that session is for another project".to_owned());
+                    return;
+                }
                 live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, name, ..Presence::default() }, changed: now() });
+                if !live.order.contains(&peer) {
+                    live.order.push(peer);
+                }
                 // The newcomer learns who is here and where, and what was said.
                 live.sent = None;
                 if matches!(live.role, Role::Host { .. }) && !live.messages.is_empty() {
                     live.link.send(&Msg::Chat { to: peer, messages: live.messages.clone() });
                 }
+            }
+            Msg::Sync1 { peer, sv } if peer != live.me && live.state != State::Joining => {
+                if let Some(doc) = &self.doc
+                    && let Ok(update) = doc.shared.missing(&sv)
+                {
+                    live.link.send(&Msg::Sync2 { to: peer, update });
+                    // And what the newcomer has that this copy lacks (work done while apart).
+                    if matches!(live.role, Role::Host { .. }) {
+                        live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+                    }
+                }
+            }
+            Msg::Sync2 { to, update } if to == live.me => {
+                if let Err(e) = self.doc_apply(&update) {
+                    log::warn!("live session: {e}");
+                }
+                if live.state == State::Joining {
+                    live.state = State::Connected;
+                    if let Some(main) = self.project.main().cloned() {
+                        crate::cmd::file_show(self, &main);
+                    }
+                }
+            }
+            Msg::Update { peer, update } if peer != live.me => {
+                if let Err(e) = self.doc_apply(&update) {
+                    log::warn!("live session: {e}");
+                }
+            }
+            Msg::Presence(p) if p.peer != live.me => {
+                live.peers.insert(p.peer, Known { presence: p, changed: now() });
             }
             Msg::Say { message } if message.peer != live.me => {
                 live.messages.push(message);
@@ -403,87 +419,16 @@ impl Session {
             Msg::Chat { to, messages } if to == live.me && live.messages.is_empty() => {
                 live.messages = messages;
             }
-            Msg::Sync1 { peer, sv } if peer != live.me && live.state != State::Joining => {
-                if let Ok(update) = live.shared.missing(&sv) {
-                    live.link.send(&Msg::Sync2 { to: peer, update });
-                }
-            }
-            Msg::Sync2 { to, update } if to == live.me => {
-                self.apply_shared(live, &update);
-                if live.state == State::Joining {
-                    live.state = State::Connected;
-                    if let Some(main) = self.project.main().cloned() {
-                        crate::cmd::file_show(self, &main);
-                    }
-                }
-            }
-            Msg::Update { peer, update } if peer != live.me => self.apply_shared(live, &update),
-            Msg::Presence(p) if p.peer != live.me => {
-                live.peers.insert(p.peer, Known { presence: p, changed: now() });
-            }
             Msg::Bye { peer } => {
                 live.peers.remove(&peer);
+                live.order.retain(|p| *p != peer);
+                // Someone left: the committer publishes what the session did.
+                if matches!(live.role, Role::Host { .. }) {
+                    self.live_checkpoint_soon();
+                }
             }
             _ => {}
         }
-    }
-
-    fn apply_shared(&mut self, live: &mut Live, update: &[u8]) {
-        let changes = match live.shared.apply(update) {
-            Ok(c) => c,
-            Err(e) => {
-                log::warn!("live session: {e}");
-                return;
-            }
-        };
-        for change in changes {
-            if let Err(e) = self.take_change(live, change) {
-                log::warn!("live session: {e}");
-            }
-        }
-        // What arrived is in the shared document already.
-        live.seen = self.revision;
-    }
-
-    fn take_change(&mut self, live: &mut Live, change: Change) -> Result<()> {
-        let path = |p: &str| ProjectPath::new(p).map_err(|e| e.to_string());
-        match change {
-            Change::Edit { path: p, tx } => self.apply_edit(&path(&p)?, &tx, Origin::Remote)?,
-            Change::Text { path: p, text } => {
-                let p = path(&p)?;
-                if self.project.get(&p).is_some() {
-                    self.write_text(&p, text, Origin::Remote)?;
-                } else {
-                    self.project.add(p, Contents::Text(text)).map_err(|e| e.to_string())?;
-                    self.touch();
-                }
-            }
-            Change::Blob { path: p, bytes } => {
-                live.blobs.insert(p.clone(), (bytes.len(), hash(&bytes)));
-                let p = path(&p)?;
-                let contents = Contents::Binary(bytes);
-                if self.project.get(&p).is_some() { self.project.set(&p, contents) } else { self.project.add(p, contents) }
-                    .map_err(|e| e.to_string())?;
-                self.touch();
-            }
-            Change::Removed { path: p } => {
-                live.blobs.remove(&p);
-                let p = path(&p)?;
-                if self.project.get(&p).is_some() {
-                    self.project.remove(&p).map_err(|e| e.to_string())?;
-                    crate::cmd::file_close_tab(self, &p);
-                    self.touch();
-                }
-            }
-            Change::Main { path: p } => {
-                let p = path(&p)?;
-                if self.project.get(&p).is_some() {
-                    self.project.set_main(&p).map_err(|e| e.to_string())?;
-                    self.touch();
-                }
-            }
-        }
-        Ok(())
     }
 
     /// What `session.status` answers.

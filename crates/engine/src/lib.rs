@@ -297,6 +297,14 @@ pub struct Session {
     preparing: Option<texcraft_compile::warm_up::Preparing>,
     /// The live session this copy is in (docs/collaboration.md §5).
     live: Option<live::Live>,
+    /// The project's shared document, during a live session or when the project is live.
+    doc: Option<live::Kept>,
+    /// The live project: its backend and what this copy gave and took (docs/collaboration.md §5.5).
+    repo: Option<live::repo::Repo>,
+    /// Where live projects keep their documents (the user's data folder).
+    live_store: Option<PathBuf>,
+    /// Why the last attempt to share the project live failed.
+    live_failed_share: Option<String>,
     /// What wakes the window when something arrives from the session.
     live_waker: Option<texcraft_collab::Waker>,
 }
@@ -391,6 +399,10 @@ impl Session {
             packages: PackageQuestion::default(),
             preparing: None,
             live: None,
+            doc: None,
+            repo: None,
+            live_store: None,
+            live_failed_share: None,
             live_waker: None,
         }
     }
@@ -1090,8 +1102,11 @@ impl Session {
     }
 
     pub(crate) fn replace_project(&mut self, project: Project, dir: Option<PathBuf>) {
-        // Another project: this copy leaves the session it was in.
+        // Another project: this copy leaves the session it was in, and the live project.
         self.live_leave();
+        self.repo = None;
+        self.doc = None;
+        self.live_failed_share = None;
         self.forget_conflicts();
         self.current = project.main().cloned();
         self.open = self.current.iter().cloned().collect();
