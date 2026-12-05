@@ -777,7 +777,7 @@ impl Session {
     }
 
     /// Keeps the sign-in an operation renewed, if it did.
-    pub(super) fn keep_renewed(&mut self, slot: &Renewed) {
+    pub(crate) fn keep_renewed(&mut self, slot: &Renewed) {
         let renewed = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         if let Some(grant) = renewed
             && let Some(warning) = self.keep_grant(grant)

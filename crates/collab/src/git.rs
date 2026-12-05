@@ -28,8 +28,9 @@ pub const LIVE_BRANCH: &str = "texcraft-live";
 
 /// How the repository's remote is reached.
 pub enum Wire {
-    /// Git's smart HTTP protocol over this client (`texcraft-gitwire`).
-    Http(Box<dyn Http + Send>),
+    /// Git's smart HTTP protocol over the clients this makes (`texcraft-gitwire`), one per
+    /// exchange.
+    Http(std::sync::Arc<dyn Fn() -> Box<dyn Http> + Send + Sync>),
     /// Git's own command line (a remote over SSH).
     System,
 }
@@ -43,10 +44,16 @@ struct Record {
     time: Option<String>,
 }
 
+/// The credentials for the remote, asked for before each exchange with it (a sign-in's token
+/// may have to be renewed): none for a public repository read without any.
+pub type Credentials = Box<dyn FnMut() -> Result<Option<texcraft_gitwire::Credentials>> + Send>;
+
 /// A live project's backend in the git repository its folder is a clone of.
 pub struct Git {
     dir: PathBuf,
-    remote: Remote,
+    /// The remote's HTTPS address (or SSH, with [`Wire::System`]).
+    url: String,
+    credentials: Credentials,
     wire: Wire,
     /// The remote's name in the clone (`origin`): its branches are tracked as
     /// `refs/remotes/<name>/<branch>`.
@@ -58,7 +65,7 @@ pub struct Git {
 
 impl std::fmt::Debug for Git {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Git").field("dir", &self.dir).field("url", &self.remote.url).field("branch", &self.branch).finish_non_exhaustive()
+        f.debug_struct("Git").field("dir", &self.dir).field("url", &self.url).field("branch", &self.branch).finish_non_exhaustive()
     }
 }
 
@@ -69,10 +76,27 @@ fn json<T: Serialize>(value: &T) -> Vec<u8> {
 }
 
 impl Git {
-    /// The backend of the project in folder `dir`, a clone whose remote `remote_name` is
-    /// `remote` and whose sources are on its branch `branch`.
-    pub fn new(dir: impl Into<PathBuf>, remote: Remote, wire: Wire, remote_name: &str, branch: &str) -> Self {
-        Self { dir: dir.into(), remote, wire, remote_name: remote_name.to_owned(), branch: branch.to_owned(), access: Access::Write }
+    /// The backend of the project in folder `dir`, a clone whose remote `remote_name` is at
+    /// `url` and whose sources are on its branch `branch`.
+    pub fn new(dir: impl Into<PathBuf>, url: &str, credentials: Credentials, wire: Wire, remote_name: &str, branch: &str) -> Self {
+        Self {
+            dir: dir.into(),
+            url: url.to_owned(),
+            credentials,
+            wire,
+            remote_name: remote_name.to_owned(),
+            branch: branch.to_owned(),
+            access: Access::Write,
+        }
+    }
+
+    /// The remote with fresh credentials, for one operation's exchanges.
+    fn remote(&mut self) -> Result<Remote> {
+        let credentials = match self.wire {
+            Wire::System => None,
+            Wire::Http(_) => (self.credentials)()?,
+        };
+        Ok(Remote::new(&self.url, credentials))
     }
 
     /// What the forge says this person may do (written access until told otherwise).
@@ -90,13 +114,13 @@ impl Git {
     }
 
     /// Fetches the remote's `branch`; its commit, none when the remote has no such branch.
-    fn fetch_branch(&self, h: &History, branch: &str) -> Result<Option<String>> {
+    fn fetch_branch(&self, remote: &Remote, h: &History, branch: &str) -> Result<Option<String>> {
         let reference = format!("refs/heads/{branch}");
         let tracking = self.tracking(branch);
         let tips: Vec<String> = [h.ref_id(&reference)?, h.ref_id(&tracking)?].into_iter().flatten().collect();
         let fetched = match &self.wire {
-            Wire::Http(http) => texcraft_gitwire::fetch(http.as_ref(), &self.remote, h.git_dir(), &reference, &tips),
-            Wire::System => texcraft_gitwire::system::fetch(h.git_dir(), &self.remote.url, &reference, &tips),
+            Wire::Http(http) => texcraft_gitwire::fetch(&*http(), remote, h.git_dir(), &reference, &tips),
+            Wire::System => texcraft_gitwire::system::fetch(h.git_dir(), &self.url, &reference, &tips),
         }
         .map_err(|e| e.to_string())?;
         if let Some(tip) = &fetched.tip {
@@ -106,11 +130,11 @@ impl Git {
     }
 
     /// Pushes `commit` to the remote's `branch`; false when the remote moved on meanwhile.
-    fn push_branch(&self, h: &History, commit: &str, branch: &str) -> Result<bool> {
+    fn push_branch(&self, remote: &Remote, h: &History, commit: &str, branch: &str) -> Result<bool> {
         let reference = format!("refs/heads/{branch}");
         let pushed = match &self.wire {
-            Wire::Http(http) => texcraft_gitwire::push(http.as_ref(), &self.remote, h.git_dir(), commit, &reference, false),
-            Wire::System => texcraft_gitwire::system::push(h.git_dir(), &self.remote.url, commit, &reference),
+            Wire::Http(http) => texcraft_gitwire::push(&*http(), remote, h.git_dir(), commit, &reference, false),
+            Wire::System => texcraft_gitwire::system::push(h.git_dir(), &self.url, commit, &reference),
         };
         match pushed {
             Ok(_) => {
@@ -238,10 +262,17 @@ impl Backend for Git {
         Ok(self.access)
     }
 
+    fn room_here(&mut self) -> Option<Room> {
+        let h = self.history().ok()?;
+        let live = h.ref_id(&self.tracking(LIVE_BRANCH)).ok().flatten()?;
+        Self::read_live(&h, &live).ok()?.0
+    }
+
     fn fetch(&mut self) -> Result<State> {
         let h = self.history()?;
-        let live = self.fetch_branch(&h, LIVE_BRANCH)?;
-        let sources = self.fetch_branch(&h, &self.branch)?;
+        let remote = self.remote()?;
+        let live = self.fetch_branch(&remote, &h, LIVE_BRANCH)?;
+        let sources = self.fetch_branch(&remote, &h, &self.branch)?;
         let version = self.version(&h)?;
         let Some(live) = live else { return Ok(State { version, ..State::default() }) };
         let (room, members, updates) = Self::read_live(&h, &live)?;
@@ -255,7 +286,8 @@ impl Backend for Git {
 
     fn create(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()> {
         let h = self.history()?;
-        if self.fetch_branch(&h, LIVE_BRANCH)?.is_some() {
+        let remote = self.remote()?;
+        if self.fetch_branch(&remote, &h, LIVE_BRANCH)?.is_some() {
             return Err("The project is live already: open it again to take part.".to_owned());
         }
         let id = me.id();
@@ -267,7 +299,7 @@ impl Backend for Git {
             (format!("updates/{id}/{}.json", first.seq), json(&record)),
         ];
         let commit = self.commit_live(&h, files, &format!("Shared live by {}", me.name))?;
-        if !self.push_branch(&h, &commit, LIVE_BRANCH)? {
+        if !self.push_branch(&remote, &h, &commit, LIVE_BRANCH)? {
             return Err("Someone shared the project live at the same time: open it again to take part.".to_owned());
         }
         Ok(())
@@ -278,14 +310,15 @@ impl Backend for Git {
             return Err("You may watch this project but not edit it.".to_owned());
         }
         let h = self.history()?;
+        let remote = self.remote()?;
         for _ in 0..3 {
-            let Some(live) = self.fetch_branch(&h, LIVE_BRANCH)? else { return Err("The project is not live.".to_owned()) };
+            let Some(live) = self.fetch_branch(&remote, &h, LIVE_BRANCH)? else { return Err("The project is not live.".to_owned()) };
             let (_, members, _) = Self::read_live(&h, &live)?;
             if members.iter().any(|m| m.key == me.key) {
                 return Ok(());
             }
             let commit = self.commit_live(&h, vec![(format!("members/{}.json", me.id()), json(me))], &format!("{} joins", me.name))?;
-            if self.push_branch(&h, &commit, LIVE_BRANCH)? {
+            if self.push_branch(&remote, &h, &commit, LIVE_BRANCH)? {
                 return Ok(());
             }
         }
@@ -297,6 +330,7 @@ impl Backend for Git {
             return Err("You may watch this project but not edit it.".to_owned());
         }
         let h = self.history()?;
+        let remote = self.remote()?;
         if p.version != self.version(&h)? {
             return Ok(Published::Stale);
         }
@@ -308,16 +342,16 @@ impl Backend for Git {
         let live = self.commit_live(&h, files, &format!("Updates of {}", p.author.name))?;
         // The updates first: sources whose updates are published are never taken for commits
         // made outside TeXCraft.
-        if !self.push_branch(&h, &live, LIVE_BRANCH)? {
+        if !self.push_branch(&remote, &h, &live, LIVE_BRANCH)? {
             return Ok(Published::Stale);
         }
-        if !self.push_branch(&h, &sources, &self.branch)? {
+        if !self.push_branch(&remote, &h, &sources, &self.branch)? {
             return Ok(Published::Stale);
         }
         Ok(Published::Done { version: self.version(&h)? })
     }
 
     fn describe(&self) -> String {
-        self.remote.url.trim_end_matches(".git").replace("https://", "")
+        self.url.trim_end_matches(".git").replace("https://", "")
     }
 }

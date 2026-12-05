@@ -158,6 +158,15 @@ pub(crate) fn make_version(s: &mut Session, message: Option<&str>, automatic: bo
     if s.dirty {
         super::project::write_to(s, &dir)?;
     }
+    // A live project's versions are its checkpoints: committed and published with its updates
+    // (docs/collaboration.md §5.8), by the session's committer.
+    if s.live_project() {
+        if !s.live_is_committer() {
+            return Ok(json!({"commit": null, "live": true, "why": "the session's host saves to the repository for everyone in it"}));
+        }
+        s.live_checkpoint_soon();
+        return Ok(json!({"commit": null, "live": true, "queued": true, "automatic": automatic}));
+    }
     if s.library.is_some() {
         let name = dir.display().to_string();
         let (id, amended) = record_in_library(s, &name, message, automatic)?;
