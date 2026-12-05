@@ -3,9 +3,11 @@
 //! which keeps the document on disk and meets the others' work through the project's backend
 //! when they are not online.
 //!
-//! First version of the session: one copy hosts over TCP and the others join it
-//! (`texcraft_collab::net`); review threads are not shared yet, and the session ends for everyone
-//! when the host leaves.
+//! A session goes over TCP on a local network, one copy hosting and the others joining it
+//! (`texcraft_collab::net`; it ends for everyone when the host leaves), or, for a live project,
+//! online through Nostr relays (`texcraft_collab::relay`), where every copy is alike: the earliest
+//! peer id commits, and a copy not heard from for [`GONE_AFTER`] seconds is taken to have left.
+//! Review threads are not shared yet.
 
 pub(crate) mod doc;
 pub(crate) mod repo;
@@ -34,11 +36,30 @@ use crate::{Result, Session};
 /// How long to wait before asking again for updates yrs is missing, in seconds.
 const RESYNC_EVERY: f64 = 1.0;
 
+/// Online: how often each copy says it is still here and asks for what it lacks (frames a relay
+/// dropped), in seconds.
+const HEARTBEAT: f64 = 20.0;
+
+/// Online: how long a copy may stay silent before it is taken to have left, in seconds.
+pub const GONE_AFTER: f64 = 60.0;
+
+/// The relays a live project's copies meet on when its room names none (public relays that pass
+/// ephemeral events of 16 KiB from anyone on; docs/collaboration.md §5.2).
+pub const DEFAULT_RELAYS: &[&str] = &["wss://nos.lol", "wss://nostr.mom", "wss://relay.primal.net"];
+
 /// Whether this copy hosts the session or joined one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
-    Host { port: u16 },
-    Guest { address: String },
+    Host {
+        port: u16,
+    },
+    Guest {
+        address: String,
+    },
+    /// A live project's session through relays: no host.
+    Online {
+        relays: Vec<String>,
+    },
 }
 
 /// Where the session stands.
@@ -67,7 +88,10 @@ pub struct Peer {
 
 struct Known {
     presence: Presence,
+    /// When their presence last changed.
     changed: f64,
+    /// When anything last came from them.
+    heard: f64,
 }
 
 pub(crate) struct Live {
@@ -85,6 +109,8 @@ pub(crate) struct Live {
     sent: Option<Presence>,
     wanted: Presence,
     asked_at: f64,
+    /// Online: when this copy last said it is still here.
+    beat: f64,
 }
 
 impl std::fmt::Debug for Live {
@@ -113,6 +139,29 @@ impl Live {
             sent: None,
             wanted,
             asked_at: 0.0,
+            beat: now(),
+        }
+    }
+
+    /// Whether this copy commits for the session: the host; online, the copy with the smallest
+    /// peer id here; anyone cut off from the others.
+    fn commits(&self) -> bool {
+        match self.role {
+            Role::Host { .. } => true,
+            _ if self.state != State::Connected => true,
+            Role::Guest { .. } => false,
+            Role::Online { .. } => self.peers.keys().all(|p| *p > self.me),
+        }
+    }
+
+    fn online(&self) -> bool {
+        matches!(self.role, Role::Online { .. })
+    }
+
+    /// Something came from `peer`.
+    fn heard(&mut self, peer: u64) {
+        if let Some(k) = self.peers.get_mut(&peer) {
+            k.heard = now();
         }
     }
 
@@ -189,6 +238,37 @@ impl Session {
         self.live = Some(live);
         self.live_ask();
         Ok(())
+    }
+
+    /// Goes online with this live project: meets the others in its room through `relays`
+    /// (`link`, from [`texcraft_collab::relay::Relays`]), with this copy's document. There is no
+    /// host: whoever is in the room is in the session.
+    pub fn live_go_online(&mut self, link: Box<dyn Transport>, relays: Vec<String>, name: &str) -> Result<()> {
+        if self.live.is_some() {
+            return Err("A live session is already running: leave it first.".to_owned());
+        }
+        if self.doc.is_none() || self.live_room_id().is_none() {
+            return Err("Only a live project goes online: share the project live first (its sessions are encrypted with its room's key).".to_owned());
+        }
+        self.doc_take_local();
+        let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
+        let link = self.live_seal(link, me)?;
+        let live = Live::new(me, link, name.to_owned(), Role::Online { relays }, State::Connected);
+        live.hello(self.live_project_id());
+        self.live = Some(live);
+        self.live_ask();
+        Ok(())
+    }
+
+    /// The relays this live project's copies meet on: its room's, or [`DEFAULT_RELAYS`].
+    pub fn live_relays(&self) -> Vec<String> {
+        let named = self.repo.as_ref().and_then(|r| r.room.as_ref()).map(|r| r.relays.clone()).unwrap_or_default();
+        if named.is_empty() { DEFAULT_RELAYS.iter().map(|r| (*r).to_owned()).collect() } else { named }
+    }
+
+    /// The live project's room's public name, which its copies meet under.
+    pub fn live_room(&self) -> Option<String> {
+        self.live_room_id()
     }
 
     /// A live project's session is sealed with its room's frame key (docs/collaboration.md §5.2):
@@ -282,13 +362,10 @@ impl Session {
         }
     }
 
-    /// Whether this copy commits for the session: alone, or the earliest joiner still here (the
-    /// host, who is always first in this version).
+    /// Whether this copy commits for the session: alone, the host, or online the copy with the
+    /// smallest peer id.
     pub(crate) fn live_is_committer(&self) -> bool {
-        match &self.live {
-            None => true,
-            Some(live) => matches!(live.role, Role::Host { .. }) || live.state != State::Connected,
-        }
+        self.live.as_ref().is_none_or(Live::commits)
     }
 
     /// The others in the session, by name.
@@ -401,6 +478,21 @@ impl Session {
         }
         arrived |= self.receive(&mut live);
         let t = now();
+        if live.online() {
+            // Still here, and what did a relay drop?
+            if t - live.beat >= HEARTBEAT {
+                live.beat = t;
+                live.sent = None;
+                if let Some(doc) = &self.doc {
+                    live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+                }
+            }
+            let gone: Vec<u64> = live.peers.iter().filter(|(_, k)| t - k.heard >= GONE_AFTER).map(|(p, _)| *p).collect();
+            for peer in gone {
+                self.peer_left(&mut live, peer);
+                arrived = true;
+            }
+        }
         if live.sent.as_ref() != Some(&live.wanted) {
             live.link.send(&Msg::Presence(live.wanted.clone()));
             live.sent = Some(live.wanted.clone());
@@ -461,17 +553,26 @@ impl Session {
                     live.state = State::Lost("that session is for another project".to_owned());
                     return;
                 }
-                live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, name, ..Presence::default() }, changed: now() });
+                let t = now();
+                live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, name, ..Presence::default() }, changed: t, heard: t });
+                live.heard(peer);
                 if !live.order.contains(&peer) {
                     live.order.push(peer);
                 }
                 // The newcomer learns who is here and where, and what was said.
                 live.sent = None;
-                if matches!(live.role, Role::Host { .. }) && !live.messages.is_empty() {
+                if live.commits() && !live.messages.is_empty() {
                     live.link.send(&Msg::Chat { to: peer, messages: live.messages.clone() });
+                }
+                // Online, everyone asks the newcomer for what it did while apart.
+                if live.online()
+                    && let Some(doc) = &self.doc
+                {
+                    live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
                 }
             }
             Msg::Sync1 { peer, sv } if peer != live.me && live.state != State::Joining => {
+                live.heard(peer);
                 if let Some(doc) = &self.doc
                     && let Ok(update) = doc.shared.missing(&sv)
                 {
@@ -494,14 +595,25 @@ impl Session {
                 }
             }
             Msg::Update { peer, update } if peer != live.me => {
+                live.heard(peer);
                 if let Err(e) = self.doc_apply(&update) {
                     log::warn!("live session: {e}");
                 }
             }
             Msg::Presence(p) if p.peer != live.me => {
-                live.peers.insert(p.peer, Known { presence: p, changed: now() });
+                let t = now();
+                match live.peers.get_mut(&p.peer) {
+                    Some(k) if k.presence == p => k.heard = t,
+                    _ => {
+                        if !live.order.contains(&p.peer) {
+                            live.order.push(p.peer);
+                        }
+                        live.peers.insert(p.peer, Known { presence: p, changed: t, heard: t });
+                    }
+                }
             }
             Msg::Say { message } if message.peer != live.me => {
+                live.heard(message.peer);
                 live.messages.push(message);
                 live.unread += 1;
             }
@@ -515,15 +627,20 @@ impl Session {
                     "this session is for a live project: open the project's link (or the project, if you have it) to take part".to_owned(),
                 );
             }
-            Msg::Bye { peer } => {
-                live.peers.remove(&peer);
-                live.order.retain(|p| *p != peer);
-                // Someone left: the committer publishes what the session did.
-                if matches!(live.role, Role::Host { .. }) {
-                    self.live_checkpoint_soon();
-                }
-            }
+            Msg::Bye { peer } if peer != live.me => self.peer_left(live, peer),
             _ => {}
+        }
+    }
+
+    /// `peer` left (said so, or went silent online): the committer publishes what the session
+    /// did.
+    fn peer_left(&mut self, live: &mut Live, peer: u64) {
+        if live.peers.remove(&peer).is_none() && !live.order.contains(&peer) {
+            return;
+        }
+        live.order.retain(|p| *p != peer);
+        if live.commits() {
+            self.live_checkpoint_soon();
         }
     }
 
@@ -533,6 +650,7 @@ impl Session {
         let (role, address) = match &live.role {
             Role::Host { port } => ("host", json!(port)),
             Role::Guest { address } => ("guest", json!(address)),
+            Role::Online { relays } => ("online", json!(relays)),
         };
         let state = match &live.state {
             State::Joining => json!("joining"),

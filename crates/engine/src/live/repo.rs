@@ -274,7 +274,12 @@ impl Session {
         self.doc_take_local();
         let doc = self.doc.as_ref().ok_or("There is no shared document.")?;
         let project = new_project_id()?;
-        let room = Room { format: texcraft_collab::backend::FORMAT, project: project.clone(), key: random_hex(32)?, relays: Vec::new() };
+        let room = Room {
+            format: texcraft_collab::backend::FORMAT,
+            project: project.clone(),
+            key: random_hex(32)?,
+            relays: super::DEFAULT_RELAYS.iter().map(|r| (*r).to_owned()).collect(),
+        };
         let first = Update { author: me.id(), seq: 1, bytes: doc.shared.snapshot(), sources: None };
         let sv = doc.shared.state_vector();
         let mut repo = Repo::new(backend, me.clone(), self.live_wake())?;
@@ -836,6 +841,7 @@ impl Session {
             "live": true,
             "project": repo.room.as_ref().map(|r| r.project.clone()),
             "where": repo.describe,
+            "relays": self.live_relays(),
             "me": repo.me.name,
             "members": repo.members.iter().map(|m| json!({"name": m.name, "id": m.id()})).collect::<Vec<_>>(),
             "running": repo.running,

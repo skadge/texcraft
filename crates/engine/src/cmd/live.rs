@@ -30,6 +30,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "session.online",
+            label: "Go Online with the Live Project",
+            menu: &["File"],
+            shortcut: None,
+            params: online_schema,
+            enabled: can_go_online,
+            run: online,
+            changes: true,
+        },
+        CommandSpec {
             id: "session.leave",
             label: "Leave the Live Session",
             menu: &["File"],
@@ -179,6 +189,13 @@ fn join_schema() -> Value {
         "folder": {"type": "string", "description": "An empty or new folder to keep the shared project in. Without one, a live project joins with this copy: what was done here while apart goes to the others."},
         "name": {"type": "string", "description": "The name the others see; default the name comments carry."}
     }, "required": ["address"], "additionalProperties": false})
+}
+
+fn online_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "name": {"type": "string", "description": "The name the others see; default the name comments carry."},
+        "relays": {"type": "array", "items": {"type": "string"}, "description": "The relays to meet on (`wss://…`), instead of the project's."}
+    }, "additionalProperties": false})
 }
 
 fn wait_schema() -> Value {
@@ -342,6 +359,33 @@ fn messages(s: &mut Session, _: &Value) -> Result<Value> {
     let list: Vec<Value> =
         s.live_messages().iter().map(|m| json!({"from": m.name, "peer": m.peer.to_string(), "time": m.time, "text": m.text})).collect();
     Ok(json!({"messages": list}))
+}
+
+fn can_go_online(s: &Session) -> Result<()> {
+    no_session(s)?;
+    is_live(s)
+}
+
+/// Meets the live project's other copies through its relays (docs/collaboration.md §5.2).
+#[cfg(not(target_arch = "wasm32"))]
+fn online(s: &mut Session, p: &Value) -> Result<Value> {
+    if s.roots().is_some() {
+        return Err("Live sessions are not available to agents: they open a network connection.".to_owned());
+    }
+    let relays: Vec<String> = match p.get("relays").and_then(Value::as_array) {
+        Some(list) => list.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+        None => s.live_relays(),
+    };
+    let room = s.live_room().ok_or("The project is not live: share it live first (File › Share the Project Live).")?;
+    let link = texcraft_collab::relay::Relays::join(&relays, &room, s.live_waker())?;
+    let name = name(s, p);
+    s.live_go_online(Box::new(link), relays.clone(), &name)?;
+    Ok(json!({"relays": relays}))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn online(_: &mut Session, _: &Value) -> Result<Value> {
+    Err("Live sessions are not available in the browser yet.".to_owned())
 }
 
 fn is_live(s: &Session) -> Result<()> {
