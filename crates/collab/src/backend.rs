@@ -138,6 +138,43 @@ pub enum Published {
 /// What went wrong talking to the backend.
 pub type Result<T> = std::result::Result<T, String>;
 
+/// Someone on the service that decides who may take part (a forge's user).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    /// Their name there (a forge's login).
+    pub login: String,
+    /// Their display name, when the service gives it.
+    pub name: Option<String>,
+}
+
+/// What admitting someone did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admitted {
+    /// They may write now.
+    Member,
+    /// They were invited, and accept on the service first (GitHub).
+    Invited,
+    /// They could already.
+    Already,
+}
+
+/// Who may take part (docs/collaboration.md §5.3): the service that decides it, as a backend
+/// offers it. Calls block.
+pub trait Directory: Send {
+    /// This person's name there.
+    fn me(&mut self) -> Result<String>;
+    /// What this person may do.
+    fn access(&mut self) -> Result<Access>;
+    /// People found by name, to admit.
+    fn search(&mut self, query: &str) -> Result<Vec<Person>>;
+    /// Those who may write.
+    fn people(&mut self) -> Result<Vec<Person>>;
+    /// Lets `login` write.
+    fn admit(&mut self, login: &str) -> Result<Admitted>;
+    /// Takes `login`'s access away.
+    fn dismiss(&mut self, login: &str) -> Result<()>;
+}
+
 /// The online service behind a live project. Calls block: run them off the interface's thread.
 pub trait Backend: Send {
     /// What this person may do.
@@ -151,6 +188,13 @@ pub trait Backend: Send {
     fn create(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()>;
     /// Adds this person's member entry, on first joining.
     fn join(&mut self, me: &Member) -> Result<()>;
+    /// Who may take part, when this backend can say and change it.
+    fn directory(&mut self) -> Option<&mut dyn Directory> {
+        None
+    }
+    /// After someone was removed: a new room key, and the member entries of `gone` (a forge
+    /// login) deleted. Returns the new room.
+    fn rotate(&mut self, gone: &str) -> Result<Room>;
     /// Publishes a checkpoint: the author's update and the sources.
     fn publish(&mut self, checkpoint: &Publish) -> Result<Published>;
     /// Says in words where the project is, for the interface ("gitlab.com/ada/paper").
@@ -235,6 +279,15 @@ impl Backend for Memory {
         Ok(())
     }
 
+    fn rotate(&mut self, gone: &str) -> Result<Room> {
+        let mut s = self.store.lock().map_err(|_| "the store is poisoned".to_owned())?;
+        let mut room = s.room.clone().ok_or("The project is not live.")?;
+        room.key = new_key()?;
+        s.members.retain(|m| m.user.as_deref() != Some(gone));
+        s.room = Some(room.clone());
+        Ok(room)
+    }
+
     fn publish(&mut self, p: &Publish) -> Result<Published> {
         if self.access.unwrap_or(Access::Write) != Access::Write {
             return Err("You may watch this project but not edit it.".to_owned());
@@ -256,4 +309,11 @@ impl Backend for Memory {
     fn describe(&self) -> String {
         "memory".to_owned()
     }
+}
+
+/// A new room key: 32 random bytes, in hexadecimal.
+pub fn new_key() -> Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random source: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
