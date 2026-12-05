@@ -32,6 +32,8 @@ git = ["dep:texcraft-history", "dep:texcraft-gitwire"]
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 texcraft-history = { workspace = true, optional = true }
 texcraft-gitwire = { workspace = true, optional = true }
+# Finding sessions on the local network (docs/collaboration-roadmap.md, L4), Apache-2.0 OR MIT.
+mdns-sd = "0.22"
 
 [dev-dependencies]
 # Its own git backend, for the tests.

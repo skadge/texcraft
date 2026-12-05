@@ -380,7 +380,12 @@ fn share(_: &mut Session, _: &Value) -> Result<Value> {
 
 fn live_status(s: &mut Session, _: &Value) -> Result<Value> {
     s.repo_step();
-    Ok(s.live_repo_json())
+    let mut v = s.live_repo_json();
+    if s.live_project() {
+        let nearby: Vec<Value> = s.live_nearby().iter().map(|f| json!({"name": f.name, "address": f.address})).collect();
+        v["nearby"] = json!(nearby);
+    }
+    Ok(v)
 }
 
 fn waited(s: &mut Session, p: &Value) -> Value {

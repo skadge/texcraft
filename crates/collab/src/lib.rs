@@ -6,6 +6,7 @@
 //! No sockets here except in [`net`], the plain TCP link of the first version (desktop only).
 
 pub mod backend;
+pub mod discover;
 pub mod doc;
 /// The git backend (docs/collaboration.md §5.5): desktop only, with the `git` feature.
 #[cfg(all(feature = "git", not(target_arch = "wasm32")))]
