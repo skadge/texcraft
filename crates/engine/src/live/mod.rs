@@ -7,10 +7,11 @@
 //! (`texcraft_collab::net`; it ends for everyone when the host leaves), or, for a live project,
 //! online through Nostr relays (`texcraft_collab::relay`), where every copy is alike: the earliest
 //! peer id commits, and a copy not heard from for [`GONE_AFTER`] seconds is taken to have left.
-//! Review threads are not shared yet.
+//! Review threads are in the shared document ([`threads`]).
 
 pub(crate) mod doc;
 pub(crate) mod repo;
+pub(crate) mod threads;
 
 use std::collections::BTreeMap;
 

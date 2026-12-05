@@ -1,5 +1,5 @@
 //! The project as one shared document (docs/collaboration.md §5.1): text files as yrs texts,
-//! binary files whole, and the main document. The session's chat is not in it (it travels as
+//! binary files whole, the main document, and the review's threads ([`SharedThread`]). The session's chat is not in it (it travels as
 //! messages, [`crate::Msg::Say`]), so that it never reaches the repository with the document's
 //! updates (docs/collaboration.md §5.8).
 //!
@@ -17,7 +17,7 @@ use yrs::types::{Delta, EntryChange, Event, PathSegment};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
 use yrs::{
-    Any, Assoc, DeepObservable, Doc, GetString, IndexedSequence, Map, MapRef, Observable, OffsetKind, Options, Out, ReadTxn, StateVector,
+    Any, Assoc, DeepObservable, Doc, GetString, IndexedSequence, Map, MapPrelim, MapRef, Observable, OffsetKind, Options, Out, ReadTxn, StateVector,
     StickyIndex, Subscription, Text, TextPrelim, TextRef, Transact, Update,
 };
 
@@ -48,7 +48,24 @@ pub enum Change {
     Removed { path: String },
     /// The main document chosen.
     Main { path: String },
+    /// A review thread changed, was added or was removed ([`Shared::thread`]).
+    Thread { id: String },
 }
+
+/// A review thread as the document holds it; what its parts mean is the review's (the engine's).
+/// Each part is a JSON text that the last writer sets whole (the thread's state, each message on
+/// its own, so that two replies made at once are both kept). Its passage's ends are sticky
+/// positions, so that they follow everyone's edits from wherever the thread was made.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SharedThread {
+    pub parts: BTreeMap<String, String>,
+    /// Its file, and its passage's start and end in characters of that file's text here (`None`
+    /// when the file is not a shared text).
+    pub anchor: Option<(String, Option<(usize, usize)>)>,
+}
+
+/// In a thread's map: its parts' keys start with this; its anchor is under the other keys.
+const PART: &str = "p:";
 
 /// One message of the session's chat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +87,7 @@ enum Seen {
     Blob { path: String },
     BlobGone { path: String },
     Meta,
+    Thread { id: String },
 }
 
 #[derive(Debug)]
@@ -85,6 +103,7 @@ pub struct Shared {
     files: MapRef,
     blobs: MapRef,
     meta: MapRef,
+    review: MapRef,
     mirrors: HashMap<String, String>,
     main: Option<String>,
     seen: Arc<Mutex<Vec<Seen>>>,
@@ -106,6 +125,7 @@ impl Shared {
         let files = doc.get_or_insert_map("files");
         let blobs = doc.get_or_insert_map("blobs");
         let meta = doc.get_or_insert_map("meta");
+        let review = doc.get_or_insert_map("review");
         let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
         let mut subscriptions = Vec::new();
         {
@@ -160,7 +180,29 @@ impl Shared {
                 }
             }));
         }
-        Self { doc, files, blobs, meta, mirrors: HashMap::new(), main: None, seen, _subscriptions: subscriptions }
+        {
+            let seen = Arc::clone(&seen);
+            subscriptions.push(review.observe_deep(move |txn, events| {
+                let mut out = Vec::new();
+                for event in events.iter() {
+                    match event.path().front() {
+                        // A thread's own map changed.
+                        Some(PathSegment::Key(id)) => out.push(Seen::Thread { id: id.to_string() }),
+                        Some(PathSegment::Index(_)) => {}
+                        // Threads added or removed.
+                        None => {
+                            if let Event::Map(e) = event {
+                                out.extend(e.keys(txn).keys().map(|id| Seen::Thread { id: id.to_string() }));
+                            }
+                        }
+                    }
+                }
+                if let Ok(mut s) = seen.lock() {
+                    s.extend(out);
+                }
+            }));
+        }
+        Self { doc, files, blobs, meta, review, mirrors: HashMap::new(), main: None, seen, _subscriptions: subscriptions }
     }
 
     /// This replica's id.
@@ -314,6 +356,7 @@ impl Shared {
         let mut changes = Vec::new();
         // The main document is said after the files, so that it names one that is there.
         let mut main_change = None;
+        let mut threads: Vec<String> = Vec::new();
         // Files added or replaced whole are read after the transaction; edits inside them are
         // part of their text then.
         let whole: Vec<String> = seen.iter().filter_map(|s| if let Seen::File { path } = s { Some(path.clone()) } else { None }).collect();
@@ -352,6 +395,11 @@ impl Shared {
                     }
                 }
                 Seen::BlobGone { path } => changes.push(Change::Removed { path }),
+                Seen::Thread { id } => {
+                    if !threads.contains(&id) {
+                        threads.push(id);
+                    }
+                }
                 Seen::Meta => {
                     let main = {
                         let txn = self.doc.transact();
@@ -370,16 +418,120 @@ impl Shared {
             }
         }
         changes.extend(main_change);
+        // Threads after the texts, so that their passages are found in the new text.
+        changes.extend(threads.into_iter().map(|id| Change::Thread { id }));
         Ok(changes)
+    }
+
+    /// The review threads' ids.
+    pub fn thread_ids(&self) -> Vec<String> {
+        let txn = self.doc.transact();
+        self.review.keys(&txn).map(str::to_owned).collect()
+    }
+
+    /// Review thread `id`, its passage resolved in the texts as they are here.
+    pub fn thread(&self, id: &str) -> Option<SharedThread> {
+        let (parts, path, ends) = {
+            let txn = self.doc.transact();
+            let Some(Out::YMap(map)) = self.review.get(&txn, id) else { return None };
+            let mut parts = BTreeMap::new();
+            let (mut path, mut start, mut end) = (None, None, None);
+            for (key, value) in map.iter(&txn) {
+                match (key, value) {
+                    (k, Out::Any(Any::String(v))) if k.starts_with(PART) => {
+                        parts.insert(k[PART.len()..].to_owned(), v.to_string());
+                    }
+                    ("path", Out::Any(Any::String(v))) => path = Some(v.to_string()),
+                    ("start", Out::Any(Any::Buffer(b))) => start = Some(b.to_vec()),
+                    ("end", Out::Any(Any::Buffer(b))) => end = Some(b.to_vec()),
+                    _ => {}
+                }
+            }
+            (parts, path, start.zip(end))
+        };
+        let anchor = path.map(|path| {
+            let at = ends.and_then(|(s, e)| Some((self.resolve(&path, &s)?, self.resolve(&path, &e)?)));
+            (path, at.map(|(s, e)| (s, e.max(s))))
+        });
+        Some(SharedThread { parts, anchor })
+    }
+
+    /// Makes review thread `id` hold `parts` and, given one, the passage `start..end`
+    /// (characters) of text file `path`; only what differs is written. Parts it has that are not
+    /// given stay (a message is never removed, only marked deleted, so a copy that has not seen
+    /// a reply yet does not take it away). Returns the update to send, or `None` when it held
+    /// them already.
+    pub fn thread_set(&mut self, id: &str, parts: &BTreeMap<String, String>, anchor: Option<(&str, usize, usize)>) -> Option<Vec<u8>> {
+        let current = self.thread(id);
+        let ends = match anchor {
+            Some((path, start, end)) => {
+                let shared = self.mirrors.contains_key(path);
+                let same = current
+                    .as_ref()
+                    .and_then(|t| t.anchor.as_ref())
+                    .is_some_and(|(p, at)| p == path && (*at == Some((start, end)) || (at.is_none() && !shared)));
+                if same { None } else { Some((path, self.sticky_at(path, start, Assoc::After), self.sticky_at(path, end, Assoc::Before))) }
+            }
+            None => None,
+        };
+        let old = current.map(|t| t.parts).unwrap_or_default();
+        if parts.iter().all(|(k, v)| old.get(k) == Some(v)) && ends.is_none() {
+            return None;
+        }
+        let update = {
+            let mut txn = self.doc.transact_mut();
+            let map = match self.review.get(&txn, id) {
+                Some(Out::YMap(m)) => m,
+                _ => self.review.insert(&mut txn, id, MapPrelim::default()),
+            };
+            for (key, value) in parts {
+                if old.get(key) != Some(value) {
+                    map.insert(&mut txn, format!("{PART}{key}"), value.as_str());
+                }
+            }
+            if let Some((path, start, end)) = ends {
+                map.insert(&mut txn, "path", path);
+                match (start, end) {
+                    (Some(s), Some(e)) => {
+                        map.insert(&mut txn, "start", Any::Buffer(s.into()));
+                        map.insert(&mut txn, "end", Any::Buffer(e.into()));
+                    }
+                    _ => {
+                        map.remove(&mut txn, "start");
+                        map.remove(&mut txn, "end");
+                    }
+                }
+            }
+            txn.encode_update_v1()
+        };
+        self.forget_seen();
+        Some(update)
+    }
+
+    /// Removes review thread `id`; returns the update to send, or `None` when there was none.
+    pub fn thread_remove(&mut self, id: &str) -> Option<Vec<u8>> {
+        let update = {
+            let mut txn = self.doc.transact_mut();
+            self.review.remove(&mut txn, id)?;
+            txn.encode_update_v1()
+        };
+        self.forget_seen();
+        Some(update)
     }
 
     /// A position in text file `path` (`at`, in characters) that follows later edits, encoded.
     pub fn sticky(&self, path: &str, at: usize) -> Option<Vec<u8>> {
+        self.sticky_at(path, at, Assoc::After)
+    }
+
+    /// A sticky position kept with the character after it (`After`: text typed at it goes
+    /// before it) or before it (`Before`: text typed at it goes after it).
+    fn sticky_at(&self, path: &str, at: usize, assoc: Assoc) -> Option<Vec<u8>> {
         let mirror = self.mirrors.get(path)?;
         let byte = *char_to_byte_table(mirror, [at])?.get(&at)?;
         let txn = self.doc.transact();
         let Some(Out::YText(text)) = self.files.get(&txn, path) else { return None };
-        let index = text.sticky_index(&txn, byte, Assoc::After)?;
+        let index = text.sticky_index(&txn, byte, assoc)?;
         Some(index.encode_v1())
     }
 
