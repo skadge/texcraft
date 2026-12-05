@@ -22,6 +22,7 @@ mod github;
 mod gitlab;
 mod http;
 pub mod listing;
+pub mod members;
 pub mod merge;
 pub mod oauth;
 pub mod servers;

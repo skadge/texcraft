@@ -1,0 +1,241 @@
+//! Who may work on a repository (docs/collaboration.md §5.3): one's own access to it, the forge's
+//! users found by name, and members added and removed. A live project's permissions are its
+//! repository's: write access is the right to edit live, read access the right to watch.
+//!
+//! GitLab: project members, added with the Developer role (30); access as `permissions` says,
+//! the higher of the project's and its group's. GitHub: collaborators with the `push`
+//! permission, who accept GitHub's invitation first; access as the repository's `permissions`.
+
+use serde_json::{Value, json};
+
+use crate::http::check;
+use crate::{Address, Error, Request, Result, Service, Token, Transport, encode};
+
+const MAX_JSON: u64 = 4 * 1024 * 1024;
+const API_VERSION: &str = "2022-11-28";
+
+/// GitLab's access levels: Reporter reads the code, Developer writes.
+const GITLAB_READ: u64 = 20;
+const GITLAB_WRITE: u64 = 30;
+
+/// What someone may do with a repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Access {
+    /// Not found, or not allowed to read it.
+    None,
+    /// Read it (clone, watch a live session).
+    Read,
+    /// Push to it (edit live).
+    Write,
+}
+
+/// A user of the forge, found by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    /// GitHub's login, GitLab's username.
+    pub login: String,
+    /// Their display name, when the forge gives it.
+    pub name: Option<String>,
+}
+
+/// What adding someone did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Added {
+    /// They are a member now (GitLab).
+    Member,
+    /// They were invited and must accept on the forge first (GitHub).
+    Invited,
+    /// They had access already.
+    Already,
+}
+
+/// The members of one repository, with a token.
+pub struct Members {
+    transport: Box<dyn Transport>,
+    address: Address,
+    token: Token,
+}
+
+impl Members {
+    pub fn new(transport: Box<dyn Transport>, address: Address, token: Token) -> Self {
+        Self { transport, address, token }
+    }
+
+    fn service(&self) -> Service {
+        self.address.service
+    }
+
+    fn repo(&self) -> String {
+        let api = self.address.api();
+        match self.service() {
+            Service::GitHub => format!("{api}/repos/{}", self.address.path),
+            Service::GitLab => format!("{api}/projects/{}", encode(&self.address.path)),
+        }
+    }
+
+    async fn send(&self, method: &'static str, url: String, body: Option<Value>) -> Result<crate::Response> {
+        let mut headers = vec![("Authorization".to_owned(), self.token.header())];
+        match self.service() {
+            Service::GitLab => headers.push(("Accept".to_owned(), "application/json".to_owned())),
+            Service::GitHub => {
+                headers.push(("Accept".to_owned(), "application/vnd.github+json".to_owned()));
+                headers.push(("X-GitHub-Api-Version".to_owned(), API_VERSION.to_owned()));
+            }
+        }
+        let body = match body {
+            Some(v) => {
+                headers.push(("Content-Type".to_owned(), "application/json".to_owned()));
+                Some(serde_json::to_vec(&v).map_err(|e| Error::Invalid(e.to_string()))?)
+            }
+            None => None,
+        };
+        let request = Request { method, url, headers, body, max_body: MAX_JSON };
+        self.transport.send(request).await.map_err(|why| Error::Network { forge: self.service(), why })
+    }
+
+    async fn json(&self, method: &'static str, url: String, body: Option<Value>, what: &str) -> Result<Value> {
+        let response = check(self.service(), self.send(method, url, body).await?, what)?;
+        if response.too_large {
+            return Err(Error::Invalid(format!("the answer about {what} is too large")));
+        }
+        if response.body.is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_slice(&response.body).map_err(|e| Error::Invalid(e.to_string()))
+    }
+
+    /// The signed-in account's name.
+    pub async fn me(&self) -> Result<String> {
+        let user = self.json("GET", format!("{}/user", self.address.api()), None, "the signed-in account").await?;
+        let login = match self.service() {
+            Service::GitHub => user["login"].as_str(),
+            Service::GitLab => user["username"].as_str(),
+        };
+        login.map(str::to_owned).ok_or_else(|| Error::Invalid("the account has no name".to_owned()))
+    }
+
+    /// The signed-in account's access to the repository. A repository it cannot see is
+    /// [`Access::None`], as the forge answers for a private one.
+    pub async fn access(&self) -> Result<Access> {
+        let response = self.send("GET", self.repo(), None).await?;
+        if response.status == 404 {
+            return Ok(Access::None);
+        }
+        let response = check(self.service(), response, "the repository")?;
+        let v: Value = serde_json::from_slice(&response.body).map_err(|e| Error::Invalid(e.to_string()))?;
+        Ok(match self.service() {
+            Service::GitHub => {
+                let p = &v["permissions"];
+                if p["push"] == json!(true) || p["admin"] == json!(true) || p["maintain"] == json!(true) {
+                    Access::Write
+                } else {
+                    // Seen at all: readable (a public repository, or the pull permission).
+                    Access::Read
+                }
+            }
+            Service::GitLab => {
+                let p = &v["permissions"];
+                let level =
+                    [&p["project_access"]["access_level"], &p["group_access"]["access_level"]].iter().filter_map(|l| l.as_u64()).max().unwrap_or(0);
+                if level >= GITLAB_WRITE {
+                    Access::Write
+                } else if level >= GITLAB_READ || v["visibility"] == json!("public") || v["visibility"] == json!("internal") {
+                    Access::Read
+                } else {
+                    Access::None
+                }
+            }
+        })
+    }
+
+    /// The forge's users whose name starts with or contains `query`: at most ten.
+    pub async fn search(&self, query: &str) -> Result<Vec<User>> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let api = self.address.api();
+        let found = match self.service() {
+            Service::GitHub => {
+                let v = self.json("GET", format!("{api}/search/users?q={}&per_page=10", encode(query)), None, "the users").await?;
+                v["items"].as_array().cloned().unwrap_or_default()
+            }
+            Service::GitLab => {
+                let v = self.json("GET", format!("{api}/users?search={}&per_page=10", encode(query)), None, "the users").await?;
+                v.as_array().cloned().unwrap_or_default()
+            }
+        };
+        Ok(found.iter().filter_map(|u| user_of(self.service(), u)).collect())
+    }
+
+    /// The repository's members (GitLab, with those inherited from its groups) or collaborators
+    /// (GitHub) who may write.
+    pub async fn list(&self) -> Result<Vec<User>> {
+        let all = match self.service() {
+            Service::GitHub => self.json("GET", format!("{}/collaborators?per_page=100", self.repo()), None, "the collaborators").await?,
+            Service::GitLab => self.json("GET", format!("{}/members/all?per_page=100", self.repo()), None, "the members").await?,
+        };
+        let writes = |u: &Value| match self.service() {
+            Service::GitHub => u["permissions"]["push"] == json!(true) || u["permissions"].is_null(),
+            Service::GitLab => u["access_level"].as_u64().is_some_and(|l| l >= GITLAB_WRITE),
+        };
+        Ok(all.as_array().into_iter().flatten().filter(|u| writes(u)).filter_map(|u| user_of(self.service(), u)).collect())
+    }
+
+    /// Gives `login` write access: a GitLab Developer, a GitHub collaborator with push (invited).
+    pub async fn add(&self, login: &str) -> Result<Added> {
+        let login = login.trim().trim_start_matches('@');
+        match self.service() {
+            Service::GitHub => {
+                let url = format!("{}/collaborators/{}", self.repo(), encode(login));
+                let response = self.send("PUT", url, Some(json!({"permission": "push"}))).await?;
+                if response.status == 404 {
+                    return Err(Error::Invalid(format!("GitHub has no user {login}.")));
+                }
+                let status = check(self.service(), response, "the invitation")?.status;
+                Ok(if status == 201 { Added::Invited } else { Added::Already })
+            }
+            Service::GitLab => {
+                let id = self.user_id(login).await?;
+                let url = format!("{}/members", self.repo());
+                let response = self.send("POST", url, Some(json!({"user_id": id, "access_level": GITLAB_WRITE}))).await?;
+                if response.status == 409 {
+                    return Ok(Added::Already);
+                }
+                check(self.service(), response, "the new member")?;
+                Ok(Added::Member)
+            }
+        }
+    }
+
+    /// Takes `login`'s access away (their membership or collaboration).
+    pub async fn remove(&self, login: &str) -> Result<()> {
+        let login = login.trim().trim_start_matches('@');
+        let url = match self.service() {
+            Service::GitHub => format!("{}/collaborators/{}", self.repo(), encode(login)),
+            Service::GitLab => format!("{}/members/{}", self.repo(), self.user_id(login).await?),
+        };
+        let response = self.send("DELETE", url, None).await?;
+        if response.status == 404 {
+            return Ok(());
+        }
+        check(self.service(), response, "removing the member")?;
+        Ok(())
+    }
+
+    /// GitLab's id for `login`.
+    async fn user_id(&self, login: &str) -> Result<u64> {
+        let url = format!("{}/users?username={}", self.address.api(), encode(login));
+        let v = self.json("GET", url, None, "the user").await?;
+        v.as_array().and_then(|a| a.first()).and_then(|u| u["id"].as_u64()).ok_or_else(|| Error::Invalid(format!("GitLab has no user {login}.")))
+    }
+}
+
+fn user_of(service: Service, u: &Value) -> Option<User> {
+    let login = match service {
+        Service::GitHub => u["login"].as_str(),
+        Service::GitLab => u["username"].as_str(),
+    }?;
+    let name = u["name"].as_str().filter(|n| !n.is_empty() && *n != login).map(str::to_owned);
+    Some(User { login: login.to_owned(), name })
+}
