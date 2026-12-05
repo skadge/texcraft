@@ -372,6 +372,11 @@ impl Session {
         }
     }
 
+    /// Whether the live project is talking to its backend, or has more to ask it.
+    pub fn live_repo_busy(&self) -> bool {
+        self.repo.as_ref().is_some_and(|r| r.running.is_some() || !r.queue.is_empty())
+    }
+
     /// Where the exchanges with the backend stand.
     pub fn live_repo_status(&self) -> Option<&Status> {
         self.repo.as_ref().map(|r| &r.status)

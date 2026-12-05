@@ -3,7 +3,7 @@
 //! the chat.
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texcraft_collab::Loopback;
 use texcraft_compile::Unavailable;
@@ -99,11 +99,19 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
     let published = || backend.store.lock().map(|s| s.updates.len()).unwrap_or_default();
     let before = published();
     w.get_by_label("main.tex source").focus();
-    w.run();
+    w.run_steps(2);
     w.get_by_label("main.tex source").type_text("Typed alone. ");
+    // The panel's questions to the backend (who takes part) end first: the button waits for them.
+    for _ in 0..500 {
+        w.run_steps(1);
+        if !w.state().session().live_repo_busy() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     w.run_steps(2);
     w.get_by_label("Save to the Repository Now").click();
-    for _ in 0..100 {
+    for _ in 0..500 {
         w.run_steps(1);
         if published() > before && w.state().session().live_repo_status().is_some_and(|s| s.published_at.is_some()) {
             break;
@@ -111,6 +119,41 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     w.run_steps(2);
-    assert!(published() > before, "nothing reached the repository");
+    assert!(
+        published() > before,
+        "nothing reached the repository: {:?} busy {}",
+        w.state().session().live_repo_status(),
+        w.state().session().live_repo_busy()
+    );
     assert!(w.query_by_label_contains("Last saved to the repository").is_some(), "the panel does not say it saved");
+}
+
+/// Watching a live project (read access only): the editor says it is read-only, and what is
+/// typed is taken back, with why said.
+#[test]
+fn a_watchers_editor_is_read_only_and_takes_typing_back() {
+    let shared = texcraft_collab::Memory::new();
+    let mut ada = Session::with_backend(Box::new(Unavailable("tests".into())));
+    ada.set_author(Some(texcraft_engine::review::Author::new("Ada", "a1".repeat(32))));
+    ada.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n"}))
+        .unwrap();
+    ada.live_share_with(Box::new(shared.clone())).unwrap();
+    assert!(ada.live_repo_wait(10.0));
+    let mut carol = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let mut watcher = shared.clone();
+    watcher.access = Some(texcraft_collab::Access::Read);
+    assert!(carol.live_open_with(Box::new(watcher)).unwrap());
+    carol.live_repo_wait(10.0);
+    assert!(carol.live_watching());
+    let mut w = window(carol);
+    w.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "main.tex"}}));
+    w.run_steps(3);
+    let before = text(&w, "main.tex");
+    assert!(w.get_by_label("main.tex source").accesskit_node().data().is_read_only(), "the editor does not say it is read-only");
+    w.get_by_label("main.tex source").focus();
+    w.run_steps(2);
+    w.get_by_label("main.tex source").type_text("Carol was here. ");
+    w.run_steps(3);
+    assert_eq!(text(&w, "main.tex"), before, "a watcher's typing reached the project");
+    assert!(w.query_by_label_contains("You may watch this project").is_some(), "why the typing was taken back is not said");
 }
