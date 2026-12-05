@@ -998,6 +998,9 @@ impl Session {
     /// Makes `tx` (character offsets in the text as it is) in the text file `path`, and records it
     /// for [`Session::edits_since`]. Every change of a file's text goes through here.
     pub(crate) fn apply_edit(&mut self, path: &ProjectPath, tx: &Transaction, origin: Origin) -> Result<()> {
+        if !matches!(origin, Origin::Remote | Origin::External) && self.live_watching() {
+            return Err("You may watch this live project but not edit it: ask its owner for write access on its forge.".to_owned());
+        }
         let old = self.project.text(path).map_err(|e| e.to_string())?;
         let new = edits::apply(old, tx).ok_or_else(|| format!("the edits do not fit in `{path}` ({} characters)", old.chars().count()))?;
         if tx.is_empty() {

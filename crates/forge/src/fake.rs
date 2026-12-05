@@ -501,7 +501,11 @@ impl State {
         }
         // A repository that exists already, looked up by its path.
         if request.method == "GET" && self.taken.iter().any(|p| request.url == format!("{api}/projects/{}", crate::encode(p))) {
-            return json_response(200, &json!({"id": 43, "path_with_namespace": decode(&request.url[api.len() + "/projects/".len()..])}));
+            let level = if self.can_push { 40 } else { 20 };
+            return json_response(
+                200,
+                &json!({"id": 43, "path_with_namespace": decode(&request.url[api.len() + "/projects/".len()..]), "permissions": {"project_access": {"access_level": level}}}),
+            );
         }
         let prefix = format!("{}/api/v4/projects/{}", self.instance, crate::encode(&self.path));
         let Some(rest) = request.url.strip_prefix(&prefix) else { return message(404, "404 Project Not Found") };
@@ -726,7 +730,10 @@ impl State {
             return self.github_create(request);
         }
         if request.method == "GET" && self.taken.iter().any(|p| request.url.eq_ignore_ascii_case(&format!("https://api.github.com/repos/{p}"))) {
-            return json_response(200, &json!({"id": 4343, "full_name": &request.url["https://api.github.com/repos/".len()..]}));
+            return json_response(
+                200,
+                &json!({"id": 4343, "full_name": &request.url["https://api.github.com/repos/".len()..], "permissions": {"push": self.can_push, "pull": true}}),
+            );
         }
         let prefix = format!("https://api.github.com/repos/{}", self.path);
         let Some(rest) = request.url.strip_prefix(&prefix) else { return message(404, "Not Found") };

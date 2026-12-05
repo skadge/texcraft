@@ -19,6 +19,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 chrono = { workspace = true }
+getrandom = { workspace = true }
 
 [features]
 # The git backend (a live project's room, members and updates on a branch of its repository).
