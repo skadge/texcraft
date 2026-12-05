@@ -320,6 +320,8 @@ fn run() -> eframe::Result {
     session.enable_updates(texcraft_engine::update::Install::detect());
     if let Some(data) = dirs::data_dir() {
         session.set_template_store(data.join("TeXCraft").join("templates"));
+        // Live projects' shared documents (docs/collaboration.md §5.4): the user's, not the project's.
+        session.set_live_store(data.join("TeXCraft").join("live"));
     }
     // The formats built while the window opens (retex's prepare), so the first build is quick;
     // the status bar says so while it runs.

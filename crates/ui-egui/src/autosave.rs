@@ -20,6 +20,13 @@ pub(crate) const PAUSE: f64 = 1.5;
 /// Seconds without typing before a version is made of the changes written since the latest one.
 pub(crate) const VERSION_PAUSE: f64 = 300.0;
 
+/// A live project's longest stretch between checkpoints while someone keeps typing, in seconds
+/// (docs/collaboration.md §5.8): the others see the work in the repository at least this often.
+pub(crate) const LIVE_VERSION_EVERY: f64 = 900.0;
+
+/// Seconds a closing window waits for a live project's last checkpoint to reach the repository.
+const LIVE_CLOSE_WAIT: f64 = 8.0;
+
 /// Seconds "All changes saved" stays after the save, before it fades (issue #61).
 pub(crate) const SAVED_SHOWN: f64 = 3.0;
 
@@ -39,6 +46,8 @@ pub(crate) struct Autosave {
     failed: Option<(String, (u64, u64))>,
     /// The revisions an automatic version was last tried at.
     version_tried: Option<(u64, u64)>,
+    /// A live project's next checkpoint while typing goes on (egui's time).
+    live_due: Option<f64>,
     /// When the top bar began saying "All changes saved" (egui's time), while it says so.
     saved_since: Option<f64>,
 }
@@ -140,10 +149,12 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     if !app.session.unversioned() || app.autosave.version_tried == Some(at) {
         return;
     }
-    if quiet >= VERSION_PAUSE {
+    let due = if app.session.live_project() { *app.autosave.live_due.get_or_insert(now + LIVE_VERSION_EVERY) } else { f64::INFINITY };
+    if quiet >= VERSION_PAUSE || now >= due {
         version(app);
     } else {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(VERSION_PAUSE - quiet));
+        let wait = (VERSION_PAUSE - quiet).min(due - now);
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
     }
 }
 
@@ -168,6 +179,7 @@ pub(crate) fn write(app: &mut App) -> bool {
 /// Makes a version of its own of the changes written, when there are some.
 pub(crate) fn version(app: &mut App) {
     app.autosave.version_tried = Some(revisions(app));
+    app.autosave.live_due = None;
     if !app.session.unversioned() {
         return;
     }
@@ -196,5 +208,11 @@ pub(crate) fn before_leaving(app: &mut App) -> bool {
         return false;
     }
     version(app);
+    // A live project's last checkpoint goes to the repository before the project closes; when
+    // it cannot (offline), it is kept here and sent next time.
+    if app.session.live_project() {
+        app.session.live_leave();
+        app.session.live_repo_wait(LIVE_CLOSE_WAIT);
+    }
     true
 }
