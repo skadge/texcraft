@@ -24,6 +24,6 @@ pub mod wire;
 pub use backend::{
     Access, Admitted, Backend, Directory, Member, Memory, Outside, Person, Publish, Published, Room, Sources, State as BackendState, Update,
 };
-pub use doc::{Change, Error, Message, Result, Shared};
+pub use doc::{Change, Error, Message, Result, Shared, SharedThread};
 pub use link::{Event, Loopback, Transport, Waker};
 pub use wire::{Msg, Presence};

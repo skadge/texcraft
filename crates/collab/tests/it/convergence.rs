@@ -201,3 +201,39 @@ fn copies_with_ids_past_32_bits_still_meet() {
     assert_eq!(host.text("intro.tex"), Some("b0 Live editing, together.\na0 "));
     assert_eq!(host.text("intro.tex"), guest.text("intro.tex"));
 }
+
+/// Review threads: two replies made at once are both kept, and a thread's passage follows text
+/// typed elsewhere at the same time.
+#[test]
+fn threads_keep_both_replies_and_their_passage_follows_concurrent_typing() {
+    use std::collections::BTreeMap;
+    let mut a = Shared::new(1);
+    let mut b = Shared::new(2);
+    let text = "Hello there, world.";
+    b.apply(&a.put_text("main.tex", text)).unwrap();
+    let start = text.find("world").unwrap();
+    let parts = |list: &[(&str, &str)]| list.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect::<BTreeMap<_, _>>();
+    let made = a.thread_set("t1", &parts(&[("head", "open"), ("m:1", "first")]), Some(("main.tex", start, start + 5))).unwrap();
+    b.apply(&made).unwrap();
+    // At once: Ada replies, Bob replies and types before the passage.
+    let ua = a.thread_set("t1", &parts(&[("head", "open"), ("m:1", "first"), ("m:2", "Ada's")]), None).unwrap();
+    let ub1 = b.thread_set("t1", &parts(&[("head", "open"), ("m:1", "first"), ("m:3", "Bob's")]), None).unwrap();
+    let ub2 = b.edit("main.tex", &Transaction::new(vec![Span { start: 0, end: 0, text: "Oh. ".into() }]).unwrap()).unwrap();
+    let got = a.apply(&ub1).unwrap();
+    assert!(got.contains(&Change::Thread { id: "t1".into() }), "{got:?}");
+    a.apply(&ub2).unwrap();
+    b.apply(&ua).unwrap();
+    let (ta, tb) = (a.thread("t1").unwrap(), b.thread("t1").unwrap());
+    assert_eq!(ta, tb);
+    assert!(ta.parts.contains_key("m:2") && ta.parts.contains_key("m:3"), "a reply was lost: {ta:?}");
+    for s in [&a, &b] {
+        let (_, at) = s.thread("t1").unwrap().anchor.unwrap();
+        let (s0, e0) = at.unwrap();
+        let chars: String = s.text("main.tex").unwrap().chars().skip(s0).take(e0 - s0).collect();
+        assert_eq!(chars, "world");
+    }
+    // Removed on one copy, gone on the other.
+    let gone = a.thread_remove("t1").unwrap();
+    assert!(b.apply(&gone).unwrap().contains(&Change::Thread { id: "t1".into() }));
+    assert!(b.thread("t1").is_none() && b.thread_ids().is_empty());
+}
