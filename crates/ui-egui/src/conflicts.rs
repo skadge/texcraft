@@ -65,6 +65,7 @@ pub(crate) fn claim_keys(app: &mut App, ctx: &egui::Context) {
 pub(crate) fn theirs(source: &Source) -> String {
     match source {
         Source::Outside => tl!("changed outside TeXCraft").to_owned(),
+        Source::Live => tl!("a commit made outside TeXCraft").to_owned(),
         Source::Remote { service: Some("overleaf"), .. } => "Overleaf".to_owned(),
         Source::Remote { service: Some(s), place } => {
             let name = if *s == "github" { "GitHub" } else { "GitLab" };
@@ -305,6 +306,8 @@ pub(crate) fn bars(app: &mut App, ui: &mut egui::Ui) {
                     Source::Outside if deleted => tl!("{file} was deleted outside TeXCraft and has changes here: it is not saved until you choose.")
                         .replace("{file}", path.as_str()),
                     Source::Outside => tl!("{file} changed here and outside TeXCraft: your text is kept, and not saved until you choose.")
+                        .replace("{file}", path.as_str()),
+                    Source::Live => tl!("{file} changed here and in a commit made outside TeXCraft: the text here is kept until you choose.")
                         .replace("{file}", path.as_str()),
                     Source::Remote { .. } if *text => crate::i18n::trn(
                         *count,
