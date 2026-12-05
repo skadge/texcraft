@@ -100,6 +100,56 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "live.invite",
+            label: "Invite to the Project…",
+            menu: &["File"],
+            shortcut: None,
+            params: invite_schema,
+            enabled: is_live,
+            run: invite,
+            changes: true,
+        },
+        CommandSpec {
+            id: "live.remove",
+            label: "Remove from the Project…",
+            menu: &[],
+            shortcut: None,
+            params: remove_schema,
+            enabled: is_live,
+            run: remove,
+            changes: true,
+        },
+        CommandSpec {
+            id: "live.people",
+            label: "Who Takes Part",
+            menu: &[],
+            shortcut: None,
+            params: people_schema,
+            enabled: is_live,
+            run: people,
+            changes: false,
+        },
+        CommandSpec {
+            id: "live.link",
+            label: "Copy the Project's Link",
+            menu: &[],
+            shortcut: None,
+            params: none_schema,
+            enabled: is_live,
+            run: link,
+            changes: false,
+        },
+        CommandSpec {
+            id: "live.open_link",
+            label: "Open a Project's Link…",
+            menu: &["File"],
+            shortcut: None,
+            params: open_link_schema,
+            enabled: super::always,
+            run: open_link,
+            changes: true,
+        },
+        CommandSpec {
             id: "session.messages",
             label: "The Session's Messages",
             menu: &[],
@@ -148,6 +198,36 @@ fn fetch_schema() -> Value {
         "wait": {"type": "number", "description": "Seconds to wait for the repository to answer (default 0)."},
         "token": {"type": "string", "description": "An access token for the project's forge, when not signed in to it: opens a live project that could not be opened without one."}
     }, "additionalProperties": false})
+}
+
+fn invite_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "user": {"type": "string", "description": "Their user name on the project's forge (GitLab: added as a Developer; GitHub: invited as a collaborator with write access, which they accept on GitHub)."},
+        "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: live.people says how it went)."}
+    }, "required": ["user"], "additionalProperties": false})
+}
+
+fn remove_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "user": {"type": "string", "description": "Their user name on the project's forge: their access is taken away there, and the project moves to a new room key. They keep the copy they already had."},
+        "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0)."}
+    }, "required": ["user"], "additionalProperties": false})
+}
+
+fn people_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "search": {"type": "string", "description": "Find the forge's users whose name has these letters, to invite."},
+        "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: the answer has what was known)."}
+    }, "additionalProperties": false})
+}
+
+fn open_link_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "link": {"type": "string", "description": "A project's link (texcraft://join#repo=…&branch=…), as live.link gives it."},
+        "folder": {"type": "string", "description": "The whole path of a new folder to keep the project in."},
+        "background": {"type": "boolean", "description": "Clone in the background (the window does; project.cancel_clone stops it)."},
+        "token": {"type": "string", "description": "An access token for the forge, when not signed in to it."}
+    }, "required": ["link", "folder"], "additionalProperties": false})
 }
 
 fn say_schema() -> Value {
@@ -349,4 +429,96 @@ pub(super) fn open_if_live(s: &mut Session, p: &Value) -> Option<Value> {
         Ok(live) => json!({"live": live}),
         Err(e) => json!({"live": false, "error": e}),
     })
+}
+
+fn invite(s: &mut Session, p: &Value) -> Result<Value> {
+    s.live_invite(super::string(p, "user")?)?;
+    let mut v = waited(s, p);
+    v["people"] = s.live_people_json();
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(link) = super::git::live_link(s) {
+        v["link"] = json!(link);
+    }
+    Ok(v)
+}
+
+fn remove(s: &mut Session, p: &Value) -> Result<Value> {
+    s.live_remove(super::string(p, "user")?)?;
+    let mut v = waited(s, p);
+    v["people"] = s.live_people_json();
+    Ok(v)
+}
+
+fn people(s: &mut Session, p: &Value) -> Result<Value> {
+    s.live_ask_people(p.get("search").and_then(Value::as_str));
+    let _ = waited(s, p);
+    Ok(s.live_people_json())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn link(s: &mut Session, _: &Value) -> Result<Value> {
+    Ok(json!({"link": super::git::live_link(s)?}))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn link(_: &mut Session, _: &Value) -> Result<Value> {
+    Err("Project links are not available in the browser yet.".to_owned())
+}
+
+/// A project's link: where its repository is, and its branch. It holds no secret: without
+/// access to the repository it opens nothing (docs/collaboration.md §5.3).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn make_link(repo: &str, branch: &str) -> String {
+    format!("texcraft://join#repo={}&branch={}", texcraft_forge::encode(repo), texcraft_forge::encode(branch))
+}
+
+/// The repository and branch a project's link names.
+pub fn read_link(link: &str) -> Result<(String, Option<String>)> {
+    let bad = || "This is not a TeXCraft project link (texcraft://join#repo=…).".to_owned();
+    let fragment = link.trim().split_once('#').map(|(_, f)| f).ok_or_else(bad)?;
+    let mut repo = None;
+    let mut branch = None;
+    for (k, v) in fragment.split('&').filter_map(|kv| kv.split_once('=')) {
+        let v = percent_decode(v);
+        match k {
+            "repo" => repo = Some(v),
+            "branch" => branch = Some(v).filter(|b| !b.is_empty()),
+            _ => {}
+        }
+    }
+    let repo = repo.filter(|r| r.starts_with("https://")).ok_or_else(bad)?;
+    Ok((repo, branch))
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(h) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(h);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn open_link(s: &mut Session, p: &Value) -> Result<Value> {
+    let (repo, branch) = read_link(super::string(p, "link")?)?;
+    let mut params = json!({"url": repo, "folder": super::string(p, "folder")?});
+    if let Some(b) = branch {
+        params["branch"] = json!(b);
+    }
+    for key in ["background", "token"] {
+        if let Some(v) = p.get(key) {
+            params[key] = v.clone();
+        }
+    }
+    s.execute("project.clone", &params)
+        .map_err(|e| format!("{e} If the project is private, ask its owner to add you on its forge, with your user name there."))
 }

@@ -317,7 +317,8 @@ impl Session {
             self.doc_save_soon();
             return arrived;
         };
-        if live.state != State::Joining {
+        // A watcher's own changes (files added or removed) stay here.
+        if live.state != State::Joining && !self.live_watching() {
             for update in self.doc_take_local() {
                 live.send_update(update);
             }

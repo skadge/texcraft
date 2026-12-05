@@ -15,7 +15,7 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use texcraft_buffer::Origin;
-use texcraft_collab::backend::{Access, Backend, Member, Outside, Publish, Published, Room, Sources, State as Fetched, Update};
+use texcraft_collab::backend::{Access, Admitted, Backend, Member, Outside, Person, Publish, Published, Room, Sources, State as Fetched, Update};
 use texcraft_project::{Contents, ProjectPath};
 
 use super::doc::Kept;
@@ -65,6 +65,13 @@ enum Job {
     Publish(Box<Publish>),
     Create(Box<(Room, Member, Update)>),
     Join(Box<Member>),
+    /// This person's name and access, from the directory.
+    Access,
+    People,
+    Search(String),
+    Admit(String),
+    /// Takes someone's access away, then moves the room to a new key.
+    Dismiss(String),
 }
 
 enum Done {
@@ -72,6 +79,15 @@ enum Done {
     Published(std::result::Result<Published, String>),
     Created(std::result::Result<(), String>),
     Joined(std::result::Result<(), String>),
+    Access(std::result::Result<(Option<String>, Access), String>),
+    People(std::result::Result<Vec<Person>, String>),
+    Found(String, std::result::Result<Vec<Person>, String>),
+    Admitted(String, std::result::Result<Admitted, String>),
+    Dismissed(String, std::result::Result<Room, String>),
+}
+
+fn no_directory() -> String {
+    "This project's backend cannot say who takes part: add people on its forge.".to_owned()
 }
 
 /// Where the exchanges with the backend stand, for the interface.
@@ -86,6 +102,10 @@ pub struct Status {
     pub published_at: Option<String>,
     /// Files changed both outside TeXCraft and live, where the live text was kept.
     pub conflicts: Vec<String>,
+    /// The forge said what this person may do.
+    pub access_known: bool,
+    /// The last invitation or removal: what it did, or why it failed.
+    pub invited: Option<std::result::Result<String, String>>,
 }
 
 /// A live project: its backend's thread, and what this copy took in and gave.
@@ -98,6 +118,12 @@ pub(crate) struct Repo {
     me: Member,
     members: Vec<Member>,
     access: Access,
+    /// This person's name on the forge.
+    login: Option<String>,
+    /// Those who may write, as the forge last said.
+    people: Vec<Person>,
+    /// The last search for people: its words and what it found.
+    found: Option<(String, Vec<Person>)>,
     describe: String,
     saved: Saved,
     /// The publish running: the state vector and count it publishes.
@@ -135,6 +161,26 @@ fn worker(mut backend: Box<dyn Backend>, wake: texcraft_collab::Waker) -> Result
                     Job::Publish(p) => Done::Published(backend.publish(&p)),
                     Job::Create(c) => Done::Created(backend.create(&c.0, &c.1, &c.2)),
                     Job::Join(me) => Done::Joined(backend.join(&me)),
+                    Job::Access => {
+                        let login = backend.directory().and_then(|d| d.me().ok());
+                        Done::Access(backend.access().map(|a| (login, a)))
+                    }
+                    Job::People => Done::People(backend.directory().ok_or_else(no_directory).and_then(|d| d.people())),
+                    Job::Search(q) => {
+                        let found = backend.directory().ok_or_else(no_directory).and_then(|d| d.search(&q));
+                        Done::Found(q, found)
+                    }
+                    Job::Admit(login) => {
+                        let done = backend.directory().ok_or_else(no_directory).and_then(|d| d.admit(&login));
+                        Done::Admitted(login, done)
+                    }
+                    Job::Dismiss(login) => {
+                        let done = match backend.directory().ok_or_else(no_directory).and_then(|d| d.dismiss(&login)) {
+                            Ok(()) => backend.rotate(&login),
+                            Err(e) => Err(e),
+                        };
+                        Done::Dismissed(login, done)
+                    }
                 };
                 if outbox.send(outcome).is_err() {
                     break;
@@ -159,6 +205,9 @@ impl Repo {
             me,
             members: Vec::new(),
             access: Access::Write,
+            login: None,
+            people: Vec::new(),
+            found: None,
             describe,
             saved: Saved::default(),
             publishing: None,
@@ -232,6 +281,7 @@ impl Session {
         repo.saved.project = project;
         repo.room = Some(room.clone());
         repo.sharing = Some(sv);
+        repo.queue.push_back(Job::Access);
         repo.queue.push_back(Job::Create(Box::new((room, me, first))));
         self.repo = Some(repo);
         Ok(())
@@ -249,9 +299,62 @@ impl Session {
             repo.saved = saved;
         }
         repo.room = Some(room);
+        repo.queue.push_back(Job::Access);
         repo.want_fetch = true;
         self.repo = Some(repo);
         Ok(true)
+    }
+
+    /// Whether this person may only watch the live project: the forge gives them read access,
+    /// not write. Their own edits are refused; the others' still arrive.
+    pub fn live_watching(&self) -> bool {
+        self.repo.as_ref().is_some_and(|r| r.status.access_known && r.access != Access::Write)
+    }
+
+    /// Lets `login` (a forge user name) edit the project: added on the forge.
+    pub fn live_invite(&mut self, login: &str) -> Result<()> {
+        let repo = self.repo.as_mut().ok_or("The project is not live: share it live first.")?;
+        let login = login.trim().trim_start_matches('@');
+        if login.is_empty() {
+            return Err("Give the person's user name on the forge.".to_owned());
+        }
+        repo.status.invited = None;
+        repo.queue.push_back(Job::Admit(login.to_owned()));
+        Ok(())
+    }
+
+    /// Takes `login`'s access away on the forge, then moves the project to a new room key.
+    pub fn live_remove(&mut self, login: &str) -> Result<()> {
+        let repo = self.repo.as_mut().ok_or("The project is not live.")?;
+        let login = login.trim().trim_start_matches('@');
+        if repo.login.as_deref() == Some(login) {
+            return Err("You cannot remove yourself: leave the project on its forge instead.".to_owned());
+        }
+        repo.status.invited = None;
+        repo.queue.push_back(Job::Dismiss(login.to_owned()));
+        Ok(())
+    }
+
+    /// Asks the forge again who may edit, and searches its users for `query` when given.
+    pub fn live_ask_people(&mut self, query: Option<&str>) {
+        if let Some(repo) = &mut self.repo {
+            match query.map(str::trim).filter(|q| !q.is_empty()) {
+                Some(q) => repo.queue.push_back(Job::Search(q.to_owned())),
+                None => repo.queue.push_back(Job::People),
+            }
+        }
+    }
+
+    /// Those who may edit, as the forge last said; the last search and what it found.
+    pub(crate) fn live_people_json(&self) -> Value {
+        let Some(repo) = &self.repo else { return json!({}) };
+        let person = |p: &Person| json!({"login": p.login, "name": p.name});
+        json!({
+            "me": repo.login,
+            "people": repo.people.iter().map(person).collect::<Vec<_>>(),
+            "search": repo.found.as_ref().map(|(q, found)| json!({"query": q, "found": found.iter().map(person).collect::<Vec<_>>()})),
+            "invited": repo.status.invited.as_ref().map(|r| match r { Ok(m) => json!({"done": m}), Err(e) => json!({"error": e}) }),
+        })
     }
 
     /// Asks for a checkpoint: the sources and this copy's updates published (the committer's
@@ -315,10 +418,18 @@ impl Session {
         if repo.running.is_some() {
             return came;
         }
-        if let Some(job) = repo.queue.pop_front() {
+        if let Some(mut job) = repo.queue.pop_front() {
+            // The member as the directory named them, when it answered first.
+            if let Job::Create(c) = &mut job {
+                c.1 = repo.me.clone();
+            }
             let what = match &job {
                 Job::Create(_) => "share",
                 Job::Join(_) => "join",
+                Job::Access => "access",
+                Job::People | Job::Search(_) => "people",
+                Job::Admit(_) => "invite",
+                Job::Dismiss(_) => "remove",
                 Job::Fetch => "fetch",
                 Job::Publish(_) => "publish",
             };
@@ -372,6 +483,62 @@ impl Session {
                 // Not live after all.
                 self.repo = None;
                 self.live_failed_share = Some(e);
+            }
+            Done::Access(r) => {
+                if let Some(repo) = &mut self.repo {
+                    match r {
+                        Ok((login, access)) => {
+                            if access == Access::None {
+                                let name = login.as_deref().map(|l| format!(" (your user name there: {l})")).unwrap_or_default();
+                                repo.status.error = Some(format!("This project is private and you are not on it: ask its owner to add you{name}."));
+                            }
+                            repo.access = access;
+                            if login.is_some() {
+                                repo.me.user = login.clone();
+                            }
+                            repo.login = login;
+                            repo.status.access_known = true;
+                        }
+                        Err(e) => log::warn!("live project: access not known: {e}"),
+                    }
+                }
+            }
+            Done::People(r) => {
+                if let Some(repo) = &mut self.repo {
+                    match r {
+                        Ok(people) => repo.people = people,
+                        Err(e) => log::info!("live project: the people are not known: {e}"),
+                    }
+                }
+            }
+            Done::Found(q, r) => {
+                if let Some(repo) = &mut self.repo {
+                    repo.found = Some((q, r.unwrap_or_default()));
+                }
+            }
+            Done::Admitted(login, r) => {
+                if let Some(repo) = &mut self.repo {
+                    repo.status.invited = Some(match r {
+                        Ok(Admitted::Member) => Ok(format!("{login} may now edit the project.")),
+                        Ok(Admitted::Invited) => Ok(format!("{login} is invited: they accept the invitation on the forge, then open the link.")),
+                        Ok(Admitted::Already) => Ok(format!("{login} could already edit the project.")),
+                        Err(e) => Err(format!("{login} could not be added: {e}")),
+                    });
+                    repo.queue.push_back(Job::People);
+                }
+            }
+            Done::Dismissed(login, r) => {
+                if let Some(repo) = &mut self.repo {
+                    match r {
+                        Ok(room) => {
+                            repo.room = Some(room);
+                            repo.status.invited =
+                                Some(Ok(format!("{login} no longer takes part. They keep the copy they already had, as with any clone.")));
+                        }
+                        Err(e) => repo.status.invited = Some(Err(format!("{login} could not be removed: {e}"))),
+                    }
+                    repo.queue.push_back(Job::People);
+                }
             }
             Done::Joined(r) => {
                 if let (Err(e), Some(repo)) = (r, &mut self.repo) {
@@ -667,6 +834,9 @@ impl Session {
             "conflicts": repo.status.conflicts,
             "published": repo.saved.seq,
             "committer": self.live_is_committer(),
+            "access": match repo.access { Access::Write => "write", Access::Read => "read", Access::None => "none" },
+            "watching": self.live_watching(),
+            "login": repo.login,
         })
     }
 

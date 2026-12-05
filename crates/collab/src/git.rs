@@ -18,7 +18,7 @@
 
 use std::path::PathBuf;
 
-use crate::backend::{Access, Backend, Member, Outside, Publish, Published, Result, Room, State, Update};
+use crate::backend::{Access, Backend, Directory, Member, Outside, Publish, Published, Result, Room, State, Update};
 use serde::{Deserialize, Serialize};
 use texcraft_gitwire::{Http, Remote};
 use texcraft_history::{History, Snapshot};
@@ -61,6 +61,7 @@ pub struct Git {
     /// The sources' branch on the remote (`main`).
     branch: String,
     access: Access,
+    directory: Option<Box<dyn Directory>>,
 }
 
 impl std::fmt::Debug for Git {
@@ -87,7 +88,14 @@ impl Git {
             remote_name: remote_name.to_owned(),
             branch: branch.to_owned(),
             access: Access::Write,
+            directory: None,
         }
+    }
+
+    /// Who may take part, as the forge says: one's access is asked of it.
+    pub fn with_directory(mut self, directory: Box<dyn Directory>) -> Self {
+        self.directory = Some(directory);
+        self
     }
 
     /// The remote with fresh credentials, for one operation's exchanges.
@@ -215,11 +223,17 @@ impl Git {
 
     /// Commits `files` on the live branch over its last fetched commit, as `message`.
     fn commit_live(&self, h: &History, add: Vec<(String, Vec<u8>)>, message: &str) -> Result<String> {
+        self.commit_live_less(h, add, &[], message)
+    }
+
+    /// As [`Git::commit_live`], without the files `remove`.
+    fn commit_live_less(&self, h: &History, add: Vec<(String, Vec<u8>)>, remove: &[String], message: &str) -> Result<String> {
         let base = h.ref_id(&self.tracking(LIVE_BRANCH))?;
         let mut files = match &base {
             Some(b) => h.tree_files(b)?,
             None => Vec::new(),
         };
+        files.retain(|(p, _)| !remove.contains(p));
         for (path, bytes) in add {
             files.retain(|(p, _)| *p != path);
             files.push((path, bytes));
@@ -259,7 +273,35 @@ impl Git {
 
 impl Backend for Git {
     fn access(&mut self) -> Result<Access> {
+        if let Some(d) = &mut self.directory {
+            self.access = d.access()?;
+        }
         Ok(self.access)
+    }
+
+    fn directory(&mut self) -> Option<&mut dyn Directory> {
+        match &mut self.directory {
+            Some(d) => Some(d.as_mut()),
+            None => None,
+        }
+    }
+
+    fn rotate(&mut self, gone: &str) -> Result<Room> {
+        let h = self.history()?;
+        let remote = self.remote()?;
+        for _ in 0..3 {
+            let Some(live) = self.fetch_branch(&remote, &h, LIVE_BRANCH)? else { return Err("The project is not live.".to_owned()) };
+            let (room, members, _) = Self::read_live(&h, &live)?;
+            let mut room = room.ok_or("The project's live branch has no room.")?;
+            room.key = crate::backend::new_key()?;
+            let remove: Vec<String> =
+                members.iter().filter(|m| m.user.as_deref() == Some(gone)).map(|m| format!("members/{}.json", m.id())).collect();
+            let commit = self.commit_live_less(&h, vec![("room.json".to_owned(), json(&room))], &remove, &format!("{gone} no longer takes part"))?;
+            if self.push_branch(&remote, &h, &commit, LIVE_BRANCH)? {
+                return Ok(room);
+            }
+        }
+        Err("The live branch kept moving: try again.".to_owned())
     }
 
     fn room_here(&mut self) -> Option<Room> {

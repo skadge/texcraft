@@ -164,8 +164,7 @@ fn over_git_a_project_shared_live_opens_live_in_another_copy_and_turns_meet() ->
     ada.set_live_store(dir.join("ada-store"));
     write(&mut ada, MAIN);
     ada.execute("project.save_as", &json!({"path": a_dir.display().to_string()}))?;
-    ada.execute("git.set_remote", &json!({"name": "origin", "url": "https://github.com/ada/paper.git"}))?;
-    ada.execute("git.push", &json!({"token": TOKEN}))?;
+    ada.execute("forge.create_repository", &json!({"service": "github", "name": "paper", "token": TOKEN}))?;
     ada.execute("live.share", &json!({}))?;
     settle(&mut ada);
     let status = ada.execute("live.status", &json!({}))?;
@@ -196,6 +195,65 @@ fn over_git_a_project_shared_live_opens_live_in_another_copy_and_turns_meet() ->
     assert_ne!(server.get("refs/heads/main"), main_before, "the sources' branch did not move");
     bob.execute("live.fetch", &json!({"wait": 10}))?;
     assert_eq!(text(&mut bob), text(&mut ada));
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+/// Inviting through the forge (docs/collaboration.md §5.3): Ada invites Bob by his user name and
+/// gives him the link, which holds no secret; Bob opens it and has the project live. With read
+/// access only, Bob watches: his own edits are refused. Removing him moves the room to a new key.
+#[test]
+fn an_invited_person_opens_the_link_and_one_who_may_only_read_watches() -> Result<(), Box<dyn std::error::Error>> {
+    use super::git::{TOKEN, server, session, temp};
+    use texcraft_engine::forge::Service;
+    use texcraft_engine::forge::fake::Fake;
+    let dir = temp("invite")?;
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = server(&dir)?;
+    let mut ada = session(&fake, &server);
+    ada.set_author(Some(Author::new("Ada", "a1".repeat(32))));
+    ada.set_live_store(dir.join("ada-store"));
+    write(&mut ada, MAIN);
+    ada.execute("project.save_as", &json!({"path": dir.join("a").display().to_string()}))?;
+    ada.execute("forge.create_repository", &json!({"service": "github", "name": "paper", "token": TOKEN}))?;
+    ada.execute("live.share", &json!({}))?;
+    settle(&mut ada);
+
+    fake.add_user("bob");
+    let found = ada.execute("live.people", &json!({"search": "bo", "wait": 10}))?;
+    assert!(found["search"]["found"].to_string().contains("bob"), "{found}");
+    let invited = ada.execute("live.invite", &json!({"user": "bob", "wait": 10}))?;
+    assert!(fake.invited().contains(&"bob".to_owned()), "bob was not invited on the forge: {invited}");
+    let link = invited["link"].as_str().ok_or("no link")?.to_owned();
+    assert!(!link.contains(TOKEN) && link.starts_with("texcraft://join#"), "{link}");
+
+    // Bob accepts and opens the link.
+    fake.accept("bob");
+    let mut bob = session(&fake, &server);
+    bob.set_author(Some(Author::new("Bob", "b2".repeat(32))));
+    bob.set_live_store(dir.join("bob-store"));
+    bob.execute("live.open_link", &json!({"link": link, "folder": dir.join("b").display().to_string(), "token": TOKEN}))?;
+    settle(&mut bob);
+    assert!(bob.live_project() && !bob.live_watching(), "{}", bob.execute("live.status", &json!({}))?);
+    assert_eq!(text(&mut bob), text(&mut ada));
+
+    // Carol may only read: she watches, and her edits are refused.
+    fake.set_can_push(false);
+    let mut carol = session(&fake, &server);
+    carol.set_author(Some(Author::new("Carol", "c3".repeat(32))));
+    carol.set_live_store(dir.join("carol-store"));
+    carol.execute("live.open_link", &json!({"link": link, "folder": dir.join("c").display().to_string(), "token": TOKEN}))?;
+    carol.live_repo_wait(10.0);
+    assert!(carol.live_watching(), "{}", carol.execute("live.status", &json!({}))?);
+    let refused = carol.execute("file.write", &json!({"path": "main.tex", "text": "Carol's text"}));
+    assert!(refused.is_err(), "a watcher edited the project");
+    fake.set_can_push(true);
+
+    // Removing Bob: off the forge, and a new room key on the live branch.
+    let before = server.get("refs/heads/texcraft-live");
+    let removed = ada.execute("live.remove", &json!({"user": "bob", "wait": 10}))?;
+    assert!(!fake.members().contains_key("bob"), "{removed}");
+    assert_ne!(server.get("refs/heads/texcraft-live"), before, "the room was not moved to a new key");
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
