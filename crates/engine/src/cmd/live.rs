@@ -64,7 +64,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             label: "Share the Project Live",
             menu: &["File"],
             shortcut: None,
-            params: none_schema,
+            params: token_schema,
             enabled: can_share,
             run: share,
             changes: true,
@@ -94,8 +94,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             label: "Get the Others' Work",
             menu: &["File"],
             shortcut: None,
-            params: wait_schema,
-            enabled: is_live,
+            params: fetch_schema,
+            enabled: can_fetch,
             run: fetch,
             changes: true,
         },
@@ -134,6 +134,19 @@ fn join_schema() -> Value {
 fn wait_schema() -> Value {
     json!({"type": "object", "properties": {
         "wait": {"type": "number", "description": "Seconds to wait for the repository to answer (default 0: the command returns at once, and live.status says how it went)."}
+    }, "additionalProperties": false})
+}
+
+fn token_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "token": {"type": "string", "description": "An access token for the project's forge, when not signed in to it; kept for this session."}
+    }, "additionalProperties": false})
+}
+
+fn fetch_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "wait": {"type": "number", "description": "Seconds to wait for the repository to answer (default 0)."},
+        "token": {"type": "string", "description": "An access token for the project's forge, when not signed in to it: opens a live project that could not be opened without one."}
     }, "additionalProperties": false})
 }
 
@@ -253,6 +266,10 @@ fn is_live(s: &Session) -> Result<()> {
     if s.live_project() { Ok(()) } else { Err("The project is not live: share it live first (File › Share the Project Live).".to_owned()) }
 }
 
+fn can_fetch(s: &Session) -> Result<()> {
+    if s.live_project() || s.history.is_some() { Ok(()) } else { is_live(s) }
+}
+
 fn can_share(s: &Session) -> Result<()> {
     if s.live_project() {
         return Err("The project is live already.".to_owned());
@@ -264,11 +281,11 @@ fn can_share(s: &Session) -> Result<()> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn share(s: &mut Session, _: &Value) -> Result<Value> {
+fn share(s: &mut Session, p: &Value) -> Result<Value> {
     if s.roots().is_some() {
         return Err("Sharing live is not available to agents: it writes to the project's repository on its forge.".to_owned());
     }
-    let (backend, renewed) = super::git::live_backend(s)?;
+    let (backend, renewed) = super::git::live_backend(s, p)?;
     s.live_share_with(Box::new(backend))?;
     s.live_keep_renewed(renewed);
     Ok(json!({"started": true}))
@@ -301,6 +318,13 @@ fn publish(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn fetch(s: &mut Session, p: &Value) -> Result<Value> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if !s.live_project() {
+        let opened = open_if_live(s, p).ok_or("The project is not live: share it live first (File › Share the Project Live).")?;
+        if let Some(e) = opened.get("error").and_then(Value::as_str) {
+            return Err(e.to_owned());
+        }
+    }
     s.live_fetch();
     Ok(waited(s, p))
 }
@@ -308,7 +332,7 @@ fn fetch(s: &mut Session, p: &Value) -> Result<Value> {
 /// Opening a project: it is live when its clone has the live branch, as last fetched (no network
 /// here; the backend is read in the background). What to add to the answer, if anything.
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn open_if_live(s: &mut Session) -> Option<Value> {
+pub(super) fn open_if_live(s: &mut Session, p: &Value) -> Option<Value> {
     if s.roots().is_some() {
         return None;
     }
@@ -316,7 +340,7 @@ pub(super) fn open_if_live(s: &mut Session) -> Option<Value> {
     let remote = h.upstream().ok().flatten().map_or_else(|| "origin".to_owned(), |(r, _)| r);
     let tracked = format!("refs/remotes/{remote}/{}", texcraft_collab::git::LIVE_BRANCH);
     h.ref_id(&tracked).ok().flatten()?;
-    let opened = super::git::live_backend(s).and_then(|(backend, renewed)| {
+    let opened = super::git::live_backend(s, p).and_then(|(backend, renewed)| {
         let live = s.live_open_with(Box::new(backend))?;
         s.live_keep_renewed(renewed);
         Ok(live)
