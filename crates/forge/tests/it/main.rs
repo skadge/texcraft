@@ -6,6 +6,7 @@ mod create;
 mod errors;
 mod github;
 mod listing;
+mod members;
 mod merge;
 mod oauth;
 mod open;
