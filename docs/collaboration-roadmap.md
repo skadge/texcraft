@@ -232,6 +232,8 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 
 ## L1: The shared document
 
+**Status:** the review part **done** (2026-12-05): threads and suggestions are in the project document's `review` map, one map per thread with its parts as JSON texts (`head`: state and suggestion; `anchor`: file, quote, placement; `m:<id>`: each message), each set whole by its last writer and never removed (a deleted message is marked), and the passage's ends as sticky positions. A thread is taken out only when it is deleted on a copy that had it. A suggestion accepted on two copies at once is applied once: the copy whose accept the document did not keep takes its own replacement back out. In a live project only those who may edit change the review (watchers read it). The anchors do not switch to sticky positions while a session runs, as planned below: each copy's anchors follow its edits as before, and the sticky ends place a thread that arrives from another copy.
+
 **Deliverables:**
 - **`texcraft-collab` traits,** shaped like RFC-0020's: `Session` (join, leave, state, ordered commands with scope locks and a lock-free text path), `Texts` (open a text, apply local edits, receive remote ones), `Presence` (ephemeral latest-wins state per peer and kind) and `Invites`. A `Conversations` hook stays absent for now: chat belongs to the host.
 - **The yrs engine behind `Texts`:**
