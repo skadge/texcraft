@@ -129,7 +129,7 @@ impl Live {
     }
 
     fn hello(&self) {
-        self.link.send(&Msg::Hello { peer: self.me, name: self.name.clone() });
+        self.link.send(&Msg::Hello { peer: self.me, name: self.name.clone(), project: None });
     }
 }
 
@@ -270,9 +270,8 @@ impl Session {
             return Err("The message is empty.".to_owned());
         }
         let message = Message { peer: live.me, name: live.name.clone(), time: chrono::Utc::now().to_rfc3339(), text: text.to_owned() };
-        let update = live.shared.say(&message);
+        live.link.send(&Msg::Say { message: message.clone() });
         live.messages.push(message);
-        live.send_update(update);
         Ok(())
     }
 
@@ -389,10 +388,20 @@ impl Session {
 
     fn take(&mut self, live: &mut Live, msg: Msg) {
         match msg {
-            Msg::Hello { peer, name } if peer != live.me => {
+            Msg::Hello { peer, name, .. } if peer != live.me => {
                 live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, name, ..Presence::default() }, changed: now() });
-                // The newcomer learns who is here and where.
+                // The newcomer learns who is here and where, and what was said.
                 live.sent = None;
+                if matches!(live.role, Role::Host { .. }) && !live.messages.is_empty() {
+                    live.link.send(&Msg::Chat { to: peer, messages: live.messages.clone() });
+                }
+            }
+            Msg::Say { message } if message.peer != live.me => {
+                live.messages.push(message);
+                live.unread += 1;
+            }
+            Msg::Chat { to, messages } if to == live.me && live.messages.is_empty() => {
+                live.messages = messages;
             }
             Msg::Sync1 { peer, sv } if peer != live.me && live.state != State::Joining => {
                 if let Ok(update) = live.shared.missing(&sv) {
@@ -472,12 +481,6 @@ impl Session {
                     self.project.set_main(&p).map_err(|e| e.to_string())?;
                     self.touch();
                 }
-            }
-            Change::Chat { from } => {
-                let all = live.shared.messages();
-                let new: Vec<Message> = all.into_iter().skip(from).filter(|m| m.peer != live.me).collect();
-                live.unread += new.len();
-                live.messages = live.shared.messages();
             }
         }
         Ok(())
