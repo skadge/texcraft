@@ -433,6 +433,18 @@ impl Session {
             arrived = true;
             match event {
                 Event::Lost(why) => live.state = State::Lost(why),
+                // Reconnected (relays): what was sent meanwhile may be lost, so this copy says
+                // who it is again and asks for what it lacks; the others do the same on its Hello.
+                Event::Back => {
+                    if matches!(live.state, State::Lost(_)) {
+                        live.state = State::Connected;
+                    }
+                    live.hello(self.live_project_id());
+                    live.sent = None;
+                    if let Some(doc) = &self.doc {
+                        live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+                    }
+                }
                 Event::Message(msg) => self.take(live, msg),
             }
         }
