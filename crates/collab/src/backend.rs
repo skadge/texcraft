@@ -142,6 +142,9 @@ pub type Result<T> = std::result::Result<T, String>;
 pub trait Backend: Send {
     /// What this person may do.
     fn access(&mut self) -> Result<Access>;
+    /// The room as this copy last saw it, without the network: none when the project was not
+    /// live then. Opening a live project offline starts from it.
+    fn room_here(&mut self) -> Option<Room>;
     /// The backend's state, as far as the live project goes.
     fn fetch(&mut self) -> Result<State>;
     /// Makes the project live: its room, the first member, and the document's first state.
@@ -192,6 +195,10 @@ impl Memory {
 impl Backend for Memory {
     fn access(&mut self) -> Result<Access> {
         Ok(self.access.unwrap_or(Access::Write))
+    }
+
+    fn room_here(&mut self) -> Option<Room> {
+        self.store.lock().ok().and_then(|s| s.room.clone())
     }
 
     fn fetch(&mut self) -> Result<State> {
