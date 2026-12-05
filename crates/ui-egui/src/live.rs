@@ -152,6 +152,9 @@ fn say_state(app: &mut App) {
         Some(LiveState::Connected) if app.live.last_state.as_deref() == Some("joining") => {
             Some((tl!("Joined the live session: the project is here.").to_owned(), false))
         }
+        Some(LiveState::Connected) if app.live.last_state.as_deref().is_some_and(|l| l.starts_with("lost:")) => {
+            Some((tl!("Back online: what you wrote meanwhile goes to the others.").to_owned(), false))
+        }
         Some(LiveState::Lost(why)) => {
             Some((tl!("The live session's connection is lost ({why}). Your changes are kept here.").replace("{why}", why), true))
         }
@@ -527,21 +530,35 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let note = |ui: &mut egui::Ui, text: &str| {
         ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(t.text_muted)).wrap());
     };
-    note(
-        ui,
-        tl!(
-            "Write together on a local network: one person starts a session for the open project, the others join it with the address it shows. Each keeps a copy of the project in a folder of their own."
-        ),
-    );
+    let live_project = app.session.live_project();
+    if live_project {
+        note(
+            ui,
+            tl!(
+                "Write together from anywhere: go online with this project, and everyone who goes online with it joins you. On a local network, one of you can also start a session that the others join by its address."
+            ),
+        );
+    } else {
+        note(
+            ui,
+            tl!(
+                "Write together on a local network: one person starts a session for the open project, the others join it with the address it shows. Each keeps a copy of the project in a folder of their own."
+            ),
+        );
+    }
     crate::forge::field(ui, t, tl!("Your name"), &mut app.live.name, tl!("Shown to the others"), false);
     ui.add_space(t.unit * 3.0);
+    if live_project {
+        online(app, ui, t);
+        ui.add_space(t.unit * 4.0);
+    }
     repository(app, ui, t);
     ui.add_space(t.unit * 4.0);
-    if !app.session.live_project() {
+    if !live_project {
         open_link(app, ui, t);
         ui.add_space(t.unit * 4.0);
     }
-    ui.label(RichText::new(tl!("Start a session")).strong().color(t.text));
+    ui.label(RichText::new(if live_project { tl!("On this network") } else { tl!("Start a session") }).strong().color(t.text));
     crate::forge::field(ui, t, tl!("Port"), &mut app.live.port, "7860", false);
     ui.add_space(t.unit * 2.0);
     let can_start = app.session.project().is_empty().then(|| tl!("Open a project to share first.").to_owned());
@@ -598,6 +615,30 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
 }
 
+/// Going online with a live project: through its relays, to whoever else is online with it.
+fn online(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    ui.label(RichText::new(tl!("Online")).strong().color(t.text));
+    let relays = app.session.live_relays();
+    let hosts: Vec<&str> = relays.iter().map(|r| r.trim_start_matches("wss://").trim_start_matches("ws://").trim_end_matches('/')).collect();
+    ui.add(
+        egui::Label::new(
+            RichText::new(
+                tl!("The project's relays ({relays}) pass its encrypted messages on and keep none. They see your network address and when you write, not what.")
+                    .replace("{relays}", &hosts.join(", ")),
+            )
+            .font(t.small())
+            .color(t.text_muted),
+        )
+        .wrap(),
+    );
+    ui.add_space(t.unit * 2.0);
+    if widgets::framed_button(ui, t, Some("people"), tl!("Go Online"), tl!("Go Online with the Live Project"), true).clicked()
+        && app.run("session.online", json!({"name": app.live.name.trim()})).is_some()
+    {
+        app.view.status = Some((tl!("Online with the project: the others who go online with it join you.").to_owned(), false));
+    }
+}
+
 /// Who is here, where, and Follow; the address to give; Leave.
 fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let colours = colours(app);
@@ -621,6 +662,14 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 LiveState::Lost(why) => tl!("Connection to {address} lost: {why}").replace("{address}", &address).replace("{why}", &why),
             };
             let color = if lost { t.error } else { t.text_muted };
+            ui.add(egui::Label::new(small(what, color)).wrap());
+        }
+        (Some(Role::Online { relays }), Some(state)) => {
+            let hosts: Vec<&str> = relays.iter().map(|r| r.trim_start_matches("wss://").trim_start_matches("ws://").trim_end_matches('/')).collect();
+            let (what, color) = match state {
+                LiveState::Lost(why) => (tl!("Offline: {why}. Trying again; your changes are kept here.").replace("{why}", &why), t.error),
+                _ => (tl!("Online through {relays}.").replace("{relays}", &hosts.join(", ")), t.text_muted),
+            };
             ui.add(egui::Label::new(small(what, color)).wrap());
         }
         _ => {}
