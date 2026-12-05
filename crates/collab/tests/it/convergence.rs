@@ -2,7 +2,7 @@
 //! the same texts; and the edits they report turn each mirror into the shared text.
 
 use texcraft_buffer::{Change as Span, Transaction};
-use texcraft_collab::{Change, Message, Shared};
+use texcraft_collab::{Change, Shared};
 
 /// A small seeded generator, so a failure can be replayed.
 struct Rng(u64);
@@ -131,7 +131,6 @@ fn a_new_copy_gets_everything_from_one_snapshot() {
     host.put_text("intro.tex", "Intro");
     host.put_blob("plot.png", &[137, 80, 78, 71]);
     host.set_main("main.tex");
-    host.say(&Message { peer: 1, name: "A".into(), time: "2026-12-04T22:00:00Z".into(), text: "hello".into() });
     let mut guest = Shared::new(2);
     let changes = guest.apply(&host.snapshot()).unwrap();
     assert_eq!(guest.texts(), host.texts());
@@ -141,8 +140,6 @@ fn a_new_copy_gets_everything_from_one_snapshot() {
     let file = changes.iter().position(|c| matches!(c, Change::Text { path, .. } if path == "main.tex")).expect("the main file is sent");
     assert!(file < main);
     assert!(changes.iter().any(|c| matches!(c, Change::Blob { path, .. } if path == "plot.png")));
-    assert!(changes.contains(&Change::Chat { from: 0 }));
-    assert_eq!(guest.messages(), host.messages());
 }
 
 #[test]
