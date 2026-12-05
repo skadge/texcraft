@@ -161,6 +161,8 @@ pub(crate) fn make_version(s: &mut Session, message: Option<&str>, automatic: bo
     // A live project's versions are its checkpoints: committed and published with its updates
     // (docs/collaboration.md §5.8), by the session's committer.
     if s.live_project() {
+        // The session's state is in the shared document either way.
+        s.mark_versioned();
         if !s.live_is_committer() {
             return Ok(json!({"commit": null, "live": true, "why": "the session's host saves to the repository for everyone in it"}));
         }

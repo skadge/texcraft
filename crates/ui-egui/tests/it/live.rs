@@ -79,3 +79,38 @@ fn a_message_in_the_chat_reaches_the_other_window() {
     assert!(ada.query_by_label_contains("Shall I take the introduction?").is_some(), "the message did not reach Ada's chat");
     assert!(bob.query_by_label_contains("Shall I take the introduction?").is_some(), "Bob's own message is not in his chat");
 }
+
+/// A live project with nobody else online: the panel says where it is shared, what was typed goes
+/// to the repository with Save to the Repository Now, and the panel then says when it last saved.
+#[test]
+fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
+    let backend = texcraft_collab::Memory::new();
+    let mut ada = Session::with_backend(Box::new(Unavailable("tests".into())));
+    ada.set_author(Some(texcraft_engine::review::Author::new("Ada", "a1".repeat(32))));
+    ada.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n"}))
+        .unwrap();
+    ada.live_share_with(Box::new(backend.clone())).unwrap();
+    assert!(ada.live_repo_wait(10.0));
+    let mut w = window(ada);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    w.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "main.tex"}}));
+    w.run_steps(3);
+    assert!(w.query_by_label_contains("Live through").is_some(), "the panel does not say where the project is shared");
+    let published = || backend.store.lock().map(|s| s.updates.len()).unwrap_or_default();
+    let before = published();
+    w.get_by_label("main.tex source").focus();
+    w.run();
+    w.get_by_label("main.tex source").type_text("Typed alone. ");
+    w.run_steps(2);
+    w.get_by_label("Save to the Repository Now").click();
+    for _ in 0..100 {
+        w.run_steps(1);
+        if published() > before && w.state().session().live_repo_status().is_some_and(|s| s.published_at.is_some()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    w.run_steps(2);
+    assert!(published() > before, "nothing reached the repository");
+    assert!(w.query_by_label_contains("Last saved to the repository").is_some(), "the panel does not say it saved");
+}
