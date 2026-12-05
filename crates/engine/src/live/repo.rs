@@ -711,6 +711,12 @@ impl Session {
                 if !e.is_empty() {
                     log::warn!("live project: {path}: {e}");
                 }
+                // A text file goes to the conflict view, passage by passage; the live text stays
+                // until it is settled.
+                let text = |b: &Option<Vec<u8>>| b.as_ref().and_then(|b| String::from_utf8(b.clone()).ok());
+                if matches!(self.project.get(&p), Some(Contents::Text(_))) && (theirs.is_none() || text(&theirs).is_some()) {
+                    self.live_conflict(&p, text(&base), text(&theirs));
+                }
                 conflicts.push(path.clone());
             }
         }
