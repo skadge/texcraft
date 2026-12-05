@@ -71,6 +71,15 @@ pub enum Msg {
         to: u64,
         messages: Vec<Message>,
     },
+    /// Any of the others, sealed with the room's frame key ([`crate::seal`]): only the sender's
+    /// peer id is in the clear.
+    Sealed {
+        from: u64,
+        #[serde(with = "bytes")]
+        nonce: Vec<u8>,
+        #[serde(with = "bytes")]
+        data: Vec<u8>,
+    },
     /// A copy left.
     Bye {
         peer: u64,

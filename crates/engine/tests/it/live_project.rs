@@ -257,3 +257,26 @@ fn an_invited_person_opens_the_link_and_one_who_may_only_read_watches() -> Resul
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// A live project's session is sealed with its room key: a copy of the project joins it, and a
+/// copy without the key (joining into a new folder) is told the session is a live project's.
+#[test]
+fn a_live_projects_session_is_sealed_and_a_copy_without_its_key_is_told_why() {
+    let (_, mut ada, mut bob, dir) = shared("sealed");
+    let hub = Loopback::new();
+    ada.live_host(Box::new(hub.connect()), "Ada").unwrap();
+    assert_eq!(ada.execute("session.status", &json!({})).unwrap()["encrypted"], json!(true));
+    bob.live_join_here(Box::new(hub.connect()), "loopback", "Bob").unwrap();
+    let mut eve = person("Eve", "e5", &dir);
+    eve.live_join(Box::new(hub.connect()), "loopback", dir.join("eve-folder"), "Eve").unwrap();
+    write(&mut ada, &MAIN.replace("Hello.", "Hello, sealed."));
+    for _ in 0..20 {
+        ada.live_step();
+        bob.live_step();
+        eve.live_step();
+    }
+    assert!(text(&mut bob).contains("Hello, sealed."), "a member did not get the edit");
+    assert!(!text(&mut eve).contains("Hello"), "a copy without the room key read the project");
+    let status = eve.execute("session.status", &json!({})).unwrap();
+    assert!(status["state"]["lost"].as_str().is_some_and(|w| w.contains("live project")), "{status}");
+}

@@ -606,6 +606,12 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         _ => {}
     }
+    let sealed = if app.session.live_sealed() {
+        tl!("Encrypted: only those who may open the project's repository take part.")
+    } else {
+        tl!("Not encrypted: anyone on this network who knows the address can join and read along. Share the project live to encrypt its sessions.")
+    };
+    ui.add(egui::Label::new(small(sealed.to_owned(), t.text_muted)).wrap());
     ui.add_space(t.unit * 2.0);
     if let Some((me, name)) = app.session.live_me() {
         let color = colours.get(&me).copied().unwrap_or(t.accent);

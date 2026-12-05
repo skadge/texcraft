@@ -20,6 +20,10 @@ serde_json = { workspace = true }
 log = { workspace = true }
 chrono = { workspace = true }
 getrandom = { workspace = true }
+# Sealed frames (docs/collaboration.md §5.2): HKDF-SHA256 and AES-256-GCM, Apache-2.0 OR MIT.
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+hkdf = "0.13"
+sha2 = "0.11"
 
 [features]
 # The git backend (a live project's room, members and updates on a branch of its repository).

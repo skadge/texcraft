@@ -157,7 +157,7 @@ fn accept(stream: TcpStream, hub: &Arc<Mutex<Hub>>, tx: &Sender<Event>, waker: &
         read_lines(stream, |line| {
             let Some(msg) = Msg::from_line(line) else { return };
             if let Ok(mut h) = hub.lock() {
-                if let Msg::Hello { peer, .. } = &msg
+                if let Msg::Hello { peer, .. } | Msg::Sealed { from: peer, .. } = &msg
                     && let Some(c) = h.conns.iter_mut().find(|c| c.id == id)
                 {
                     c.peer = Some(*peer);
