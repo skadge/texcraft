@@ -335,3 +335,50 @@ fn a_clash_with_a_commit_made_outside_is_settled_in_the_conflict_view() {
     settle(&mut bob);
     assert_eq!(text(&mut bob), theirs, "the settled text did not reach the others");
 }
+
+/// Steps both copies until `done`, for at most ten seconds (frames go through a relay's threads).
+#[cfg(test)]
+fn step_until(a: &mut Session, b: &mut Session, done: impl Fn(&mut Session, &mut Session) -> bool) -> bool {
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(10) {
+        a.live_step();
+        b.live_step();
+        if done(a, b) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    false
+}
+
+/// Online through a relay (as a public one, on this machine): two copies of a live project that
+/// worked apart go online, meet in the project's room with no host, end with the same text,
+/// talk, and one of them (not both) commits for the session; the relay sees none of the text.
+#[test]
+fn copies_of_a_live_project_meet_online_through_a_relay() {
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let (_, mut ada, mut bob, _) = shared("online");
+    write(&mut ada, &MAIN.replace("Hello.", "Hello from Ada's train."));
+    write(&mut bob, &MAIN.replace("\\end{document}", "Bob's postscript.\n\\end{document}"));
+    let relays = json!({"relays": [relay.url()]});
+    ada.execute("session.online", &relays).unwrap();
+    bob.execute("session.online", &relays).unwrap();
+    let met = step_until(&mut ada, &mut bob, |a, b| {
+        let (ta, tb) = (text(a), text(b));
+        ta == tb && ta.contains("train") && ta.contains("postscript")
+    });
+    assert!(met, "the copies did not meet: {:?} / {:?}", text(&mut ada), text(&mut bob));
+    let status = ada.execute("session.status", &json!({})).unwrap();
+    assert_eq!(status["role"], json!("online"));
+    assert_eq!(status["encrypted"], json!(true));
+    assert!(status["peers"].to_string().contains("Bob"), "{status}");
+    // Exactly one commits for the session.
+    let committers = [&mut ada, &mut bob].into_iter().map(|s| s.execute("live.publish", &json!({})).is_ok()).filter(|ok| *ok).count();
+    assert_eq!(committers, 1);
+    ada.execute("session.say", &json!({"text": "see you at the station"})).unwrap();
+    assert!(step_until(&mut ada, &mut bob, |_, b| b.live_messages().iter().any(|m| m.text.contains("station"))));
+    assert!(relay.contents().iter().all(|c| !c.contains("train") && !c.contains("station")), "the relay read the session");
+    // Bob leaves: Ada sees it.
+    bob.live_leave();
+    assert!(step_until(&mut ada, &mut bob, |a, _| a.live_peers().is_empty()), "Bob's leaving was not seen");
+}
