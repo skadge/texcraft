@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::doc::Message;
+
 /// Where a person is: their file, caret and selection (as sticky positions of the shared
 /// document, so they follow everyone's edits), and whom they follow.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +38,10 @@ pub enum Msg {
     Hello {
         peer: u64,
         name: String,
+        /// The project's id when it is a live project (its room), so that a copy of another
+        /// project is told apart.
+        #[serde(default)]
+        project: Option<String>,
     },
     /// Sync step 1: the sender's state vector.
     Sync1 {
@@ -56,6 +62,15 @@ pub enum Msg {
         update: Vec<u8>,
     },
     Presence(Presence),
+    /// A message to everyone in the chat.
+    Say {
+        message: Message,
+    },
+    /// The chat so far, for `to`, who just arrived (sent by the host).
+    Chat {
+        to: u64,
+        messages: Vec<Message>,
+    },
     /// A copy left.
     Bye {
         peer: u64,

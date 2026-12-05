@@ -1,5 +1,7 @@
 //! The project as one shared document (docs/collaboration.md §5.1): text files as yrs texts,
-//! binary files whole, the main document, and the session's chat.
+//! binary files whole, and the main document. The session's chat is not in it (it travels as
+//! messages, [`crate::Msg::Say`]), so that it never reaches the repository with the document's
+//! updates (docs/collaboration.md §5.8).
 //!
 //! The editor speaks in character offsets; yrs here counts UTF-8 bytes. Each text keeps a mirror
 //! of its contents, equal to the shared text after every call, through which offsets are turned
@@ -15,8 +17,8 @@ use yrs::types::{Delta, EntryChange, Event, PathSegment};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
 use yrs::{
-    Any, Array, ArrayRef, Assoc, DeepObservable, Doc, GetString, IndexedSequence, Map, MapRef, Observable, OffsetKind, Options, Out, ReadTxn,
-    StateVector, StickyIndex, Subscription, Text, TextPrelim, TextRef, Transact, Update,
+    Any, Assoc, DeepObservable, Doc, GetString, IndexedSequence, Map, MapRef, Observable, OffsetKind, Options, Out, ReadTxn, StateVector,
+    StickyIndex, Subscription, Text, TextPrelim, TextRef, Transact, Update,
 };
 
 /// What went wrong with a shared document.
@@ -46,8 +48,6 @@ pub enum Change {
     Removed { path: String },
     /// The main document chosen.
     Main { path: String },
-    /// New messages in the chat, from this index on.
-    Chat { from: usize },
 }
 
 /// One message of the session's chat.
@@ -85,10 +85,8 @@ pub struct Shared {
     files: MapRef,
     blobs: MapRef,
     meta: MapRef,
-    chat: ArrayRef,
     mirrors: HashMap<String, String>,
     main: Option<String>,
-    chat_len: usize,
     seen: Arc<Mutex<Vec<Seen>>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -108,7 +106,6 @@ impl Shared {
         let files = doc.get_or_insert_map("files");
         let blobs = doc.get_or_insert_map("blobs");
         let meta = doc.get_or_insert_map("meta");
-        let chat = doc.get_or_insert_array("chat");
         let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
         let mut subscriptions = Vec::new();
         {
@@ -163,7 +160,7 @@ impl Shared {
                 }
             }));
         }
-        Self { doc, files, blobs, meta, chat, mirrors: HashMap::new(), main: None, chat_len: 0, seen, _subscriptions: subscriptions }
+        Self { doc, files, blobs, meta, mirrors: HashMap::new(), main: None, seen, _subscriptions: subscriptions }
     }
 
     /// This replica's id.
@@ -281,32 +278,6 @@ impl Shared {
         Ok(update)
     }
 
-    /// Adds a message to the chat; returns the update to send.
-    pub fn say(&mut self, message: &Message) -> Vec<u8> {
-        let json = serde_json::to_string(message).unwrap_or_default();
-        let update = {
-            let mut txn = self.doc.transact_mut();
-            let at = self.chat.len(&txn);
-            self.chat.insert(&mut txn, at, json);
-            txn.encode_update_v1()
-        };
-        self.forget_seen();
-        self.chat_len = self.chat.len(&self.doc.transact()) as usize;
-        update
-    }
-
-    /// The chat, oldest first.
-    pub fn messages(&self) -> Vec<Message> {
-        let txn = self.doc.transact();
-        self.chat
-            .iter(&txn)
-            .filter_map(|v| match v {
-                Out::Any(Any::String(s)) => serde_json::from_str(&s).ok(),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// Whether updates arrived whose predecessors have not: then a sync step fetches them.
     pub fn waiting(&self) -> bool {
         let txn = self.doc.transact();
@@ -399,11 +370,6 @@ impl Shared {
             }
         }
         changes.extend(main_change);
-        let len = self.chat.len(&self.doc.transact()) as usize;
-        if len != self.chat_len {
-            changes.push(Change::Chat { from: self.chat_len.min(len) });
-            self.chat_len = len;
-        }
         Ok(changes)
     }
 

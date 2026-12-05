@@ -9272,10 +9272,15 @@ name = "texcraft-collab"
 version = "0.33.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
+ "gix",
  "log",
  "serde",
  "serde_json",
  "texcraft-buffer",
+ "texcraft-collab",
+ "texcraft-gitwire",
+ "texcraft-history",
  "yrs",
 ]
 

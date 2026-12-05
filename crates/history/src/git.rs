@@ -27,6 +27,9 @@ macro_rules! git {
 // Remotes, refs, and moving the branch with the work tree (push and pull).
 #[path = "remote.rs"]
 mod remote;
+// The live branch's commits, and merge commits.
+#[path = "side.rs"]
+mod side;
 pub use remote::{Choose, Compared, MergeSides, Merged, Remote, Side};
 
 /// A folder of the tree being built: names to files (mode, blob) or folders.

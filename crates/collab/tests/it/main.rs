@@ -1,4 +1,6 @@
-//! The shared document and the link (docs/collaboration-roadmap.md, L1 tests).
+//! The shared document, the link and the git backend (docs/collaboration-roadmap.md, L1 and L2
+//! tests).
 
 mod convergence;
+mod git;
 mod link;
