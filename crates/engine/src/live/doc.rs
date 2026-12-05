@@ -6,7 +6,7 @@
 //! edit log that overflowed, a change made on disk) is brought in by a diff. The others' updates
 //! come back as edits of origin `Remote`, which the editor follows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use texcraft_buffer::{Origin, Transaction};
 use texcraft_collab::{Change, Shared};
@@ -21,6 +21,13 @@ pub(crate) struct Kept {
     seen: u64,
     /// The binary files in the document, by path: their length and a hash, to see a change.
     blobs: HashMap<String, (usize, u64)>,
+    /// The review revision whose threads are in the document (`None`: not bridged yet).
+    pub(crate) review_rev: Option<u64>,
+    /// The threads the review had at the last bridging, to tell one deleted here from one not
+    /// seen here yet.
+    pub(crate) review_ids: HashSet<texcraft_review::Id>,
+    /// Updates made while the others' were taken in, for the others.
+    pub(crate) outbox: Vec<Vec<u8>>,
 }
 
 impl std::fmt::Debug for Kept {
@@ -45,7 +52,14 @@ pub(crate) fn hash(bytes: &[u8]) -> u64 {
 impl Kept {
     /// An empty document, which the project is not in yet.
     pub(crate) fn empty() -> Result<Self> {
-        Ok(Self { shared: Shared::new(random_id()?), seen: 0, blobs: HashMap::new() })
+        Ok(Self {
+            shared: Shared::new(random_id()?),
+            seen: 0,
+            blobs: HashMap::new(),
+            review_rev: None,
+            review_ids: HashSet::new(),
+            outbox: Vec::new(),
+        })
     }
 
     /// A document loaded from `state` (a snapshot or update), with a new replica id. The project
@@ -95,7 +109,7 @@ impl Session {
     /// updates that made, for the others in a session.
     pub(crate) fn doc_take_local(&mut self) -> Vec<Vec<u8>> {
         let Some(mut doc) = self.doc.take() else { return Vec::new() };
-        let mut out = Vec::new();
+        let mut out = std::mem::take(&mut doc.outbox);
         if doc.seen != self.revision {
             if doc.seen != 0
                 && let Some(edits) = self.edits.all_since(doc.seen)
@@ -109,6 +123,8 @@ impl Session {
             out.extend(self.doc_compare(&mut doc));
             doc.seen = self.revision;
         }
+        // After the texts, so that new passages are in the document.
+        out.extend(self.doc_take_review(&mut doc));
         self.doc = Some(doc);
         out
     }
@@ -166,6 +182,8 @@ impl Session {
                 return Err(e);
             }
         };
+        // The review's own changes all bridged: what arrives does not need bridging back.
+        let synced = doc.review_rev == Some(self.review.revision);
         let mut failed = None;
         for change in changes {
             if let Err(e) = self.take_change(&mut doc, change) {
@@ -174,6 +192,9 @@ impl Session {
         }
         // What arrived is in the document already.
         doc.seen = self.revision;
+        if synced {
+            doc.review_rev = Some(self.review.revision);
+        }
         self.doc = Some(doc);
         failed.map_or(Ok(()), Err)
     }
@@ -215,6 +236,7 @@ impl Session {
                     self.touch();
                 }
             }
+            Change::Thread { id } => self.take_thread(doc, &id)?,
         }
         Ok(())
     }
@@ -243,6 +265,11 @@ impl Session {
                 _ => false,
             };
             if !same && let Err(e) = self.take_change(&mut doc, change) {
+                failed = Some(e);
+            }
+        }
+        for id in doc.shared.thread_ids() {
+            if let Err(e) = self.take_thread(&mut doc, &id) {
                 failed = Some(e);
             }
         }

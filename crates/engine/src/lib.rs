@@ -1028,6 +1028,10 @@ impl Session {
     }
 
     fn author_or_refuse(&self) -> Result<review::Author> {
+        // In a live project the review is shared: only those who may edit write it.
+        if self.live_watching() {
+            return Err("You may read this live project's review but not add to it: ask its owner for write access on its forge.".to_owned());
+        }
         self.author.clone().ok_or_else(|| "Choose the name your comments carry first (Settings › Review).".to_owned())
     }
 
