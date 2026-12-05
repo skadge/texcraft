@@ -280,3 +280,35 @@ fn a_live_projects_session_is_sealed_and_a_copy_without_its_key_is_told_why() {
     let status = eve.execute("session.status", &json!({})).unwrap();
     assert!(status["state"]["lost"].as_str().is_some_and(|w| w.contains("live project")), "{status}");
 }
+
+/// On one network, a copy of a live project finds the session another copy hosts, by itself,
+/// and joins it with its own work; the session goes from the list when it ends.
+#[test]
+fn a_session_of_the_project_is_found_on_the_network_and_joined() {
+    let (_, mut ada, mut bob, _) = shared("nearby");
+    let net = texcraft_collab::discover::Neighbourhood::new();
+    for s in [&mut ada, &mut bob] {
+        let net = net.clone();
+        s.set_live_discovery(std::sync::Arc::new(move || Ok(Box::new(net.join()))));
+    }
+    assert!(bob.live_nearby().is_empty());
+    let hub = Loopback::new();
+    ada.live_host(Box::new(hub.connect()), "Ada").unwrap();
+    let found = bob.live_nearby();
+    assert_eq!(found.len(), 1, "Ada's session was not found: {found:?}");
+    assert_eq!(found[0].name, "Ada");
+    // A copy of another project does not see it.
+    let (_, _, mut other, _) = shared("nearby-other");
+    let net2 = net.clone();
+    other.set_live_discovery(std::sync::Arc::new(move || Ok(Box::new(net2.join()))));
+    assert!(other.live_nearby().is_empty(), "another project's copy found the session");
+    bob.live_join_here(Box::new(hub.connect()), &found[0].address, "Bob").unwrap();
+    for _ in 0..10 {
+        ada.live_step();
+        bob.live_step();
+    }
+    assert!(bob.execute("session.status", &json!({})).unwrap()["peers"].to_string().contains("Ada"));
+    bob.live_leave();
+    ada.live_leave();
+    assert!(bob.live_nearby().is_empty(), "the session stayed listed after it ended");
+}
