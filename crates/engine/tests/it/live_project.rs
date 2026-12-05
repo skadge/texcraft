@@ -312,3 +312,26 @@ fn a_session_of_the_project_is_found_on_the_network_and_joined() {
     ada.live_leave();
     assert!(bob.live_nearby().is_empty(), "the session stayed listed after it ended");
 }
+
+/// A commit made outside TeXCraft that changed the same passage as the live text: the live text
+/// stays, the file is in conflict with both sides, and settling it (theirs here) is an edit that
+/// the next checkpoint publishes.
+#[test]
+fn a_clash_with_a_commit_made_outside_is_settled_in_the_conflict_view() {
+    let (backend, mut ada, mut bob, _) = shared("clash");
+    let theirs = MAIN.replace("Hello.", "Hello, by hand.");
+    backend.edit_outside(Sources { files: vec![("main.tex".into(), theirs.clone().into_bytes())], main: None, owned_dirs: Vec::new() });
+    write(&mut ada, &MAIN.replace("Hello.", "Hello, live."));
+    ada.live_fetch();
+    settle(&mut ada);
+    assert!(text(&mut ada).contains("Hello, live."), "the live text was not kept");
+    let list = ada.execute("conflict.list", &json!({})).unwrap();
+    assert!(list.to_string().contains("main.tex") && list.to_string().contains("by hand"), "{list}");
+    ada.execute("conflict.resolve_file", &json!({"path": "main.tex", "choice": "theirs"})).unwrap();
+    assert_eq!(text(&mut ada), theirs);
+    ada.live_checkpoint_soon();
+    settle(&mut ada);
+    bob.live_fetch();
+    settle(&mut bob);
+    assert_eq!(text(&mut bob), theirs, "the settled text did not reach the others");
+}

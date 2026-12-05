@@ -315,8 +315,8 @@ fn say_repo(app: &mut App) {
         app.view.status = Some((crate::i18n::msg(e), true));
     } else if !now.1.is_empty() {
         let files = now.1.join(", ");
-        let said =
-            tl!("Changed both outside TeXCraft and here, the text here kept: {files}. Compare them in the history.").replace("{files}", &files);
+        let said = tl!("Changed both here and in a commit made outside TeXCraft: {files}. The text here is kept until you settle each passage.")
+            .replace("{files}", &files);
         app.view.status = Some((said, true));
     }
 }
@@ -365,7 +365,11 @@ fn repository(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
     if let Some(files) = s["conflicts"].as_array().filter(|f| !f.is_empty()) {
         let files: Vec<String> = files.iter().map(text).collect();
-        note(ui, &tl!("Changed both outside TeXCraft and here, the text here kept: {files}.").replace("{files}", &files.join(", ")), t.error);
+        note(
+            ui,
+            &tl!("In conflict with a commit made outside TeXCraft: {files}. Open a file to settle it.").replace("{files}", &files.join(", ")),
+            t.error,
+        );
     }
     let names: Vec<String> = s["members"].as_array().map(|m| m.iter().map(|m| text(&m["name"])).collect()).unwrap_or_default();
     if !names.is_empty() {
