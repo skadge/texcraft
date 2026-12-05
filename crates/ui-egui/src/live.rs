@@ -36,6 +36,8 @@ pub(crate) struct State {
     last_state: Option<String>,
     /// The chat's field takes the keyboard next frame.
     focus_draft: bool,
+    /// The repository's last error and conflicts said on the status line.
+    repo_said: Option<(Option<String>, Vec<String>)>,
 }
 
 /// A peer's caret and selection, for the editor to draw.
@@ -63,6 +65,15 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     if app.session.live_role().is_none() {
         app.live.following = None;
         app.live.last_state = None;
+        if app.session.live_project() {
+            // Alone in a live project: typing goes into its document, and the repository's
+            // answers come in.
+            if app.session.live_step() {
+                ctx.request_repaint();
+            }
+            say_repo(app);
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
         return;
     }
     let shown = app.editor.path.clone().filter(|p| app.session.current() == Some(p));
@@ -74,6 +85,7 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     }
     follow(app);
     say_state(app);
+    say_repo(app);
     say_messages(app);
     // Flags fade, and what was typed meanwhile goes out, without waiting for input.
     ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -276,6 +288,94 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| chat(app, ui, &t));
 }
 
+/// A change in the live project's exchanges with its repository, on the status line (an error,
+/// files merged in with conflicts), so it is announced away from the panel.
+fn say_repo(app: &mut App) {
+    let Some(status) = app.session.live_repo_status() else { return };
+    let now = (status.error.clone(), status.conflicts.clone());
+    if app.live.repo_said.as_ref() == Some(&now) {
+        return;
+    }
+    let first = app.live.repo_said.is_none();
+    app.live.repo_said = Some(now.clone());
+    if first && now.0.is_none() && now.1.is_empty() {
+        return;
+    }
+    if let Some(e) = &now.0 {
+        app.view.status = Some((crate::i18n::msg(e), true));
+    } else if !now.1.is_empty() {
+        let files = now.1.join(", ");
+        let said =
+            tl!("Changed both outside TeXCraft and here, the text here kept: {files}. Compare them in the history.").replace("{files}", &files);
+        app.view.status = Some((said, true));
+    }
+}
+
+/// The live project: sharing it through its repository, or how its exchanges stand.
+fn repository(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
+        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
+    };
+    ui.label(RichText::new(tl!("Live project")).strong().color(t.text));
+    let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    if s["live"] != json!(true) {
+        note(
+            ui,
+            tl!(
+                "Share the project through its repository on GitLab or GitHub: the others open it from there, live with you when you are both online, and take turns when you are not."
+            ),
+            t.text_muted,
+        );
+        let why = crate::ui_cmd::command_enabled(app, "live.share").err();
+        if widgets::framed_button(ui, t, Some("people"), tl!("Share the Project Live"), tl!("Share the Project Live"), why.is_none()).clicked()
+            && app.run("live.share", json!({})).is_some()
+        {
+            app.view.status = Some((tl!("Sharing the project live through its repository…").to_owned(), false));
+        }
+        if let Some(why) = why.or_else(|| s["error"].as_str().map(str::to_owned)) {
+            note(ui, &crate::i18n::msg(&why), t.text_muted);
+        }
+        return;
+    }
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+    note(ui, &tl!("Live through {where}.").replace("{where}", &text(&s["where"])), t.text_muted);
+    let saved = match s["publishedAt"].as_str().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok()) {
+        Some(at) => tl!("Last saved to the repository at {time}.").replace("{time}", &at.with_timezone(&chrono::Local).format("%H:%M").to_string()),
+        None => tl!("Not saved to the repository from here yet.").to_owned(),
+    };
+    note(ui, &saved, t.text_muted);
+    match s["running"].as_str() {
+        Some("publish") => note(ui, tl!("Saving to the repository…"), t.text_muted),
+        Some("fetch") => note(ui, tl!("Getting the others' work…"), t.text_muted),
+        Some(_) => note(ui, tl!("Talking to the repository…"), t.text_muted),
+        None => {}
+    }
+    if let Some(e) = s["error"].as_str() {
+        note(ui, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
+    }
+    if let Some(files) = s["conflicts"].as_array().filter(|f| !f.is_empty()) {
+        let files: Vec<String> = files.iter().map(text).collect();
+        note(ui, &tl!("Changed both outside TeXCraft and here, the text here kept: {files}.").replace("{files}", &files.join(", ")), t.error);
+    }
+    let names: Vec<String> = s["members"].as_array().map(|m| m.iter().map(|m| text(&m["name"])).collect()).unwrap_or_default();
+    if !names.is_empty() {
+        note(ui, &tl!("Shared with: {names}").replace("{names}", &names.join(", ")), t.text_muted);
+    }
+    let idle = s["running"].is_null();
+    ui.horizontal_wrapped(|ui| {
+        let can_save = idle && s["committer"] == json!(true);
+        if widgets::framed_button(ui, t, None, tl!("Save to the Repository Now"), tl!("Save to the Repository Now"), can_save).clicked() {
+            app.run("live.publish", json!({}));
+        }
+        if widgets::framed_button(ui, t, None, tl!("Get the Others' Work"), tl!("Get the Others' Work"), idle).clicked() {
+            app.run("live.fetch", json!({}));
+        }
+    });
+    if s["committer"] != json!(true) {
+        note(ui, tl!("The session's host saves to the repository for everyone in it."), t.text_muted);
+    }
+}
+
 /// Starting a session, or joining one.
 fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if app.live.name.is_empty() {
@@ -295,6 +395,8 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     );
     crate::forge::field(ui, t, tl!("Your name"), &mut app.live.name, tl!("Shown to the others"), false);
     ui.add_space(t.unit * 3.0);
+    repository(app, ui, t);
+    ui.add_space(t.unit * 4.0);
     ui.label(RichText::new(tl!("Start a session")).strong().color(t.text));
     crate::forge::field(ui, t, tl!("Port"), &mut app.live.port, "7860", false);
     ui.add_space(t.unit * 2.0);
@@ -313,16 +415,24 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit * 4.0);
     ui.label(RichText::new(tl!("Join a session")).strong().color(t.text));
     crate::forge::field(ui, t, tl!("The host's address"), &mut app.live.address, "192.168.1.20:7860", false);
-    if app.live.folder.is_empty()
-        && let Some(docs) = &app.documents
-    {
-        app.live.folder = docs.join(tl!("Live session")).display().to_string();
+    let live = app.session.live_project();
+    if live {
+        note(ui, tl!("This project is live: you join with your copy, and what you did while apart goes to the others."));
+    } else {
+        if app.live.folder.is_empty()
+            && let Some(docs) = &app.documents
+        {
+            app.live.folder = docs.join(tl!("Live session")).display().to_string();
+        }
+        crate::forge::field(ui, t, tl!("A new folder for the shared project"), &mut app.live.folder, "", false);
     }
-    crate::forge::field(ui, t, tl!("A new folder for the shared project"), &mut app.live.folder, "", false);
     ui.add_space(t.unit * 2.0);
-    let ready = !app.live.address.trim().is_empty() && !app.live.folder.trim().is_empty();
+    let ready = !app.live.address.trim().is_empty() && (live || !app.live.folder.trim().is_empty());
     if widgets::framed_button(ui, t, Some("people"), tl!("Join"), tl!("Join a Live Session"), ready).clicked() {
-        let params = json!({"address": app.live.address.trim(), "folder": app.live.folder.trim(), "name": app.live.name.trim()});
+        let mut params = json!({"address": app.live.address.trim(), "name": app.live.name.trim()});
+        if !live {
+            params["folder"] = json!(app.live.folder.trim());
+        }
         if app.run("session.join", params).is_some() {
             app.view.status = Some((tl!("Joining the live session…").to_owned(), false));
         }
@@ -390,6 +500,11 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         None => {}
     }
     ui.add_space(t.unit * 2.0);
+    if app.session.live_project() {
+        ui.add_space(t.unit * 2.0);
+        repository(app, ui, t);
+        ui.add_space(t.unit * 2.0);
+    }
     if widgets::framed_button(ui, t, None, tl!("Leave the Session"), tl!("Leave the Live Session"), true).clicked() {
         crate::ui_cmd::run(app, "session.leave");
     }
