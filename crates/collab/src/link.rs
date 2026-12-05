@@ -15,6 +15,8 @@ pub enum Event {
     Message(Msg),
     /// The connection to the others is lost.
     Lost(String),
+    /// The connection is back (or made): what was sent meanwhile may not have arrived.
+    Back,
 }
 
 /// A copy's way to the others.

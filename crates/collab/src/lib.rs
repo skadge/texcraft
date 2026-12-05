@@ -3,7 +3,8 @@
 //! them), and the two seams other backends plug into: [`Transport`] for live messages and
 //! [`Backend`] for what outlives a session.
 //!
-//! No sockets here except in [`net`], the plain TCP link of the first version (desktop only).
+//! Sockets only in [`net`] (TCP on a local network), [`relay`] (Nostr relays, over the internet)
+//! and [`discover`] (mDNS), all desktop only.
 
 pub mod backend;
 pub mod discover;
@@ -14,6 +15,9 @@ pub mod git;
 pub mod link;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod net;
+/// Meeting through Nostr relays (desktop only).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod relay;
 pub mod seal;
 pub mod wire;
 

@@ -96,7 +96,7 @@ impl Transport for Sealed {
                 Event::Message(_) => {
                     self.refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
-                lost @ Event::Lost(_) => return Some(lost),
+                other @ (Event::Lost(_) | Event::Back) => return Some(other),
             }
         }
     }
