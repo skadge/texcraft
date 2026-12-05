@@ -2,12 +2,12 @@
 
 > **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
 
-## Decisions (operator, 2026-11-22 and 2026-12-04)
+## Decisions (operator, 2026-11-22, 2026-12-04 and 2026-12-05)
 
 | # | Question | Decision | What it means for the work |
 |---|---|---|---|
 | 1 | The suite's contracts (RFC-0020) | Follow RFC-0020's principles, so a later move to the suite's contracts is easy. | TeXCraft's own traits copy the RFC's shapes: a live session, `Texts`, presence, invites, conversations. Every RFC-0020 constraint and conformance case applies, as far as a serverless design allows; departures are written down where they happen. No app code names a transport or a CRDT library. Moving the traits to craft-libs is a later, separate step, not part of this roadmap. |
-| 2 | The CRDT | yrs. | yrs is the one engine, behind `Texts`. Its binary format and sync protocol are Yjs's, so sessions with retex's web editor stay possible. A differential test against a second engine is kept as RFC-0020 asks. |
+| 2 | The CRDT | yrs. | yrs is the one engine, behind `Texts`. A differential test against a second engine is kept as RFC-0020 asks. |
 | 3 | Servers | No service to maintain. A small relay may be hosted for testing only. | Production runs on peers and public infrastructure only: public Nostr and MQTT relays for meeting, free STUN, direct connections, and the public relays themselves as the slow last resort for those who cannot connect directly. A relay we host is a test tool behind the same transport trait, never a requirement, and nothing depends on it. |
 | 4 | Where review data lives | In a hidden folder next to the sources, added to git. | `.texcraft/review/`, one file per thread or suggestion, committed with the project. The build ignores it. |
 | 5 | Identity | No accounts to start. | A display name and a per-person key made on first use. Accounts can be added behind the same author field later. |
@@ -15,6 +15,9 @@
 | 7 | Offline work (2026-12-04) | Every copy keeps its shared document on disk. | L1 keeps the yrs document per project in the user's data folder; work done offline or alone merges in the CRDT. A project's document is created once and every other copy starts from it. |
 | 8 | Who may join (2026-12-04) | The git repository decides. | Inviting adds the person to the primary repository on its forge (L3). Write access is the right to edit live, read access the right to watch. The link holds no secret; the room key lives in the repository. This replaces "the link is the permission". |
 | 9 | When nobody else is online (2026-12-04) | The repository is the meeting place. | CRDT updates travel on a `texcraft-live` branch beside the sources (L2), so TeXCraft users never get a git conflict among themselves; only commits made outside TeXCraft can conflict. |
+| 10 | The online backend (2026-12-05) | A forge is required for live projects. | One online backend holds the shared state and the permissions: GitLab or GitHub first, behind the `Backend` trait (design §5.9), so others can follow. Projects on other git hosts push and pull as now but are not shared live. |
+| 11 | retex (2026-12-05) | No compatibility required. | retex has no live editing. The wire format, document layout and links are TeXCraft's own; L6 is TeXCraft's web build only. |
+| 12 | How often git is used (2026-12-05) | Only at checkpoints. | Live data goes between the copies. The repository is written at the automatic versions' pace (design §5.8): after 5 minutes without typing, every 15 minutes of steady typing, on leaving, on closing, on asking for a version. |
 
 ## Overview
 
@@ -32,7 +35,7 @@
 | **L3** Invites and members | Invite by forge user name, a join link, watchers for those who may not edit | L2, C5 |
 | **L4** Sessions on one network | Live editing between machines on a local network: presence, carets, follow, one committer | L3 |
 | **L5** Anywhere | Live editing over the internet, with no server of ours | L4 |
-| **L6** With the browser | TeXCraft's web build in sessions; sessions with retex's web editor | L5, plan phase 6 |
+| **L6** With the browser | TeXCraft's web build in sessions | L5, plan phase 6 |
 
 Later, outside this roadmap: cloud backends and named-people sharing (`craft-cloud`, `craft_ui::share`), one-time-key invites, notifications of mentions, and moving the traits to craft-libs.
 
@@ -260,9 +263,11 @@ Later, outside this roadmap: cloud backends and named-people sharing (`craft-clo
 The asynchronous half of the walk-through (design §5.5, §5.6 steps 4 to 8), with no network but git.
 
 **Deliverables:**
+- **The `Backend` trait** in `texcraft-collab` (design §5.9): one's access; the room and members; fetching what is new (updates not yet applied, the sources' latest checkpoint, changes made outside TeXCraft); publishing one's updates with a checkpoint, refused when someone published first. An in-memory backend for tests; the git backend over a clone and its forge as the first real one.
+- **Checkpoints** (design §5.8): the automatic versions' timing (5 minutes without typing, 15 minutes of steady typing, leaving, closing, a version asked for), each a commit of the sources and the updates since the last one, pushed together.
 - **The live branch** `texcraft-live`: `room.json`, `members/`, `updates/<fingerprint>/<seq>.bin`, each update recording the sources' commit it corresponds to. Written through the local repository (`gitwire`, `history`) and through the forges' web APIs (`forge`), so the browser build can use it later. Its format documented with a version, beside `review-format.md`.
 - **Each person writes only their own files;** a refused push is fetched, merged (disjoint files) and retried. A person's files compacted into one update now and then.
-- **The committer:** alone, one is one's own committer; commits of the sources every 10 seconds when there are changes, with the updates beside them, pushed when online, kept locally when not.
+- **The committer:** alone, one is one's own committer; at each checkpoint, a commit of the sources with the updates beside them, pushed when online, kept locally when not.
 - **Coming back:** fetch both branches, apply unseen updates, write the merged sources, publish offline work as a merge commit (parents: both heads; tree: the merged text) with its updates, retrying on a refused push.
 - **Commits made outside TeXCraft:** commits no update points to, applied as external edits three-way against the document's last commit; conflicts shown with both versions kept (C12).
 - **Passages changed while apart** marked in the review margin after a merge.
@@ -335,8 +340,8 @@ Steps 1 to 3 of the walk-through, and someone with the link who is not on the pr
 
 **Deliverables:**
 - **Meeting over public relays:**
-  - The room's public name is published as a topic. Offers and answers (WebRTC session descriptions and candidates), encrypted, go through public Nostr relays (`nostr` crate) and public MQTT brokers, several of each at once.
-  - The relay list is shipped with the app, updatable from settings, and kept current per release.
+  - Step by step in design §5.2: the room id derived from the room key, *here* events (ephemeral, encrypted, signed) on the project's meeting relays, offers and answers addressed to each newcomer.
+  - The meeting relays are listed in `room.json`: three public Nostr relays (`nostr` crate) by default, chosen when the project is first shared, changeable in the Share dialog; the app's default list is kept current per release.
 - **Direct connections:**
   - WebRTC data channels with `str0m` (sans-IO) on the desktop, driven by TeXCraft's own I/O thread.
   - STUN from free public servers.
@@ -358,14 +363,6 @@ Steps 1 to 3 of the walk-through, and someone with the link who is not on the pr
 
 **Deliverables:**
 - **TeXCraft's web build in sessions:** the browser's `RTCPeerConnection` through web-sys, signalling over WebSocket to the same public relays, the kept document in IndexedDB, the live branch through the forges' web APIs.
-- **Sessions with retex's web editor:** agree with retex on the wire format:
-  - the live branch's layout and the permission model (the repository decides, design §5.3);
-  - the room naming;
-  - the envelope (key derivation, cipher, signing);
-  - the yrs/Yjs document layout (file map, binary references);
-  - the presence fields.
-
-  Record it in a shared note in both repositories, and add a test session between the two.
 
 **Tests:**
 - A wasm test of the transport against the test relay.
