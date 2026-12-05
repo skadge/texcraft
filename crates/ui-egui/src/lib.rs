@@ -811,6 +811,14 @@ impl App {
 
     /// Opens what the command line or the desktop names: a project folder, or a file of one (its
     /// folder is opened and the file shown).
+    /// A project's link given to the program (texcraft://join#…): the Live panel shows it,
+    /// ready to open into a new folder.
+    pub fn open_live_link(&mut self, link: &str) {
+        self.live.link = link.to_owned();
+        self.start = true;
+        ui_cmd::run(self, "view.side.live");
+    }
+
     pub fn open_path(&mut self, path: &str) {
         let p = std::path::Path::new(path);
         if p.is_file()
