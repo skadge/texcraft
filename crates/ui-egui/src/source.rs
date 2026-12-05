@@ -342,6 +342,9 @@ pub(crate) struct SourceEditor {
     pub vim: Option<Vim>,
     /// Typing an opening bracket adds its closing one, and `\begin{…}` its `\end{…}`.
     pub auto_close: bool,
+    /// The text may be read, not edited (watching a live project): assistive technology is
+    /// told so, and what is typed is taken back.
+    pub read_only: bool,
     composer: Composer,
     layout: Layout,
     /// Reads a `.bib` file's text again only where it changed.
@@ -458,6 +461,7 @@ impl Default for SourceEditor {
             hover: None,
             wants_definition: None,
             auto_close: true,
+            read_only: false,
             passages: Vec::new(),
             peers: Vec::new(),
             shown: None,
@@ -3037,6 +3041,9 @@ impl SourceEditor {
         ui.ctx().accesskit_node_builder(id, |node| {
             node.set_role(egui::accesskit::Role::MultilineTextInput);
             node.set_label(name);
+            if self.read_only {
+                node.set_read_only();
+            }
             node.set_value(b.text());
             let (anchor, focus) = match mode {
                 Some(m) if !m.is_inserting() && !m.is_visual() => (self.caret(), self.caret()),

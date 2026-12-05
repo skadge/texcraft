@@ -38,6 +38,15 @@ pub(crate) struct State {
     focus_draft: bool,
     /// The repository's last error and conflicts said on the status line.
     repo_said: Option<(Option<String>, Vec<String>)>,
+    /// The forge user name to invite.
+    invite: String,
+    /// The project whose people were asked for (once per project shown).
+    people_asked: Option<String>,
+    /// Someone to remove, once confirmed.
+    removing: Option<String>,
+    /// A project's link to open, and the new folder for it.
+    pub link: String,
+    link_folder: String,
 }
 
 /// A peer's caret and selection, for the editor to draw.
@@ -57,6 +66,7 @@ const FLAG_FADES: f64 = 1.0;
 
 /// Each frame: this copy's caret to the others, a round of the session, following.
 pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
+    app.editor.source.read_only = app.session.live_watching();
     if !app.live.waker {
         let ctx = ctx.clone();
         app.session.set_live_waker(Arc::new(move || ctx.request_repaint()));
@@ -374,6 +384,132 @@ fn repository(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if s["committer"] != json!(true) {
         note(ui, tl!("The session's host saves to the repository for everyone in it."), t.text_muted);
     }
+    if s["watching"] == json!(true) {
+        let said = match s["login"].as_str() {
+            Some(login) => {
+                tl!("You may watch this project, not edit it: ask its owner for write access on its forge (your user name there: {login}).")
+                    .replace("{login}", login)
+            }
+            None => tl!("You may watch this project, not edit it: ask its owner for write access on its forge.").to_owned(),
+        };
+        note(ui, &said, t.text);
+        return;
+    }
+    ui.add_space(t.unit * 3.0);
+    members(app, ui, t, &s);
+}
+
+/// Who may edit the live project, as its forge says; inviting by user name, removing (once
+/// confirmed), and the project's link to send.
+fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Value) {
+    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
+        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
+    };
+    let project = status["project"].as_str().map(str::to_owned);
+    if app.live.people_asked != project {
+        app.live.people_asked = project;
+        app.run("live.people", json!({}));
+    }
+    ui.label(RichText::new(tl!("People")).strong().color(t.text));
+    let v = app.session.execute("live.people", &json!({"refresh": false})).unwrap_or_default();
+    let me = v["me"].as_str().map(str::to_owned);
+    let people: Vec<(String, String)> = v["people"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let login = p["login"].as_str()?.to_owned();
+            let shown = p["name"].as_str().map_or_else(|| login.clone(), |n| format!("{n} ({login})"));
+            Some((login, shown))
+        })
+        .collect();
+    if people.is_empty() {
+        note(ui, tl!("Asking the forge who may edit…"), t.text_muted);
+    }
+    for (login, shown) in &people {
+        ui.horizontal(|ui| {
+            let mine = me.as_deref() == Some(login.as_str());
+            let label = if mine { tl!("{name} (you)").replace("{name}", shown) } else { shown.clone() };
+            ui.label(RichText::new(label).font(t.small()).color(t.text));
+            if !mine && app.live.removing.as_deref() != Some(login.as_str()) {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let tip = tl!("Remove {name} from the project").replace("{name}", login);
+                    if widgets::text_button(ui, t, tl!("Remove"), true).on_hover_text(tip).clicked() {
+                        app.live.removing = Some(login.clone());
+                    }
+                });
+            }
+        });
+        if app.live.removing.as_deref() == Some(login.as_str()) {
+            note(
+                ui,
+                &tl!("Remove {name}? Their access on the forge is taken away. They keep the copy they already have.").replace("{name}", login),
+                t.text,
+            );
+            ui.horizontal(|ui| {
+                if widgets::framed_button(ui, t, None, tl!("Remove"), tl!("Remove from the Project"), true).clicked() {
+                    app.run("live.remove", json!({"user": login}));
+                    app.live.removing = None;
+                }
+                if widgets::text_button(ui, t, tl!("Cancel"), true).clicked() {
+                    app.live.removing = None;
+                }
+            });
+        }
+    }
+    if let Some(done) = v["invited"]["done"].as_str() {
+        note(ui, &crate::i18n::msg(done), t.text_muted);
+    }
+    if let Some(e) = v["invited"]["error"].as_str() {
+        note(ui, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
+    }
+    ui.add_space(t.unit * 2.0);
+    crate::forge::field(ui, t, tl!("Invite by their user name on the forge"), &mut app.live.invite, "user-name", false);
+    ui.horizontal_wrapped(|ui| {
+        let ready = !app.live.invite.trim().is_empty();
+        if widgets::framed_button(ui, t, Some("people"), tl!("Invite"), tl!("Invite to the Project"), ready).clicked()
+            && app.run("live.invite", json!({"user": app.live.invite.trim()})).is_some()
+        {
+            app.live.invite.clear();
+        }
+        if widgets::framed_button(ui, t, Some("copy"), tl!("Copy the Link"), tl!("Copy the Project's Link"), true).clicked()
+            && let Some(r) = app.run("live.link", json!({}))
+            && let Some(link) = r["link"].as_str()
+        {
+            ui.ctx().copy_text(link.to_owned());
+            app.view.status = Some((tl!("Copied the project's link: send it to those you invited.").to_owned(), false));
+        }
+    });
+    note(ui, tl!("The link holds no secret: only those the forge lets in can open the project."), t.text_muted);
+}
+
+/// Opening a project's link: the project cloned into a new folder, then opened live.
+fn open_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    ui.label(RichText::new(tl!("Open a project's link")).strong().color(t.text));
+    crate::forge::field(ui, t, tl!("The link you were sent"), &mut app.live.link, "texcraft://join#repo=…", false);
+    let named = texcraft_engine::live_link_name(&app.live.link);
+    if app.live.link_folder.is_empty()
+        && let (Some(docs), Some(name)) = (&app.documents, &named)
+    {
+        app.live.link_folder = docs.join(name).display().to_string();
+    }
+    crate::forge::field(ui, t, tl!("A new folder for the project"), &mut app.live.link_folder, "", false);
+    ui.add_space(t.unit * 2.0);
+    let ready = named.is_some() && !app.live.link_folder.trim().is_empty();
+    if widgets::framed_button(ui, t, Some("people"), tl!("Open"), tl!("Open the Project's Link"), ready).clicked() {
+        let folder = app.live.link_folder.trim().to_owned();
+        let params = json!({"link": app.live.link.trim(), "folder": folder, "background": true, "open": false});
+        match app.session.execute("live.open_link", &params) {
+            Ok(v) if v["started"] == true => {
+                let name = std::path::Path::new(&folder).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                crate::import::begin(app, name, false);
+                app.live.link.clear();
+                app.live.link_folder.clear();
+            }
+            Ok(v) => crate::import::cloned(app, &v),
+            Err(e) => app.view.status = Some((crate::i18n::msg(&e), true)),
+        }
+    }
 }
 
 /// Starting a session, or joining one.
@@ -397,6 +533,10 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit * 3.0);
     repository(app, ui, t);
     ui.add_space(t.unit * 4.0);
+    if !app.session.live_project() {
+        open_link(app, ui, t);
+        ui.add_space(t.unit * 4.0);
+    }
     ui.label(RichText::new(tl!("Start a session")).strong().color(t.text));
     crate::forge::field(ui, t, tl!("Port"), &mut app.live.port, "7860", false);
     ui.add_space(t.unit * 2.0);
