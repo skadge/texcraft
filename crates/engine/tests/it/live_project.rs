@@ -247,6 +247,8 @@ fn an_invited_person_opens_the_link_and_one_who_may_only_read_watches() -> Resul
     assert!(carol.live_watching(), "{}", carol.execute("live.status", &json!({}))?);
     let refused = carol.execute("file.write", &json!({"path": "main.tex", "text": "Carol's text"}));
     assert!(refused.is_err(), "a watcher edited the project");
+    let comment = carol.execute("review.comment", &json!({"path": "main.tex", "start": 0, "end": 1, "text": "Carol's comment"}));
+    assert!(comment.is_err(), "a watcher commented");
     fake.set_can_push(true);
 
     // Removing Bob: off the forge, and a new room key on the live branch.
@@ -381,4 +383,108 @@ fn copies_of_a_live_project_meet_online_through_a_relay() {
     // Bob leaves: Ada sees it.
     bob.live_leave();
     assert!(step_until(&mut ada, &mut bob, |a, _| a.live_peers().is_empty()), "Bob's leaving was not seen");
+}
+
+/// The passage a copy's thread `id` is on, read from that copy's text.
+#[cfg(test)]
+fn passage(s: &mut Session, id: texcraft_engine::review::Id) -> Option<String> {
+    let t = s.review().get(id)?.clone();
+    Some(text(s).chars().skip(t.anchor.start).take(t.anchor.end - t.anchor.start).collect())
+}
+
+/// In a session, the review is shared as it is made: a comment reaches the other copy on its
+/// passage though that copy was typing before it at the same time, two replies made at once are
+/// both kept, and resolving and deleting reach the other copy too.
+#[test]
+fn in_a_session_comments_and_replies_reach_the_others_as_they_are_made() {
+    let (_, mut ada, mut bob, _) = shared("review-session");
+    let hub = Loopback::new();
+    ada.live_host(Box::new(hub.connect()), "Ada").unwrap();
+    bob.live_join_here(Box::new(hub.connect()), "loopback", "Bob").unwrap();
+    let steps = |a: &mut Session, b: &mut Session| {
+        for _ in 0..10 {
+            a.live_step();
+            b.live_step();
+        }
+    };
+    steps(&mut ada, &mut bob);
+    let at = MAIN.find("Hello").unwrap();
+    let made = ada.execute("review.comment", &json!({"path": "main.tex", "start": at, "end": at + 5, "text": "Too short a greeting?"})).unwrap();
+    let id = texcraft_engine::review::Id::parse(made["id"].as_str().unwrap()).unwrap();
+    // At once, before the comment reaches him, Bob types above the passage.
+    write(&mut bob, &MAIN.replace("\\begin{document}", "\\begin{document}\nA new first line."));
+    steps(&mut ada, &mut bob);
+    assert_eq!(text(&mut ada), text(&mut bob));
+    assert_eq!(passage(&mut bob, id).as_deref(), Some("Hello"), "the comment is off its passage on Bob's copy");
+    assert_eq!(passage(&mut ada, id).as_deref(), Some("Hello"));
+    // Both reply at once.
+    ada.execute("review.reply", &json!({"id": id.to_string(), "text": "Ada's reply"})).unwrap();
+    bob.execute("review.reply", &json!({"id": id.to_string(), "text": "Bob's reply"})).unwrap();
+    steps(&mut ada, &mut bob);
+    for s in [&ada, &bob] {
+        let texts: Vec<&str> = s.review().get(id).unwrap().messages.iter().map(|m| m.text.as_str()).collect();
+        assert!(texts.contains(&"Ada's reply") && texts.contains(&"Bob's reply"), "a reply was lost: {texts:?}");
+    }
+    assert_eq!(ada.review().get(id), bob.review().get(id));
+    bob.execute("review.resolve", &json!({"id": id.to_string()})).unwrap();
+    steps(&mut ada, &mut bob);
+    assert!(!ada.review().get(id).unwrap().is_open(), "Bob's resolving did not reach Ada");
+    ada.execute("review.delete", &json!({"id": id.to_string()})).unwrap();
+    steps(&mut ada, &mut bob);
+    assert!(bob.review().get(id).is_none(), "the deleted thread stayed on Bob's copy");
+}
+
+/// Without a session, a thread travels with the live project's updates through its repository.
+#[test]
+fn a_comment_made_alone_reaches_the_other_copy_through_the_repository() {
+    let (_, mut ada, mut bob, _) = shared("review-turns");
+    let at = MAIN.find("Hello").unwrap();
+    let made = bob.execute("review.suggest", &json!({"path": "main.tex", "start": at, "end": at + 6, "text": "Good morning."})).unwrap();
+    let id = texcraft_engine::review::Id::parse(made["id"].as_str().unwrap()).unwrap();
+    bob.live_step();
+    bob.live_checkpoint_soon();
+    settle(&mut bob);
+    ada.live_fetch();
+    settle(&mut ada);
+    ada.live_step();
+    let t = ada.review().get(id).expect("Bob's suggestion did not reach Ada").clone();
+    assert_eq!(t.suggestion.map(|s| s.replacement).as_deref(), Some("Good morning."));
+    assert_eq!(passage(&mut ada, id).as_deref(), Some("Hello."));
+    // Accepted by Ada: the text and the suggestion's state reach Bob.
+    ada.execute("review.accept", &json!({"id": id.to_string()})).unwrap();
+    ada.live_step();
+    ada.live_checkpoint_soon();
+    settle(&mut ada);
+    bob.live_fetch();
+    settle(&mut bob);
+    assert!(text(&mut bob).contains("Good morning.") && !text(&mut bob).contains("Hello."));
+    assert!(!bob.review().get(id).unwrap().is_open());
+}
+
+/// A suggestion accepted on both copies at once: its replacement ends in the text once, and both
+/// copies say who accepted it alike.
+#[test]
+fn a_suggestion_accepted_on_two_copies_at_once_is_applied_once() {
+    let (_, mut ada, mut bob, _) = shared("review-accept");
+    let hub = Loopback::new();
+    ada.live_host(Box::new(hub.connect()), "Ada").unwrap();
+    bob.live_join_here(Box::new(hub.connect()), "loopback", "Bob").unwrap();
+    let steps = |a: &mut Session, b: &mut Session| {
+        for _ in 0..10 {
+            a.live_step();
+            b.live_step();
+        }
+    };
+    let at = MAIN.find("Hello").unwrap();
+    let made = ada.execute("review.suggest", &json!({"path": "main.tex", "start": at, "end": at + 6, "text": "Good morning."})).unwrap();
+    steps(&mut ada, &mut bob);
+    let id = made["id"].as_str().unwrap().to_owned();
+    ada.execute("review.accept", &json!({"id": id})).unwrap();
+    bob.execute("review.accept", &json!({"id": id})).unwrap();
+    steps(&mut ada, &mut bob);
+    assert_eq!(text(&mut ada), text(&mut bob));
+    assert_eq!(text(&mut ada).matches("Good morning.").count(), 1, "{}", text(&mut ada));
+    assert!(!text(&mut ada).contains("Hello"));
+    let tid = texcraft_engine::review::Id::parse(&id).unwrap();
+    assert_eq!(ada.review().get(tid).map(|t| &t.state), bob.review().get(tid).map(|t| &t.state));
 }
