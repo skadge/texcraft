@@ -6,6 +6,8 @@
 #   packaging/dev/live-demo.sh            build, then open both windows already in the session
 #   packaging/dev/live-demo.sh --manual   open both windows outside any session: start and join by hand
 #                                 (File › Live Session, or the people icon in the sections rail)
+#   packaging/dev/live-demo.sh --repository  a live project through a GitLab or GitHub repository:
+#                                 Ada saves and shares the article, Bob imports it (steps printed)
 #   packaging/dev/live-demo.sh --clean    remove the demo's folder first
 #
 # The windows answer their control channel only while they are drawn: with the screen locked the
@@ -15,9 +17,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 manual=0
+repository=0
 for a in "$@"; do
     case "$a" in
         --manual) manual=1 ;;
+        --repository) manual=1; repository=1 ;;
         --clean) rm -rf "${LIVE_DEMO_DIR:-target/live-demo}" ;;
         *) echo "unknown option $a" >&2; exit 2 ;;
     esac
@@ -59,7 +63,21 @@ launch() { # name control-port [folder]
 launch ada 7851 "$dir/ada/project"
 launch bob 7852
 
-if [ "$manual" = 1 ]; then
+if [ "$repository" = 1 ]; then
+    cat <<MSG
+
+Two windows are open: Ada's with the article, Bob's empty. Each is its own person (own settings,
+sign-ins and shared documents under $dir/<name>/data). Each needs a name in Settings › Review.
+  Ada:  File › Save Project to GitLab or GitHub (a new private repository), then in the Live
+        panel (people icon): Share the Project Live. The repository gets a branch texcraft-live.
+  Bob:  Import a Project from the same repository (sign in; same account is fine) into a folder
+        under $dir/bob. It opens live: the Live panel says where it is shared.
+  Then: take turns (type, Save to the Repository Now / Get the Others' Work, or wait for the
+        automatic versions: 5 minutes' pause, at most 15 minutes), go offline and edit both, commit
+        with plain git into a third clone and push. With both online: Ada starts a session,
+        Bob joins it at 127.0.0.1:$live_port with no folder: his copy's work goes along.
+MSG
+elif [ "$manual" = 1 ]; then
     cat <<MSG
 
 Two windows are open: Ada's with the article, Bob's empty.
