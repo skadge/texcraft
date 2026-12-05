@@ -20,6 +20,15 @@ use texcraft_project::ProjectPath;
 
 pub(crate) use doc::Kept;
 
+/// Starts finding sessions on the local network (the desktop: mDNS), when first needed.
+pub type MakeDiscovery = std::sync::Arc<dyn Fn() -> std::result::Result<Box<dyn texcraft_collab::discover::Discovery>, String> + Send + Sync>;
+
+/// Finding sessions over mDNS on the local network (the desktop app's).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn mdns() -> MakeDiscovery {
+    std::sync::Arc::new(|| Ok(Box::new(texcraft_collab::discover::Mdns::new()?)))
+}
+
 use crate::{Result, Session};
 
 /// How long to wait before asking again for updates yrs is missing, in seconds.
@@ -132,6 +141,13 @@ impl Session {
         let live = Live::new(me, link, name.to_owned(), Role::Host { port }, State::Connected);
         live.hello(self.live_project_id());
         self.live = Some(live);
+        // Others with the project on this network find the session by itself.
+        if let Some(room) = self.live_room_id()
+            && let Some(d) = self.live_discovery()
+            && let Err(e) = d.announce(&room, port, name)
+        {
+            log::warn!("live session: not announced on the network: {e}");
+        }
         Ok(())
     }
 
@@ -184,6 +200,45 @@ impl Session {
         }
     }
 
+    /// How this copy finds live projects' sessions on the local network (the desktop: mDNS).
+    pub fn set_live_discovery(&mut self, make: MakeDiscovery) {
+        self.discovery_make = Some(make);
+    }
+
+    fn live_discovery(&mut self) -> Option<&mut Box<dyn texcraft_collab::discover::Discovery>> {
+        if self.discovery.is_none() {
+            let make = self.discovery_make.take()?;
+            match make() {
+                Ok(d) => self.discovery = Some(d),
+                Err(e) => log::warn!("live session: cannot look on the network: {e}"),
+            }
+        }
+        self.discovery.as_mut()
+    }
+
+    /// The live project's room's public name (docs/collaboration.md §5.2).
+    fn live_room_id(&self) -> Option<String> {
+        let room = self.repo.as_ref()?.room.as_ref()?;
+        texcraft_collab::seal::room_id(&room.key).ok()
+    }
+
+    /// Sessions of this live project found on the local network, when this copy is in none.
+    pub fn live_nearby(&mut self) -> Vec<texcraft_collab::discover::Found> {
+        if self.live.is_some() {
+            return Vec::new();
+        }
+        let Some(room) = self.live_room_id() else { return Vec::new() };
+        if self.discovery_room.as_deref() != Some(room.as_str()) {
+            let Some(d) = self.live_discovery() else { return Vec::new() };
+            if let Err(e) = d.look(&room) {
+                log::warn!("live session: cannot look on the network: {e}");
+                return Vec::new();
+            }
+            self.discovery_room = Some(room);
+        }
+        self.discovery.as_mut().map(|d| d.found()).unwrap_or_default()
+    }
+
     /// Whether the session's frames are sealed (a live project's session).
     pub fn live_sealed(&self) -> bool {
         self.live.is_some() && self.repo.as_ref().is_some_and(|r| r.room.is_some())
@@ -212,6 +267,11 @@ impl Session {
         let was_committer = self.live_is_committer();
         if let Some(live) = self.live.take() {
             live.link.send(&Msg::Bye { peer: live.me });
+            if matches!(live.role, Role::Host { .. })
+                && let Some(d) = &mut self.discovery
+            {
+                d.withdraw();
+            }
         }
         if was_committer {
             self.live_checkpoint_soon();

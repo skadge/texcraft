@@ -306,6 +306,11 @@ pub struct Session {
     live_store: Option<PathBuf>,
     /// Why the last attempt to share the project live failed.
     live_failed_share: Option<String>,
+    /// Finding live projects' sessions on the local network: how to start it, and it once started.
+    discovery_make: Option<live::MakeDiscovery>,
+    discovery: Option<Box<dyn texcraft_collab::discover::Discovery>>,
+    /// The room looked for on the network.
+    discovery_room: Option<String>,
     /// What wakes the window when something arrives from the session.
     live_waker: Option<texcraft_collab::Waker>,
 }
@@ -404,6 +409,9 @@ impl Session {
             repo: None,
             live_store: None,
             live_failed_share: None,
+            discovery_make: None,
+            discovery: None,
+            discovery_room: None,
             live_waker: None,
         }
     }
@@ -1111,6 +1119,7 @@ impl Session {
         self.repo = None;
         self.doc = None;
         self.live_failed_share = None;
+        self.discovery_room = None;
         self.forget_conflicts();
         self.current = project.main().cloned();
         self.open = self.current.iter().cloned().collect();

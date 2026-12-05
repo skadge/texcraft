@@ -322,6 +322,8 @@ fn run() -> eframe::Result {
         session.set_template_store(data.join("TeXCraft").join("templates"));
         // Live projects' shared documents (docs/collaboration.md §5.4): the user's, not the project's.
         session.set_live_store(data.join("TeXCraft").join("live"));
+        // Copies of a live project find each other's sessions on the local network.
+        session.set_live_discovery(texcraft_engine::live::mdns());
     }
     // The formats built while the window opens (retex's prepare), so the first build is quick;
     // the status bar says so while it runs.

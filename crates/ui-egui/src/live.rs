@@ -557,6 +557,21 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     crate::forge::field(ui, t, tl!("The host's address"), &mut app.live.address, "192.168.1.20:7860", false);
     let live = app.session.live_project();
     if live {
+        let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
+        for found in s["nearby"].as_array().into_iter().flatten() {
+            let (name, address) = (found["name"].as_str().unwrap_or_default(), found["address"].as_str().unwrap_or_default());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(tl!("{name} has a session of this project open nearby.").replace("{name}", name)).font(t.small()).color(t.text),
+                );
+                let tip = tl!("Join {name}'s Session").replace("{name}", name);
+                if widgets::framed_button(ui, t, Some("people"), tl!("Join"), &tip, true).clicked()
+                    && app.run("session.join", json!({"address": address, "name": app.live.name.trim()})).is_some()
+                {
+                    app.view.status = Some((tl!("Joining {name}'s session…").replace("{name}", name), false));
+                }
+            });
+        }
         note(ui, tl!("This project is live: you join with your copy, and what you did while apart goes to the others."));
     } else {
         if app.live.folder.is_empty()
