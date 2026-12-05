@@ -635,6 +635,9 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.ai_reference" => crate::ai_make::can_make(app, crate::ai::Kind::Reference),
         "edit.ai_review" => crate::ai_ask::can_review(app),
         "edit.ai_grammar" => crate::grammar::can_check_with_ai(app),
+        "edit.comment" | "edit.suggest_mode" | "edit.accept_all" | "edit.reject_all" if app.session.live_watching() => {
+            Err(tl!("You may read this live project's review but not add to it: ask its owner for write access on its forge.").to_owned())
+        }
         "edit.accept_all" | "edit.reject_all" if crate::review::open_suggestions_in_current(app) == 0 => {
             Err(tl!("There are no open suggestions in this file.").to_owned())
         }
