@@ -34,6 +34,14 @@ texcraft-history = { workspace = true, optional = true }
 texcraft-gitwire = { workspace = true, optional = true }
 # Finding sessions on the local network (docs/collaboration-roadmap.md, L4), Apache-2.0 OR MIT.
 mdns-sd = "0.22"
+# Meeting over the internet through Nostr relays (docs/collaboration-roadmap.md, L5): BIP-340
+# signatures for the relays' events (Apache-2.0 OR MIT), WebSocket (MIT OR Apache-2.0) over
+# rustls (Apache-2.0 OR ISC OR MIT), with the roots the forge client trusts.
+k256 = { version = "0.13", default-features = false, features = ["schnorr", "std"] }
+tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "0.8"
+webpki-root-certs = "1"
 
 [dev-dependencies]
 # Its own git backend, for the tests.
