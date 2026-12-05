@@ -335,6 +335,8 @@ fn run() -> eframe::Result {
             app.show_start_page();
             app.forge_propose_server(query);
         }
+        // A project's link (texcraft://join#…): the Live panel, ready to open it.
+        (Some(link), None) if link.starts_with("texcraft://") => app.open_live_link(link),
         (Some(path), None) => app.open_path(path),
         (None, None) => app.show_start_page(),
     }

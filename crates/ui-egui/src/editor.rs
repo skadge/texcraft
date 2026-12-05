@@ -142,6 +142,14 @@ pub(crate) fn send_edits(app: &mut App) -> bool {
     }
     let Some(path) = app.editor.path.clone() else { return false };
     let edits = app.editor.source.doc.buffer.take_edits();
+    // Watching a live project: what was typed is taken back, and why said.
+    if app.session.live_watching() {
+        if edits.iter().any(|(_, o)| !o.is_foreign()) {
+            catch_up_now(app);
+            app.view.status = Some((tl!("You may watch this project, not edit it: ask its owner for write access.").to_owned(), true));
+        }
+        return false;
+    }
     let mut sent = false;
     for (tx, origin) in edits.into_iter().filter(|(_, o)| !o.is_foreign()) {
         let list: Vec<serde_json::Value> = tx.changes().iter().map(|c| json!({"start": c.start, "end": c.end, "text": c.text})).collect();

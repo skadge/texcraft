@@ -53,6 +53,7 @@ pub use cmd::forge_auth::{Progress as SignInProgress, Unavailable as SignInUnava
 pub use cmd::forge_pick::Lookup as ForgeLookup;
 /// A git hosting service recognised by a remote's address (`git.remotes`' `hosting`).
 pub use cmd::git::{Hosting as GitHosting, hosting as git_hosting};
+pub use cmd::live_link_name;
 /// What the end of an update check or installation was ([`Session::poll_update`]).
 pub use cmd::update::{Event as UpdateEvent, State as Updates};
 pub use texcraft_compile::checks;

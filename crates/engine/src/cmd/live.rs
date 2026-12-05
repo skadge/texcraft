@@ -217,6 +217,7 @@ fn remove_schema() -> Value {
 fn people_schema() -> Value {
     json!({"type": "object", "properties": {
         "search": {"type": "string", "description": "Find the forge's users whose name has these letters, to invite."},
+        "refresh": {"type": "boolean", "description": "Ask the forge again (default true); false answers with what was last known."},
         "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: the answer has what was known)."}
     }, "additionalProperties": false})
 }
@@ -226,7 +227,8 @@ fn open_link_schema() -> Value {
         "link": {"type": "string", "description": "A project's link (texcraft://join#repo=…&branch=…), as live.link gives it."},
         "folder": {"type": "string", "description": "The whole path of a new folder to keep the project in."},
         "background": {"type": "boolean", "description": "Clone in the background (the window does; project.cancel_clone stops it)."},
-        "token": {"type": "string", "description": "An access token for the forge, when not signed in to it."}
+        "token": {"type": "string", "description": "An access token for the forge, when not signed in to it."},
+        "open": {"type": "boolean", "description": "Open the project once it is cloned (default: true)."}
     }, "required": ["link", "folder"], "additionalProperties": false})
 }
 
@@ -450,7 +452,10 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn people(s: &mut Session, p: &Value) -> Result<Value> {
-    s.live_ask_people(p.get("search").and_then(Value::as_str));
+    let search = p.get("search").and_then(Value::as_str);
+    if search.is_some() || p.get("refresh").and_then(Value::as_bool).unwrap_or(true) {
+        s.live_ask_people(search);
+    }
     let _ = waited(s, p);
     Ok(s.live_people_json())
 }
@@ -514,11 +519,19 @@ fn open_link(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(b) = branch {
         params["branch"] = json!(b);
     }
-    for key in ["background", "token"] {
+    for key in ["background", "token", "open"] {
         if let Some(v) = p.get(key) {
             params[key] = v.clone();
         }
     }
     s.execute("project.clone", &params)
         .map_err(|e| format!("{e} If the project is private, ask its owner to add you on its forge, with your user name there."))
+}
+
+/// The repository's name a project's link names (for its new folder), when it reads as one.
+pub fn link_name(link: &str) -> Option<String> {
+    let (repo, _) = read_link(link).ok()?;
+    let last = repo.trim_end_matches('/').rsplit('/').next()?;
+    let name = last.strip_suffix(".git").unwrap_or(last);
+    (!name.is_empty()).then(|| name.to_owned())
 }
