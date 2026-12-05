@@ -33,6 +33,7 @@ mod language;
 mod library;
 mod link;
 mod live;
+mod live_project;
 mod missing_packages;
 mod new_project;
 mod numbers;

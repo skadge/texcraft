@@ -776,3 +776,29 @@ pub(super) fn created(s: &mut Session, made: &Made, result: &mut Value) -> Resul
     }
     Ok(())
 }
+
+/// The live project's backend (docs/collaboration.md §5.5): this project's repository and the
+/// remote a push reaches, signed in as a push is; the sign-in is renewed on the backend's thread
+/// when it expires (kept through the slot returned).
+pub(crate) fn live_backend(s: &mut Session) -> Result<(texcraft_collab::git::Git, Renewed)> {
+    use texcraft_collab::git::{Credentials, Git, Wire};
+    let target = target(s, &json!({}), true)?;
+    let dir = s.dir.clone().ok_or("The project has no folder.")?;
+    let signed = sign_in(s, &json!({}), &target, true)?;
+    let (connect, clients, http, slot) = (s.forge_transport.clone(), s.forge_auth_clients(), s.git_http.clone(), Renewed::default());
+    let (url, service) = (target.url.clone(), target.service);
+    let renewing = slot.clone();
+    let (wire, address) = match signed {
+        SignIn::Ssh => (Wire::System, target.url.clone()),
+        _ => (Wire::Http(http), target.https.clone()),
+    };
+    let credentials: Credentials = match signed {
+        SignIn::Key(key) => Box::new(move || {
+            let token = texcraft_forge::task::block_on(key.clone().token(&*connect(), &clients, &renewing)).map_err(|e| e.to_string())?;
+            Ok(Some(remote_credentials(&url, service, &token)))
+        }),
+        SignIn::Saved(c) => Box::new(move || Ok(Some(c.clone()))),
+        SignIn::Ssh | SignIn::None => Box::new(|| Ok(None)),
+    };
+    Ok((Git::new(dir, &address, credentials, wire, &target.remote, &target.branch), slot))
+}

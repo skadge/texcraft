@@ -1,5 +1,6 @@
 //! Live sessions (docs/collaboration.md §5; first version: one copy hosts over TCP on the local
-//! network, the others join it by address).
+//! network, the others join it by address), and live projects: a project shared through its
+//! repository, whose copies meet there when they are not online together (§5.5).
 
 use serde_json::{Value, json};
 
@@ -59,6 +60,46 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "live.share",
+            label: "Share the Project Live",
+            menu: &["File"],
+            shortcut: None,
+            params: none_schema,
+            enabled: can_share,
+            run: share,
+            changes: true,
+        },
+        CommandSpec {
+            id: "live.status",
+            label: "Live Project Status",
+            menu: &[],
+            shortcut: None,
+            params: none_schema,
+            enabled: super::always,
+            run: live_status,
+            changes: false,
+        },
+        CommandSpec {
+            id: "live.publish",
+            label: "Save to the Repository Now",
+            menu: &["File"],
+            shortcut: None,
+            params: wait_schema,
+            enabled: is_live,
+            run: publish,
+            changes: true,
+        },
+        CommandSpec {
+            id: "live.fetch",
+            label: "Get the Others' Work",
+            menu: &["File"],
+            shortcut: None,
+            params: wait_schema,
+            enabled: is_live,
+            run: fetch,
+            changes: true,
+        },
+        CommandSpec {
             id: "session.messages",
             label: "The Session's Messages",
             menu: &[],
@@ -85,9 +126,15 @@ fn start_schema() -> Value {
 fn join_schema() -> Value {
     json!({"type": "object", "properties": {
         "address": {"type": "string", "description": "The host's address, `host:port`."},
-        "folder": {"type": "string", "description": "An empty or new folder to keep the shared project in."},
+        "folder": {"type": "string", "description": "An empty or new folder to keep the shared project in. Without one, a live project joins with this copy: what was done here while apart goes to the others."},
         "name": {"type": "string", "description": "The name the others see; default the name comments carry."}
-    }, "required": ["address", "folder"], "additionalProperties": false})
+    }, "required": ["address"], "additionalProperties": false})
+}
+
+fn wait_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "wait": {"type": "number", "description": "Seconds to wait for the repository to answer (default 0: the command returns at once, and live.status says how it went)."}
+    }, "additionalProperties": false})
 }
 
 fn say_schema() -> Value {
@@ -163,11 +210,17 @@ fn join(s: &mut Session, p: &Value) -> Result<Value> {
         return Err("Live sessions are not available to agents: they open a network connection.".to_owned());
     }
     let address = super::string(p, "address")?.trim().to_owned();
-    let folder = std::path::PathBuf::from(super::string(p, "folder")?);
+    let folder = p.get("folder").and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty()).map(std::path::PathBuf::from);
+    if folder.is_none() && !s.live_project() {
+        return Err("Choose an empty or new folder for the shared project (this project is not live here).".to_owned());
+    }
     let waker = s.live_waker();
     let link = texcraft_collab::net::Link::join(&address, waker).map_err(|e| format!("Cannot reach {address}: {e}"))?;
     let name = name(s, p);
-    s.live_join(Box::new(link), &address, folder, &name)?;
+    match folder {
+        Some(folder) => s.live_join(Box::new(link), &address, folder, &name)?,
+        None => s.live_join_here(Box::new(link), &address, &name)?,
+    }
     Ok(json!({}))
 }
 
@@ -194,4 +247,82 @@ fn messages(s: &mut Session, _: &Value) -> Result<Value> {
     let list: Vec<Value> =
         s.live_messages().iter().map(|m| json!({"from": m.name, "peer": m.peer.to_string(), "time": m.time, "text": m.text})).collect();
     Ok(json!({"messages": list}))
+}
+
+fn is_live(s: &Session) -> Result<()> {
+    if s.live_project() { Ok(()) } else { Err("The project is not live: share it live first (File › Share the Project Live).".to_owned()) }
+}
+
+fn can_share(s: &Session) -> Result<()> {
+    if s.live_project() {
+        return Err("The project is live already.".to_owned());
+    }
+    if s.dir().is_none() {
+        return Err("Save the project to GitLab or GitHub first: a live project is shared through its repository.".to_owned());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn share(s: &mut Session, _: &Value) -> Result<Value> {
+    if s.roots().is_some() {
+        return Err("Sharing live is not available to agents: it writes to the project's repository on its forge.".to_owned());
+    }
+    let (backend, renewed) = super::git::live_backend(s)?;
+    s.live_share_with(Box::new(backend))?;
+    s.live_keep_renewed(renewed);
+    Ok(json!({"started": true}))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn share(_: &mut Session, _: &Value) -> Result<Value> {
+    Err("Sharing live is not available in the browser yet.".to_owned())
+}
+
+fn live_status(s: &mut Session, _: &Value) -> Result<Value> {
+    s.repo_step();
+    Ok(s.live_repo_json())
+}
+
+fn waited(s: &mut Session, p: &Value) -> Value {
+    let seconds = p.get("wait").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 300.0);
+    let done = if seconds > 0.0 { s.live_repo_wait(seconds) } else { false };
+    let mut v = s.live_repo_json();
+    v["done"] = json!(done);
+    v
+}
+
+fn publish(s: &mut Session, p: &Value) -> Result<Value> {
+    if !s.live_is_committer() {
+        return Err("The session's host saves to the repository for everyone in it.".to_owned());
+    }
+    s.live_checkpoint_soon();
+    Ok(waited(s, p))
+}
+
+fn fetch(s: &mut Session, p: &Value) -> Result<Value> {
+    s.live_fetch();
+    Ok(waited(s, p))
+}
+
+/// Opening a project: it is live when its clone has the live branch, as last fetched (no network
+/// here; the backend is read in the background). What to add to the answer, if anything.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn open_if_live(s: &mut Session) -> Option<Value> {
+    if s.roots().is_some() {
+        return None;
+    }
+    let h = s.history.as_ref()?;
+    let remote = h.upstream().ok().flatten().map_or_else(|| "origin".to_owned(), |(r, _)| r);
+    let tracked = format!("refs/remotes/{remote}/{}", texcraft_collab::git::LIVE_BRANCH);
+    h.ref_id(&tracked).ok().flatten()?;
+    let opened = super::git::live_backend(s).and_then(|(backend, renewed)| {
+        let live = s.live_open_with(Box::new(backend))?;
+        s.live_keep_renewed(renewed);
+        Ok(live)
+    });
+    Some(match opened {
+        Ok(live) => json!({"live": live}),
+        Err(e) => json!({"live": false, "error": e}),
+    })
 }

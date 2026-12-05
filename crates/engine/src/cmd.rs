@@ -141,6 +141,11 @@ pub(crate) fn path_param(params: &Value, name: &str) -> Result<texcraft_project:
 }
 
 /// Shows `path` in the editor (its tab opened), as opening a file does.
+/// The project's files and review threads as a checkpoint commits them.
+pub(crate) fn history_snapshot(s: &mut Session) -> Result<texcraft_history::Snapshot> {
+    history::snapshot(s)
+}
+
 pub(crate) fn file_show(s: &mut Session, path: &texcraft_project::ProjectPath) {
     file::show(s, path);
 }
