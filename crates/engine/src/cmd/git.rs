@@ -921,9 +921,9 @@ enum Ended {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod desktop;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use desktop::live_backend;
-#[cfg(not(target_arch = "wasm32"))]
 pub use desktop::{GitHttp, default_http};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use desktop::{live_backend, live_link};
 
 #[cfg(test)]
 mod tests {
