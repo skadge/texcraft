@@ -25,7 +25,7 @@ fn the_host_passes_messages_between_guests() {
     let address = format!("127.0.0.1:{}", host.port().unwrap());
     let b = Link::join(&address, Arc::new(|| {})).unwrap();
     let c = Link::join(&address, Arc::new(|| {})).unwrap();
-    b.send(&Msg::Hello { peer: 2, name: "B".into() });
+    b.send(&Msg::Hello { peer: 2, name: "B".into(), project: None });
     wait_for(&host, |m| matches!(m, Msg::Hello { peer: 2, .. }));
     // Both connections are in before C speaks.
     let until = Instant::now() + Duration::from_secs(5);
@@ -34,7 +34,7 @@ fn the_host_passes_messages_between_guests() {
     }
     c.send(&Msg::Update { peer: 3, update: vec![1, 2, 3] });
     assert_eq!(wait_for(&b, |m| matches!(m, Msg::Update { .. })), Msg::Update { peer: 3, update: vec![1, 2, 3] });
-    host.send(&Msg::Hello { peer: 1, name: "A".into() });
+    host.send(&Msg::Hello { peer: 1, name: "A".into(), project: None });
     wait_for(&b, |m| matches!(m, Msg::Hello { peer: 1, .. }));
     wait_for(&c, |m| matches!(m, Msg::Hello { peer: 1, .. }));
     // B leaves: the host and C hear it.
