@@ -146,3 +146,56 @@ fn joining_a_session_with_work_done_alone_brings_it_to_the_others() {
     assert!(bob.execute("live.publish", &json!({})).is_err(), "a guest may publish for the session");
     assert!(ada.execute("live.publish", &json!({})).is_ok());
 }
+
+/// Over git, as the window does it: Ada shares her project live on its forge; Bob's copy of the
+/// folder opens live; their turns meet through the live branch, and the sources' branch gets
+/// ordinary commits a plain git user can pull.
+#[test]
+fn over_git_a_project_shared_live_opens_live_in_another_copy_and_turns_meet() -> Result<(), Box<dyn std::error::Error>> {
+    use super::git::{TOKEN, clone_of, server, session, temp};
+    use texcraft_engine::forge::Service;
+    use texcraft_engine::forge::fake::Fake;
+    let dir = temp("live")?;
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = server(&dir)?;
+    let (a_dir, b_dir) = (dir.join("a"), dir.join("b"));
+    let mut ada = session(&fake, &server);
+    ada.set_author(Some(Author::new("Ada", "a1".repeat(32))));
+    ada.set_live_store(dir.join("ada-store"));
+    write(&mut ada, MAIN);
+    ada.execute("project.save_as", &json!({"path": a_dir.display().to_string()}))?;
+    ada.execute("git.set_remote", &json!({"name": "origin", "url": "https://github.com/ada/paper.git"}))?;
+    ada.execute("git.push", &json!({"token": TOKEN}))?;
+    ada.execute("live.share", &json!({}))?;
+    settle(&mut ada);
+    let status = ada.execute("live.status", &json!({}))?;
+    assert_eq!(status["live"], true, "{status}");
+    assert!(server.get("refs/heads/texcraft-live").is_some(), "the live branch was not pushed");
+
+    // Bob's copy of the folder (as a clone makes it) opens live; he signs in on his first fetch.
+    let mut bob = clone_of(&a_dir, &b_dir, &fake, &server)?;
+    bob.set_author(Some(Author::new("Bob", "b2".repeat(32))));
+    bob.set_live_store(dir.join("bob-store"));
+    if !bob.live_project() {
+        bob.execute("live.fetch", &json!({"token": TOKEN}))?;
+    }
+    settle(&mut bob);
+    assert!(bob.live_project(), "{}", bob.execute("live.status", &json!({}))?);
+    assert_eq!(text(&mut bob), text(&mut ada));
+
+    // Bob's turn, then Ada's.
+    write(&mut bob, &MAIN.replace("Hello.", "Hello from Bob."));
+    bob.execute("live.publish", &json!({"wait": 10}))?;
+    let main_before = server.get("refs/heads/main");
+    ada.execute("live.fetch", &json!({"wait": 10}))?;
+    assert!(text(&mut ada).contains("Hello from Bob."));
+    let now = text(&mut ada);
+    write(&mut ada, &now.replace("\\end{document}", "Ada's end.\n\\end{document}"));
+    let done = ada.execute("live.publish", &json!({"wait": 10}))?;
+    assert!(done["error"].is_null(), "{done}");
+    assert_ne!(server.get("refs/heads/main"), main_before, "the sources' branch did not move");
+    bob.execute("live.fetch", &json!({"wait": 10}))?;
+    assert_eq!(text(&mut bob), text(&mut ada));
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

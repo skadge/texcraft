@@ -754,7 +754,7 @@ impl Session {
     /// A personal access token given is kept for the session, and in place of the one kept for
     /// its host when one is (a new token given after the old one was refused or replaced); a
     /// sign-in is kept already.
-    pub(super) fn keep_key(&mut self, instance: &str, key: Key) {
+    pub(crate) fn keep_key(&mut self, instance: &str, key: Key) {
         if let Key::Token(token) = key {
             let host = texcraft_forge::servers::host_of(instance).to_owned();
             if self.forge_tokens.get(instance) != Some(&token)

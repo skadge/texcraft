@@ -227,7 +227,7 @@ pub(super) fn open(s: &mut Session, params: &Value) -> Result<Value> {
     super::history::find(s);
     let mut result = json!({"files": files, "main": s.project.main().map(|p| p.to_string()), "history": super::history::status_of(s)});
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(live) = super::live::open_if_live(s) {
+    if let Some(live) = super::live::open_if_live(s, &json!({})) {
         result["live"] = live;
     }
     if !not_loaded.is_empty() {
