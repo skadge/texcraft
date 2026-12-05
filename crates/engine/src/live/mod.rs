@@ -128,6 +128,7 @@ impl Session {
         // Anything typed before the session is in the document, not news to the others.
         self.doc_take_local();
         let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
+        let link = self.live_seal(link, me)?;
         let live = Live::new(me, link, name.to_owned(), Role::Host { port }, State::Connected);
         live.hello(self.live_project_id());
         self.live = Some(live);
@@ -166,11 +167,26 @@ impl Session {
         }
         self.doc_take_local();
         let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
+        let link = self.live_seal(link, me)?;
         let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Connected);
         live.hello(self.live_project_id());
         self.live = Some(live);
         self.live_ask();
         Ok(())
+    }
+
+    /// A live project's session is sealed with its room's frame key (docs/collaboration.md §5.2):
+    /// only those who can read its repository take part. Other sessions go as they are.
+    fn live_seal(&self, link: Box<dyn Transport>, me: u64) -> Result<Box<dyn Transport>> {
+        match self.repo.as_ref().and_then(|r| r.room.as_ref()) {
+            Some(room) => Ok(Box::new(texcraft_collab::seal::Sealed::new(link, &room.key, me)?)),
+            None => Ok(link),
+        }
+    }
+
+    /// Whether the session's frames are sealed (a live project's session).
+    pub fn live_sealed(&self) -> bool {
+        self.live.is_some() && self.repo.as_ref().is_some_and(|r| r.room.is_some())
     }
 
     /// Sync step 1: asks the others for what this copy's document lacks.
@@ -420,6 +436,13 @@ impl Session {
             Msg::Chat { to, messages } if to == live.me && live.messages.is_empty() => {
                 live.messages = messages;
             }
+            // Sealed frames reaching a copy without the room key: a live project's session, which
+            // only its members can join.
+            Msg::Sealed { .. } if live.state == State::Joining => {
+                live.state = State::Lost(
+                    "this session is for a live project: open the project's link (or the project, if you have it) to take part".to_owned(),
+                );
+            }
             Msg::Bye { peer } => {
                 live.peers.remove(&peer);
                 live.order.retain(|p| *p != peer);
@@ -453,6 +476,6 @@ impl Session {
             })
             .collect();
         json!({"state": state, "role": role, "address": address, "me": live.me.to_string(), "name": live.name,
-               "peers": peers, "messages": live.messages.len(), "unread": live.unread})
+               "peers": peers, "messages": live.messages.len(), "unread": live.unread, "encrypted": self.live_sealed()})
     }
 }

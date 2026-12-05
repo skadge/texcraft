@@ -13,6 +13,7 @@ pub mod git;
 pub mod link;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod net;
+pub mod seal;
 pub mod wire;
 
 pub use backend::{
