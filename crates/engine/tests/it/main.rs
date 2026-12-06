@@ -40,6 +40,7 @@ mod rename;
 mod review;
 mod search;
 mod slides;
+mod snippets;
 mod spelling;
 mod sync;
 mod templates;

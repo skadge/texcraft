@@ -79,6 +79,7 @@ mod slide_overview;
 mod slide_steps;
 mod slide_sync;
 mod slides;
+mod snippets;
 mod source_toolbar;
 mod start_page;
 mod suggest;

@@ -20,6 +20,7 @@ mod language;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+pub mod snippets;
 pub mod spelling;
 pub mod update;
 pub use grammar::{GrammarOptions, GrammarProblem};
@@ -216,6 +217,10 @@ pub struct Session {
     /// these live in the session: shown in the file tree until a file is put in them, and not
     /// saved (a folder is written when it has a file).
     folders: std::collections::BTreeSet<ProjectPath>,
+    /// The user's snippets (`snippet.*`), set by the app from its preferences, and how many times
+    /// they changed, for the app to keep them.
+    snippets: Vec<snippets::Snippet>,
+    snippets_revision: u64,
     /// The project's files in its folder as last read or written there, their baselines
     /// (docs/design/outside-changes.md): a save writes only what TeXCraft changed and nothing
     /// changed outside meanwhile, and removes from the folder the files the project no longer has
@@ -337,6 +342,8 @@ impl Session {
             library: None,
             template_files: std::collections::BTreeMap::new(),
             folders: std::collections::BTreeSet::new(),
+            snippets: Vec::new(),
+            snippets_revision: 0,
             #[cfg(not(target_arch = "wasm32"))]
             disk: outside::Disk::default(),
             conflicts: conflicts::Conflicts::default(),
@@ -484,6 +491,26 @@ impl Session {
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// The user's snippets, in their order.
+    pub fn snippets(&self) -> &[snippets::Snippet] {
+        &self.snippets
+    }
+
+    /// Sets the snippets (from the preferences, at start), without counting it as a change.
+    pub fn set_snippets(&mut self, list: Vec<snippets::Snippet>) {
+        self.snippets = list;
+    }
+
+    /// How many times the snippets changed through `snippet.*`: the app keeps them when it moves.
+    pub fn snippets_revision(&self) -> u64 {
+        self.snippets_revision
+    }
+
+    pub(crate) fn snippets_mut(&mut self) -> &mut Vec<snippets::Snippet> {
+        self.snippets_revision += 1;
+        &mut self.snippets
     }
 
     /// The folders made in this session that no file is in yet (`file.new_folder`).

@@ -92,6 +92,8 @@ pub(crate) enum Dialog {
     MissingPackages(Box<crate::missing_packages::Form>),
     /// Pre-flight Checks: every check of the last print or accessible build.
     Checks(Box<crate::preflight::Form>),
+    /// Manage Snippets: the user's snippets, each one's name, shortcut, abbreviation and LaTeX.
+    Snippets(Box<crate::snippets::Form>),
 }
 
 impl Dialog {
@@ -125,6 +127,7 @@ impl Dialog {
             Dialog::Updates => "updates",
             Dialog::MissingPackages(_) => "missing_packages",
             Dialog::Checks(_) => "preflight",
+            Dialog::Snippets(_) => "snippets",
         }
     }
 }
@@ -142,6 +145,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::Updates) => crate::updates::dialog,
         Some(Dialog::MissingPackages(_)) => crate::missing_packages::dialog,
         Some(Dialog::Checks(_)) => crate::preflight::dialog,
+        Some(Dialog::Snippets(_)) => crate::snippets::dialog,
         Some(Dialog::GoToFile(_)) => crate::goto_file::show,
         Some(Dialog::Commands(_)) => crate::commands::show,
         Some(Dialog::Choose(_)) => crate::insert_pick::show,
@@ -198,6 +202,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::Drop(_)
         | Dialog::MissingPackages(_)
         | Dialog::Checks(_)
+        | Dialog::Snippets(_)
         | Dialog::Updates => {}
         Dialog::Figure(f) => outcome = crate::figure_dialog::form(ui, &t, f),
         Dialog::About => outcome = about(ui, &t, &engine),

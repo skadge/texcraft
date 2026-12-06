@@ -111,6 +111,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.math_display", "Displayed Formula", "Insert", None),
     ui("edit.equation", "Numbered Equation", "Insert", None),
     ui("edit.symbols", "Symbols…", "Insert", None),
+    // The user's snippets (docs/design/snippets.md); each one is `snippet.insert` with its id.
+    ui("snippet.new_from_selection", "New Snippet from Selection…", "Insert", None),
+    ui("snippet.manage", "Manage Snippets…", "Insert", None),
     // A presentation's slides (beamer frames), in either view: after the slide at the caret, or
     // the slide itself moved over the block before or after it (a slide, a section's heading).
     ui("edit.new_slide", "New Slide", "Insert", None),
@@ -277,9 +280,12 @@ pub enum Entry {
     Recent,
     /// Rewrite with AI: the ways of rewriting the selection, when a model is connected.
     Rewrite,
+    /// My Snippets: the user's snippets in their menu, then New Snippet from Selection… and,
+    /// always last, Manage Snippets….
+    Snippets,
 }
 
-use Entry::{Command as C, Recent, Rewrite, Separator as S, Submenu as Sub};
+use Entry::{Command as C, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
 
 /// The menus' entries, the one definition the in-window menus and the system's menu bar (macOS)
 /// are built from. They keep what is used often; the rest is a level down, and every command,
@@ -380,6 +386,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
             C("edit.symbols"),
+            Snippets,
             Sub(
                 tn!("Slides"),
                 &[C("edit.new_slide"), C("edit.move_slide_up"), C("edit.move_slide_down"), S, C("edit.hide_slide"), S, C("view.slide_overview")],
@@ -443,7 +450,7 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
         Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent => true,
+        Entry::Recent | Entry::Snippets => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
     })
@@ -483,6 +490,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
+        "snippet.new_from_selection" => crate::snippets::from_selection_enabled(app),
         // The browser gives a page the clipboard's text only with the paste keys.
         "edit.paste" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser, paste with Ctrl+V (Cmd+V on a Mac): a menu cannot read the clipboard there.").to_owned())
@@ -682,6 +690,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_command(app, id, params),
         "view.slide_overview" => crate::formatted::overview_command(app, params),
         "edit.insert_symbol" => crate::symbols::run(app, params),
+        id if id.starts_with("snippet.") => crate::snippets::run(app, id, params),
         id if id.starts_with("conflict.") && crate::conflicts::run(app, id) => {}
         id if id.starts_with("window.") => {
             if !crate::window::run(app, id) {

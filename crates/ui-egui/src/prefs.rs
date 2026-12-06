@@ -80,6 +80,8 @@ pub struct Prefs {
     /// The user's shortcut changes, as craft-keymap stores them.
     #[serde(with = "craft_keymap::keymap::overrides_list")]
     pub shortcuts: craft_keymap::Overrides,
+    /// The user's snippets (docs/design/snippets.md); none yet gives the starter snippets.
+    pub snippets: Option<Vec<texcraft_engine::snippets::Snippet>>,
     /// The editor's key bindings are Vim's.
     pub vim: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
@@ -206,6 +208,7 @@ impl Default for Prefs {
             projects_view: ProjectsView::Auto,
             projects_sort: ProjectsSort::Recent,
             shortcuts: craft_keymap::Overrides::default(),
+            snippets: None,
             vim: false,
             review_margin: true,
             auto_close: true,

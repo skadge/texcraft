@@ -38,6 +38,10 @@ pub struct Completion {
     pub detail: String,
     pub text: String,
     pub from: usize,
+    /// The id of the user's snippet this inserts (docs/design/snippets.md), whose abbreviation
+    /// `from` to the caret is; `text` is then unused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snippet: Option<String>,
 }
 
 /// One replacement of a fix: lines and columns in characters, from 0.
@@ -203,7 +207,13 @@ impl Language {
         self.server
             .completion(&self.uri(path), Self::position(line, column))
             .into_iter()
-            .map(|item| Completion { from: item.range.start.character as usize, label: item.label, detail: item.detail, text: item.insert_text })
+            .map(|item| Completion {
+                from: item.range.start.character as usize,
+                label: item.label,
+                detail: item.detail,
+                text: item.insert_text,
+                snippet: None,
+            })
             .collect()
     }
 
