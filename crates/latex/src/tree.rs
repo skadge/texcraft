@@ -105,7 +105,11 @@ pub fn signature(name: &str) -> &'static [Spec] {
         | "mbox" | "url" | "label" | "ref" | "eqref" | "pageref" | "autoref" | "nameref" | "cref" | "Cref" | "input" | "include" | "includeonly"
         | "bibliography" | "bibliographystyle" | "addbibresource" | "hspace" | "vspace" => &[R],
         "cite" | "citep" | "citet" | "parencite" | "textcite" | "autocite" | "footcite" | "nocite" | "citeauthor" | "citeyear" => &[O, O, R],
-        "footnote" | "thanks" | "caption" | "title" | "author" | "date" | "documentclass" | "usepackage" | "includegraphics" => &[O, R],
+        "footnote" | "thanks" | "endnote" | "pagenote" | "marginpar" | "caption" | "title" | "author" | "date" | "documentclass" | "usepackage"
+        | "includegraphics" => &[O, R],
+        // Notes: marginnote's offset comes after its text; sidenotes' number and offset before.
+        "marginnote" => &[R, O],
+        "sidenote" => &[O, O, R],
         // A title block's other lines (beamer, KOMA-Script, llncs) and a letter's signature.
         "subtitle" | "institute" => &[O, R],
         "signature" => &[R],
