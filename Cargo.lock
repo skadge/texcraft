@@ -1763,9 +1763,15 @@ name = "craft-platform"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=f8c3cef36fbf8f735b373b66c4f81911993aba1f#f8c3cef36fbf8f735b373b66c4f81911993aba1f"
 dependencies = [
+ "async-channel",
+ "async-io",
+ "async-process",
+ "egui",
+ "futures-lite",
  "js-sys",
  "wasm-bindgen",
  "web-sys",
+ "zbus",
 ]
 
 [[package]]
@@ -1877,6 +1883,11 @@ dependencies = [
  "serde_json",
  "wayland-client",
 ]
+
+[[package]]
+name = "craft-xtask"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=f8c3cef36fbf8f735b373b66c4f81911993aba1f#f8c3cef36fbf8f735b373b66c4f81911993aba1f"
 
 [[package]]
 name = "craft-zip"
@@ -5102,7 +5113,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.58.0",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -9183,6 +9194,7 @@ dependencies = [
  "craft-control",
  "craft-dialogs",
  "craft-menu",
+ "craft-platform",
  "craft-quit",
  "craft-settings",
  "craft-update",
@@ -11613,6 +11625,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "0.33.0"
 dependencies = [
+ "craft-xtask",
  "png 0.18.1",
  "resvg 0.48.1",
  "serde_json",
