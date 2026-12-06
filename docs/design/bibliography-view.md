@@ -102,6 +102,29 @@ key · Citations changed**, one row per reference whose key changes, each with a
 as it is. **Regenerate** applies the ticked rows. The pattern is kept with the preferences; New
 Reference suggests keys from it too.
 
+### Add from DOI or arXiv
+
+A field taking a DOI (`10.1145/359545.359563`), an arXiv identifier (`2101.00001`,
+`hep-th/9901001`, with or without its version) or a link to either (`https://doi.org/…`,
+`https://arxiv.org/abs/…`); several, one per line, are added together. The reference is fetched,
+shown in the form as it will be added (its key from the key pattern), and **Add** writes it after
+the selected reference. One already in the file (the same DOI or arXiv identifier) is selected
+instead of added again.
+
+- **DOI:** the DOI's registry is asked for the reference as BibTeX (doi.org's content negotiation),
+  falling back to Crossref's metadata for DOIs whose registry gives none.
+- **arXiv:** arXiv's API gives the preprint's metadata (title, authors, year, abstract, primary
+  category); it is written as an `@misc` with `eprint`, `archiveprefix = {arXiv}` and
+  `primaryclass`, and the published version's `doi` and `journal` when arXiv lists one.
+- **What is sent:** only the identifier, to that service; nothing about the project. The first
+  use says so and where it goes. Offline, or when the service does not answer, the field says why
+  and nothing is added.
+- **In the browser:** the same where the service allows a page to ask it (CORS); where it does
+  not, the field says that this source works in the desktop app only (AGENTS.md rule 15).
+
+`bib.fetch {ids}` gives the entries without adding them; `bib.add_from {path, ids, after?}` adds
+them.
+
 ### Other tools (proposed)
 
 - **Find Duplicates:** references with the same DOI, or the same title and year once folded;
@@ -114,13 +137,12 @@ Reference suggests keys from it too.
 
 ## Adding references
 
+- **Add from DOI or arXiv** (Tools, above, and the New Reference menu).
 - **New Reference**: a type, then the form with its needed fields; a key is suggested from the
   first author and year (`holt2004`, `holt2004a` if taken) and can be changed.
 - **Paste BibTeX**: pasting `@article{…}` text anywhere in the view adds those entries (keys
   already in the file are offered a new key, never overwritten).
 - **Make with AI › Reference** (exists) adds to the file shown.
-- **Later, not in the first version:** from a DOI or an arXiv identifier, fetched online after
-  saying where it goes (a network request, asked first).
 
 ## How edits stay small
 
@@ -177,6 +199,8 @@ Every action of the view is a command (AGENTS.md rule 14):
 | `bib.rename` | `{path, key, to}` | Renames its key and every citation of it. |
 | `bib.regenerate_keys` | `{path, pattern, keys?, apply?}` | The keys the pattern gives (old, new, citations changed); with `apply`, renames them. |
 | `bib.paste` | `{path, text}` | Adds the entries of BibTeX text. |
+| `bib.fetch` | `{ids}` | The entries for DOIs and arXiv identifiers, fetched, not added. |
+| `bib.add_from` | `{path, ids, after?}` | Fetches and adds them. |
 | `bib.problems` | `{path?}` | Unreadable entries, duplicate keys, missing needed fields, citations of no entry. |
 
 ## Accessibility
@@ -200,9 +224,9 @@ own table; a combined view of all of a project's references can come later.
    the problems. `bib.entries`, `bib.problems`.
 3. **Edit:** the form's fields, type and key (renaming its citations), Add a field, New,
    Duplicate, Delete, Paste BibTeX, the other commands.
-4. **Tools:** Regenerate Keys first; then Find Duplicates, Remove Uncited References, Sort the
-   File.
-5. **Later:** from a DOI or an arXiv identifier, a project-wide view.
+4. **Tools:** Regenerate Keys and Add from DOI or arXiv first; then Find Duplicates, Remove
+   Uncited References, Sort the File.
+5. **Later:** a project-wide view of all the project's references.
 
 ## Decisions (2026-12-06)
 
@@ -210,4 +234,5 @@ own table; a combined view of all of a project's references can come later.
 2. Fields are edited as written in the file, LaTeX and all.
 3. Columns: Key first, then Authors, Title, Year, Type and Cited.
 4. For a `.bib` file the views are Source and **Tabular**.
-5. Tools, Regenerate Keys first, which renames the citations of the keys it changes.
+5. Tools: Regenerate Keys, which renames the citations of the keys it changes, and Add from DOI
+   or arXiv, first.
