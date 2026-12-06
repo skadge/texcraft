@@ -93,3 +93,21 @@ fn find_in_the_formatted_view_finds_words_over_a_styles_boundary_and_replace_kee
     let after = text(&mut h);
     assert!(after.contains("\\textbf{new words}") && after.contains("} here."), "the replacement lost the style's braces: {after:?}");
 }
+
+/// Ctrl+H opens Replace off the Mac (#89), from the text too, and changes nothing in it.
+#[test]
+fn ctrl_h_opens_replace_from_the_text() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": "one two one"})).unwrap();
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    assert!(h.query_by_label("Replace with").is_none(), "Replace was open before asking");
+    // As a Linux or Windows keyboard sends it: Ctrl, which is also the command key there.
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, egui::Key::H);
+    h.run();
+    assert!(h.query_by_label("Replace with").is_some(), "Ctrl+H did not open Replace");
+    assert_eq!(text(&mut h), "one two one");
+}

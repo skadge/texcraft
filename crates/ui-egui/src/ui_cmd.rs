@@ -23,6 +23,11 @@ const fn ui(id: &'static str, label: &'static str, menu: &'static str, shortcut:
     UiCommand { id, label, menu, shortcut }
 }
 
+/// Shortcuts that come first on Windows and Linux, where they are the usual ones, before the
+/// command's own (which stays a second shortcut there, and the only one on a Mac, where ⌘H hides
+/// the app) (#89).
+pub const FIRST_OFF_MAC: &[(&str, &str)] = &[("edit.replace", "Ctrl+H")];
+
 /// View commands.
 pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.undo", "Undo", "Edit", Some("Cmd+Z")),
