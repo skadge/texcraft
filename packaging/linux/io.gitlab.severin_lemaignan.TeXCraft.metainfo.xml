@@ -41,6 +41,19 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.34.0" date="2026-12-06" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.34.0</url>
+      <description>
+        <p>Snippets, replace in project, and a window that remembers its place.</p>
+        <ul>
+          <li>Snippets: your own pieces of LaTeX, from a menu, a shortcut or an abbreviation</li>
+          <li>Replace in Project, leaving out the files and matches you untick</li>
+          <li>Comment lines out and back in, and Ctrl+H for Replace on Windows and Linux</li>
+          <li>Delete a folder from the file tree; long trees start folded</li>
+          <li>The window reopens where it was left, with the desktop's title bar layout</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.33.0" date="2026-12-04" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.33.0</url>
       <description>

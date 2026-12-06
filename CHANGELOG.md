@@ -5,6 +5,56 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.34.0 (2026-12-06)
+
+### Snippets
+
+- Your own pieces of LaTeX, kept with your preferences for every project (GitHub #83, #85).
+  A snippet can say where the selection goes, where the caret ends, and have numbered fields
+  with defaults and the clipboard's text. Insert one from Insert › My Snippets, from a shortcut
+  you give it, or by typing its abbreviation and picking it in the completion list; in the
+  source, Tab and Shift+Tab step through its fields. Insert › My Snippets › Manage Snippets…
+  makes, edits, reorders and deletes them, and New Snippet from Selection… makes one from the
+  selected text. Import and export, and the command palette's entries, will come later.
+
+### Editing
+
+- Ctrl+H opens Replace on Windows and Linux; on a Mac it stays ⌥⌘F (GitHub #89).
+- Edit › Line Comments: Comment Out Lines, Uncomment Lines and Toggle Line Comment (Ctrl+/,
+  ⌘/ on a Mac) (GitHub #87).
+- Edit › Replace in Project (Ctrl+Shift+H) opens Search with Replace shown. Untick a file or a
+  match to leave it as it is; Replace All replaces only the ticked ones (GitHub #88).
+- In the formatted view, margin notes and endnotes show as small markers, as footnotes do, and
+  open in the in-place editor (GitHub #79).
+- Switching between Source and Formatted keeps the passage you were reading in view
+  (GitHub #77).
+
+### Files
+
+- A folder's menu in the file tree has Delete Folder…, which asks first and says how many files
+  go with it (GitHub #82).
+- A project with a long file tree starts with its folders folded, except the one holding the open
+  file; the Files header has Collapse All Folders and Expand All Folders (GitHub #80, #81).
+
+### Window
+
+- Who draws the title bar now follows the rule shared by the Craft apps: TeXCraft's own top bar
+  with its buttons in the order and on the side your desktop uses (GNOME, KDE), the system's
+  frame on tiling desktops, and `TEXCRAFT_TITLEBAR=app` or `=system` to choose. The macOS
+  layout, under the window's own buttons, is untried.
+- The window opens at the size and place it was left, maximized if it was. On Wayland, which
+  does not tell windows where they are, only its size and maximized state come back.
+- Settings › Appearance › Theme › System now follows the desktop's light or dark setting on
+  Linux, also as it changes.
+
+### Fixes
+
+- `\include` of a file in a subfolder builds in the window, as it did with the command line
+  (GitHub #78; retex 2.9.3).
+- Saving a project, exports and TeXCraft's own files can no longer leave a half-written file
+  after a crash or a full disk.
+- In the browser, Download PDF and exports no longer risk being cancelled by the browser.
+
 ## 0.33.0 (2026-12-04)
 
 ### Presentations

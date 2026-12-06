@@ -1,1 +1,0 @@
-- 2026-12-06: **Browser downloads go through craft-platform.** The web app's Download PDF and exports made a link, clicked it and revoked its address at once, which some browsers take as cancelling the download. craft-platform's download puts the link in the page and keeps its address for a minute, and gives the file its type (PDF, zip, HTML, text). (Reuse of craft-libs.)

@@ -1,1 +1,0 @@
-- 2026-12-06: **Ctrl+H opens Replace** (issue #89). On Windows and Linux (and in the browser there), Edit › Replace has Ctrl+H, shown in the menus, as most editors have it; Ctrl+Alt+F still works. On a Mac it stays ⌥⌘F, ⌘H hiding the app. Test: Ctrl+H from the text opens Replace and types nothing.
