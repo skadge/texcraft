@@ -37,6 +37,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.goto_line", "Go to Line…", "Edit", Some("Cmd+Alt+G")),
     ui("view.go_to_file", "Go to File…", "Edit", Some("Cmd+P")),
     ui("view.find_in_project", "Find in Project", "Edit", Some("Cmd+Shift+F")),
+    // The side panel's Search with its Replace row shown (#88).
+    ui("view.replace_in_project", "Replace in Project", "Edit", Some("Cmd+Shift+H")),
     ui("view.show_in_pdf", "Show in PDF", "Edit", Some("Cmd+Alt+J")),
     // From the formatted view: the source, with the caret and selection where they were.
     ui("view.show_in_source", "Show in Source", "Edit", None),
@@ -310,6 +312,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.find"),
             C("edit.replace"),
             C("view.find_in_project"),
+            C("view.replace_in_project"),
             Sub(tn!("Go To"), &[C("view.go_to_file"), C("edit.goto_line"), C("view.show_in_pdf"), C("view.show_in_source")]),
             S,
             Sub(tn!("Spelling and Grammar"), &[C("edit.spelling.next"), C("edit.quick_fix"), C("edit.ai_grammar")]),
@@ -608,6 +611,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.search" => app.view.side = Some(Side::Search),
         "view.side.history" => app.view.side = Some(Side::History),
         "view.find_in_project" => crate::search::open(app),
+        "view.replace_in_project" => {
+            crate::search::open(app);
+            app.search.replace = true;
+        }
         "view.side.hide" => app.view.side = None,
         "outline.collapse_all" => crate::side::fold_all(app, true),
         "outline.expand_all" => crate::side::fold_all(app, false),
