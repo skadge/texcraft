@@ -173,6 +173,54 @@ fn tree<'a>(paths: impl Iterator<Item = &'a ProjectPath>, empty: impl Iterator<I
     root
 }
 
+impl Folder {
+    /// The rows the tree under this folder takes with every folder open.
+    fn rows(&self) -> usize {
+        self.files.len() + self.folders.values().map(|f| 1 + f.rows()).sum::<usize>()
+    }
+
+    /// The paths of every folder under this one (`prefix` is this one's).
+    fn paths(&self, prefix: &str, out: &mut Vec<String>) {
+        for (name, sub) in &self.folders {
+            let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            sub.paths(&path, out);
+            out.push(path);
+        }
+    }
+}
+
+/// Past this many rows with every folder open, the tree starts with its folders folded (#80):
+/// a small project shows all its files at once, a larger one its top level.
+const OPEN_ROWS: usize = 15;
+
+/// How the file tree shows its folders: the user's choices, and the default for the others.
+struct TreeFolding<'a> {
+    chosen: &'a std::collections::HashMap<String, bool>,
+    /// The tree is long: folders start folded.
+    folded: bool,
+    /// The file shown: its folders start open, so that it is seen.
+    current: Option<&'a str>,
+}
+
+impl TreeFolding<'_> {
+    fn open(&self, path: &str) -> bool {
+        self.chosen
+            .get(path)
+            .copied()
+            .unwrap_or_else(|| !self.folded || self.current.is_some_and(|c| c.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))))
+    }
+}
+
+/// `files.collapse_all` and `files.expand_all`: every folder of the file tree folded, or open.
+pub(crate) fn fold_folders(app: &mut App, open: bool) {
+    let root = tree(app.session.project().paths(), app.session.empty_folders());
+    let mut paths = Vec::new();
+    root.paths("", &mut paths);
+    app.view.folders = paths.into_iter().map(|p| (p, open)).collect();
+    let said = if open { tl!("Every folder is open.") } else { tl!("Every folder is folded.") };
+    app.view.status = Some((said.to_owned(), false));
+}
+
 /// The icon for a file, from its extension.
 fn file_icon(path: &ProjectPath) -> &'static str {
     match path.extension().as_str() {
@@ -225,11 +273,21 @@ enum Action {
     Move(ProjectPath, String),
     NewIn(&'static str, String),
     Delete(ProjectPath),
-    Toggle(String),
+    /// A folder, and whether it is open.
+    Toggle(String, bool),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
+    let root = tree(app.session.project().paths(), app.session.empty_folders());
+    let current = app.session.current().map(|p| p.as_str().to_owned());
+    let mut folders = Vec::new();
+    root.paths("", &mut folders);
+    let long = root.rows() > OPEN_ROWS;
+    let any_open = {
+        let folding = TreeFolding { chosen: &app.view.folders, folded: long, current: current.as_deref() };
+        folders.iter().any(|f| folding.open(f))
+    };
     header(ui, &t, tl!("Files"), |ui| {
         let new_file = widgets::icon_button(ui, &t, "file-plus", tl!("New File…"), true);
         app.region(crate::Region::Side, new_file.id);
@@ -246,12 +304,19 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         } else if add.clicked() {
             ui_cmd::run(app, "file.import");
         }
+        if !folders.is_empty() {
+            let (icon, id) = if any_open { ("chevrons-down-up", "files.collapse_all") } else { ("chevrons-up-down", "files.expand_all") };
+            let (label, _) = ui_cmd::menu_entry(app, id);
+            if widgets::icon_button(ui, &t, icon, label, true).clicked() {
+                ui_cmd::run(app, id);
+            }
+        }
     });
-    let root = tree(app.session.project().paths(), app.session.empty_folders());
+    let folding = TreeFolding { chosen: &app.view.folders, folded: long, current: current.as_deref() };
     let mut action = None;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
-        folder(app, ui, &root, "", 0, &mut action);
+        folder(app, ui, &root, "", 0, &folding, &mut action);
         // Below the rows: the project's top level, where a dragged file can be dropped.
         let rest = ui.allocate_response(ui.available_size().max(egui::vec2(0.0, t.row_height)), egui::Sense::hover());
         drop_target(ui, &t, &rest);
@@ -268,8 +333,8 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         Some(Action::SetMain(p)) => {
             app.run("file.set_main", json!({"path": p.as_str()}));
         }
-        Some(Action::Toggle(dir)) if !app.view.collapsed.remove(&dir) => {
-            app.view.collapsed.insert(dir);
+        Some(Action::Toggle(dir, open)) => {
+            app.view.folders.insert(dir, !open);
         }
         Some(Action::Rename(p)) => {
             let from = p.as_str().to_owned();
@@ -316,15 +381,15 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 params: json!({"path": p.as_str()}),
             }));
         }
-        Some(Action::Toggle(_)) | None => {}
+        None => {}
     }
 }
 
-fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usize, action: &mut Option<Action>) {
+fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usize, folding: &TreeFolding<'_>, action: &mut Option<Action>) {
     let t = app.tokens;
     for (name, sub) in &node.folders {
         let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
-        let open = !app.view.collapsed.contains(&path);
+        let open = folding.open(&path);
         let row = Row {
             depth,
             icon: if open { "folder-open" } else { "folder" },
@@ -337,7 +402,7 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         };
         let r = widgets::row(ui, &t, &row);
         if r.clicked() {
-            *action = Some(Action::Toggle(path.clone()));
+            *action = Some(Action::Toggle(path.clone(), open));
         }
         drop_target(ui, &t, &r);
         if let Some(p) = dropped(&r) {
@@ -352,7 +417,7 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             }
         });
         if open {
-            folder(app, ui, sub, &path, depth + 1, action);
+            folder(app, ui, sub, &path, depth + 1, folding, action);
         }
     }
     let main = app.session.project().main();

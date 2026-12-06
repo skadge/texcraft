@@ -150,6 +150,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.side.hide", "Hide Side Panel", "View", None),
     // The outline's sections, folded to their first level or unfolded, in the outline shown;
     // the folds are kept per document for the session.
+    // Every folder of the file tree folded, or open (#81).
+    ui("files.collapse_all", "Collapse All Folders", "View", None),
+    ui("files.expand_all", "Expand All Folders", "View", None),
     ui("outline.collapse_all", "Collapse All", "View", None),
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
@@ -619,6 +622,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.history" => app.view.side = Some(Side::History),
         "view.find_in_project" => crate::search::open(app),
         "view.side.hide" => app.view.side = None,
+        "files.collapse_all" => crate::side::fold_folders(app, false),
+        "files.expand_all" => crate::side::fold_folders(app, true),
         "outline.collapse_all" => crate::side::fold_all(app, true),
         "outline.expand_all" => crate::side::fold_all(app, false),
         "view.comments" => crate::review::toggle_margin(app),
