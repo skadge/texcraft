@@ -270,7 +270,7 @@ fn replace(s: &mut Session, p: &Value) -> Result<Value> {
     let path = path_param(p, "path")?;
     let q = query(p)?;
     let replacement = string(p, "replacement")?;
-    let tx = replacements(s, &path, &q, replacement)?;
+    let tx = replacements(s, &path, &q, replacement, &[])?;
     let count = tx.changes().len();
     s.apply_edit(&path, &tx, Origin::Local)?;
     Ok(json!({"replaced": count, "revision": s.revision}))
@@ -278,14 +278,27 @@ fn replace(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// The edit that replaces every match of `q` in `path`'s text with `replacement`: a change per
 /// match, so it is undone in one step.
-pub(super) fn replacements(s: &Session, path: &ProjectPath, q: &crate::find::Query, replacement: &str) -> Result<Transaction> {
+/// The replacements of every match in `path`, but those at the places (line and column, from 1)
+/// in `skip`.
+pub(super) fn replacements(
+    s: &Session,
+    path: &ProjectPath,
+    q: &crate::find::Query,
+    replacement: &str,
+    skip: &[(usize, usize)],
+) -> Result<Transaction> {
     let text = s.project.text(path).map_err(|e| e.to_string())?;
+    let ranges = q.matches(text)?;
+    let places = if skip.is_empty() { Vec::new() } else { crate::find::places(text, &ranges) };
     let mut changes = Vec::new();
     let (mut chars, mut scanned) = (0, 0);
-    for r in q.matches(text)? {
+    for (i, r) in ranges.into_iter().enumerate() {
         chars += text[scanned..r.start].chars().count();
         let len = text[r.clone()].chars().count();
-        changes.push(Change { start: chars, end: chars + len, text: q.replacement_for(text, r.clone(), replacement)? });
+        let skipped = places.get(i).is_some_and(|at| skip.contains(&(at.line, at.column)));
+        if !skipped {
+            changes.push(Change { start: chars, end: chars + len, text: q.replacement_for(text, r.clone(), replacement)? });
+        }
         chars += len;
         scanned = r.end;
     }
