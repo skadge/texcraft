@@ -352,7 +352,7 @@ impl Builder<'_> {
                 };
                 atom(format!("\u{a0}{shown}\u{a0}"))
             }
-            InlineKind::Footnote(_) => atom("\u{200a}1".to_owned()),
+            InlineKind::Note { .. } => atom("\u{200a}1".to_owned()),
             InlineKind::Link { text, .. } => {
                 let mut inner = Vec::new();
                 text.iter().for_each(|i| self.pieces(i, &mut inner));

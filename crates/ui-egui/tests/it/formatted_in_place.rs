@@ -210,3 +210,40 @@ fn a_click_on_a_formula_in_a_paragraph_selects_it_and_a_double_click_opens_its_e
     assert!(focused(&h, "Formula (LaTeX)"), "a double-click on the formula did not open its editor");
     assert_eq!(text(&mut h), original, "opening the editor changed the text");
 }
+
+/// A note's marker opens its text in place, by Enter once selected (#79): the note's words alone,
+/// its braces and command left as they are; a margin note the same way, under its own title.
+#[test]
+fn a_notes_text_is_edited_in_place_from_its_marker() {
+    let original = "A note\\footnote{Old.} here, and a side\\marginpar{Aside.} there.\n";
+    let mut h = formatted(original);
+    h.get_by_label("main.tex formatted").focus();
+    h.run();
+    // Past "A note" and the marker: Backspace selects the marker, Enter edits the note.
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Home);
+    for _ in 0.."A note".len() + 1 {
+        key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowRight);
+    }
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    let editor = "Footnote (LaTeX)";
+    assert!(focused(&h, editor), "Enter on the footnote's marker did not open its text");
+    assert_eq!(text(&mut h), original, "opening the note changed the text");
+    key(&mut h, egui::Modifiers::COMMAND, egui::Key::End);
+    for _ in 0.."Old.".len() {
+        key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
+    }
+    h.get_by_label(editor).type_text("New words.");
+    h.run();
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    assert_eq!(text(&mut h), original.replace("{Old.}", "{New words.}"));
+
+    // The margin note, further on the line.
+    key(&mut h, egui::Modifiers::NONE, egui::Key::End);
+    for _ in 0.." there.".len() {
+        key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
+    }
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    assert!(focused(&h, "Margin note (LaTeX)"), "Enter on the margin note's marker did not open its text");
+}

@@ -57,13 +57,42 @@ pub enum InlineKind {
         command: String,
         key: String,
     },
-    Footnote(Vec<Inline>),
+    /// A note (`\footnote`, `\marginpar`, `\endnote`, …): where it goes, its text as inlines, and
+    /// that text's bytes (inside the braces), which the view edits.
+    Note {
+        place: NotePlace,
+        body: Vec<Inline>,
+        text: Range<usize>,
+    },
     Link {
         url: String,
         text: Vec<Inline>,
     },
     /// Shown as the source of its range, in the code font.
     Source,
+}
+
+/// Where a note goes on the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotePlace {
+    /// At the page's foot: `\footnote`, `\thanks`.
+    Foot,
+    /// In the margin: `\marginpar`, `\marginnote`, `\sidenote`.
+    Margin,
+    /// At the end of the chapter or the document: `\endnote`, `\pagenote`.
+    End,
+}
+
+impl NotePlace {
+    /// The kind of note command `name` makes, if it makes one.
+    pub fn of(name: &str) -> Option<NotePlace> {
+        Some(match name {
+            "footnote" | "thanks" => NotePlace::Foot,
+            "marginpar" | "marginnote" | "sidenote" => NotePlace::Margin,
+            "endnote" | "pagenote" => NotePlace::End,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -792,7 +821,7 @@ pub fn inlines_of(b: &Block) -> Vec<&Inline> {
     fn add<'i>(inlines: &'i [Inline], out: &mut Vec<&'i Inline>) {
         for i in inlines {
             out.push(i);
-            if let InlineKind::Footnote(inner) | InlineKind::Link { text: inner, .. } = &i.kind {
+            if let InlineKind::Note { body: inner, .. } | InlineKind::Link { text: inner, .. } = &i.kind {
                 add(inner, out);
             }
         }
@@ -1831,7 +1860,10 @@ impl<'a> View<'a> {
             return next;
         }
         let kind = match (name, required(args)) {
-            ("footnote" | "thanks", Some(arg)) => InlineKind::Footnote(self.inlines(&arg.body, Style::default())),
+            // `\marginpar[left]{right}`: the text is the last required argument.
+            (note, Some(arg)) if let Some(place) = NotePlace::of(note) => {
+                InlineKind::Note { place, body: self.inlines(&arg.body, Style::default()), text: arg.inner.clone() }
+            }
             ("url", Some(arg)) => {
                 let url = self.src(&arg.inner).trim().to_owned();
                 let text = vec![text_inline(&url, Style { mono: true, ..*style }, arg.inner.clone())];

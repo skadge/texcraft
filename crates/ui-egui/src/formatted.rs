@@ -24,7 +24,7 @@ use texcraft_latex::edit::{self, Line, Part};
 use texcraft_latex::names::Names;
 use texcraft_latex::numbers::Number;
 use texcraft_latex::view::{
-    Block, BlockKind, ChipKind, Declared, Field, FrontMatter, Inline, InlineKind, Item, ListKind, NoteKind, Style, TheoremKind,
+    Block, BlockKind, ChipKind, Declared, Field, FrontMatter, Inline, InlineKind, Item, ListKind, NoteKind, NotePlace, Style, TheoremKind,
 };
 use texcraft_preview::figure;
 
@@ -345,8 +345,8 @@ struct Cx<'a> {
     focused: bool,
     /// How paragraphs are aligned inside `center` and `flushright`.
     align: Align,
-    /// Footnotes numbered so far.
-    footnotes: usize,
+    /// Notes numbered so far.
+    footnotes: Notes,
     /// The file's formulas, by their first byte, and the document's body size in TeX points.
     typeset: &'a HashMap<usize, FormulaState>,
     /// The formulas of the included files, by file.
@@ -564,7 +564,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         first: None,
         focused: false,
         align: Align::Min,
-        footnotes: 0,
+        footnotes: Notes::default(),
         typeset: &typeset,
         typeset_files: &typeset_files,
         body_pt: found.body_pt.max(1.0),
@@ -1203,7 +1203,16 @@ enum PieceKind {
     FormulaError(String),
     Source,
     Link(String),
-    Footnote(String),
+    /// A note's marker: where the note goes, its text as plain words, and its source's bytes.
+    Note(NotePlace, String, Range<usize>),
+}
+
+/// The footnotes and the endnotes numbered so far (each kind has its own numbers, as LaTeX's
+/// counters do).
+#[derive(Debug, Default, Clone, Copy)]
+struct Notes {
+    foot: usize,
+    end: usize,
 }
 
 /// Builds a paragraph's layout job.
@@ -1218,7 +1227,7 @@ struct Builder<'a> {
     chars: usize,
     /// The paragraph as words, for its accessible name.
     plain: String,
-    footnotes: &'a mut usize,
+    footnotes: &'a mut Notes,
     typeset: &'a HashMap<usize, FormulaState>,
     refs: &'a Refs,
     /// Screen points per TeX point.
@@ -1385,12 +1394,24 @@ impl Builder<'_> {
                 let shown = format!("\u{a0}{icon}{shown}\u{a0}");
                 self.append(&shown, format, range, PieceKind::Chip(*kind, command.clone(), chip));
             }
-            InlineKind::Footnote(inner) => {
-                *self.footnotes += 1;
+            InlineKind::Note { place, body, text } => {
+                // A footnote by its number, an endnote by its own with an "e", a margin note by a
+                // dagger.
+                let marker = match place {
+                    NotePlace::Foot => {
+                        self.footnotes.foot += 1;
+                        self.footnotes.foot.to_string()
+                    }
+                    NotePlace::End => {
+                        self.footnotes.end += 1;
+                        format!("e{}", self.footnotes.end)
+                    }
+                    NotePlace::Margin => "\u{2020}".to_owned(),
+                };
                 let font = FontId::new(self.size * 0.65, crate::fonts::semibold());
                 let format = TextFormat { valign: Align::TOP, ..self.atom_format(font, self.t.accent) };
-                let note = plain(self.text, inner);
-                self.append(&format!("\u{200a}{}", self.footnotes), format, range, PieceKind::Footnote(note));
+                let note = plain(self.text, body);
+                self.append(&format!("\u{200a}{marker}"), format, range, PieceKind::Note(*place, note, text.clone()));
             }
             InlineKind::Link { url, text } => {
                 let start = self.chars;
@@ -1442,7 +1463,7 @@ fn plain(text: &str, inlines: &[Inline]) -> String {
                 out.push_str(&tag_words(*kind, command, key));
             }
             InlineKind::Chip { key, .. } => out.push_str(key),
-            InlineKind::Footnote(_) => {}
+            InlineKind::Note { .. } => {}
             InlineKind::Link { text: inner, .. } => out.push_str(&plain(text, inner)),
             InlineKind::Source => out.push_str(&collapse(text.get(i.range.clone()).unwrap_or_default())),
         }
@@ -1637,7 +1658,14 @@ fn piece_tip(kind: &PieceKind, text: &str, range: &Range<usize>, cited: &HashMap
                 .to_owned()
         }
         PieceKind::Link(url) => url.clone(),
-        PieceKind::Footnote(note) => tl!("Footnote: {text}").replace("{text}", note),
+        PieceKind::Note(place, note, _) => {
+            let said = match place {
+                NotePlace::Foot => tl!("Footnote: {text}. Double-click, or select it and press Enter, to edit it here."),
+                NotePlace::Margin => tl!("Margin note: {text}. Double-click, or select it and press Enter, to edit it here."),
+                NotePlace::End => tl!("Endnote: {text}. Double-click, or select it and press Enter, to edit it here."),
+            };
+            said.replace("{text}", note)
+        }
     })
 }
 
@@ -1803,8 +1831,11 @@ fn inert(cx: &mut Cx<'_>) {
 /// The run a piece opens in the source editor: a formula, a command shown as source.
 fn atom_of(p: &Piece) -> Option<Atom> {
     match p.kind {
-        PieceKind::Formula(_) | PieceKind::Typeset(_) | PieceKind::FormulaError(_) => Some(Atom { range: p.range.clone(), math: p.math.clone() }),
-        PieceKind::Source => Some(Atom { range: p.range.clone(), math: None }),
+        PieceKind::Formula(_) | PieceKind::Typeset(_) | PieceKind::FormulaError(_) => {
+            Some(Atom { range: p.range.clone(), math: p.math.clone(), note: None })
+        }
+        PieceKind::Source => Some(Atom { range: p.range.clone(), math: None, note: None }),
+        PieceKind::Note(place, _, ref text) => Some(Atom { range: p.range.clone(), math: None, note: Some((place, text.clone())) }),
         _ => None,
     }
 }
@@ -1941,7 +1972,7 @@ fn paint_pieces(ui: &egui::Ui, t: &Tokens, galley: &Galley, pieces: &[Piece], or
             PieceKind::Chip(_, _, Chip::Missing(_)) => blend(t.surface, t.pressed),
             PieceKind::Chip(..) => blend(t.surface, t.accent_soft),
             PieceKind::Formula(_) | PieceKind::FormulaError(_) | PieceKind::Source => blend(t.surface, t.pressed),
-            PieceKind::Text | PieceKind::Break | PieceKind::Link(_) | PieceKind::Footnote(_) | PieceKind::Typeset(_) => continue,
+            PieceKind::Text | PieceKind::Break | PieceKind::Link(_) | PieceKind::Note(..) | PieceKind::Typeset(_) => continue,
         };
         // Chips and formulas are outlined too, so they read as one unit on dark surfaces.
         let stroke = match p.kind {

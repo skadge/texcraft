@@ -1,6 +1,6 @@
 //! The view model: what each construct is shown as, and that everything keeps its source span.
 
-use texcraft_latex::view::{Block, BlockKind, ChipKind, Inline, InlineKind, ListKind, Style, view};
+use texcraft_latex::view::{Block, BlockKind, ChipKind, Inline, InlineKind, ListKind, NotePlace, Style, view};
 
 const MAIN: &str = include_str!("../../../../examples/article/main.tex");
 
@@ -85,7 +85,7 @@ fn references_citations_footnotes_and_links() {
     let chips: Vec<_> =
         all.iter().filter_map(|i| if let InlineKind::Chip { kind, key, .. } = &i.kind { Some((*kind, key.as_str())) } else { None }).collect();
     assert_eq!(chips, [(ChipKind::Reference, "sec:a"), (ChipKind::Citation, "knuth")]);
-    assert!(all.iter().any(|i| matches!(&i.kind, InlineKind::Footnote(n) if !n.is_empty())));
+    assert!(all.iter().any(|i| matches!(&i.kind, InlineKind::Note { body: n, .. } if !n.is_empty())));
     assert!(all.iter().any(|i| matches!(&i.kind, InlineKind::Link { url, .. } if url == "https://example.org")));
 }
 
@@ -276,4 +276,19 @@ fn everything(text: &str, blocks: &[Block]) -> String {
         out.push('\n');
     });
     out
+}
+
+/// Margin notes and endnotes are notes, as footnotes are, each with its text's bytes whatever
+/// arguments come around it (#79).
+#[test]
+fn margin_notes_and_endnotes_are_notes_with_their_text() {
+    let text = "A\\footnote{one} B\\marginpar[left]{two} C\\marginnote{three}[2mm] D\\sidenote[][1cm]{four} E\\endnote{five} F\\pagenote{six}.";
+    let blocks = view(text);
+    let notes: Vec<(NotePlace, &str)> = inlines(&blocks)
+        .iter()
+        .filter_map(|i| if let InlineKind::Note { place, text: inner, .. } = &i.kind { Some((*place, &text[inner.clone()])) } else { None })
+        .collect();
+    use NotePlace::{End, Foot, Margin};
+    assert_eq!(notes, [(Foot, "one"), (Margin, "two"), (Margin, "three"), (Margin, "four"), (End, "five"), (End, "six")]);
+    assert!(!shown(text).contains("marginpar") && !shown(text).contains("2mm"), "a note's markup shows: {}", shown(text));
 }

@@ -723,7 +723,7 @@ fn inline_lines(text: &str, inlines: &[view::Inline], width: f32) -> f32 {
                 return text.matches("\\section").count() as f32 * 1.5;
             }
             InlineKind::Chip { .. } => 4.0,
-            InlineKind::Footnote(_) => 1.0,
+            InlineKind::Note { .. } => 1.0,
             InlineKind::Link { text: shown, .. } => shown.len() as f32,
             InlineKind::Source => text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5),
         };
