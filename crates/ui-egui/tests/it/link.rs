@@ -194,6 +194,7 @@ fn origin_taken_asks_for_a_name_and_unlink_asks_first() -> Result<(), String> {
     ui_cmd::run(h.state_mut(), "git.remove_remote");
     h.run();
     assert!(said(&h, "Neither the project nor the repository changes"), "Unlink did not ask first");
+    assert!(said(&h, "git remote remove"), "Unlink does not say it removes the git remote (#96)");
     h.get_by_role_and_label(Role::Button, "Unlink").click();
     h.run();
     assert_eq!(remotes(), 1, "origin stays");

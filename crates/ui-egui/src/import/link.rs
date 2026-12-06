@@ -4,7 +4,8 @@
 //! repository and its branch are known, What happens: checked on the server (`git.check_remote`)
 //! as typing pauses, before anything changes, with a choice for each file both sides have with
 //! other contents and, when the project has a remote named `origin` already, this one's name.
-//! Link runs `git.add_remote`; Unlink… in the History panel, `git.remove_remote`.
+//! Link runs `git.add_remote`; All Commands' Unlink from the Repository…, `git.remove_remote` (the
+//! History panel has no button for it: #96).
 
 use egui::RichText;
 use serde_json::{Value, json};
@@ -528,23 +529,26 @@ pub(super) fn unavailable(ui: &mut egui::Ui, t: &Tokens, source: Source, acts: &
     });
 }
 
-/// Unlink…: asks first, then `git.remove_remote`.
+/// Unlink from the Repository…: asks first, then `git.remove_remote`.
 pub(crate) fn ask_unlink(app: &mut App, params: &Value) {
     if let Err(why) = texcraft_engine::cmd::find("git.remove_remote").map_or(Ok(()), |c| (c.enabled)(&app.session)) {
         app.view.status = Some((crate::i18n::msg(&why), true));
         return;
     }
-    let place = match app.session.forge() {
-        Some(link) => format!("{} ({})", link.address.path, link.branch),
+    // What goes, in git's words where there is a git remote (#96: "Unlink" alone was unclear).
+    let (place, what) = match app.session.forge() {
+        Some(link) => (format!("{} ({})", link.address.path, link.branch), String::new()),
         None => {
             let remote = app.session.execute("git.remotes", &json!({})).unwrap_or_default();
-            params.get("name").and_then(Value::as_str).or(remote["remote"].as_str()).unwrap_or("origin").to_owned()
+            let name = params.get("name").and_then(Value::as_str).or(remote["remote"].as_str()).unwrap_or("origin").to_owned();
+            let what = tl!("The project's git remote “{name}” is removed, as git remote remove does. ").replace("{name}", &name);
+            (name, what)
         }
     };
     app.view.dialog = Some(Dialog::Confirm(Confirm {
         title: tl!("Unlink the project from {place}?").replace("{place}", &place),
-        message: tl!("Neither the project nor the repository changes: the project just stops syncing with it. Link to a Repository… links it again.")
-            .to_owned(),
+        message: what
+            + tl!("Neither the project nor the repository changes: the project just stops syncing with it. Link to a Repository… links it again."),
         action: tl!("Unlink"),
         command: "git.remove_remote",
         params: if params.is_object() { params.clone() } else { json!({}) },
