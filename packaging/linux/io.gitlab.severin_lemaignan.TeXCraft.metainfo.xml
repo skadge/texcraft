@@ -41,8 +41,8 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.34.0" date="2026-12-06" type="development">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.34.0</url>
+    <release version="0.34.1" date="2026-12-06" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.34.1</url>
       <description>
         <p>Snippets, replace in project, and a window that remembers its place.</p>
         <ul>

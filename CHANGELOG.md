@@ -5,7 +5,10 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.34.0 (2026-12-06)
+## 0.34.1 (2026-12-06)
+
+(0.34.0 was not released: its Windows and macOS builds failed. This is that release, with them
+fixed.)
 
 ### Snippets
 

@@ -366,7 +366,7 @@ fn run() -> eframe::Result {
         Box::new(|cc| {
             // In the creator, so that winit's default menu doesn't stay up.
             #[cfg(target_os = "macos")]
-            let app = mac_menu::install(app, &cc.egui_ctx);
+            let mut app = mac_menu::install(app, &cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             let wake = ctx.clone();
             let dialogs = Dialogs::new(Arc::new(move || wake.request_repaint()));
