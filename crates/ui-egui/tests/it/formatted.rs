@@ -202,3 +202,21 @@ fn a_right_aligned_cell_ending_in_a_typeset_formula_stays_in_its_column() {
     let (Some(left), Some(right)) = (line_of(&h, "Layers"), line_of(&h, "Thickness")) else { panic!("the cells are not shown") };
     assert!(left.right() <= right.left(), "the first cell's text, to {}, runs into the next from {}", left.right(), right.left());
 }
+
+/// #91: a right-click on a word opens the text's context menu, and it stays open.
+#[test]
+fn a_right_click_opens_the_context_menu_and_it_stays_open() {
+    let mut h = formatted_of("\\documentclass{article}\n\\begin{document}\nSome plain words here.\n\\end{document}\n");
+    let at = line_of(&h, "plain words").expect("the line is not shown").left_center() + egui::vec2(20.0, 0.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(5);
+    // The menu's entries read with their shortcuts; the toolbar's Bold has none.
+    let entries: Vec<String> = h.query_all_by_label_contains("").filter_map(|n| n.accesskit_node().label()).collect();
+    assert!(entries.iter().any(|l| l.starts_with("Paste ")), "the context menu did not open, or closed again");
+    assert!(entries.iter().any(|l| l.starts_with("Bold ")), "the context menu offers no formatting");
+}
