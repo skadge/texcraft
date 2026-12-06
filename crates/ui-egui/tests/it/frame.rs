@@ -152,3 +152,22 @@ fn the_compile_pill_says_when_it_compiles_automatically_and_a_click_still_compil
     }
     assert!(on.query_all_by_label_contains("No engine in this test.").next().is_some(), "clicking the pill did not compile");
 }
+
+#[test]
+fn window_buttons_go_where_the_desktop_puts_them() {
+    use craft_window::policy::{Backend, CaptionFamily, Captions, Desktop, DesktopKind, Frame, Os, TitleBarPref, decide};
+    // A desktop whose layout puts Close at the bar's start, the others at its end.
+    let desktop = Desktop { kind: DesktopKind::Gnome, ssd: Some(false), gtk_theme: None, icon_theme: None };
+    let mut decision = decide(Os::Linux, Backend::Wayland, &desktop, TitleBarPref::Integrated, None);
+    let layout =
+        craft_window::Layout { left: vec![craft_window::Button::Close], right: vec![craft_window::Button::Minimize, craft_window::Button::Maximize] };
+    decision.frame = Frame::Integrated(Captions { family: CaptionFamily::Adwaita, layout });
+    let mut app = app();
+    app.set_desktop_window(true);
+    app.set_frame_decision(decision);
+    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    harness.run();
+    let x = |h: &Harness<'_, App>, label: &str| h.get_by_label(label).rect().center().x;
+    assert!(x(&harness, "Close") < x(&harness, "Start Page"), "Close is not at the bar's start");
+    assert!(x(&harness, "Minimize") > x(&harness, "Start Page"), "Minimize is not at the bar's end");
+}

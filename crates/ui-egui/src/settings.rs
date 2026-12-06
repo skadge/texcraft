@@ -531,22 +531,24 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
         None
     });
-    if app.desktop_window {
-        setting(
-            ui,
-            t,
-            tl!("System title bar"),
-            tl!("The system's title bar above the window, in place of the window's buttons in the top bar."),
-            |ui| {
-                let mut on = app.prefs.system_title_bar;
-                let r = ui.checkbox(&mut on, "");
-                if r.changed() {
-                    app.prefs.system_title_bar = on;
-                    app.prefs_changed = true;
-                }
-                Some(r)
-            },
-        );
+    // Where it changes nothing (a tiling desktop, an override in the environment), not shown.
+    if app.desktop_window && app.title_bar_choice() {
+        let detail = if cfg!(target_os = "macos") {
+            tl!(
+                "The system's title bar above the window, in place of the top bar under the window's buttons. Takes effect when TeXCraft starts again."
+            )
+        } else {
+            tl!("The system's title bar above the window, in place of the window's buttons in the top bar.")
+        };
+        setting(ui, t, tl!("System title bar"), detail, |ui| {
+            let mut on = app.prefs.system_title_bar;
+            let r = ui.checkbox(&mut on, "");
+            if r.changed() {
+                app.prefs.system_title_bar = on;
+                app.prefs_changed = true;
+            }
+            Some(r)
+        });
     }
     crate::updates::setting(app, ui, t);
     setting(ui, t, tl!("Show tips at startup"), tl!("A tip of the day on the start page, about a feature that is easy to miss."), |ui| {

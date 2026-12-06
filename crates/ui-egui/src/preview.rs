@@ -101,11 +101,8 @@ pub(crate) const WINDOW: &str = "texcraft-pdf";
 /// none, the toolbar then moving the window and holding its buttons, its edges resizing it.
 pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
     let title = tl!("{project}: PDF").replace("{project}", &app.project_name());
-    let builder = egui::ViewportBuilder::default()
-        .with_title(title)
-        .with_inner_size([720.0, 900.0])
-        .with_min_inner_size([320.0, 240.0])
-        .with_decorations(!app.own_frame());
+    let builder = egui::ViewportBuilder::default().with_title(title).with_inner_size([720.0, 900.0]).with_min_inner_size([320.0, 240.0]);
+    let builder = craft_window::policy::apply(builder, &app.window_frame());
     let closed = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(WINDOW), builder, |ui, _class| {
         for id in app.keys.dispatch(ui.ctx()) {
             ui_cmd::run(app, &id);
@@ -232,6 +229,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         }
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(t.unit * 2.0);
+        if app.view.pdf_window {
+            ui.add_space(app.inset_leading());
+            crate::window::controls_at_start(app, ui, "view.pdf_window");
+        }
         let building = app.session.is_building();
         let auto = app.session.settings.auto_compile;
         // Compiling automatically, the pill says so in a neutral shade, with the turning arrows
@@ -322,7 +323,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             }
             window_button(app, ui);
             // The PDF's own window's buttons, as the main window has them on its top bar.
-            if app.view.pdf_window && app.own_frame() {
+            if app.view.pdf_window && crate::window::has_end_controls(app) {
                 ui.add_space(t.unit);
                 ui.add(egui::Separator::default().vertical().shrink(t.unit * 3.0));
                 ui.add_space(t.unit);

@@ -18,6 +18,12 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         // The bar's empty space moves the window; the controls drawn after it take the pointer.
         crate::window::bar_space(app, ui, ui.max_rect().expand2(vec2(12.0, 0.0)));
         ui.horizontal_centered(|ui| {
+            // macOS's traffic lights, over the bar's start; or the buttons a desktop puts there.
+            let inset = app.inset_leading();
+            if inset > 0.0 {
+                ui.add_space((inset - 12.0).max(0.0));
+            }
+            crate::window::controls_at_start(app, ui, "window.close");
             if mark(ui, &t) {
                 ui_cmd::run(app, "app.start");
             }
@@ -89,7 +95,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                         layout_switch(app, ui);
                     }
                 }
-                if app.own_frame() {
+                if crate::window::has_end_controls(app) {
                     if !app.start {
                         ui.add_space(t.unit);
                         ui.add(egui::Separator::default().vertical().shrink(t.unit * 3.0));

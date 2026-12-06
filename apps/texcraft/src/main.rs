@@ -338,11 +338,19 @@ fn run() -> eframe::Result {
     }
     // Without the system's title bar, the top bar holds the window's controls.
     app.set_desktop_window(true);
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("TeXCraft")
-        .with_app_id("io.gitlab.severin_lemaignan.TeXCraft")
-        .with_inner_size([1400.0, 900.0])
-        .with_decorations(system_title_bar);
+    // Who draws the title bar on this desktop (craft-window's policy, the suite's rule): read
+    // once, for the app's own bar; the setting and `TEXCRAFT_TITLEBAR` choose between that and
+    // the system's.
+    let frame = craft_window::policy::decide_for(
+        craft_window::Prefix::new("TEXCRAFT"),
+        craft_window::policy::Backend::from_env(),
+        craft_window::policy::TitleBarPref::Integrated,
+    );
+    app.set_frame_decision(frame.clone());
+    let wanted = if system_title_bar && frame.overridden.is_none() { craft_window::policy::Frame::Native } else { frame.frame };
+    let viewport =
+        egui::ViewportBuilder::default().with_title("TeXCraft").with_app_id("io.gitlab.severin_lemaignan.TeXCraft").with_inner_size([1400.0, 900.0]);
+    let mut viewport = craft_window::policy::apply(viewport, &wanted);
     match eframe::icon_data::from_png_bytes(WINDOW_ICON) {
         Ok(icon) => viewport = viewport.with_icon(Arc::new(icon)),
         Err(e) => log::warn!("the window icon: {e}"),
