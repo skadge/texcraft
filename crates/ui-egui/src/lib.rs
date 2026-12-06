@@ -181,8 +181,9 @@ pub(crate) struct View {
     pub log_hidden: bool,
     /// The raw log's search.
     pub log_search: preview::LogSearch,
-    /// Folders folded in the file tree.
-    pub collapsed: std::collections::HashSet<String>,
+    /// The file tree's folders opened (true) or folded (false) by the user; the others are as
+    /// the side panel's default has them (folded in a long tree).
+    pub folders: std::collections::HashMap<String, bool>,
     /// Entries folded in the outline, for the session: by document (its main file, or the file
     /// shown for one the document does not include), the entries' keys (`side::fold_key`).
     pub outline_folded: std::collections::HashMap<String, std::collections::HashSet<String>>,
@@ -402,7 +403,7 @@ impl App {
                 focus_restore: None,
                 focus_into_modal: false,
                 focus_fallback: None,
-                collapsed: std::collections::HashSet::new(),
+                folders: std::collections::HashMap::new(),
                 outline_folded: std::collections::HashMap::new(),
                 status: None,
                 last_edit: Some(0.0),

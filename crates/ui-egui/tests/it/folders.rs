@@ -11,9 +11,17 @@ use texcraft_ui_egui::App;
 use texcraft_ui_egui::prefs::Prefs;
 
 fn harness(files: &[&str]) -> Result<Harness<'static, App>, String> {
+    harness_open(files, None)
+}
+
+/// The project of `files`, with `open` the file shown.
+fn harness_open(files: &[&str], open: Option<&str>) -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     for f in files {
         s.execute("file.import", &json!({"path": f, "data": "iVBORw0KGgo="}))?;
+    }
+    if let Some(path) = open {
+        s.execute("file.open", &json!({"path": path}))?;
     }
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     let mut h =
@@ -96,5 +104,45 @@ fn a_file_dragged_onto_a_folder_moves_there_but_not_over_a_file_of_its_name() ->
     let to = center(&mut h, "other");
     drag(&mut h, from, to);
     assert!(has(&mut h, "plot.png") && has(&mut h, "other/plot.png"), "moved over a file of the same name");
+    Ok(())
+}
+
+fn shown(h: &Harness<'_, App>, name: &str) -> bool {
+    h.query_by_role_and_label(Role::TreeItem, name).is_some()
+}
+
+/// A small project shows every file at once; a long tree starts with its folders folded, but the
+/// open file's, so it is seen (#80).
+#[test]
+fn a_long_tree_starts_folded_but_where_the_open_file_is() -> Result<(), String> {
+    let h = harness(&["figures/a.png", "figures/b.png"])?;
+    assert!(shown(&h, "a.png") && shown(&h, "b.png"), "a small tree is folded");
+
+    let mut files: Vec<String> = (1..=8).map(|n| format!("figures/fig{n}.png")).collect();
+    files.extend((1..=8).map(|n| format!("data/plot{n}.png")));
+    let names: Vec<&str> = files.iter().map(String::as_str).collect();
+    let h = harness(&names)?;
+    assert!(shown(&h, "figures") && shown(&h, "data"), "the folders are not shown");
+    assert!(!shown(&h, "fig1.png") && !shown(&h, "plot1.png"), "a long tree starts open");
+    let mut h = harness_open(&names, Some("data/plot3.png"))?;
+    assert!(shown(&h, "plot1.png") && !shown(&h, "fig1.png"), "the open file's folder is folded, or the others opened");
+    // A folder clicked opens, and stays as chosen.
+    h.get_by_role_and_label(Role::TreeItem, "figures").click();
+    h.run_steps(10);
+    assert!(shown(&h, "fig1.png"), "the folder clicked did not open");
+    Ok(())
+}
+
+/// The files header folds every folder, and opens them again (#81).
+#[test]
+fn the_files_header_collapses_and_expands_every_folder() -> Result<(), String> {
+    let mut h = harness(&["figures/a.png", "figures/plots/b.png", "data/c.png"])?;
+    assert!(shown(&h, "a.png") && shown(&h, "b.png") && shown(&h, "c.png"));
+    h.get_by_label("Collapse All Folders").click();
+    h.run_steps(10);
+    assert!(!shown(&h, "a.png") && !shown(&h, "plots") && !shown(&h, "c.png"), "a folder stayed open");
+    h.get_by_label("Expand All Folders").click();
+    h.run_steps(10);
+    assert!(shown(&h, "a.png") && shown(&h, "b.png") && shown(&h, "c.png"), "a folder stayed folded");
     Ok(())
 }
