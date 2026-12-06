@@ -1,9 +1,9 @@
 # The bibliography view: a `.bib` file as a table of references
 
-> **Status:** proposed · **Issue:** #98 · **Written:** 2026-12-06
+> **Status:** agreed, not started · **Issue:** #98 · **Written:** 2026-12-06
 
-A `.bib` file opens, like a `.tex` file, with the toolbar's switch between **Source** and
-**Formatted**. Formatted shows the file's references as a table, one row per entry, and the
+A `.bib` file opens, like a `.tex` file, with the toolbar's switch between two views; for a
+`.bib` file they are **Source** and **Tabular**. Tabular shows the file's references as a table, one row per entry, and the
 selected entry's fields beside it as a form. It edits the file, nothing else: TeXCraft is not a
 reference manager (no library of its own, no PDFs, no notes, no folders), and the `.bib` text stays
 the one truth. Every change from the view is an edit of that text, of the few characters it needs,
@@ -13,29 +13,27 @@ design is our own.
 ## What it looks like
 
 ```
-┌ Source │ Formatted ┐   [🔍 Search references          ]   [+ New Reference] [⋯]
-├───────────────────────────────────────────────────────┬────────────────────────────────┤
-│ Authors ▾          Title                 Year  Type    │ Article                    [▾] │
-│ Lamport            Time, Clocks, and …   1978  Article │ Key   lamport1978              │
-│ Knuth              The TeXbook           1984  Book    │ ────────────────────────────── │
-│▌Holt, Quelch, …    How global brands …   2004  Article │ Author   Douglas B. Holt and … │
-│ …                                                      │ Title    How global brands …   │
-│                                                        │ Journal  Harvard Business Rev. │
-│ ⚠ smith2020  cited in intro.tex, not in this file      │ Year     2004                  │
-│                                                        │ Volume   82   Number 9         │
-│                                                        │ Pages    68--75                │
-│                                                        │ + Add a field                  │
-│ 124 references · 3 cited · 1 problem                   │ Cited in intro.tex:12, …       │
-└───────────────────────────────────────────────────────┴────────────────────────────────┘
+┌ Source │ Tabular ┐   [🔍 Search references        ]  [+ New Reference] [Tools ▾] [⋯]
+├────────────────────────────────────────────────────────────┬───────────────────────────┤
+│ Key ▾         Authors          Title           Year Type Cited│ Article               [▾] │
+│ knuth1984     Knuth            The TeXbook     1984 Book   2  │ Key   holt2004how         │
+│ lamport1978   Lamport          Time, Clocks …  1978 Art.   0  │ ───────────────────────── │
+│▌holt2004how   Holt, Quelch, …  How global …    2004 Art.   1  │ Author  Douglas B. Holt … │
+│ …                                                            │ Title   How global …      │
+│ ⚠ smith2020   cited in intro.tex, not in this file            │ Journal Harvard Business… │
+│                                                              │ Year    2004              │
+│                                                              │ + Add a field             │
+│ 124 references · 98 cited · 1 problem                        │ Cited in intro.tex:12     │
+└──────────────────────────────────────────────────────────────┴───────────────────────────┘
 ```
 
 When the pane is narrow, the form replaces the table, with Back; on a phone the same, full width.
 
 ## The table
 
-- **Columns:** Authors (family names: "Lamport", "Holt, Quelch and Taylor", "Jannach et al." past
-  three), Title, Year, Type, and, toggled from the ⋯ menu, Key, Journal or book (the venue) and
-  Cited (how many times the project cites it). Values are shown as read: `{\"o}` as ö, braces and
+- **Columns:** Key (first), Authors (family names: "Lamport", "Holt, Quelch and Taylor",
+  "Jannach et al." past three), Title, Year, Type and Cited (how many times the project cites it,
+  0 shown muted). Journal or book (the venue) can be added from the ⋯ menu. Values are shown as read: `{\"o}` as ö, braces and
   `--` as typeset, `@string` macros expanded (retex-bib's decoding).
 - **Sort** by a column's header (again: the other way); the default is the file's own order, which
   is also what the source shows. The sort is a view, never a reordering of the file.
@@ -57,7 +55,7 @@ the name typed) and **key**, then its fields:
 2. the other fields it has, in the file's order;
 3. **Add a field**, offering the type's usual optional fields first, any name allowed.
 
-Each field is a text box holding the value **as written in the file**, LaTeX and all
+Each field is a text box holding the value **as written in the file** (decided), LaTeX and all
 (`Schr{\"o}dinger`), with how it reads under it when the two differ (Schrödinger). Long fields
 (abstract, note) are several lines. Author and editor get a list editor: one name per line, read
 back with " and "; a name that cannot be split is kept as typed. A change is written when the box
@@ -67,8 +65,52 @@ Below the fields: **Cited in** (each place, a link to it), and the actions **Cop
 (`\cite{key}`), **Cite in the Document** (inserts at the caret of the `.tex` file last shown),
 **Duplicate**, **Show in Source**, **Delete Reference**.
 
-Renaming the key asks whether to change the citations of it too ("Also change the 3 citations in
-the project"), all in one undoable change.
+Renaming the key changes its citations too (below), in one undoable change.
+
+## Tools
+
+The **Tools** menu of the view works on the selected references, or on all of them when none is
+selected; each tool shows what it will change before changing it, and is one undoable change.
+
+### Regenerate Keys
+
+Gives references keys made from a **pattern**, and changes every citation of each old key to the
+new one: in each `.tex` file of the project (`\cite{old}`, every key of `\cite{a,old,b}`, the
+`natbib` and `biblatex` citation commands, `\nocite`), and the `crossref`, `xref` and `xdata`
+fields of the `.bib` files that name it. Citations in files outside the project cannot be changed,
+which the preview says.
+
+The pattern is text with **parts** in braces, our own syntax:
+
+| Part | Gives | For Lamport, "Time, Clocks, and the Ordering…", 1978 |
+|---|---|---|
+| `{author}` | the first author's family name (an editor's when no author) | Lamport |
+| `{authors}` | two authors' family names, or the first and `EtAl` past two | Lamport |
+| `{initials}` | the authors' family initials, up to four | L |
+| `{year}`, `{yy}` | the year, or its last two digits | 1978, 78 |
+| `{word}`, `{words2}`, `{words3}` | the title's first significant words (not "a", "the", "on"…) | Time, TimeClocks |
+| `{type}` | the entry's type | article |
+
+Each part takes `:lower`, `:upper` or `:title` (`{author:lower}{year}{word:lower}` gives
+`lamport1978time`). Text outside braces is kept (`{author}_{year}`). Keys are folded to letters,
+digits and the pattern's own punctuation (`ö` gives `o`, `ß` gives `ss`, spaces and braces dropped).
+Two references given the same key get `a`, `b`, … after it; a key already used by a reference not
+being regenerated is never taken.
+
+The dialog: the pattern (with the last ones used offered), and a preview table **Old key → New
+key · Citations changed**, one row per reference whose key changes, each with a box to leave it
+as it is. **Regenerate** applies the ticked rows. The pattern is kept with the preferences; New
+Reference suggests keys from it too.
+
+### Other tools (proposed)
+
+- **Find Duplicates:** references with the same DOI, or the same title and year once folded;
+  each pair side by side, with Keep Both or Merge (the fields of one, the other's key's citations
+  changed to it).
+- **Remove Uncited References…:** the references nothing in the project cites, listed, each with
+  a box (a `.bib` file shared with other documents keeps them: the box is off by default then).
+- **Sort the File:** reorders the entries in the file by key (or by the table's sort), the one
+  tool that moves text; asked first.
 
 ## Adding references
 
@@ -95,11 +137,31 @@ each field's name and value spans, with the text between them (comments, blank l
 Nothing ever reformats the file, reorders it or changes a field the user did not touch. An entry
 that does not parse is never edited by the view.
 
-**Where the parser lives:** retex-bib already reads `.bib` files for biber and bibtex, but keeps no
-positions. The proposal is a `retex_bib::syntax` module there (a span tree, plus the name splitting
-and decoding it already has, made public), since retex is where TeXCraft's LaTeX knowledge lives
-and other editors of `.bib` files would want the same. The alternative is `texcraft-latex`, kept
-private to TeXCraft.
+**Where the parser lives:** retex-bib. Its biber reader (`biber::bib`) reads what the view must
+show, but for running biber, not for editing, so it lacks:
+
+1. **Positions.** It keeps each entry's line only. The view needs byte ranges (the editor's buffer
+   is UTF-8; the reader walks `char`s): of each entry, its type, its key, and each field's name and
+   value with its delimiters, and the text between entries.
+2. **The value as written.** It keeps values with white space collapsed, `@string` macros
+   expanded, `#` concatenations joined and delimiters dropped. The view needs the source text of
+   the value, and its pieces when it is a concatenation, beside the read value.
+3. **Everything else in the file as items:** `@string`, `@preamble`, `@comment` and the text
+   outside entries, kept with their ranges so nothing is lost or touched.
+4. **Errors by entry.** It reports a message with a line and the keys of entries that failed; the
+   view needs the range of the entry that failed and where.
+5. **Public names and decoding.** Name splitting (`names::parse_list_with`: family, given, prefix,
+   suffix, "and others") and LaTeX decoding (`latex::decode`) are `pub(crate)`; the Authors
+   column, the search and key patterns need them, and a folding to ASCII for keys (`sort_text`
+   comes close).
+6. **The types' fields.** Which fields each type needs and usually has, for BibTeX's standard
+   types and biblatex's: biber takes these from the document's `.bcf` at run time, so there is no
+   table of them yet. A small static table, in retex-bib.
+
+So: a `retex_bib::syntax` module (a lossless reader with ranges, items 1 to 4, tested by
+round-tripping every `.bib` fixture byte for byte) and items 5 and 6 made public. It writes
+nothing: the edits are made by TeXCraft on the ranges. Finding citations to change uses
+retex-lsp's index, which already finds the citations of a key with their places.
 
 ## For agents and the automation interface
 
@@ -112,7 +174,8 @@ Every action of the view is a command (AGENTS.md rule 14):
 | `bib.add` | `{path, type, key?, fields, after?}` | Adds a reference; returns its key. |
 | `bib.remove` | `{path, key}` | Removes a reference. |
 | `bib.set_type` | `{path, key, type}` | Changes its type. |
-| `bib.rename` | `{path, key, to, citations?}` | Renames its key, and the citations of it if asked. |
+| `bib.rename` | `{path, key, to}` | Renames its key and every citation of it. |
+| `bib.regenerate_keys` | `{path, pattern, keys?, apply?}` | The keys the pattern gives (old, new, citations changed); with `apply`, renames them. |
 | `bib.paste` | `{path, text}` | Adds the entries of BibTeX text. |
 | `bib.problems` | `{path?}` | Unreadable entries, duplicate keys, missing needed fields, citations of no entry. |
 
@@ -131,17 +194,20 @@ own table; a combined view of all of a project's references can come later.
 
 ## Steps
 
-1. **Read:** the syntax tree in retex-bib, the table (columns, sort, search) and the form read-only,
-   Show in Source, Cited in, the problems. `bib.entries`, `bib.problems`.
-2. **Edit:** the form's fields, type and key, Add a field, New, Duplicate, Delete, Paste BibTeX, the
-   other commands.
-3. **Later:** rename across citations, from a DOI or arXiv identifier, a project-wide view.
+1. **retex-bib:** `syntax` with ranges, names and decoding public, the types' fields; a retex
+   release.
+2. **Read:** the table (columns, sort, search) and the form read-only, Show in Source, Cited in,
+   the problems. `bib.entries`, `bib.problems`.
+3. **Edit:** the form's fields, type and key (renaming its citations), Add a field, New,
+   Duplicate, Delete, Paste BibTeX, the other commands.
+4. **Tools:** Regenerate Keys first; then Find Duplicates, Remove Uncited References, Sort the
+   File.
+5. **Later:** from a DOI or an arXiv identifier, a project-wide view.
 
-## Questions to settle
+## Decisions (2026-12-06)
 
-1. **Parser in retex-bib** (proposed) or in `texcraft-latex`?
-2. **Fields edited as written** (LaTeX, with the read form under it, proposed) or as read (ö
-   typed, LaTeX written back), which is friendlier but cannot round-trip math and macros?
-3. **Default columns:** Authors, Title, Year, Type (proposed), or with Key and Cited shown too?
-4. **The switch's name** for a `.bib` file: Formatted, as for `.tex` (proposed, one concept), or
-   References?
+1. The parser is in retex-bib (what it lacks is listed above).
+2. Fields are edited as written in the file, LaTeX and all.
+3. Columns: Key first, then Authors, Title, Year, Type and Cited.
+4. For a `.bib` file the views are Source and **Tabular**.
+5. Tools, Regenerate Keys first, which renames the citations of the keys it changes.
