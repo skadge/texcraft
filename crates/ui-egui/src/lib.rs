@@ -256,6 +256,11 @@ pub struct App {
     /// The desktop's light or dark preference, from the shell (craft-platform's appearance
     /// service, which follows the desktop's settings as they change); egui's own guess without it.
     system_theme: Option<SystemTheme>,
+    /// craft-window's frame decision for the app's own bar, from the shell.
+    frame_decision: Option<craft_window::policy::Decision>,
+    /// The macOS window's `movable` flag as last set (craft-window's title bar).
+    #[cfg(target_os = "macos")]
+    movable: Option<bool>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -446,6 +451,9 @@ impl App {
             applied: None,
             desktop_accent: None,
             system_theme: None,
+            frame_decision: None,
+            #[cfg(target_os = "macos")]
+            movable: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -568,9 +576,54 @@ impl App {
         self.pdf.set_two_pages(layout.two_pages);
     }
 
-    /// Whether the app draws the window's frame: its controls, moving and resizing.
+    /// Who draws the title bar (craft-window's policy): the desktop's decision for the app's own
+    /// bar, unless Settings › Use system title bar asks for the system's (an override in
+    /// `TEXCRAFT_TITLEBAR` or `CRAFT_TITLEBAR` wins over both). In the browser, the system's.
+    pub(crate) fn window_frame(&self) -> craft_window::policy::Frame {
+        use craft_window::policy::Frame;
+        if !self.desktop_window {
+            return Frame::Native;
+        }
+        match &self.frame_decision {
+            Some(d) if d.overridden.is_some() => d.frame.clone(),
+            _ if self.prefs.system_title_bar => Frame::Native,
+            Some(d) => d.frame.clone(),
+            None => Frame::Integrated(craft_window::policy::Captions {
+                family: craft_window::policy::CaptionFamily::Generic,
+                layout: craft_window::Layout::default(),
+            }),
+        }
+    }
+
+    /// The decision for the app's own bar on this desktop, from the shell, which reads the desktop
+    /// once at start ([`craft_window::policy::decide_for`] with the app's bar asked for).
+    pub fn set_frame_decision(&mut self, decision: craft_window::policy::Decision) {
+        self.frame_decision = Some(decision);
+    }
+
+    /// Whether Settings › System title bar changes anything here: not where the desktop's frame
+    /// is the only one (a tiling desktop) or the environment forces one.
+    pub(crate) fn title_bar_choice(&self) -> bool {
+        self.frame_decision.as_ref().is_none_or(|d| d.overridden.is_none() && !matches!(d.frame, craft_window::policy::Frame::Native))
+    }
+
+    /// Whether the app draws the window's frame: its buttons, moving and resizing.
     pub(crate) fn own_frame(&self) -> bool {
-        self.desktop_window && !self.prefs.system_title_bar
+        matches!(self.window_frame(), craft_window::policy::Frame::Integrated(_))
+    }
+
+    /// Whether the app's bar is the window's title bar, with its own buttons or under macOS's
+    /// traffic lights: its empty space moves the window.
+    pub(crate) fn bar_is_title_bar(&self) -> bool {
+        !matches!(self.window_frame(), craft_window::policy::Frame::Native)
+    }
+
+    /// The room macOS's traffic lights take at the start of the app's bar, when they sit over it.
+    pub(crate) fn inset_leading(&self) -> f32 {
+        match self.window_frame() {
+            craft_window::policy::Frame::Inset(inset) => inset.leading,
+            _ => 0.0,
+        }
     }
 
     /// The preferences, when they changed since the last call; the shell stores them.
@@ -1091,6 +1144,8 @@ impl App {
         self.draw(ui);
         // After the frame, so the system's menus show what it changed.
         self.sync_system_menu();
+        let ctx = ui.ctx().clone();
+        window::after_frame(self, &ctx);
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) {
@@ -1193,9 +1248,10 @@ impl App {
         if thumbnail {
             self.update_thumbnail();
         }
-        if self.desktop_window && self.decorations != Some(self.prefs.system_title_bar) {
-            self.decorations = Some(self.prefs.system_title_bar);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(self.prefs.system_title_bar));
+        let decorated = !self.own_frame();
+        if self.desktop_window && self.decorations != Some(decorated) {
+            self.decorations = Some(decorated);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(decorated));
         }
         self.dropped_files(ctx);
         self.view.regions.clear();

@@ -37,26 +37,62 @@ pub(crate) fn run(app: &mut App, id: &str) -> bool {
 /// The bar's empty space: dragging it moves the window, a double-click maximizes or restores it.
 /// Call before the bar's own controls, which then take the pointer over this.
 pub(crate) fn bar_space(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) {
-    if !app.own_frame() {
+    if !app.bar_is_title_bar() {
         return;
     }
-    let response = ui.interact(bar, ui.scope_id().with("window-move"), Sense::click_and_drag());
-    if response.double_clicked() {
-        run(app, "window.maximize");
-    } else if response.drag_started_by(egui::PointerButton::Primary) {
-        ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+    // craft-window's title bar: a drag moves the window, a double-click does what the system
+    // says (macOS's setting; maximize elsewhere), and the bar's controls keep their own clicks.
+    craft_window::title_bar::empty_area(ui, bar);
+}
+
+/// After the frame: on macOS, whether a drag in the title-bar band moves the window (not from the
+/// bar's controls).
+pub(crate) fn after_frame(app: &mut App, ctx: &egui::Context) {
+    #[cfg(target_os = "macos")]
+    if matches!(app.window_frame(), craft_window::policy::Frame::Inset(_)) {
+        craft_window::title_bar::sync_movable(ctx, &mut app.movable);
+    }
+    let _ = (app, ctx);
+}
+
+/// The window's buttons on one end of the bar, in the desktop's order (GNOME's `button-layout`,
+/// KDE's): `left` for the bar's start.
+fn buttons(app: &App, left: bool) -> Vec<craft_window::Button> {
+    match app.window_frame() {
+        craft_window::policy::Frame::Integrated(c) => {
+            if left {
+                c.layout.left
+            } else {
+                c.layout.right
+            }
+        }
+        _ => Vec::new(),
     }
 }
 
-/// The minimize, maximize (or restore) and close buttons, in reading order (close last, at the
-/// bar's end).
+/// The window's buttons the desktop puts at the bar's start (none on most desktops).
+pub(crate) fn controls_at_start(app: &mut App, ui: &mut egui::Ui, close: &str) {
+    draw_controls(app, ui, close, &buttons(app, true));
+}
+
+/// The window's buttons at the bar's end, in the desktop's order.
 pub(crate) fn controls(app: &mut App, ui: &mut egui::Ui) {
     controls_closing(app, ui, "window.close");
 }
 
-/// The window's buttons, its Close running command `close` (the PDF's own window puts the PDF back).
+/// The window's buttons at the bar's end, its Close running command `close` (the PDF's own window
+/// puts the PDF back).
 pub(crate) fn controls_closing(app: &mut App, ui: &mut egui::Ui, close: &str) {
-    if !app.own_frame() {
+    draw_controls(app, ui, close, &buttons(app, false));
+}
+
+/// Whether the desktop puts window buttons at the bar's end.
+pub(crate) fn has_end_controls(app: &App) -> bool {
+    !buttons(app, false).is_empty()
+}
+
+fn draw_controls(app: &mut App, ui: &mut egui::Ui, close: &str, which: &[craft_window::Button]) {
+    if which.is_empty() {
         return;
     }
     let t = app.tokens;
@@ -65,11 +101,12 @@ pub(crate) fn controls_closing(app: &mut App, ui: &mut egui::Ui, close: &str) {
     let mut chosen = None;
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = t.unit;
-        for (id, icon, label, danger) in [
-            ("window.minimize", "minus", tl!("Minimize"), false),
-            ("window.maximize", if is_max { "copy" } else { "square" }, restore, false),
-            ("window.close", "x", tl!("Close"), true),
-        ] {
+        for b in which {
+            let (id, icon, label, danger) = match b {
+                craft_window::Button::Minimize => ("window.minimize", "minus", tl!("Minimize"), false),
+                craft_window::Button::Maximize => ("window.maximize", if is_max { "copy" } else { "square" }, restore, false),
+                craft_window::Button::Close => ("window.close", "x", tl!("Close"), true),
+            };
             if button(ui, &t, icon, label, danger).clicked() {
                 chosen = Some(id);
             }
