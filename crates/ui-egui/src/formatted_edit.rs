@@ -1537,8 +1537,9 @@ pub(crate) fn spelling(app: &mut App, id: &str, params: &serde_json::Value) -> b
 
 /// The text's context menu, opened by a right-click or from the keyboard (Shift+F10, the Menu
 /// key, which give its first entry the keyboard): on a misspelled word its spellings, Add to
-/// Dictionary and Ignore first; then the clipboard and Select All. Each entry runs its command;
-/// closed from the keyboard without a choice, it gives the keyboard back to the text.
+/// Dictionary and Ignore first, on a grammar problem its message and replacements; then the
+/// clipboard, Select All, Bold and Italic. Each entry runs its command; closed from the keyboard
+/// without a choice, it gives the keyboard back to the text.
 fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui::Response, focused: bool) {
     let t = app.tokens;
     let ctx = ui.ctx().clone();
@@ -1554,7 +1555,9 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
         if !inside {
             set_selection(app, f, at, at);
         }
-        menu = menu.open_memory(egui::SetOpenCommand::Bool(true)).at_position(p);
+        // At the pointer, which egui keeps for the following frames (`at_position` would place it
+        // this frame only: the menu closed again on the next, #91).
+        menu = menu.open_memory(egui::SetOpenCommand::Bool(true));
         app.editor.formatted.editing.focus = true;
     }
     let asked = std::mem::take(&mut app.editor.formatted.editing.menu_by_key);
@@ -1577,7 +1580,10 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
     let word = misspelled_at_caret(app).map(|(_, w)| w);
     let offered = word.as_ref().map(|w| crate::spell::suggestions(app, w));
     let selected = selection(app, f).is_some_and(|(a, h)| a != h);
+    // On a grammar problem: its message, its replacements, Ignore and Turn Off This Rule.
+    let grammar = app.editor.source.grammar_at_caret().cloned();
     let mut chosen: Option<(&'static str, serde_json::Value)> = None;
+    let mut grammar_choice: Option<(&'static str, serde_json::Value)> = None;
     let shown = menu.show(|ui| {
         ui.set_min_width(220.0);
         let mut focus = keyed == Some(true);
@@ -1603,14 +1609,44 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
             }
             ui.separator();
         }
+        if let Some(problem) = &grammar {
+            ui.label(egui::RichText::new(&problem.message).font(t.small()).color(t.text_muted));
+            let changes = problem.fixes.iter().map(|f| {
+                let text = f.edits.first().map(|e| e.text.clone()).unwrap_or_default();
+                ("edit.grammar.replace", f.title.clone(), serde_json::json!({"text": text}))
+            });
+            let mut others = vec![("edit.grammar.ignore", tl!("Ignore").to_owned(), serde_json::json!({}))];
+            if problem.grammar.as_ref().is_some_and(|g| g.rule.is_some()) {
+                others.push(("edit.grammar.rule_off", tl!("Turn Off This Rule").to_owned(), serde_json::json!({})));
+            }
+            for (id, label, params) in changes.chain(others) {
+                let icon = if id == "edit.grammar.replace" { Some("pencil") } else { crate::top_bar::icon_for(id) };
+                let item = crate::top_bar::item_response(ui, &t, icon, &label, None, Ok(()));
+                if std::mem::take(&mut focus) {
+                    item.request_focus();
+                }
+                if item.clicked() {
+                    grammar_choice = Some((id, params));
+                }
+            }
+            ui.separator();
+        }
         for (id, label) in [
             ("edit.cut", tl!("Cut")),
             ("edit.copy", tl!("Copy")),
             ("edit.paste", tl!("Paste")),
             ("edit.select_all", tl!("Select All")),
+            ("", ""),
+            ("edit.bold", tl!("Bold")),
+            ("edit.italic", tl!("Italic")),
+            ("", ""),
             ("view.show_in_source", tl!("Show in Source")),
             ("view.show_in_pdf", tl!("Show in PDF")),
         ] {
+            if id.is_empty() {
+                ui.separator();
+                continue;
+            }
             let enabled = match id {
                 "edit.cut" | "edit.copy" if !selected => Err(tl!("Select some text first.").to_owned()),
                 _ => crate::ui_cmd::enabled(app, id),
@@ -1647,20 +1683,30 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
                 chosen = Some((id, serde_json::json!({"hidden": !hidden})));
             }
         }
-        if chosen.is_some() {
+        if chosen.is_some() || grammar_choice.is_some() {
             ui.close();
         }
     });
     if keyed == Some(true) {
         ctx.data_mut(|d| d.insert_temp(by_key, false));
     }
-    if shown.is_none() || chosen.is_some() {
+    let picked = chosen.is_some() || grammar_choice.is_some();
+    if shown.is_none() || picked {
         ctx.data_mut(|d| d.remove::<bool>(by_key));
-        if keyed.is_some() || chosen.is_some() {
+        if keyed.is_some() || picked {
             app.editor.formatted.editing.focus = true;
         }
     }
     if let Some((id, params)) = chosen {
         crate::ui_cmd::run_with(app, id, &params);
+    }
+    // The problem as the menu showed it: the caret may have moved since.
+    if let Some((id, params)) = grammar_choice
+        && let Some(problem) = &grammar
+        && let Some(mark) = &problem.grammar
+    {
+        crate::grammar::act(app, mark, problem, id, &params);
+        app.editor.focus = false;
+        app.editor.formatted.editing.focus = true;
     }
 }
