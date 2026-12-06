@@ -212,6 +212,21 @@ fn section_heading(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     });
 }
 
+/// A heading over a group of a section's settings (#97); search results go without them.
+fn group(ui: &mut egui::Ui, t: &Tokens, name: &str) {
+    if searching(ui) {
+        return;
+    }
+    ui.add_space(t.unit * 3.0);
+    let r = ui.label(RichText::new(name).font(t.strong()).color(t.text_muted));
+    ui.ctx().accesskit_node_builder(r.id, |node| {
+        node.set_role(egui::accesskit::Role::Heading);
+        node.set_label(name);
+    });
+    widgets::hairline(ui, t);
+    ui.add_space(t.unit);
+}
+
 /// Whether results are drawn (a section's text that is not a setting is left out then).
 fn searching(ui: &egui::Ui) -> bool {
     filter(ui).is_some()
@@ -562,6 +577,7 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    group(ui, t, tl!("Typing"));
     setting(
         ui,
         t,
@@ -577,6 +593,18 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    // The size chosen, on a line of LaTeX.
+    if !searching(ui) {
+        let preview = egui::text::LayoutJob::simple_singleline(
+            "\\section{Introduction} % E = mc^2".to_owned(),
+            app.tokens.code_font(),
+            app.tokens.syntax_command,
+        );
+        egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(preview);
+        });
+    }
     let mut autosave = app.session.settings.autosave;
     setting(
         ui,
@@ -609,17 +637,10 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    group(ui, t, tl!("Spelling"));
     spelling(app, ui, t);
+    group(ui, t, tl!("Grammar"));
     grammar(app, ui, t);
-    if searching(ui) {
-        return;
-    }
-    let preview =
-        egui::text::LayoutJob::simple_singleline("\\section{Introduction} % E = mc^2".to_owned(), app.tokens.code_font(), app.tokens.syntax_command);
-    egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(preview);
-    });
 }
 
 /// The spelling languages offered, by tag; others can be set by agents (`language.spelling_options`).
@@ -752,17 +773,39 @@ fn grammar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         Some(r)
     });
-    for (id, _) in texcraft_engine::grammar::GROUPS {
-        let name = grammar_group(id);
-        setting(ui, t, name, tl!("Rules of this kind are checked."), |ui| {
-            let mut on = !options.groups_off.contains(id);
-            let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
-            if r.changed() {
-                app.run("grammar.rule", json!({"group": id, "on": on}));
-                app.prefs_changed = true;
-            }
-            Some(r)
+    let mut turned = None;
+    if searching(ui) {
+        // Found one by one, by their names.
+        for (id, _) in texcraft_engine::grammar::GROUPS {
+            let name = grammar_group(id);
+            setting(ui, t, name, tl!("Rules of this kind are checked."), |ui| {
+                let mut on = !options.groups_off.contains(id);
+                let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
+                if r.changed() {
+                    turned = Some((id, on));
+                }
+                Some(r)
+            });
+        }
+    } else {
+        // One setting, its kinds ticked in two columns (#97: a row each made the page long).
+        setting_below(ui, t, tl!("Kinds of problems"), tl!("The kinds of grammar rules checked."), |ui| {
+            egui::Grid::new("settings-grammar-groups").num_columns(2).spacing(egui::vec2(4.0 * t.unit, t.unit)).show(ui, |ui| {
+                for (i, &(id, _)) in texcraft_engine::grammar::GROUPS.iter().enumerate() {
+                    let mut on = !options.groups_off.contains(id);
+                    if ui.add_enabled(options.on, egui::Checkbox::new(&mut on, grammar_group(id))).changed() {
+                        turned = Some((id, on));
+                    }
+                    if i % 2 == 1 {
+                        ui.end_row();
+                    }
+                }
+            });
         });
+    }
+    if let Some((id, on)) = turned {
+        app.run("grammar.rule", json!({"group": id, "on": on}));
+        app.prefs_changed = true;
     }
     for rule in &options.rules_off {
         setting(ui, t, rule, tl!("Turned off from the text's menu (Turn Off This Rule)."), |ui| {

@@ -143,3 +143,21 @@ fn a_print_settings_explanation_is_not_covered_by_its_control() {
     assert!(slider.accesskit_node().numeric_value().is_some(), "the slider has no value");
     assert!(slider.accesskit_node().value().is_some_and(|v| v.contains("mm")), "the slider does not say its value in mm");
 }
+
+/// #97: the kinds of grammar rules, ticked together under one setting, each still turns its
+/// rules off and on.
+#[test]
+fn a_kind_of_grammar_rule_is_turned_off_from_its_box() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "editor"}));
+    h.run();
+    let Some(agreement) = h.query_by_role_and_label(Role::CheckBox, "Agreement") else {
+        // A build without the grammar checker says so instead.
+        return;
+    };
+    agreement.scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Agreement").click();
+    h.run();
+    assert!(h.state_mut().session().settings.grammar.groups_off.contains("agreement"), "Agreement was not turned off");
+}
