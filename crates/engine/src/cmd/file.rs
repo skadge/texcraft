@@ -141,6 +141,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.delete_folder",
+            label: "Delete Folder",
+            menu: &[],
+            shortcut: None,
+            params: path_schema,
+            enabled: always,
+            run: delete_folder,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.set_main",
             label: "Set as Main Document",
             menu: &[],
@@ -544,6 +554,27 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     close(s, p)?;
     s.touch();
     Ok(json!({}))
+}
+
+/// Deletes folder `path` with every file in it, at any depth (#82); its files' tabs close. The
+/// files deleted, sorted.
+fn delete_folder(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = path_param(p, "path")?;
+    let inside = format!("{}/", path.as_str());
+    let files: Vec<ProjectPath> = s.project.paths().filter(|f| f.as_str().starts_with(&inside)).cloned().collect();
+    let empty = s.folders.iter().any(|f| f == &path || f.as_str().starts_with(&inside));
+    if files.is_empty() && !empty {
+        return Err(format!("there is no folder `{path}`"));
+    }
+    for f in &files {
+        s.project.remove(f).map_err(|e| e.to_string())?;
+        close_tab(s, f);
+    }
+    s.folders.retain(|f| f != &path && !f.as_str().starts_with(&inside));
+    if !files.is_empty() {
+        s.touch();
+    }
+    Ok(json!({"deleted": files.iter().map(ProjectPath::as_str).collect::<Vec<_>>()}))
 }
 
 fn set_main(s: &mut Session, p: &Value) -> Result<Value> {
