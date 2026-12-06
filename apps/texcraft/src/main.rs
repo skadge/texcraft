@@ -366,6 +366,11 @@ fn run() -> eframe::Result {
                 None => None,
             };
             let accent = accent::DesktopAccent::start(cc.egui_ctx.clone());
+            // The desktop's light or dark preference, followed as it changes (on Linux through
+            // the settings portal, which the window system often does not pass on).
+            if let Some(theme) = craft_platform::appearance::egui_service() {
+                app.set_system_theme(theme);
+            }
             Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent }))
         }),
     )
