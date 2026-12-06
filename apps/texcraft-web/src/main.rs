@@ -391,19 +391,18 @@ mod web {
         }
     }
 
-    /// Hands `data` to the browser as a download named `name` (a link to a blob, clicked).
+    /// Hands `data` to the browser as a download named `name`, through craft-platform: its link is
+    /// put in the page and its address kept until the browser has taken the file (revoking it at
+    /// once can cancel the download in some browsers).
     fn download(name: &str, data: &[u8]) -> Result<(), String> {
-        let document = web_sys::window().and_then(|w| w.document()).ok_or("no document")?;
-        let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(data));
-        let blob = web_sys::Blob::new_with_u8_array_sequence(&parts).map_err(|e| format!("{e:?}"))?;
-        let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(|e| format!("{e:?}"))?;
-        let link: web_sys::HtmlAnchorElement =
-            document.create_element("a").map_err(|e| format!("{e:?}"))?.dyn_into().map_err(|_| "no link element")?;
-        link.set_href(&url);
-        link.set_download(name);
-        link.click();
-        let _ = web_sys::Url::revoke_object_url(&url);
-        Ok(())
+        let mime = match name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).as_deref() {
+            Some("pdf") => "application/pdf",
+            Some("zip") => "application/zip",
+            Some("html" | "htm") => "text/html",
+            Some("tex" | "bib" | "txt" | "md") => "text/plain",
+            _ => "application/octet-stream",
+        };
+        craft_platform::browser::download_bytes(name, mime, data, craft_platform::browser::DownloadOptions::default()).map_err(|e| format!("{e:?}"))
     }
 
     /// Drops that bring no file to eframe: its handler takes `dataTransfer.files` only, which some
