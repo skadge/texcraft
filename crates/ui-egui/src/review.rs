@@ -388,7 +388,8 @@ pub(crate) fn announce_changes(app: &mut App) {
     app.review.seen = Some((revision, now));
 }
 
-/// Shows or hides the margin of comments (the View command; the margin's own button hides it). The
+/// Shows or hides the margin of comments (the View command; the margin's own button hides it, the
+/// Review panel's Show comments beside the text shows it again). The
 /// comments stay in the Review panel, and a comment being written moves there with the margin.
 pub(crate) fn toggle_margin(app: &mut App) {
     app.prefs.review_margin = !app.prefs.review_margin;
@@ -399,7 +400,7 @@ pub(crate) fn toggle_margin(app: &mut App) {
     let message = if app.prefs.review_margin {
         tl!("Comments are shown beside the text.")
     } else {
-        tl!("Comments beside the text are hidden; the Review panel lists them.")
+        tl!("Comments beside the text are hidden; the Review panel lists them and shows them again.")
     };
     app.view.status = Some((message.to_owned(), false));
 }
@@ -549,6 +550,15 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add_space(t.unit * 2.0);
         filter_bar(app, ui, "review-panel-filter");
+    });
+    // The margin's own × hides it; this shows it again (#94).
+    ui.horizontal(|ui| {
+        ui.add_space(t.unit * 2.0);
+        let mut on = app.prefs.review_margin;
+        let r = ui.checkbox(&mut on, tl!("Show comments beside the text"));
+        if r.on_hover_text(tl!("In the source, when the editor is wide enough.")).changed() {
+            toggle_margin(app);
+        }
     });
     if open_suggestions_in_current(app) > 0 {
         ui.horizontal(|ui| {

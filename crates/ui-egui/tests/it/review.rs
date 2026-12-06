@@ -76,6 +76,14 @@ fn the_margin_of_comments_can_be_hidden_and_shown_again() {
     ui_cmd::run(h.state_mut(), "view.comments");
     h.run();
     assert!(h.query_by_label_contains("Comment by Ada").is_some(), "the View command did not show it again");
+    // Hidden again, it comes back from the Review panel (#94).
+    h.get_by_role_and_label(Role::Button, "Hide the comments beside the text").click();
+    h.run();
+    ui_cmd::run(h.state_mut(), "view.side.review");
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Show comments beside the text").click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_some(), "the Review panel did not show the margin again");
 }
 
 #[test]
