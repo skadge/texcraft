@@ -411,7 +411,9 @@ pub(crate) fn setting(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, con
             ui.set_width(text_width);
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new(name).font(t.strong()));
-            ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
+            if !help.is_empty() {
+                ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
+            }
         });
         let shown = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(response) = control(ui) {
@@ -773,34 +775,20 @@ fn grammar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         Some(r)
     });
+    // The kinds of rules, a row each without an explanation of its own: one caption says what
+    // they are (#97: six rows saying "Rules of this kind are checked." made the page long).
+    if !searching(ui) {
+        ui.label(RichText::new(tl!("The kinds of grammar rules checked:")).font(t.small()).color(t.text_muted));
+    }
     let mut turned = None;
-    if searching(ui) {
-        // Found one by one, by their names.
-        for (id, _) in texcraft_engine::grammar::GROUPS {
-            let name = grammar_group(id);
-            setting(ui, t, name, tl!("Rules of this kind are checked."), |ui| {
-                let mut on = !options.groups_off.contains(id);
-                let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
-                if r.changed() {
-                    turned = Some((id, on));
-                }
-                Some(r)
-            });
-        }
-    } else {
-        // One setting, its kinds ticked in two columns (#97: a row each made the page long).
-        setting_below(ui, t, tl!("Kinds of problems"), tl!("The kinds of grammar rules checked."), |ui| {
-            egui::Grid::new("settings-grammar-groups").num_columns(2).spacing(egui::vec2(4.0 * t.unit, t.unit)).show(ui, |ui| {
-                for (i, &(id, _)) in texcraft_engine::grammar::GROUPS.iter().enumerate() {
-                    let mut on = !options.groups_off.contains(id);
-                    if ui.add_enabled(options.on, egui::Checkbox::new(&mut on, grammar_group(id))).changed() {
-                        turned = Some((id, on));
-                    }
-                    if i % 2 == 1 {
-                        ui.end_row();
-                    }
-                }
-            });
+    for &(id, _) in &texcraft_engine::grammar::GROUPS {
+        setting(ui, t, grammar_group(id), "", |ui| {
+            let mut on = !options.groups_off.contains(id);
+            let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
+            if r.changed() {
+                turned = Some((id, on));
+            }
+            Some(r)
         });
     }
     if let Some((id, on)) = turned {

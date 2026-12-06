@@ -144,7 +144,7 @@ fn a_print_settings_explanation_is_not_covered_by_its_control() {
     assert!(slider.accesskit_node().value().is_some_and(|v| v.contains("mm")), "the slider does not say its value in mm");
 }
 
-/// #97: the kinds of grammar rules, ticked together under one setting, each still turns its
+/// #97: the kinds of grammar rules, rows under one caption, each still turns its
 /// rules off and on.
 #[test]
 fn a_kind_of_grammar_rule_is_turned_off_from_its_box() {
