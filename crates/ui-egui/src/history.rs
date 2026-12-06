@@ -409,11 +409,7 @@ fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut Histo
     ui.horizontal_wrapped(|ui| {
         ui.add_space(t.unit * 2.0);
         let commands: &[(&str, &str, &str)] = if remote["remote"].is_string() {
-            &[
-                ("git.push", "arrow-up", tl!("Push")),
-                ("git.pull", "arrow-down", crate::i18n::tc("button", "Pull")),
-                ("git.remove_remote", "x", tl!("Unlink…")),
-            ]
+            &[("git.push", "arrow-up", tl!("Push")), ("git.pull", "arrow-down", crate::i18n::tc("button", "Pull"))]
         } else {
             &[
                 ("forge.save_to_github", "upload", tl!("Save to GitHub…")),

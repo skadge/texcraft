@@ -616,8 +616,8 @@ A link that cannot start (a token refused, the server unreachable) is undone; on
 conflicts stays, and Sync with the choices gets it through. In the browser the branch's files come
 into the project, the project is linked to the branch as Save Project to… links (an empty GitLab
 repository gets the project's files as its first commit; GitHub's API cannot write into an empty
-one, which is said), and Sync sends the rest. `git.remove_remote` (Unlink… in the History panel,
-asking first) removes the remote, its tracking refs and the upstream, or the browser's link.
+one, which is said), and Sync sends the rest. `git.remove_remote` (Unlink from the Repository… in All
+Commands, asking first) removes the remote, its tracking refs and the upstream, or the browser's link.
 
 ## Step 6: more
 

@@ -82,10 +82,12 @@ as a commit. An empty GitLab repository gets the project's files as its first co
 
 ## Changing or removing the link
 
-In the History panel, next to Push and Pull: **Unlink…** asks first ("Unlink the project from
-origin? Neither the project nor the repository changes: the project just stops syncing with it.")
-and removes the remote (`git.remove_remote`; in the browser, the link to the branch). Linking
-again to another repository is Link to a Repository….
+From All Commands, **Unlink from the Repository…** asks first ("Unlink the project from origin? The
+project's git remote “origin” is removed, as git remote remove does. Neither the project nor the
+repository changes: the project just stops syncing with it.") and removes the remote
+(`git.remove_remote`; in the browser, the link to the branch). The History panel has no button for
+it (#96): it was rarely wanted, and unclear there. Linking again to another repository is Link to a
+Repository….
 
 ## Commands
 
