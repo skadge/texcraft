@@ -104,3 +104,17 @@ fn manage_snippets_renames_a_snippet_and_keeps_it_in_the_preferences() -> Result
     assert_eq!(prefs.snippets.unwrap_or_default().first().map(|s| s.name.as_str()), Some("New"));
     Ok(())
 }
+
+/// #92: Manage Snippets keeps its size once open; it grew taller every frame.
+#[test]
+fn manage_snippets_keeps_its_size() -> Result<(), String> {
+    let mut h = editor("", &[json!({"name": "Emphasis", "body": "\\emph{$SELECTION}"})])?;
+    h.state_mut().control("engine.execute", &json!({"command": "snippet.manage"}));
+    h.run_steps(5);
+    let done = |h: &Harness<'_, App>| h.query_by_label("Done").map(|n| n.rect().bottom());
+    let first = done(&h).ok_or("Manage Snippets did not open")?;
+    h.run_steps(20);
+    let later = done(&h).ok_or("Manage Snippets closed")?;
+    assert!(later <= first + 0.5, "the dialog grew: its Done went from {first} to {later}");
+    Ok(())
+}
