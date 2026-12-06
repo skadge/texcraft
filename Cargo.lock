@@ -1858,9 +1858,13 @@ name = "craft-window"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=f8c3cef36fbf8f735b373b66c4f81911993aba1f#f8c3cef36fbf8f735b373b66c4f81911993aba1f"
 dependencies = [
+ "craft-atomic",
+ "craft-settings",
  "egui",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "serde",
+ "serde_json",
  "wayland-client",
 ]
 
