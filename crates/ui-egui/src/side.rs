@@ -581,18 +581,16 @@ fn outline(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     widgets::hairline(ui, &t);
     let mut chosen = None;
+    // One button that folds or unfolds every section, as the files' header has (#95).
+    let any_open = any_unfolded(app);
     header(ui, &t, tl!("Outline"), |ui| {
-        let more = widgets::icon_button(ui, &t, "ellipsis", tl!("Outline options"), true);
-        widgets::keyboard_menu(ui, &more);
-        egui::Popup::menu(&more).show(|ui| {
-            ui.set_min_width(180.0);
-            for id in ["outline.collapse_all", "outline.expand_all"] {
-                let (label, enabled) = ui_cmd::menu_entry(app, id);
-                if crate::top_bar::item(ui, &t, None, label, None, enabled) {
-                    chosen = Some(id);
-                }
+        if let Some(any_open) = any_open {
+            let (icon, id) = if any_open { ("chevrons-down-up", "outline.collapse_all") } else { ("chevrons-up-down", "outline.expand_all") };
+            let (label, _) = ui_cmd::menu_entry(app, id);
+            if widgets::icon_button(ui, &t, icon, label, true).clicked() {
+                chosen = Some(id);
             }
-        });
+        }
     });
     if let Some(id) = chosen {
         ui_cmd::run(app, id);
@@ -809,6 +807,17 @@ pub(crate) fn fold_all(app: &mut App, folded: bool) {
     if folded {
         set.extend(keys.into_iter().zip(parents).filter(|(_, p)| *p).filter_map(|(k, _)| k.map(|(k, _)| k)));
     }
+}
+
+/// Whether a section of the outline shown that has sections under it is unfolded; `None` when
+/// none has any (nothing to fold).
+fn any_unfolded(app: &mut App) -> Option<bool> {
+    let (doc, keys) = shown_outline(app)?;
+    let parents = parents(&keys);
+    let folded = app.view.outline_folded.get(&doc);
+    let mut keys = keys.into_iter().zip(parents).filter(|(_, p)| *p).map(|(k, _)| k).peekable();
+    keys.peek()?;
+    Some(keys.any(|k| k.is_none_or(|(k, _)| folded.is_none_or(|f| !f.contains(&k)))))
 }
 
 /// Whether each entry has entries under it: the next one is deeper, or an include not read.
