@@ -1,0 +1,1 @@
+- 2026-12-06: **The symbol palette has its own Close** (issue #93). The palette opened from the toolbar's Symbols and closed only from there again: the rail has no button for it. A Close (×) at the end of its title's row now hides it and gives the keyboard back to the text. Test: Close hides the palette (ui-egui).

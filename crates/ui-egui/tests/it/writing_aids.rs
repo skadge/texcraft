@@ -81,6 +81,20 @@ fn the_palette_inserts_a_symbol_in_dollars_outside_math_and_bare_inside() {
     assert_eq!(text(&mut h), "$\\alpha\\beta$Let be.\n");
 }
 
+/// #93: the palette's own Close hides it and gives the keyboard back to the text.
+#[test]
+fn the_palettes_close_hides_it() {
+    let mut h = harness("Let be.\n").unwrap();
+    h.run();
+    ui_cmd::run(h.state_mut(), "edit.symbols");
+    h.run();
+    assert!(h.query_by_label("Search symbols").is_some(), "the palette did not open");
+    h.get_by_label("Close Symbols").click();
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Search symbols").is_none(), "the palette is still shown");
+}
+
 /// Runs frames until the grammar checker is done with the file (it works in the background).
 fn until_checked(h: &mut Harness<'_, App>) {
     let start = std::time::Instant::now();
