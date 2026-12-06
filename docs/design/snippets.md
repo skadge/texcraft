@@ -63,7 +63,8 @@ more when its mark stands alone on an indented line of the body.
    not show. Version 1 says so on the status line when a snippet has more than one field.
 
 Inserting is one undoable edit. In Vim mode, a snippet inserted from Normal mode switches to
-Insert mode on its first field, as `c` does.
+Insert mode on its first field, as `c` does; Vim types at the caret, so the caret goes after the
+field's default text rather than selecting it.
 
 ## Making and editing snippets
 
@@ -106,8 +107,10 @@ Settings: snippets are edited while writing and tried at once.
   default text in place. Typing `${` offers the marks too.
 - **The preview** shows the result for a sample selection ("some text") and for none, with the
   caret drawn, so the marks need no explanation.
-- Changes are kept as they are made (no Save button). Delete asks, and Undo in the dialog brings
-  the snippet back. Done (or Escape) closes the dialog.
+- Changes are kept as they are made (no Save button). Delete does not ask: it says what it
+  deleted, and Undo beside that brings the snippet back. Done (or Escape) closes the dialog.
+- **The shortcut** is set in the shared Keyboard Shortcuts dialog, which **Set Shortcut…** opens
+  on the snippet: it records the chord and finds conflicts as for every other command.
 - **New Snippet from Selection…** (Insert › My Snippets, and the text's context menu) opens the
   dialog on a new snippet whose body is the selection, with the name field focused.
 
@@ -158,6 +161,16 @@ user steps through them.
 - Code in snippets (dates, file names, counters), and fields that transform other fields.
 - Snippets that trigger as one types, without the completion list.
 - Stepping through fields in the formatted view.
+
+## Built so far (2026-12-06)
+
+The engine's model and `snippet.*` commands; inserting in both views; fields with Tab, Shift+Tab,
+linked places and the caret mark; abbreviations in the completion list; Insert › My Snippets
+(window menus and the macOS menu bar); each snippet's shortcut in the shared keymap; Manage
+Snippets (list, reorder, new, duplicate, delete with Undo, name, abbreviation, in the menu, the
+LaTeX with mark buttons, a preview); New Snippet from Selection…. **Not yet:** Import… and
+Export…, the command palette's "Insert Snippet:" entries, and marks drawn as chips in the body
+editor (they show as their `${…}` text for now).
 
 ## Decisions (2026-12-06)
 

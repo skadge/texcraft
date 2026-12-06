@@ -28,20 +28,24 @@ fn bindable(id: &'static str, label: &'static str, menu: &[&str], shortcut: Opti
     }
 }
 
-/// Every command a shortcut can run.
-fn catalog() -> Vec<Bindable> {
+/// Every command a shortcut can run, the user's snippets last (`snippet.insert` with each one's id).
+fn catalog(snippets: &[texcraft_engine::snippets::Snippet]) -> Vec<Bindable> {
     let engine = cmd::all().iter().filter(|c| !c.menu.is_empty() || c.shortcut.is_some()).map(|c| bindable(c.id, c.label, c.menu, c.shortcut));
     // `view.zoom` needs its percentage, and `edit.rewrite` its way of rewriting, which a key
     // cannot give.
     let ui = UI_COMMANDS.iter().filter(|c| !matches!(c.id, "view.zoom" | "edit.rewrite")).map(|c| bindable(c.id, c.label, &[c.menu], c.shortcut));
-    engine.chain(ui).collect()
+    let mine = snippets.iter().map(|s| {
+        let command = craft_keymap::CommandRef::with_params("snippet.insert", serde_json::json!({ "id": s.id }));
+        Bindable::new(command, s.name.clone(), Scope::app()).with_path(vec!["Insert".to_owned(), "My Snippets".to_owned(), s.name.clone()])
+    });
+    engine.chain(ui).chain(mine).collect()
 }
 
 impl Keys {
-    pub fn new(overrides: Overrides) -> Self {
+    pub fn new(overrides: Overrides, snippets: &[texcraft_engine::snippets::Snippet]) -> Self {
         let platform = Platform::current();
         Self {
-            keymap: Keymap::new(catalog(), Scopes::new(), platform).with_overrides(overrides),
+            keymap: Keymap::new(catalog(snippets), Scopes::new(), platform).with_overrides(overrides),
             dispatcher: Dispatcher::new(),
             platform,
             dialog: craft_keymap::ui::DialogState::default(),
@@ -70,6 +74,12 @@ impl Keys {
         chords.sort();
         chords.dedup();
         CommandKeys { chords, platform: self.platform }
+    }
+
+    /// The catalog again with `snippets`, keeping the user's changes.
+    pub fn set_snippets(&mut self, snippets: &[texcraft_engine::snippets::Snippet]) {
+        let overrides = self.keymap.overrides().clone();
+        self.keymap = Keymap::new(catalog(snippets), Scopes::new(), self.platform).with_overrides(overrides);
     }
 
     /// The first shortcut of `id`, as this platform writes it.
@@ -106,7 +116,7 @@ mod tests {
     use super::*;
 
     fn keys() -> CommandKeys {
-        Keys::new(Overrides::default()).command_keys()
+        Keys::new(Overrides::default(), &[]).command_keys()
     }
 
     fn ctrl() -> egui::Modifiers {

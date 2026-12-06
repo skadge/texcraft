@@ -49,6 +49,7 @@ mod missing_packages;
 mod outside;
 mod pdf_view;
 pub mod prefs;
+mod snippets;
 mod source;
 mod spell;
 mod symbols;
@@ -285,6 +286,10 @@ pub struct App {
     ctx: egui::Context,
     /// The preferences changed since the shell last took them.
     prefs_changed: bool,
+    /// The snippets' revision last kept in the preferences and the keymap.
+    snippets_kept: u64,
+    /// A snippet with a clipboard mark waits for the clipboard's text: its id, and since when.
+    snippet_paste: Option<(String, f64)>,
     /// The shell runs in a desktop window, whose frame the app can draw itself.
     desktop_window: bool,
     /// Whether the system's frame was last asked for (`ViewportCommand::Decorations`).
@@ -372,8 +377,9 @@ impl App {
         // engine has its own setting, Package server).
         session.set_asks_about_packages(cfg!(not(target_arch = "wasm32")));
         session.set_user_words(&prefs.words);
+        session.set_snippets(prefs.snippets.clone().unwrap_or_else(texcraft_engine::snippets::starters));
         let (layout, side) = (prefs.layout(), prefs.side());
-        let keys = keys::Keys::new(prefs.shortcuts.clone());
+        let keys = keys::Keys::new(prefs.shortcuts.clone(), session.snippets());
         i18n::set_language(&prefs.language);
         session.set_interface_language(&i18n::spelling_fallback());
         let mut app = Self {
@@ -453,6 +459,8 @@ impl App {
             reveals: Vec::new(),
             ctx: egui::Context::default(),
             prefs_changed: false,
+            snippets_kept: 0,
+            snippet_paste: None,
             desktop_window: false,
             decorations: None,
             dropped: Vec::new(),
@@ -1144,9 +1152,15 @@ impl App {
         self.system_menu_clicks(ctx);
         // Ctrl+F in Settings is its search, not the editor's.
         settings::claim_keys(self, ctx);
-        for id in self.keys.dispatch(ctx) {
-            ui_cmd::run(self, &id);
+        for key in self.keys.dispatch(ctx) {
+            // A command with parameters (a snippet's shortcut) comes as `id {json}`.
+            match craft_keymap::CommandRef::parse_key(&key) {
+                Some(c) if !c.params.is_null() => ui_cmd::run_with(self, &c.id, &c.params),
+                _ => ui_cmd::run(self, &key),
+            }
         }
+        snippets::take_paste(self, ctx);
+        snippets::keep(self);
         fields::deliver(self, ctx);
         self.escape_focus_mode(ctx);
         // Presentation mode: the PDF's page takes the whole window.

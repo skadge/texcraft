@@ -982,6 +982,20 @@ fn apply_wrap(app: &mut App, _ctx: &egui::Context, w: &Wrap) {
     }
 }
 
+/// The completion list at `at`, when asked for: the user's snippets by their abbreviation first,
+/// then the language server's. A snippet chosen in it is inserted.
+fn complete(app: &mut App, ui: &egui::Ui, path: &ProjectPath, at: Option<(usize, usize)>) {
+    if let Some(id) = app.editor.source.wants_snippet.take() {
+        crate::snippets::insert(app, &serde_json::json!({ "id": id }));
+    }
+    let Some((line, column)) = at else { return };
+    let before: String = app.editor.source.doc.buffer.line(line).chars().take(column).collect();
+    let mut items = crate::snippets::completions(app, &before);
+    items.extend(app.session.complete(path, line, column));
+    app.editor.source.offer(items);
+    ui.ctx().request_repaint();
+}
+
 /// Lines (from 0) of `path` with warnings or errors.
 /// The problem popup's AI part: for a build message, when a model is connected, its explanation.
 fn explanation_in_popup(app: &mut App, path: &ProjectPath) {
@@ -1354,11 +1368,7 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         out
     };
     // After the text went to the session, so the language server sees what was typed.
-    if let Some((line, column)) = out.complete_at {
-        let items = app.session.complete(path, line, column);
-        app.editor.source.offer(items);
-        ui.ctx().request_repaint();
-    }
+    complete(app, ui, path, out.complete_at);
     if let Some((line, column)) = out.hover_at {
         let text = app.session.hover(path, line, column).unwrap_or_default();
         if let Some((_, slot)) = app.editor.source.hover.as_mut() {

@@ -38,7 +38,7 @@ pub(crate) struct Editing {
     /// items, after the items went): one undo takes both back.
     joins: bool,
     /// A toolbar or menu command for the next frame's view, with its parameters.
-    commands: Vec<(String, serde_json::Value)>,
+    pub(crate) commands: Vec<(String, serde_json::Value)>,
     /// The caret's line, to tell lines apart that meet at one source offset.
     caret_line: Option<usize>,
     /// The horizontal position kept by Up and Down, on screen.
@@ -640,6 +640,7 @@ fn run_command(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, id: &str, para
         "edit.cite" => insert_atom(app, f, &format!("\\cite{{{}}}", param("key"))),
         "edit.ref" => insert_atom(app, f, &format!("\\{}{{{}}}", ref_command(app), param("key"))),
         "edit.footnote" => insert_after_selection(app, f, &format!("\\footnote{{{}}}", edit::escape(&param("text")))),
+        "snippet.insert" => snippet(app, f, &param("id"), &param("clipboard")),
         "edit.link" => link(app, f, &param("url"), &param("text")),
         "edit.math_inline" => replace(app, f, &format!("\\({}\\)", param("latex")), EditKind::Other),
         "edit.math_display" if !edit::takes_block(f.text, insertion(app, f)) => {
@@ -698,6 +699,35 @@ fn insert_after_selection(app: &mut App, f: &Frame<'_>, source: &str) {
     let end = edit::typing_point(f.text, if a == h { caret_byte(app) } else { f.doc.source(a.max(h)).unwrap_or_else(|| caret_byte(app)) });
     let caret = end + source.len();
     commit(app, f, &[Change { range: end..end, text: source.to_owned() }], (caret, caret), EditKind::Other);
+}
+
+/// A snippet (docs/design/snippets.md) at the caret, or around the selected text when it is in
+/// one run; the caret at its first field or its caret mark. The view does not step through fields.
+fn snippet(app: &mut App, f: &Frame<'_>, id: &str, clipboard: &str) {
+    let Some(body) = app.session.snippets().iter().find(|s| s.id == id).map(|s| s.body.clone()) else { return };
+    let Some((a, h)) = selection(app, f) else { return };
+    let range = if a == h {
+        let at = edit::typing_point(f.text, caret_byte(app));
+        at..at
+    } else {
+        match f.doc.pieces(f.text, a, h).as_slice() {
+            [one] => one.clone(),
+            _ => {
+                say(app, tl!("Select text within one paragraph to put it in a snippet."));
+                return;
+            }
+        }
+    };
+    let selected = f.text.get(range.clone()).unwrap_or_default();
+    let line_start = f.text.get(..range.start).and_then(|s| s.rfind('\n')).map_or(0, |i| i + 1);
+    let indent: String = f.text.get(line_start..).unwrap_or_default().chars().take_while(|c| matches!(c, ' ' | '\t')).collect();
+    let x = texcraft_engine::snippets::expand(&body, selected, clipboard, &indent);
+    let byte = |c: usize| range.start + x.text.char_indices().nth(c).map_or(x.text.len(), |(b, _)| b);
+    let (from, to) = x.fields.first().and_then(|(_, p)| p.first()).map_or((byte(x.caret), byte(x.caret)), |p| (byte(p.start), byte(p.end)));
+    commit(app, f, &[Change { range, text: x.text.clone() }], (from, to), EditKind::Other);
+    if x.fields.len() > 1 {
+        say(app, tl!("The snippet's other fields are filled in with their defaults: in Source, Tab steps through them."));
+    }
 }
 
 /// A link: the selected text (in one run) made the link's text, or the address at the caret.
