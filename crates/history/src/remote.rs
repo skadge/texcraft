@@ -627,7 +627,7 @@ impl History {
                     if let Some(parent) = file.parent() {
                         std::fs::create_dir_all(parent).map_err(|e| format!("The folder {} cannot be made: {e}", parent.display()))?;
                     }
-                    std::fs::write(&file, self.blob(*id)?).map_err(|e| format!("{} cannot be written: {e}", file.display()))?;
+                    craft_atomic::atomic_write(&file, &self.blob(*id)?).map_err(|e| format!("{} cannot be written: {e}", file.display()))?;
                     #[cfg(unix)]
                     {
                         use std::os::unix::fs::PermissionsExt;

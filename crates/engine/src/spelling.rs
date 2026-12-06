@@ -387,7 +387,7 @@ impl Session {
                 if let Some(parent) = file.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| format!("Could not make {}: {e}", parent.display()))?;
                 }
-                std::fs::write(&file, text).map_err(|e| format!("Could not write {}: {e}", file.display()))?;
+                craft_atomic::atomic_write(&file, text.as_bytes()).map_err(|e| format!("Could not write {}: {e}", file.display()))?;
                 "project"
             }
             None => "session",
