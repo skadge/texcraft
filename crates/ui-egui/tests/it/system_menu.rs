@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use craft_keymap::{Binding, Chord};
+use craft_keymap::{Binding, Chord, Platform};
 use craft_menu::{Backend, CommandRef, Dispatch, Event, MenuBar, MenuRole, NativeMenu, Node};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -87,6 +87,9 @@ fn the_tree_has_each_menu_entry_once_with_its_shortcut_and_enabled_state() {
                 Some(c) => c.shortcut,
                 None => UI_COMMANDS.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id} is not a command")).shortcut,
             };
+            // Off the Mac, a few commands show the shortcut usual there first.
+            let off_mac = ui_cmd::FIRST_OFF_MAC.iter().find(|(c, _)| *c == id && Platform::current() != Platform::Mac);
+            let shortcut = off_mac.map(|(_, keys)| *keys).or(shortcut);
             // The browser's own entries (Download Project as Zip), the forge's for a project on
             // one, AI's without a model: not in this window's menus.
             if !ui_cmd::in_menus(&app, id) {
