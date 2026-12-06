@@ -1,0 +1,82 @@
+//! Commenting lines out and back in (#87): Edit › Line Comments, and Ctrl+/, on the selected lines.
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use serde_json::json;
+use texcraft_compile::Unavailable;
+use texcraft_engine::Session;
+use texcraft_engine::project::ProjectPath;
+use texcraft_ui_egui::prefs::Prefs;
+use texcraft_ui_egui::{App, ui_cmd};
+
+const TEXT: &str = "First line.\n  \\item indented\n\n% already a comment\nLast line.\n";
+
+fn harness() -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": TEXT})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    ui_cmd::run(h.state_mut(), "edit.select_all");
+    h.run();
+    h
+}
+
+fn text(h: &mut Harness<'_, App>) -> String {
+    let path = ProjectPath::new("main.tex").ok();
+    path.and_then(|p| h.state_mut().session().project().text(&p).ok().map(str::to_owned)).unwrap_or_default()
+}
+
+fn run(h: &mut Harness<'_, App>, id: &str) {
+    ui_cmd::run(h.state_mut(), id);
+    h.run();
+}
+
+/// As a Linux or Windows keyboard sends it: Ctrl, which is also the command key there.
+fn ctrl(h: &mut Harness<'_, App>, key: egui::Key) {
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, key);
+    h.run();
+}
+
+#[test]
+fn comment_out_and_uncomment_lines() {
+    let mut h = harness();
+    run(&mut h, "edit.comment_lines");
+    let out = text(&mut h);
+    for (before, after) in TEXT.lines().zip(out.lines()) {
+        if before.trim().is_empty() {
+            assert_eq!(after, before, "a blank line was commented out");
+        } else {
+            // At the line's indentation, the line kept after it; a comment is commented again.
+            let lead = before.len() - before.trim_start().len();
+            assert!(
+                after.starts_with(&before[..lead]) && after[lead..].starts_with('%') && after.ends_with(before.trim_start()),
+                "{before:?} → {after:?}"
+            );
+        }
+    }
+    assert_eq!(out.lines().count(), TEXT.lines().count());
+    // The selection still covers the lines: back in, as they were.
+    run(&mut h, "edit.uncomment_lines");
+    assert_eq!(text(&mut h), TEXT);
+    // Once more back in: only the comment there was loses its `%`.
+    run(&mut h, "edit.uncomment_lines");
+    let uncommented = text(&mut h);
+    assert!(uncommented.contains("\nalready a comment\n") && uncommented.contains("First line.\n"), "{uncommented:?}");
+}
+
+#[test]
+fn ctrl_slash_toggles_and_the_commands_are_in_the_edit_menu() {
+    let mut h = harness();
+    ctrl(&mut h, egui::Key::Slash);
+    let out = text(&mut h);
+    assert!(out.lines().filter(|l| !l.trim().is_empty()).all(|l| l.trim_start().starts_with('%')), "not all commented out: {out:?}");
+    ctrl(&mut h, egui::Key::Slash);
+    // Every line was a comment: each loses the `%` it got, the comment there was staying one.
+    assert_eq!(text(&mut h), TEXT);
+    for id in ["edit.comment_lines", "edit.uncomment_lines", "edit.toggle_line_comment"] {
+        assert!(h.state().menu_tree().find(&id.into()).is_some(), "{id} is not in the menus");
+    }
+}

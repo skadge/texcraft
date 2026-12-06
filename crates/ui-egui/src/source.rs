@@ -255,6 +255,14 @@ const COMPLETION_ROWS: usize = 8;
 /// Room between the gutter and the text, and above the first line.
 const TEXT_MARGIN: Vec2 = vec2(4.0, 8.0);
 
+/// What [`SourceEditor::comment_lines`] does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LineComment {
+    Out,
+    In,
+    Toggle,
+}
+
 /// The editor's state across frames (one per editor pane).
 pub(crate) struct SourceEditor {
     pub doc: Doc,
@@ -1608,7 +1616,6 @@ impl SourceEditor {
             K::Z if m.command && !m.shift => self.undo(false),
             K::Z if m.command && m.shift => self.undo(true),
             K::Y if m.command => self.undo(true),
-            K::Slash if m.command => self.toggle_comment(),
             _ => {}
         }
         if !keep_x {
@@ -1769,33 +1776,47 @@ impl SourceEditor {
         }
     }
 
-    /// Ctrl+/ comments the selected lines out with `%`, or back in when all are comments.
-    fn toggle_comment(&mut self) {
+    /// Comments the lines of the selection out with `%`, or back in (#87): each line not blank,
+    /// at its indentation. [`LineComment::Toggle`] comments them in when all are comments, else
+    /// out. What it did, for the status line; `None` when it changed nothing.
+    pub fn comment_lines(&mut self, how: LineComment) -> Option<String> {
         let b = &self.doc.buffer;
         let r = self.doc.selection.primary();
         let (first, last) = (b.char_to_line(r.start()), b.char_to_line(r.end().saturating_sub(1).max(r.start())));
-        let lines: Vec<(usize, String)> = (first..=last).map(|l| (l, b.line(l))).collect();
-        let all = lines.iter().filter(|(_, t)| !t.trim().is_empty()).all(|(_, t)| t.trim_start().starts_with('%'));
+        let lines: Vec<(usize, String)> = (first..=last).map(|l| (l, b.line(l))).filter(|(_, t)| !t.trim().is_empty()).collect();
+        let commented = |t: &str| t.trim_start().starts_with('%');
+        let out = match how {
+            LineComment::Out => true,
+            LineComment::In => false,
+            LineComment::Toggle => !lines.iter().all(|(_, t)| commented(t)),
+        };
         let mut changes = Vec::new();
         for (l, text) in &lines {
-            if text.trim().is_empty() {
-                continue;
-            }
             let lead = text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
             let at = b.line_to_char(*l) + lead;
-            if all {
+            if out {
+                changes.push(texcraft_buffer::Change { start: at, end: at, text: "% ".to_owned() });
+            } else if commented(text) {
                 let n = if text.chars().nth(lead + 1) == Some(' ') { 2 } else { 1 };
                 changes.push(texcraft_buffer::Change { start: at, end: at + n, text: String::new() });
-            } else {
-                changes.push(texcraft_buffer::Change { start: at, end: at, text: "% ".to_owned() });
             }
         }
-        let Ok(tx) = Transaction::new(changes) else { return };
+        let count = changes.len();
+        if count == 0 {
+            return None;
+        }
+        let tx = Transaction::new(changes).ok()?;
         let before = self.doc.selection.clone();
         let after = before.map(&tx);
-        if self.doc.buffer.edit(tx, &before, &after, EditKind::Other).is_ok() {
-            self.doc.selection = after;
-        }
+        self.doc.buffer.edit(tx, &before, &after, EditKind::Other).ok()?;
+        self.doc.selection = after;
+        let said = match (out, count) {
+            (true, 1) => tl!("Line commented out."),
+            (true, _) => tl!("{n} lines commented out."),
+            (false, 1) => tl!("Line uncommented."),
+            (false, _) => tl!("{n} lines uncommented."),
+        };
+        Some(said.replace("{n}", &count.to_string()))
     }
 
     /// Keys for the completion list while it is open; true when the list used the key.

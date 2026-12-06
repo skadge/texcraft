@@ -49,6 +49,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.unfold", "Unfold", "Edit", Some("Cmd+Shift+]")),
     ui("edit.fold_all", "Fold All", "Edit", Some("Cmd+Alt+Shift+[")),
     ui("edit.unfold_all", "Unfold All", "Edit", Some("Cmd+Alt+Shift+]")),
+    // `%` before the selected lines, and taken away (#87). Cmd+D adds the next occurrence.
+    ui("edit.comment_lines", "Comment Out Lines", "Edit", None),
+    ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
+    ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
     ui("edit.comment", "Comment", "Edit", Some("Cmd+Alt+M")),
     ui("edit.next_comment", "Next Comment", "Edit", Some("F8")),
     ui("edit.previous_comment", "Previous Comment", "Edit", Some("Shift+F8")),
@@ -332,6 +336,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                 &[C("conflict.open"), C("conflict.next"), C("conflict.previous"), S, C("conflict.keep_all_mine"), C("conflict.take_all_theirs")],
             ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
+            Sub(tn!("Line Comments"), &[C("edit.comment_lines"), C("edit.uncomment_lines"), C("edit.toggle_line_comment")]),
             Rewrite,
             C("edit.ai_edit"),
             S,
