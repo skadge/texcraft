@@ -1,6 +1,6 @@
 # Snippets: the user's own pieces of LaTeX
 
-> **Status:** proposed, for review · **Issues:** #83 (snippets), #85 (a menu of one's own); import
+> **Status:** agreed, being built · **Issues:** #83 (snippets), #85 (a menu of one's own); import
 > touches #86 · **Written:** 2026-12-06
 
 A **snippet** is a piece of LaTeX the user keeps, with a name, and inserts by a menu, a shortcut
@@ -45,9 +45,9 @@ more when its mark stands alone on an indented line of the body.
 ## Using a snippet
 
 1. **Insert › My Snippets** (#85): the snippets marked "In the Insert menu", in the user's order,
-   then a separator, **Manage Snippets…** and **New Snippet from Selection…**. With none marked,
-   the submenu has only the two commands, and says "Your snippets appear here." as a disabled first
-   entry. The submenu is the menu of one's own that #85 asks for.
+   then a separator, **New Snippet from Selection…** and, always last, **Manage Snippets…**. With
+   none marked, the submenu says "Your snippets appear here." as a disabled first entry. The
+   submenu is the menu of one's own that #85 asks for.
 2. **Its shortcut.** Each snippet is a command (`snippet.insert` with its id), bound in the shared
    keymap. The Keyboard Shortcuts dialog lists the snippets under "My Snippets" and finds conflicts
    as it does for every other command. A snippet's shortcut set in the snippet dialog goes through
@@ -117,9 +117,9 @@ its visible label, and a snippet added, deleted or moved is announced.
 
 ## Where snippets are kept
 
-- **Version 1: the user's snippets**, for every project, kept with the preferences on the
+- **The user's snippets**, for every project, kept with the preferences on the
   desktop and in the browser's storage, like shortcuts.
-- **Later: a project's snippets**, in `.texcraft/snippets.json` in the project, so the co-authors of
+- **Not in version 1: a project's snippets**, in `.texcraft/snippets.json` in the project, so the co-authors of
   a paper share its notation. In the list they come first, under the project's name, and a
   snippet can be moved between the two.
 
@@ -159,14 +159,10 @@ user steps through them.
 - Snippets that trigger as one types, without the completion list.
 - Stepping through fields in the formatted view.
 
-## Questions for review
+## Decisions (2026-12-06)
 
-1. **Mark syntax in files:** the `${…}` above, or something no LaTeX can contain (`«selection»`)?
-   `${…}` eases importing; `«…»` needs no escaping rule.
-2. **Abbreviations:** offer snippets in the completion list from version 1, or the menu, the
-   shortcut and the palette only, with abbreviations later?
-3. **Project snippets:** needed in version 1 (shared notation with co-authors), or later?
-4. **Starter snippets:** the two above, or none?
-5. **The menu's name:** "My Snippets" (in Insert), or a top-level menu of its own when it has
-   entries? A submenu keeps the menu bar as it is (#84's lean UI); a top-level menu is one click
-   shorter.
+1. Marks are written `${…}` in files, as above.
+2. Abbreviations offer snippets in the completion list from version 1.
+3. Project snippets are not in version 1.
+4. An empty list starts with the two starter snippets.
+5. The snippets go in **Insert › My Snippets**, whose last entry is always **Manage Snippets…**.
