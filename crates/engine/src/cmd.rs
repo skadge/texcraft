@@ -34,6 +34,7 @@ mod project;
 mod review;
 mod search;
 mod slides;
+mod snippet;
 mod template;
 pub(crate) mod update;
 
@@ -93,6 +94,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(image::specs());
         v.extend(floats::specs());
         v.extend(slides::specs());
+        v.extend(snippet::specs());
         v.extend(build::specs());
         v.extend(template::specs());
         v.extend(language::specs());
