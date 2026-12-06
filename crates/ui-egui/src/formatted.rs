@@ -1043,6 +1043,28 @@ pub(crate) fn show_in_source(app: &mut App) {
     app.editor.focus = true;
 }
 
+/// The Source and Formatted switch: shows `path` formatted (`on`) or as source, the line read in
+/// one view showing in the other (#77): the caret's line when it is in view, else the first line
+/// shown, at the same height in the source.
+pub(crate) fn switch(app: &mut App, path: &ProjectPath, on: bool) {
+    let was = app.editor.formatted.shows(path);
+    if on && !was {
+        if let Some(line) = app.editor.source.reading_line() {
+            app.view.goto = Some((path.clone(), u32::try_from(line + 1).unwrap_or(u32::MAX)));
+        }
+    } else if !on && was {
+        let source = &mut app.editor.source;
+        match app.editor.formatted.anchor.as_ref().filter(|a| &a.path == path) {
+            Some(a) => {
+                let at = source.doc.buffer.byte_to_char(a.line);
+                source.show_line_at(at, a.top);
+            }
+            None => source.reveal = true,
+        }
+    }
+    app.editor.formatted.set(path, on);
+}
+
 fn to_source(app: &mut App, ui: &egui::Ui, path: &ProjectPath, text: &str, byte: usize) {
     app.editor.formatted.set(path, false);
     let at = text.get(..byte).map_or(0, |s| s.chars().count());

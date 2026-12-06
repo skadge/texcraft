@@ -288,6 +288,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             crate::find_bar::show(app, ui);
         }
+        // The toolbar's switch counts this frame: the view switched to draws it, and takes what
+        // the switch asked of it (where to show).
+        let formatted = current.as_ref().is_some_and(|p| app.editor.formatted.shows(p));
         match current {
             // The file in conflict, passage by passage, whatever the editor's mode.
             Some(path) if in_view => crate::conflicts::show(app, ui, &path),
@@ -865,7 +868,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < groups_width(&t, WITH_SUGGEST_LABEL);
         let mode_icons = mode_compact.then_some(&["code", "type"][..]);
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
-            app.editor.formatted.set(path, choice == 1);
+            crate::formatted::switch(app, path, choice == 1);
             if choice == 0 {
                 app.editor.focus = true;
             }
