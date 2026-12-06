@@ -116,7 +116,7 @@ impl State {
             Write::Put(name, text) => {
                 let file = folder(dir).join(name);
                 std::fs::create_dir_all(folder(dir)).map_err(|e| format!("creating {}: {e}", folder(dir).display()))?;
-                std::fs::write(&file, text).map_err(|e| format!("writing {}: {e}", file.display()))?;
+                craft_atomic::atomic_write(&file, text.as_bytes()).map_err(|e| format!("writing {}: {e}", file.display()))?;
             }
             Write::Remove(name) => {
                 let file = folder(dir).join(name);

@@ -9154,6 +9154,7 @@ name = "texcraft"
 version = "0.33.0"
 dependencies = [
  "chrono",
+ "craft-atomic",
  "craft-control",
  "craft-dialogs",
  "craft-menu",
@@ -9189,6 +9190,7 @@ dependencies = [
 name = "texcraft-cli"
 version = "0.33.0"
 dependencies = [
+ "craft-atomic",
  "dirs 6.0.0",
  "serde_json",
  "texcraft-engine",
@@ -9220,6 +9222,7 @@ dependencies = [
  "chrono",
  "craft-ai",
  "craft-ai-core",
+ "craft-atomic",
  "craft-proof",
  "craft-suite-account",
  "craft-update",
@@ -9286,6 +9289,7 @@ name = "texcraft-history"
 version = "0.33.0"
 dependencies = [
  "chrono",
+ "craft-atomic",
  "gix",
  "gix-hash",
 ]
@@ -9325,6 +9329,7 @@ dependencies = [
 name = "texcraft-project"
 version = "0.33.0"
 dependencies = [
+ "craft-atomic",
  "serde",
  "thiserror 2.0.21",
 ]
