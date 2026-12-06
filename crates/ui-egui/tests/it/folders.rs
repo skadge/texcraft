@@ -146,3 +146,23 @@ fn the_files_header_collapses_and_expands_every_folder() -> Result<(), String> {
     assert!(shown(&h, "a.png") && shown(&h, "b.png") && shown(&h, "c.png"), "a folder stayed folded");
     Ok(())
 }
+
+/// A folder's menu deletes it with its files, after asking (#82).
+#[test]
+fn a_folder_is_deleted_from_its_menu_after_asking() -> Result<(), String> {
+    let mut h = harness(&["figures/a.png", "figures/plots/b.png", "plot.png"])?;
+    h.get_by_role_and_label(Role::TreeItem, "figures").focus();
+    h.run_steps(10);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run_steps(10);
+    h.get_by_label("Delete Folder…").click();
+    h.run_steps(10);
+    assert!(has(&mut h, "figures/a.png"), "deleted before asking");
+    assert!(h.query_by_label_contains("2 files").is_some(), "the dialog does not say how many files go");
+    h.get_by_role_and_label(Role::Button, "Delete").click();
+    h.run_steps(10);
+    assert!(!has(&mut h, "figures/a.png") && !has(&mut h, "figures/plots/b.png"), "the folder's files stayed");
+    assert!(has(&mut h, "plot.png"), "a file outside the folder went too");
+    assert!(h.query_by_role_and_label(Role::TreeItem, "figures").is_none(), "the folder is still in the tree");
+    Ok(())
+}

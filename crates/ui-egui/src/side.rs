@@ -275,6 +275,7 @@ enum Action {
     Delete(ProjectPath),
     /// A folder, and whether it is open.
     Toggle(String, bool),
+    DeleteFolder(String),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
@@ -332,6 +333,36 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         Some(Action::InsertImage(p)) => crate::editor::insert_image(app, &p, None),
         Some(Action::SetMain(p)) => {
             app.run("file.set_main", json!({"path": p.as_str()}));
+        }
+        Some(Action::DeleteFolder(dir)) => {
+            let inside = format!("{dir}/");
+            let project = app.session.project();
+            let files = project.paths().filter(|p| p.as_str().starts_with(&inside)).count();
+            let main = project.main().is_some_and(|m| m.as_str().starts_with(&inside));
+            let name = dir.rsplit('/').next().unwrap_or(&dir);
+            let mut message = match files {
+                0 => tl!("The empty folder is removed.").to_owned(),
+                n => crate::i18n::trn(
+                    n,
+                    "The folder and the file in it are removed from the project.",
+                    "The folder and the {n} files in it are removed from the project.",
+                ),
+            };
+            if main {
+                message.push(' ');
+                message.push_str(tl!("The main document is one of them."));
+            }
+            if files > 0 {
+                message.push(' ');
+                message.push_str(tl!("This cannot be undone."));
+            }
+            app.view.dialog = Some(Dialog::Confirm(Confirm {
+                title: tl!("Delete {folder}?").replace("{folder}", name),
+                message,
+                action: tl!("Delete"),
+                command: "file.delete_folder",
+                params: json!({"path": dir}),
+            }));
         }
         Some(Action::Toggle(dir, open)) => {
             app.view.folders.insert(dir, !open);
@@ -414,6 +445,10 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             }
             if crate::top_bar::item(ui, &t, Some("folder-plus"), tl!("New Folder…"), None, Ok(())) {
                 *action = Some(Action::NewIn("file.new_folder", path.clone()));
+            }
+            ui.separator();
+            if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete Folder…"), None, Ok(())) {
+                *action = Some(Action::DeleteFolder(path.clone()));
             }
         });
         if open {
