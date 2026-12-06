@@ -47,6 +47,7 @@ mod import;
 mod insert;
 mod keyboard_paths;
 mod languages;
+mod line_comments;
 mod link;
 mod log_copy;
 mod menu_bar;

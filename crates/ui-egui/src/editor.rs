@@ -568,6 +568,18 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
             app.editor.focus = true;
             return true;
         }
+        "edit.comment_lines" | "edit.uncomment_lines" | "edit.toggle_line_comment" => {
+            let how = match id {
+                "edit.comment_lines" => crate::source::LineComment::Out,
+                "edit.uncomment_lines" => crate::source::LineComment::In,
+                _ => crate::source::LineComment::Toggle,
+            };
+            let none = if how == crate::source::LineComment::Out { tl!("No line to comment out.") } else { tl!("No commented line to uncomment.") };
+            let said = source.comment_lines(how).unwrap_or_else(|| none.to_owned());
+            app.view.status = Some((said, false));
+            app.editor.focus = true;
+            return true;
+        }
         "edit.select_all" => {
             let len = source.doc.buffer.len_chars();
             source.select(0, len);
