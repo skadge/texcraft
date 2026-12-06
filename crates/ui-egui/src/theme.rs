@@ -249,11 +249,11 @@ impl Tokens {
         }
     }
 
-    /// The theme matching the system's, light when it is unknown.
-    pub fn system(ctx: &egui::Context) -> Self {
-        match ctx.system_theme() {
-            Some(egui::Theme::Dark) => Self::dark(),
-            _ => Self::light(),
+    /// The scheme of the system's theme, `system` (light when it is unknown).
+    pub fn system_scheme(system: Option<egui::Theme>) -> Scheme {
+        match system {
+            Some(egui::Theme::Dark) => Scheme::Dark,
+            _ => Scheme::Light,
         }
     }
 

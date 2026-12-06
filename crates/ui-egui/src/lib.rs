@@ -233,6 +233,9 @@ pub(crate) struct View {
     pub rail_active: Option<egui::Id>,
 }
 
+/// The desktop's light or dark preference, asked with the frame's context.
+pub type SystemTheme = Box<dyn Fn(&egui::Context) -> Option<egui::Theme>>;
+
 pub struct App {
     session: Session,
     tokens: Tokens,
@@ -248,6 +251,9 @@ pub struct App {
     /// The desktop's accent colour, as the shell reads it (none in the browser, or where the
     /// desktop shares none).
     desktop_accent: Option<egui::Color32>,
+    /// The desktop's light or dark preference, from the shell (craft-platform's appearance
+    /// service, which follows the desktop's settings as they change); egui's own guess without it.
+    system_theme: Option<SystemTheme>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -432,6 +438,7 @@ impl App {
             pdf: pdf_view::PdfView::default(),
             applied: None,
             desktop_accent: None,
+            system_theme: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -498,6 +505,18 @@ impl App {
             self.rebuild_tokens();
             self.ctx.request_repaint();
         }
+    }
+
+    /// Where the desktop's light or dark preference comes from, given by the shell: asked each
+    /// frame, `None` while it does not know.
+    pub fn set_system_theme(&mut self, theme: SystemTheme) {
+        self.system_theme = Some(theme);
+        self.ctx.request_repaint();
+    }
+
+    /// The desktop's light or dark preference: the shell's service, else egui's.
+    fn system_theme(&self, ctx: &egui::Context) -> Option<egui::Theme> {
+        self.system_theme.as_ref().and_then(|f| f(ctx)).or_else(|| ctx.system_theme())
     }
 
     /// The desktop's accent colour, as the shell last gave it.
@@ -851,7 +870,7 @@ impl App {
         self.prefs.theme = theme;
         self.prefs_changed = true;
         let scheme = match theme {
-            prefs::ThemePref::System => Tokens::system(ctx).scheme,
+            prefs::ThemePref::System => Tokens::system_scheme(self.system_theme(ctx)),
             prefs::ThemePref::Light => Scheme::Light,
             prefs::ThemePref::Dark => Scheme::Dark,
         };
@@ -1089,7 +1108,7 @@ impl App {
         }
         // Following the system: its theme may be known only after the first frames (the
         // browser), or change while the app runs.
-        if self.prefs.theme == prefs::ThemePref::System && Tokens::system(ctx).scheme != self.tokens.scheme {
+        if self.prefs.theme == prefs::ThemePref::System && Tokens::system_scheme(self.system_theme(ctx)) != self.tokens.scheme {
             let changed = self.prefs_changed;
             self.set_theme(ctx, prefs::ThemePref::System);
             self.prefs_changed = changed;
