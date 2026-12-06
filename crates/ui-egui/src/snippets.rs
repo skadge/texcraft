@@ -377,7 +377,7 @@ fn body(ui: &mut Ui, t: &Tokens, form: &mut Form, list: &[Snippet], shortcuts: &
     );
     ui.add_space(2.0 * t.unit);
     let focus = std::mem::take(&mut form.focus);
-    ui.horizontal_top(|ui| {
+    let row = ui.horizontal_top(|ui| {
         // The list, in the menu's order.
         ui.vertical(|ui| {
             ui.set_width(220.0);
@@ -437,7 +437,10 @@ fn body(ui: &mut Ui, t: &Tokens, form: &mut Form, list: &[Snippet], shortcuts: &
                 }
             });
         });
-        ui.separator();
+        // The line between the columns is drawn once they are laid out, as tall as they are: a
+        // separator here takes the height left, which grew the dialog every frame (#92).
+        let line = ui.cursor().left() + t.unit;
+        ui.add_space(2.0 * t.unit);
         // The snippet shown.
         ui.vertical(|ui| {
             let Some(id) = form.selected.clone() else {
@@ -524,7 +527,9 @@ fn body(ui: &mut Ui, t: &Tokens, form: &mut Form, list: &[Snippet], shortcuts: &
                 }
             });
         });
+        line
     });
+    ui.painter().vline(row.inner, row.response.rect.y_range(), egui::Stroke::new(1.0, t.separator));
     // What changed, said through a live region; Undo after a delete.
     ui.add_space(t.unit);
     ui.horizontal(|ui| {
