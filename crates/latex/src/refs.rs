@@ -92,7 +92,7 @@ pub fn author_year(e: &Entry) -> String {
 }
 
 /// The family name of a BibTeX name ("Lemaignan, Séverin" or "Séverin Lemaignan"), braces gone.
-fn family(name: &str) -> String {
+pub(crate) fn family(name: &str) -> String {
     let name = name.trim();
     if let Some(whole) = name.strip_prefix('{').and_then(|n| n.strip_suffix('}')) {
         return whole.trim().to_owned();

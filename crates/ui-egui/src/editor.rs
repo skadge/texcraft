@@ -309,7 +309,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     crate::figure_view::svg_bar(app, ui, &path);
                 }
                 let area = ui.available_rect_before_wrap();
-                if formatted {
+                if app.bib.shows(&path) && crate::bib_view::available(&path) {
+                    crate::bib_view::show(app, ui, &path);
+                } else if formatted {
                     crate::formatted::show(app, ui, &path);
                 } else {
                     source(app, ui, &path);
@@ -864,10 +866,13 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(t.unit * 2.0);
         let path = app.session.current().cloned();
-        let can = path.as_ref().is_some_and(crate::formatted::available);
-        let on = path.as_ref().is_some_and(|p| app.editor.formatted.shows(p));
+        // A .bib file's other view is its table (#98).
+        let bib = path.as_ref().is_some_and(crate::bib_view::available);
+        let can = bib || path.as_ref().is_some_and(crate::formatted::available);
+        let on = path.as_ref().is_some_and(|p| if bib { app.bib.shows(p) } else { app.editor.formatted.shows(p) });
         let only_tex = tl!("Only LaTeX files (.tex) have a formatted view.");
-        let options = [(tl!("Source"), None), (tl!("Formatted"), if can { None } else { Some(only_tex) })];
+        let other = if bib { tl!("Tabular") } else { tl!("Formatted") };
+        let options = [(tl!("Source"), None), (other, if can { None } else { Some(only_tex) })];
         // What the right end needs: Find and the More menu, and the margin after them.
         let right_end = 2.0 * (t.toolbar_height - 2.0 * t.unit + 2.0) + 3.0 * t.unit;
         // What the labels give way to: the first groups keep the mode switch's labels, and the
@@ -878,12 +883,20 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < groups_width(&t, WITH_MODE_LABELS);
         let mode_width = widgets::segmented_width(ui, &t, &labels, mode_compact);
         let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < groups_width(&t, WITH_SUGGEST_LABEL);
-        let mode_icons = mode_compact.then_some(&["code", "type"][..]);
+        let mode_icons = mode_compact.then_some(if bib { &["code", "table"][..] } else { &["code", "type"][..] });
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
-            crate::formatted::switch(app, path, choice == 1);
+            if bib {
+                crate::bib_view::switch(app, path, choice == 1);
+            } else {
+                crate::formatted::switch(app, path, choice == 1);
+            }
             if choice == 0 {
                 app.editor.focus = true;
             }
+        }
+        // The table has its own search and nothing to format.
+        if bib && on {
+            return;
         }
         if !on {
             ui.add_space(t.unit);
