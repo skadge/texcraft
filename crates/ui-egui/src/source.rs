@@ -481,6 +481,29 @@ impl SourceEditor {
         }
     }
 
+    /// The line the reader is on, as last drawn: the caret's when it is in view, else the first
+    /// shown. `None` before the editor was first drawn.
+    pub fn reading_line(&self) -> Option<usize> {
+        if self.layout.tops.is_empty() {
+            return None;
+        }
+        let (first, count) = self.view;
+        let caret = self.doc.buffer.char_to_line(self.caret().min(self.doc.buffer.len_chars()));
+        Some(if (first..first + count).contains(&caret) { caret } else { first })
+    }
+
+    /// Next frame, shows the line holding char `at` `below` points under the view's top (where
+    /// another view showed it), the caret staying where it is.
+    pub fn show_line_at(&mut self, at: usize, below: f32) {
+        if let Some((old, _)) = self.anchor.take() {
+            self.doc.buffer.remove_mark(old);
+        }
+        let at = self.doc.buffer.line_to_char(self.doc.buffer.char_to_line(at.min(self.doc.buffer.len_chars())));
+        let mark = self.doc.buffer.add_mark(at, Bias::Right);
+        self.anchor = Some((mark, -below.max(0.0)));
+        self.reveal = false;
+    }
+
     pub fn set_doc(&mut self, doc: Doc) {
         self.anchor = None;
         self.doc = doc;
@@ -927,7 +950,9 @@ impl SourceEditor {
             let at = self.doc.buffer.mark(mark);
             self.doc.buffer.remove_mark(mark);
             if let Some(at) = at {
-                self.lay_out(ui, t, self.layout.width);
+                // Not drawn yet at any width (shown formatted until now): the width it will have.
+                let width = if self.layout.width > 0.0 { self.layout.width } else { (ui.available_width() - gutter - margin.x - 24.0).max(40.0) };
+                self.lay_out(ui, t, width);
                 let line = self.doc.buffer.char_to_line(at);
                 let top = self.layout.tops.get(line).copied().unwrap_or(0.0) + margin.y;
                 scroll = scroll.vertical_scroll_offset((top + into).max(0.0));
