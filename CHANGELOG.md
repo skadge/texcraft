@@ -5,6 +5,40 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.34.2 (2026-12-06)
+
+Fixes and tidying from a first round of use of 0.34.
+
+### Editing
+
+- In the formatted view, a right-click opens the text's menu again: it opened and closed at once
+  (GitHub #91). The menu also has Bold and Italic now, and on a grammar problem its message,
+  its replacements, Ignore and Turn Off This Rule, as the source's menu has.
+- Manage Snippets no longer grows taller and taller once open until nothing can be seen
+  (GitHub #92).
+
+### Panels
+
+- The symbol palette has its own Close (×) in its title row (GitHub #93).
+- The Review panel has a "Show comments beside the text" switch: once hidden, the comments in
+  the margin could only come back from All Commands (GitHub #94).
+- The outline folds or unfolds every section with one button, as the file list does, instead of
+  a menu with two entries (GitHub #95).
+- The History panel no longer has an Unlink… button. Unlink from the Repository… stays in All
+  Commands, and its question now says what it does: the project's git remote is removed, as
+  `git remote remove` does, and neither the project nor the repository changes (GitHub #96).
+
+### Settings
+
+- Settings › Editor is grouped under Typing, Spelling and Grammar, the font sample sits under
+  the font size it shows, and the kinds of grammar rules no longer each repeat the same
+  explanation (GitHub #97).
+
+### Known limits
+
+- These changes were tested in the test suite, not yet by hand on every system; the macOS
+  title bar layout from 0.34.1 is still untried on a Mac.
+
 ## 0.34.1 (2026-12-06)
 
 (0.34.0 was not released: its Windows and macOS builds failed. This is that release, with them
