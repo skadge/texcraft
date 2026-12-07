@@ -3,8 +3,10 @@
 //! search, and the selected one's details beside it, with where the project cites it. The keys the
 //! project cites that no `.bib` file has end the table.
 //!
-//! It reads only (`bib.entries`): editing comes once retex-bib gives the entries' byte ranges
-//! (retex #75). Show in Source goes to an entry's text, where it is edited.
+//! The details are a form: the type, the key (renamed with its citations) and the fields, each as
+//! written, a change written when its box loses the keyboard; New Reference, Duplicate, Delete and
+//! pasted BibTeX text add and remove references. Every change is a `bib.*` command, one edit of the
+//! file that Undo takes back.
 
 use std::collections::HashSet;
 
@@ -71,6 +73,39 @@ pub(crate) struct State {
     details: bool,
     /// `bib.entries` for (file, revision, query).
     cache: Option<(ProjectPath, u64, String, Value)>,
+    /// What is typed in the box that has the keyboard, until it is written.
+    draft: Option<Draft>,
+    /// The box to give the keyboard next frame.
+    focus_box: Option<egui::Id>,
+    /// The name typed in Add a Field.
+    new_field: String,
+}
+
+/// What a box of the form edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Target {
+    Key,
+    Field(String),
+    /// An author or editor list, one name per line.
+    Names(String),
+}
+
+/// A box's text while it has the keyboard.
+#[derive(Clone, Debug)]
+struct Draft {
+    id: egui::Id,
+    key: String,
+    line: u64,
+    target: Target,
+    original: String,
+    text: String,
+    /// Drawn this frame; a draft whose box went (another reference chosen) is written.
+    seen: bool,
+}
+
+/// The id of a box of the form.
+fn box_id(key: &str, line: u64, target: &Target) -> egui::Id {
+    egui::Id::unique(("texcraft-bib-box", key, line, format!("{target:?}")))
 }
 
 impl State {
@@ -99,7 +134,6 @@ struct Row {
     key: String,
     kind: String,
     line: u64,
-    author: String,
     authors: String,
     title: String,
     year: String,
@@ -107,6 +141,26 @@ struct Row {
     places: Vec<(String, u64)>,
     /// What is wrong with it, as the row's name says it; drawn as a warning.
     problems: Vec<String>,
+    /// Its fields, as written.
+    fields: Vec<FieldRow>,
+    /// The fields its type needs, each a list of alternatives.
+    required: Vec<Vec<String>>,
+    /// Its type's other usual fields.
+    optional: Vec<String>,
+    /// It can be read to its end, so edited.
+    editable: bool,
+}
+
+struct FieldRow {
+    name: String,
+    value: String,
+    read: String,
+}
+
+impl Row {
+    fn field(&self, name: &str) -> Option<&FieldRow> {
+        self.fields.iter().rev().find(|f| f.name.eq_ignore_ascii_case(name))
+    }
 }
 
 fn rows(v: &Value) -> Vec<Row> {
@@ -119,15 +173,36 @@ fn rows(v: &Value) -> Vec<Row> {
             key: r["key"].as_str().unwrap_or_default().to_owned(),
             kind: r["type"].as_str().unwrap_or_default().to_owned(),
             line: r["line"].as_u64().unwrap_or(1),
-            author: s(r, "author"),
             authors: s(r, "authors"),
             title: s(r, "title"),
             year: s(r, "year"),
             cited: r["cited"].as_u64().unwrap_or(0),
             places: places(&r["places"]),
             problems: problems(r),
+            fields: r["fields"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|f| FieldRow {
+                    name: f["name"].as_str().unwrap_or_default().to_owned(),
+                    value: f["value"].as_str().unwrap_or_default().to_owned(),
+                    read: f["read"].as_str().unwrap_or_default().to_owned(),
+                })
+                .collect(),
+            required: r["required"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|alts| alts.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect())
+                .collect(),
+            optional: strings(&r["optional"]),
+            editable: r["error"].is_null(),
         })
         .collect()
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
 /// A reference's problems, in words.
@@ -214,8 +289,24 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, path: &ProjectPath) {
         app.bib.selected = None;
         app.bib.details = false;
     }
-    let mut act = None;
-    search_row(app, ui, &t, &v, &list);
+    let mut act = Vec::new();
+    if let Some(d) = &mut app.bib.draft {
+        d.seen = false;
+    }
+    // BibTeX text pasted while no box has the keyboard adds its entries.
+    if !ui.ctx().egui_wants_keyboard_input() {
+        let pasted = ui.input_mut(|i| {
+            let at = i.events.iter().position(|e| matches!(e, egui::Event::Paste(s) if s.contains('@')))?;
+            match i.events.remove(at) {
+                egui::Event::Paste(text) => Some(text),
+                _ => None,
+            }
+        });
+        if let Some(text) = pasted {
+            act.push(Act::Paste(text));
+        }
+    }
+    search_row(app, ui, &t, &v, &list, &mut act);
     widgets::hairline(ui, &t);
     let wide = ui.available_width() >= SIDE_BY_SIDE;
     let selected = app.bib.selected.clone().and_then(|(k, l)| list.iter().position(|r| r.key == k && r.line == l));
@@ -246,7 +337,22 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, path: &ProjectPath) {
         let width = ui.available_width();
         table(app, ui, &t, &list, &missing, width, &mut act);
     }
-    apply(app, path, act);
+    // The box being edited went (another reference chosen, the details closed): its text is kept.
+    if app.bib.draft.as_ref().is_some_and(|d| !d.seen)
+        && let Some(d) = app.bib.draft.take()
+    {
+        commit(d, &mut act);
+    }
+    for a in act {
+        apply(app, path, a);
+    }
+}
+
+/// Writes a draft that changed.
+fn commit(d: Draft, act: &mut Vec<Act>) {
+    if d.text != d.original {
+        act.push(Act::Commit(d));
+    }
 }
 
 /// What the view was asked to do this frame.
@@ -257,22 +363,123 @@ enum Act {
     ToSource(u64),
     Back,
     Copy(String),
+    /// A box's text, written.
+    Commit(Draft),
+    SetType(String, u64, String),
+    AddField(String, u64, String),
+    RemoveField(String, u64, String),
+    New(String),
+    Duplicate(String, u64),
+    Delete(String, u64),
+    Paste(String),
 }
 
-fn apply(app: &mut App, path: &ProjectPath, act: Option<Act>) {
+/// Runs a `bib.*` command on the file; its result, or `None` with its error on the status line.
+fn run(app: &mut App, path: &ProjectPath, id: &str, mut params: Value) -> Option<Value> {
+    params["path"] = json!(path.as_str());
+    app.run(id, params)
+}
+
+/// Selects a reference a command added or renamed (`{key, line}`), its details shown.
+fn select_result(app: &mut App, v: &Value) -> Option<(String, u64)> {
+    let key = v["key"].as_str()?.to_owned();
+    let line = v["line"].as_u64()?;
+    app.bib.selected = Some((key.clone(), line));
+    app.bib.details = true;
+    Some((key, line))
+}
+
+fn say(app: &mut App, text: String) {
+    app.view.status = Some((text, false));
+}
+
+fn apply(app: &mut App, path: &ProjectPath, act: Act) {
     match act {
-        Some(Act::Select(key, line)) => {
+        Act::Commit(d) => {
+            let value = match &d.target {
+                Target::Names(_) => texcraft_latex::bib::join_names(&d.text),
+                _ => d.text.clone(),
+            };
+            match &d.target {
+                Target::Key => {
+                    let to = value.trim().to_owned();
+                    if let Some(v) = run(app, path, "bib.rename", json!({"key": d.key, "line": d.line, "to": to})) {
+                        let n = v["citations"].as_u64().unwrap_or(0) as usize;
+                        select_result(app, &v);
+                        let words = crate::i18n::trn(n, "Renamed to {key}, with {n} citation.", "Renamed to {key}, with {n} citations.");
+                        say(app, words.replace("{key}", &to));
+                    }
+                }
+                Target::Field(name) | Target::Names(name) => {
+                    run(app, path, "bib.set_field", json!({"key": d.key, "line": d.line, "field": name, "value": value}));
+                }
+            }
+        }
+        Act::SetType(key, line, ty) => {
+            run(app, path, "bib.set_type", json!({"key": key, "line": line, "type": ty}));
+        }
+        Act::AddField(key, line, name) => {
+            let name = name.trim().to_lowercase();
+            if run(app, path, "bib.set_field", json!({"key": key, "line": line, "field": name, "value": ""})).is_some() {
+                let target = if matches!(name.as_str(), "author" | "editor") { Target::Names(name) } else { Target::Field(name) };
+                app.bib.focus_box = Some(box_id(&key, line, &target));
+                app.bib.new_field.clear();
+            }
+        }
+        Act::RemoveField(key, line, name) => {
+            if run(app, path, "bib.set_field", json!({"key": key, "line": line, "field": name, "value": null})).is_some() {
+                say(app, tl!("Removed the field {name}.").replace("{name}", &name));
+            }
+        }
+        Act::New(ty) => {
+            let after = app.bib.selected.clone().map(|(k, l)| json!({"key": k, "line": l}));
+            if let Some(v) = run(app, path, "bib.add", json!({"type": ty, "after": after}))
+                && let Some((key, line)) = select_result(app, &v)
+            {
+                app.bib.focus_box = Some(box_id(&key, line, &Target::Key));
+                say(app, tl!("Added {key}: give it its key and fields.").replace("{key}", &key));
+            }
+        }
+        Act::Duplicate(key, line) => {
+            if let Some(v) = run(app, path, "bib.duplicate", json!({"key": key, "line": line}))
+                && let Some((new, line)) = select_result(app, &v)
+            {
+                app.bib.focus_box = Some(box_id(&new, line, &Target::Key));
+                say(app, tl!("Duplicated as {key}.").replace("{key}", &new));
+            }
+        }
+        Act::Delete(key, line) => {
+            if run(app, path, "bib.remove", json!({"key": key, "line": line})).is_some() {
+                app.bib.selected = None;
+                app.bib.details = false;
+                say(app, tl!("Deleted {key}. Undo brings it back.").replace("{key}", &key));
+            }
+        }
+        Act::Paste(text) => {
+            let after = app.bib.selected.clone().map(|(k, l)| json!({"key": k, "line": l}));
+            if let Some(v) = run(app, path, "bib.paste", json!({"text": text, "after": after})) {
+                let added = v["added"].as_array().cloned().unwrap_or_default();
+                if let Some(first) = added.first()
+                    && select_result(app, first).is_some()
+                {
+                    app.bib.details = false;
+                    app.bib.focus = app.bib.selected.clone();
+                }
+                say(app, crate::i18n::trn(added.len(), "Added {n} reference.", "Added {n} references."));
+            }
+        }
+        Act::Select(key, line) => {
             app.bib.selected = Some((key, line));
             app.bib.details = true;
         }
-        Some(Act::Sort(c)) => {
+        Act::Sort(c) => {
             app.bib.sort = match app.bib.sort {
                 Some((s, true)) if s == c => Some((c, false)),
                 Some((s, false)) if s == c => None,
                 _ => Some((c, true)),
             };
         }
-        Some(Act::Open(file, line)) => {
+        Act::Open(file, line) => {
             if let Ok(p) = ProjectPath::new(&file)
                 && app.run("file.open", json!({"path": file})).is_some()
             {
@@ -280,26 +487,38 @@ fn apply(app: &mut App, path: &ProjectPath, act: Option<Act>) {
                 app.editor.focus = true;
             }
         }
-        Some(Act::ToSource(line)) => {
+        Act::ToSource(line) => {
             switch(app, path, false);
             app.view.goto = Some((path.clone(), u32::try_from(line).unwrap_or(1)));
         }
-        Some(Act::Back) => {
+        Act::Back => {
             app.bib.details = false;
             app.bib.focus = app.bib.selected.clone();
         }
-        Some(Act::Copy(key)) => {
+        Act::Copy(key) => {
             app.ctx.copy_text(format!("\\cite{{{key}}}"));
             app.view.status = Some((tl!("Copied \\cite{{key}}.").replace("{key}", &key), false));
         }
-        None => {}
     }
 }
 
 /// The search field, and what the file holds in words.
-fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row]) {
+fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row], act: &mut Vec<Act>) {
+    let biblatex = v["dialect"] == "biblatex";
     ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height + t.unit), Layout::left_to_right(Align::Center), |ui| {
         ui.add_space(2.0 * t.unit);
+        let r = widgets::framed_button(ui, t, Some("plus"), tl!("New Reference"), tl!("New Reference"), true);
+        widgets::keyboard_menu(ui, &r);
+        egui::Popup::menu(&r).show(|ui| {
+            ui.set_min_width(180.0);
+            for ty in new_types(biblatex) {
+                if ui.button(kind_name(ty)).clicked() {
+                    act.push(Act::New((*ty).to_owned()));
+                    ui.close();
+                }
+            }
+        });
+        ui.add_space(t.unit);
         let field = egui::TextEdit::singleline(&mut app.bib.query).id(egui::Id::unique("texcraft-bib-search")).hint_text(tl!("Search references"));
         let r = ui.add(field.desired_width(260.0));
         let _ = r.accessible_name(tl!("Search references"));
@@ -322,6 +541,15 @@ fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row]) {
             ui.add_space(3.0 * t.unit);
         });
     });
+}
+
+/// The types New Reference offers; the form's type picker has them all.
+fn new_types(biblatex: bool) -> &'static [&'static str] {
+    if biblatex {
+        &["article", "book", "inproceedings", "incollection", "thesis", "report", "online", "misc"]
+    } else {
+        &["article", "book", "inproceedings", "incollection", "phdthesis", "mastersthesis", "techreport", "misc"]
+    }
 }
 
 /// The columns that fit `width`, least needed left out first (Type, then Cited, Authors and Year):
@@ -365,7 +593,7 @@ fn cell_text(ui: &Ui, text: &str, font: egui::FontId, color: egui::Color32, w: f
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
-fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(String, Vec<(String, u64)>)], width: f32, act: &mut Option<Act>) {
+fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(String, Vec<(String, u64)>)], width: f32, act: &mut Vec<Act>) {
     // The header: each column's name sorts by it.
     let (header, _) = ui.allocate_exact_size(vec2(width, t.row_height + t.unit), Sense::hover());
     for (c, x, w) in cells(header.left(), width) {
@@ -396,14 +624,14 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
         }
         widgets::focus_ring(ui, t, &r, rect, t.corner());
         if r.clicked() {
-            *act = Some(Act::Sort(c));
+            act.push(Act::Sort(c));
         }
     }
     ui.painter().hline(header.x_range(), header.bottom(), egui::Stroke::new(1.0, t.separator));
     if list.is_empty() && missing.is_empty() {
         ui.add_space(4.0 * t.unit);
         if app.bib.query.trim().is_empty() {
-            widgets::panel_empty(ui, t, tl!("No references"), Some(tl!("This file has no entries yet. Write one in Source.")));
+            widgets::panel_empty(ui, t, tl!("No references"), Some(tl!("Add one with New Reference, or paste BibTeX text (Ctrl+V).")));
         } else {
             widgets::panel_empty(ui, t, tl!("No reference matches"), None);
         }
@@ -462,7 +690,7 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
             }
             widgets::focus_ring(ui, t, &r, rect.shrink(1.0), 0.0);
             if r.clicked() {
-                *act = Some(Act::Select(row.key.clone(), row.line));
+                act.push(Act::Select(row.key.clone(), row.line));
                 app.bib.details = false;
             }
             // Up and Down move through the rows; Enter opens its details.
@@ -484,10 +712,10 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
                 if let Some(j) = to {
                     let next = &list[j];
                     app.bib.focus = Some((next.key.clone(), next.line));
-                    *act = Some(Act::Select(next.key.clone(), next.line));
+                    act.push(Act::Select(next.key.clone(), next.line));
                     app.bib.details = false;
                 } else if enter {
-                    *act = Some(Act::Select(row.key.clone(), row.line));
+                    act.push(Act::Select(row.key.clone(), row.line));
                 }
             }
         }
@@ -514,47 +742,190 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
             if r.clicked()
                 && let Some((p, l)) = first
             {
-                *act = Some(Act::Open(p, l));
+                act.push(Act::Open(p, l));
             }
         }
     });
 }
 
-fn details(app: &mut App, ui: &mut Ui, t: &Tokens, _path: &ProjectPath, row: &Row, narrow: bool, act: &mut Option<Act>) {
+/// A box of the form holding `current`. While it has the keyboard what is typed is a draft, written
+/// when it loses the keyboard (Enter, Tab, a click elsewhere); Escape drops it.
+fn edit_box(
+    app: &mut App,
+    ui: &mut Ui,
+    t: &Tokens,
+    row: &Row,
+    (target, current, label): (Target, &str, egui::Id),
+    act: &mut Vec<Act>,
+) -> egui::Response {
+    let id = box_id(&row.key, row.line, &target);
+    let mut text = match &app.bib.draft {
+        Some(d) if d.id == id => d.text.clone(),
+        _ => current.to_owned(),
+    };
+    let lines = match &target {
+        Target::Names(_) => text.lines().count().clamp(1, 8),
+        Target::Field(name) if matches!(name.to_lowercase().as_str(), "abstract" | "note" | "annote" | "annotation" | "addendum") => 4,
+        Target::Field(name) if matches!(name.to_lowercase().as_str(), "title" | "booktitle" | "subtitle") => 2,
+        _ => 1,
+    };
+    let font = if target == Target::Key { t.code_font() } else { t.body() };
+    let edit = if lines > 1 || matches!(target, Target::Names(_)) {
+        egui::TextEdit::multiline(&mut text).desired_rows(lines)
+    } else {
+        egui::TextEdit::singleline(&mut text)
+    };
+    let r = ui.add(edit.id(id).font(font).desired_width(f32::INFINITY).interactive(row.editable)).labelled_by(label);
+    if app.bib.focus_box == Some(id) {
+        app.bib.focus_box = None;
+        r.request_focus();
+        r.scroll_to_me(None);
+    }
+    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    if r.has_focus() && !escape {
+        match &mut app.bib.draft {
+            Some(d) if d.id == id => {
+                d.text = text;
+                d.seen = true;
+            }
+            other => {
+                if let Some(d) = other.take() {
+                    commit(d, act);
+                }
+                *other = Some(Draft { id, key: row.key.clone(), line: row.line, target, original: current.to_owned(), text, seen: true });
+            }
+        }
+    } else if let Some(d) = app.bib.draft.take_if(|d| d.id == id)
+        && !escape
+    {
+        commit(d, act);
+    }
+    r
+}
+
+/// The field names shown, in order: those its type needs (present, or the first of the alternatives,
+/// missing), then its others as in the file.
+fn shown_fields(row: &Row) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = Vec::new();
+    for alts in &row.required {
+        let present: Vec<&String> = alts.iter().filter(|a| row.field(a).is_some()).collect();
+        if present.is_empty() {
+            if let Some(first) = alts.first() {
+                out.push((first.clone(), true));
+            }
+        } else {
+            out.extend(present.into_iter().map(|p| (p.clone(), true)));
+        }
+    }
+    for f in &row.fields {
+        if !out.iter().any(|(n, _)| n.eq_ignore_ascii_case(&f.name)) {
+            out.push((f.name.clone(), false));
+        }
+    }
+    out
+}
+
+fn details(app: &mut App, ui: &mut Ui, t: &Tokens, path: &ProjectPath, row: &Row, narrow: bool, act: &mut Vec<Act>) {
+    let biblatex = app.bib.cache.as_ref().is_some_and(|(_, _, _, v)| v["dialect"] == "biblatex");
     egui::ScrollArea::vertical().id_salt("bib-details").auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::new().inner_margin(egui::Margin::same((3.0 * t.unit) as i8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             if narrow && widgets::framed_button(ui, t, Some("arrow-left"), tl!("Back"), tl!("Back to the references"), true).clicked() {
-                *act = Some(Act::Back);
+                act.push(Act::Back);
             }
-            ui.label(RichText::new(kind_name(&row.kind)).font(t.small()).color(t.text_muted));
-            let title = if row.title.is_empty() { row.key.clone() } else { row.title.clone() };
+            let title =
+                row.field("title").map(|f| texcraft_latex::bib::readable(&f.value)).filter(|s| !s.is_empty()).unwrap_or_else(|| row.key.clone());
             ui.add(egui::Label::new(RichText::new(title).font(t.title())).wrap());
+            if !row.editable {
+                ui.label(
+                    RichText::new(tl!("This reference cannot be read to its end, so it is not edited here: correct it in Source."))
+                        .font(t.small())
+                        .color(t.warning),
+                );
+            }
             ui.add_space(t.unit);
-            egui::Grid::new("bib-fields").num_columns(2).spacing(vec2(3.0 * t.unit, t.unit)).show(ui, |ui| {
-                for (name, value) in [(tl!("Key"), &row.key), (tl!("Author"), &row.author), (tl!("Year"), &row.year)] {
-                    if value.is_empty() {
-                        continue;
+            // The type.
+            let label = ui.label(RichText::new(tl!("Type")).color(t.text_muted));
+            let mut chosen = None;
+            let dialect = if biblatex { texcraft_latex::bib::types::Dialect::Biblatex } else { texcraft_latex::bib::types::Dialect::Bibtex };
+            let combo = craft_ui::ComboBox::from_id_salt(("bib-type", &row.key, row.line))
+                .width(ui.available_width())
+                .selected_text(kind_name(&row.kind))
+                .show_ui(ui, |ui| {
+                    for ty in texcraft_latex::bib::types::entry_types(dialect) {
+                        if ui.selectable_label(ty.name == row.kind, kind_name(ty.name)).clicked() {
+                            chosen = Some(ty.name.to_owned());
+                        }
                     }
-                    ui.label(RichText::new(name).color(t.text_muted));
-                    ui.add(egui::Label::new(value.as_str()).wrap().selectable(true));
-                    ui.end_row();
+                });
+            let _ = combo.response.labelled_by(label.id);
+            if let Some(ty) = chosen.filter(|ty| *ty != row.kind && row.editable) {
+                act.push(Act::SetType(row.key.clone(), row.line, ty));
+            }
+            ui.add_space(t.unit);
+            // The key.
+            let label = ui.label(RichText::new(tl!("Key")).color(t.text_muted));
+            edit_box(app, ui, t, row, (Target::Key, &row.key.clone(), label.id), act);
+            ui.label(RichText::new(tl!("A new key changes the citations of the old one too.")).font(t.small()).color(t.text_muted));
+            // The fields.
+            for (name, needed) in shown_fields(row) {
+                ui.add_space(t.unit);
+                let field = row.field(&name);
+                let lower = name.to_lowercase();
+                let names = matches!(lower.as_str(), "author" | "editor");
+                let label = ui
+                    .horizontal(|ui| {
+                        let shown = if needed { tl!("{field} (needed)").replace("{field}", &name) } else { name.clone() };
+                        let label = ui.label(RichText::new(shown).color(if needed && field.is_none() { t.warning } else { t.text_muted }));
+                        if field.is_some() && row.editable {
+                            widgets::right_aligned(ui, &format!("bib-remove-{lower}"), |ui| {
+                                let tip = tl!("Remove the field {field}").replace("{field}", &name);
+                                if widgets::icon_button_tip(ui, t, "x", (&tip, &tip), true).clicked() {
+                                    act.push(Act::RemoveField(row.key.clone(), row.line, name.clone()));
+                                }
+                            });
+                        }
+                        label
+                    })
+                    .inner;
+                let written = field.map(|f| f.value.clone()).unwrap_or_default();
+                let (target, current) = if names {
+                    (Target::Names(lower.clone()), texcraft_latex::bib::split_names(&written).join("\n"))
+                } else {
+                    (Target::Field(lower.clone()), written.clone())
+                };
+                let r = edit_box(app, ui, t, row, (target, &current, label.id), act);
+                if needed && field.is_none() {
+                    let _ = r.on_hover_text(tl!("Its type needs this field."));
                 }
-            });
+                // How it reads, when that differs from how it is written.
+                if let Some(f) = field {
+                    let reads = texcraft_latex::bib::readable(&f.read);
+                    let plain = written.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if !names && !reads.is_empty() && reads != plain {
+                        ui.label(RichText::new(reads).font(t.small()).color(t.text_muted));
+                    }
+                }
+            }
+            if row.editable {
+                ui.add_space(2.0 * t.unit);
+                add_field(app, ui, t, row, act);
+            }
             ui.add_space(2.0 * t.unit);
             ui.horizontal_wrapped(|ui| {
                 if widgets::framed_button(ui, t, Some("code"), tl!("Show in Source"), tl!("Show in Source"), true).clicked() {
-                    *act = Some(Act::ToSource(row.line));
+                    act.push(Act::ToSource(row.line));
                 }
                 if widgets::framed_button(ui, t, Some("copy"), tl!("Copy Citation"), tl!("Copy Citation"), true).clicked() {
-                    *act = Some(Act::Copy(row.key.clone()));
+                    act.push(Act::Copy(row.key.clone()));
+                }
+                if widgets::framed_button(ui, t, Some("copy-plus"), tl!("Duplicate"), tl!("Duplicate"), row.editable).clicked() {
+                    act.push(Act::Duplicate(row.key.clone(), row.line));
+                }
+                if widgets::framed_button(ui, t, Some("trash"), tl!("Delete Reference"), tl!("Delete Reference"), row.editable).clicked() {
+                    act.push(Act::Delete(row.key.clone(), row.line));
                 }
             });
-            ui.label(
-                RichText::new(tl!("Its other fields, and editing it, are in Source for now: this view will edit them in a later version."))
-                    .font(t.small())
-                    .color(t.text_muted),
-            );
             ui.add_space(3.0 * t.unit);
             ui.label(RichText::new(tl!("Cited in")).font(t.strong()));
             if row.places.is_empty() {
@@ -563,10 +934,74 @@ fn details(app: &mut App, ui: &mut Ui, t: &Tokens, _path: &ProjectPath, row: &Ro
             for (file, line) in &row.places {
                 let shown = format!("{file}:{line}");
                 if ui.link(&shown).on_hover_text(tl!("Open there")).clicked() {
-                    *act = Some(Act::Open(file.clone(), *line));
+                    act.push(Act::Open(file.clone(), *line));
                 }
             }
         });
     });
-    let _ = app;
+    let _ = path;
+}
+
+/// Add a Field: the type's usual fields it lacks, or any name typed.
+fn add_field(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, act: &mut Vec<Act>) {
+    let label = ui.label(RichText::new(tl!("Add a Field")).color(t.text_muted));
+    let usual: Vec<&String> = row.optional.iter().filter(|f| row.field(f).is_none()).collect();
+    if !usual.is_empty() {
+        let mut chosen = None;
+        let combo = craft_ui::ComboBox::from_id_salt(("bib-add-field", &row.key, row.line))
+            .width(ui.available_width())
+            .selected_text(tl!("Usual fields"))
+            .show_ui(ui, |ui| {
+                for f in &usual {
+                    if ui.selectable_label(false, f.as_str()).clicked() {
+                        chosen = Some((*f).clone());
+                    }
+                }
+            });
+        let _ = combo.response.labelled_by(label.id);
+        if let Some(f) = chosen {
+            act.push(Act::AddField(row.key.clone(), row.line, f));
+        }
+        ui.add_space(t.unit);
+    }
+    ui.horizontal(|ui| {
+        let button = widgets::framed_button_width(t, ui.fonts_mut(|f| f.layout_no_wrap(tl!("Add").to_owned(), t.body(), t.text)).size().x, true);
+        let width = (ui.available_width() - button - ui.spacing().item_spacing.x).max(80.0);
+        let field = egui::TextEdit::singleline(&mut app.bib.new_field).hint_text(tl!("Other field")).desired_width(width);
+        let r = ui.add(field).labelled_by(label.id);
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let name = app.bib.new_field.trim().to_owned();
+        if (widgets::framed_button(ui, t, Some("plus"), tl!("Add"), tl!("Add the field"), !name.is_empty()).clicked() || enter) && !name.is_empty() {
+            act.push(Act::AddField(row.key.clone(), row.line, name));
+        }
+    });
+}
+
+/// An Edit menu command while a `.bib` file is shown as a table: Undo and Redo are the file's, Paste
+/// adds the clipboard's BibTeX text; the others edit text, which is in Source.
+pub(crate) fn command(app: &mut App, id: &str) -> bool {
+    match id {
+        "edit.undo" | "edit.redo" => {
+            let source = &mut app.editor.source;
+            let sel = if id == "edit.undo" { source.doc.buffer.undo() } else { source.doc.buffer.redo() };
+            if let Some(sel) = sel {
+                source.doc.selection = sel.clamp(source.doc.buffer.len_chars());
+            }
+        }
+        "edit.paste" => {
+            if let Err(reason) = crate::ui_cmd::enabled(app, id) {
+                app.view.status = Some((reason, false));
+            } else {
+                app.ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            }
+        }
+        "edit.copy" => {
+            if let Some((key, _)) = app.bib.selected.clone() {
+                app.ctx.copy_text(format!("\\cite{{{key}}}"));
+                app.view.status = Some((tl!("Copied \\cite{{key}}.").replace("{key}", &key), false));
+            }
+        }
+        _ => app.view.status = Some((tl!("The table edits references, not text: switch to Source to edit the text.").to_owned(), false)),
+    }
+    true
 }

@@ -444,6 +444,13 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
     if !shown_text {
         return false;
     }
+    // A .bib file shown as a table: Undo and Paste are the table's.
+    if let Some(path) = app.session.current()
+        && app.bib.shows(path)
+        && crate::bib_view::available(path)
+    {
+        return crate::bib_view::command(app, id);
+    }
     // The formatted view makes its own edits; the others show the source they change.
     if let Some(done) = crate::formatted_edit::command(app, id, params) {
         return done;

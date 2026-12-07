@@ -101,7 +101,9 @@ fn a_new_reference_gets_a_key_from_its_author_and_year_and_pasted_ones_keep_thei
     )?;
     assert_eq!(v["key"], "knuth1984a", "knuth1984 is taken: {v}");
     let v = s.execute("bib.paste", &json!({"path": "refs.bib", "text": "@misc{fresh, note = {n}}\n@misc{lamport1978, note = {again}}"}))?;
-    assert_eq!(v["added"], json!([{"pasted": "fresh", "key": "fresh"}, {"pasted": "lamport1978", "key": "lamport1978a"}]));
+    let added: Vec<(&str, &str)> =
+        v["added"].as_array().into_iter().flatten().filter_map(|a| Some((a["pasted"].as_str()?, a["key"].as_str()?))).collect();
+    assert_eq!(added, [("fresh", "fresh"), ("lamport1978", "lamport1978a")]);
     s.execute("bib.remove", &json!({"path": "refs.bib", "key": "fresh"}))?;
     assert_eq!(
         keys(&s.execute("bib.entries", &json!({"path": "refs.bib"}))?),

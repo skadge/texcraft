@@ -80,3 +80,82 @@ fn a_reference_shows_where_it_is_cited_and_goes_back_to_its_source() -> Result<(
     assert!(h.query_by_label("refs.bib source").is_some(), "the source is not shown");
     Ok(())
 }
+
+fn bib(h: &Harness<'_, App>) -> String {
+    texcraft_engine::project::ProjectPath::new("refs.bib")
+        .ok()
+        .and_then(|p| h.state().session().project().text(&p).ok().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn select(h: &mut Harness<'_, App>, key: &str) -> Result<(), String> {
+    let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(key))).ok_or("no row")?;
+    row.click();
+    h.run();
+    Ok(())
+}
+
+#[test]
+fn a_field_typed_in_the_form_is_written_when_its_box_loses_the_keyboard() -> Result<(), String> {
+    let mut h = tabular()?;
+    select(&mut h, "lamport1978")?;
+    h.get_by_label("year (needed)").focus();
+    h.run();
+    h.get_by_label("year (needed)").type_text("9");
+    h.run();
+    assert!(bib(&h).contains("year = 1978\n"), "written while typing");
+    h.key_press(egui::Key::Tab);
+    h.run();
+    h.run();
+    assert!(bib(&h).contains("year = 19789\n"), "not written when the box lost the keyboard: {}", bib(&h));
+    // Undo takes it back, the table shown.
+    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "edit.undo");
+    h.run();
+    assert!(bib(&h).contains("year = 1978\n"), "undo did not take it back: {}", bib(&h));
+    Ok(())
+}
+
+#[test]
+fn a_new_key_in_the_form_renames_its_citations() -> Result<(), String> {
+    let mut h = tabular()?;
+    select(&mut h, "lamport1978")?;
+    let key = h.query_all_by_label("Key").find(|n| n.accesskit_node().role() == Role::TextInput).ok_or("no key box")?;
+    key.focus();
+    h.run();
+    h.query_all_by_label("Key").find(|n| n.accesskit_node().role() == Role::TextInput).ok_or("no key box")?.type_text("x");
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    let tex = texcraft_engine::project::ProjectPath::new("main.tex")
+        .ok()
+        .and_then(|p| h.state().session().project().text(&p).ok().map(str::to_owned))
+        .unwrap_or_default();
+    assert!(bib(&h).contains("@article{lamport1978x,"), "{}", bib(&h));
+    assert!(tex.contains("\\cite{lamport1978x}"), "{tex}");
+    Ok(())
+}
+
+#[test]
+fn new_delete_and_pasted_text_add_and_remove_references() -> Result<(), String> {
+    let mut h = tabular()?;
+    h.get_by_label("New Reference").click();
+    h.run();
+    h.get_by_label("Misc").click();
+    h.run();
+    h.run();
+    assert!(bib(&h).contains("@misc{ref,"), "{}", bib(&h));
+    // In a narrow pane its details show in the table's place.
+    h.get_by_label("Back to the references").click();
+    h.run();
+    assert!(keys(&h).contains(&"ref".to_owned()), "the new reference is not a row: {:?}", keys(&h));
+    select(&mut h, "ref")?;
+    h.get_by_label("Delete Reference").click();
+    h.run();
+    assert!(!bib(&h).contains("@misc{ref"), "{}", bib(&h));
+    h.event(egui::Event::Paste("@book{pasted, title = {Pasted}}".to_owned()));
+    h.run();
+    h.run();
+    assert!(bib(&h).contains("@book{pasted, title = {Pasted}}"), "{}", bib(&h));
+    Ok(())
+}

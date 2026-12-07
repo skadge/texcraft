@@ -373,6 +373,6 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     let (path, text) = bib_file(s, p)?;
     let (keys, edits) = bib_edit::paste(&text, after(p)?, str_param(p, "text")?)?;
     edit(s, &path, &text, &edits)?;
-    let added: Vec<Value> = keys.iter().map(|(from, key)| json!({"pasted": from, "key": key})).collect();
+    let added: Vec<Value> = keys.iter().map(|(from, key)| json!({"pasted": from, "key": key, "line": line_of(s, &path, key)})).collect();
     Ok(json!({"added": added}))
 }

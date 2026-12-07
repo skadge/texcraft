@@ -104,6 +104,36 @@ pub fn readable(value: &str) -> String {
     latex::plain(&spelt).trim().to_owned()
 }
 
+/// The names of an author or editor list as written, one each: split at "and" outside braces, in
+/// any case (`{Barnes and Noble}` is one name).
+pub fn split_names(value: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let (mut word, mut depth) = (String::new(), 0i32);
+    for c in value.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && c.is_whitespace() {
+            if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+        } else {
+            word.push(c);
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words.split(|w| w.eq_ignore_ascii_case("and")).map(|name| name.join(" ")).filter(|n| !n.is_empty()).collect()
+}
+
+/// Names, one per line, as an author or editor list: joined by " and ", blank lines left out.
+pub fn join_names(lines: &str) -> String {
+    lines.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" and ")
+}
+
 /// A citation of a key in LaTeX text: `\cite{a,b}` is two.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Citation {
@@ -142,6 +172,12 @@ mod tests {
         assert_eq!(readable(r"The {\TeX}book"), "The TeXbook");
         assert_eq!(readable(r"\LaTeX\ Companion"), "LaTeX Companion");
         assert_eq!(readable(r#"G{\"o}del, Escher, Bach\ldots"#), "Gödel, Escher, Bach…");
+    }
+
+    #[test]
+    fn a_name_list_splits_at_and_outside_braces() {
+        assert_eq!(split_names("Holt, D. B. AND {Barnes and Noble}\nand  John Smith"), ["Holt, D. B.", "{Barnes and Noble}", "John Smith"]);
+        assert_eq!(join_names("Holt, D. B.\n\n  John Smith \n"), "Holt, D. B. and John Smith");
     }
 
     #[test]

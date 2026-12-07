@@ -1,6 +1,6 @@
 # The bibliography view: a `.bib` file as a table of references
 
-> **Status:** agreed; step 1 done, step 2 in part (no `bib.problems` yet) · **Issue:** #98 · **Written:** 2026-12-06
+> **Status:** agreed; steps 1 to 3 done but for `bib.problems` and Cite in the Document; step 4 next · **Issue:** #98 · **Written:** 2026-12-06
 
 A `.bib` file opens, like a `.tex` file, with the toolbar's switch between two views; for a
 `.bib` file they are **Source** and **Tabular**. Tabular shows the file's references as a table, one row per entry, and the
@@ -65,7 +65,9 @@ Below the fields: **Cited in** (each place, a link to it), and the actions **Cop
 (`\cite{key}`), **Cite in the Document** (inserts at the caret of the `.tex` file last shown),
 **Duplicate**, **Show in Source**, **Delete Reference**.
 
-Renaming the key changes its citations too (below), in one undoable change.
+Renaming the key changes its citations too (below). Undo takes back the change of the file shown:
+the `.bib` file's key; the citations in each `.tex` file are taken back in that file (each file
+keeps its own undo history).
 
 ## Tools
 
