@@ -19,6 +19,8 @@ mod ai_chat;
 mod ai_make;
 mod app_icon;
 mod autosave;
+mod bib_tools;
+mod bib_view;
 pub mod commands;
 mod conflicts;
 pub mod control;
@@ -332,6 +334,8 @@ pub struct App {
     ai: ai::AiView,
     /// The symbol palette's search.
     symbols: symbols::Palette,
+    /// The Tabular view of `.bib` files.
+    bib: bib_view::State,
     /// Writing the project by itself, and versions made by themselves.
     autosave: autosave::Autosave,
     /// Looking at the project's folder for files changed outside TeXCraft.
@@ -491,6 +495,7 @@ impl App {
             fields: fields::Fields::default(),
             ai: ai::AiView::default(),
             symbols: symbols::Palette::default(),
+            bib: bib_view::State::default(),
             autosave: autosave::Autosave::default(),
             outside: outside::Outside::default(),
             conflict_view: conflicts::ConflictView::default(),

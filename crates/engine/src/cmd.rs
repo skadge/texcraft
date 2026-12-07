@@ -13,6 +13,7 @@ use crate::{Result, Session};
 
 pub(crate) mod accounts;
 mod ai;
+pub(crate) mod bib;
 mod build;
 pub(crate) mod clone;
 pub(crate) mod conflict;
@@ -95,6 +96,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(floats::specs());
         v.extend(slides::specs());
         v.extend(snippet::specs());
+        v.extend(bib::specs());
         v.extend(build::specs());
         v.extend(template::specs());
         v.extend(language::specs());

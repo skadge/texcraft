@@ -108,6 +108,10 @@ pub struct Settings {
     /// installed (`build.missing_packages`); the browser build follows `package_server`.
     #[serde(default)]
     pub missing_packages: texcraft_compile::missing::MissingPackages,
+    /// The key patterns used, the latest first: it gives new references their keys
+    /// (`bib.regenerate_keys`, `bib.add`, `bib.add_from`).
+    #[serde(default)]
+    pub key_patterns: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -128,6 +132,7 @@ impl Default for Settings {
             updates: update::Saved::default(),
             package_server: Default::default(),
             missing_packages: Default::default(),
+            key_patterns: Vec::new(),
         }
     }
 }
@@ -283,6 +288,8 @@ pub struct Session {
     saved_outputs: std::collections::BTreeMap<&'static str, PathBuf>,
     /// The latest release and what this copy can do about it (docs/ROADMAP.md, A8).
     update: cmd::update::State,
+    /// References being looked up by DOI or arXiv identifier (`bib.fetch`).
+    bib_fetch: cmd::bib::Fetching,
     /// What a window asks about missing packages ([`Session::take_package_question`]).
     packages: PackageQuestion,
     /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
@@ -375,6 +382,7 @@ impl Session {
             grammar: grammar::State::default(),
             saved_outputs: std::collections::BTreeMap::new(),
             update: cmd::update::State::default(),
+            bib_fetch: cmd::bib::Fetching::default(),
             packages: PackageQuestion::default(),
             preparing: None,
         }

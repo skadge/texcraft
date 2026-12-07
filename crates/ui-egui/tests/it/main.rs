@@ -7,6 +7,7 @@ mod ai_make_ask;
 mod ai_off;
 mod all_commands;
 mod autosave;
+mod bib_view;
 mod carets;
 mod catalogs;
 mod closing;
