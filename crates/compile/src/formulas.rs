@@ -380,7 +380,7 @@ fn in_process(dir: &Path, preamble: &str, fragments: &[retex::Fragment]) -> Batc
         std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
     }
     std::fs::write(&path, batch.text()).map_err(|e| format!("writing {}: {e}", path.display()))?;
-    let doc = match retex::Retex::new().passes(1).working_dir(dir).compile_file(&path) {
+    let doc = match crate::in_process_retex().passes(1).working_dir(dir).compile_file(&path) {
         Ok(d) => d,
         Err(retex::Error::Failed { diagnostics, .. }) => return Err(failed(&diagnostics)),
         Err(e) => return Err(e.to_string()),

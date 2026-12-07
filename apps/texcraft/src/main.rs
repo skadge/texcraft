@@ -323,7 +323,7 @@ fn run() -> eframe::Result {
     }
     // The formats built while the window opens (retex's prepare), so the first build is quick;
     // the status bar says so while it runs.
-    session.set_preparing(texcraft_compile::prepare_in_background(texcraft_compile::Engine::Auto, prefs.missing_packages));
+    session.set_preparing(texcraft_compile::prepare_in_background(texcraft_compile::Engine::Auto));
     let mut app = texcraft_ui_egui::App::with_prefs(session, prefs);
     if let Some(why) = &report.read_only {
         let what = texcraft_ui_egui::i18n::t("The preferences cannot be saved, so changes are kept for this session only: {error}");

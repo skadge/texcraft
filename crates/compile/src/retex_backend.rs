@@ -131,7 +131,7 @@ impl Retex {
 
     /// Builds in process, on retex's own thread (`Retex::spawn_file`).
     fn in_process(&self, main: &Path, options: Options, report: &mut dyn FnMut(Event)) -> retex::Outcome {
-        let build = engine_options(options).keep_files(self.dir.join("out")).spawn_file(main);
+        let build = engine_options(crate::in_process_retex(), options).keep_files(self.dir.join("out")).spawn_file(main);
         self.wait(build, report)
     }
 
@@ -165,7 +165,7 @@ impl Retex {
                 }
             }
             let mut request = retex::BuildRequest::new(dir, name);
-            request.options = engine_options(options);
+            request.options = engine_options(retex::Retex::new(), options);
             match process.as_ref()?.0.build(request) {
                 Ok(handle) => handle,
                 Err(e) => {
@@ -391,7 +391,7 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    let doc = retex::Retex::new()
+    let doc = crate::in_process_retex()
         .identity(identity)
         .draft_images(options.draft_images)
         .keep_files(dir.join("out"))
@@ -426,6 +426,11 @@ fn reason(e: &retex::Error) -> String {
             },
             None => "the build failed".to_owned(),
         },
+        // retex keeps the TeX Live its process chose at its first build (#99); every build of
+        // TeXCraft's process asks for the same, so only another program's settings get here.
+        retex::Error::InvalidArgument(m) if m.contains("needs another process") => {
+            "the typesetting engine of this window was started with other TeX Live settings: restart TeXCraft, then export again".to_owned()
+        }
         other => other.to_string(),
     }
 }
@@ -565,8 +570,9 @@ fn event(p: retex::Progress) -> Option<Event> {
     })
 }
 
-/// retex's options for a build: always the language server's symbols and SyncTeX data.
-fn engine_options(options: Options) -> retex::Retex {
+/// retex's options for a build, from `base`: always the language server's symbols and SyncTeX
+/// data.
+fn engine_options(base: retex::Retex, options: Options) -> retex::Retex {
     let identity = match options.engine {
         Engine::Auto => retex::Identity::Auto,
         Engine::LuaLatex => retex::Identity::LuaLatex,
@@ -574,7 +580,7 @@ fn engine_options(options: Options) -> retex::Retex {
     };
     // The shell escape runs only what retex answers itself (minted's `latexminted`, makeindex),
     // never a program: a project from anywhere (a clone, a template) is built as it opens.
-    let retex = retex::Retex::new()
+    let retex = base
         .symbols(true)
         .synctex(true)
         .identity(identity)
