@@ -593,21 +593,9 @@ fn present(app: &mut App, id: &str) {
     }
 }
 
-fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+/// The window's layout, and the pane shown in a narrow one.
+fn layout(app: &mut App, id: &str) {
     match id {
-        "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
-            Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
-            _ => app.view.status = Some((tl!("Give the zoom as a percentage from 25 to 400.").to_owned(), true)),
-        },
-        "view.layout.split" | "view.layout.editor" | "view.layout.preview" => {
-            app.view.layout = match id {
-                "view.layout.split" => Layout::Split,
-                "view.layout.editor" => Layout::EditorOnly,
-                _ => Layout::PreviewOnly,
-            };
-            // A layout is the main window's: the PDF comes back into it.
-            app.set_pdf_window(false);
-        }
         "view.pane.source" => {
             app.view.pane = crate::Pane::Source;
             if !app.view.narrow && app.view.layout == Layout::PreviewOnly {
@@ -620,6 +608,25 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
                 app.view.layout = Layout::Split;
             }
         }
+        _ => {
+            app.view.layout = match id {
+                "view.layout.split" => Layout::Split,
+                "view.layout.editor" => Layout::EditorOnly,
+                _ => Layout::PreviewOnly,
+            };
+            // A layout is the main window's: the PDF comes back into it.
+            app.set_pdf_window(false);
+        }
+    }
+}
+
+fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+    match id {
+        "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
+            Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
+            _ => app.view.status = Some((tl!("Give the zoom as a percentage from 25 to 400.").to_owned(), true)),
+        },
+        "view.layout.split" | "view.layout.editor" | "view.layout.preview" | "view.pane.source" | "view.pane.pdf" => layout(app, id),
         "view.pdf_window" => match enabled(app, id) {
             Err(reason) => app.view.status = Some((reason, true)),
             Ok(()) => {
