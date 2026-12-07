@@ -1,6 +1,6 @@
 # Roadmap: review and working together
 
-> **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9); the browser made the primary target 2026-12-07 (decisions 13–15: W1, W2, L6 to L8 reordered). The goal and the sharing flow are the first section of [`collaboration.md`](collaboration.md). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
+> **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9); the browser made the primary target 2026-12-07 (decisions 13–16: W1, W2, L6 to L8 reordered). The goal and the sharing flow are the first section of [`collaboration.md`](collaboration.md). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
 
 ## Decisions (operator, 2026-11-22, 2026-12-04, 2026-12-05 and 2026-12-07)
 
@@ -21,6 +21,7 @@
 | 13 | The primary target (2026-12-07) | The browser: TeXCraft replaces Overleaf, used mostly in a browser. | The sharing flow (design, first section) is the acceptance test. The browser's live backend (W1) and its place in sessions (L6) come before direct connections. |
 | 14 | Sharing (2026-12-07) | One Share the Project button with a short wizard. | W2: choose a forge (saying collaborators need an account there), create the repository, sync, add people as Can Edit or Can View, copy the link. It replaces Share › Invite to the Project as the way in. |
 | 15 | Someone with the link who is not on the project (2026-12-07) | They can ask to join; sending their user name to the owner is the fallback, shown from the start. | L7: join requests through the meeting relays, answered by any member who may add people when they next open the project. WebRTC moves after it (L8); the local network is not a priority. |
+| 16 | GitHub in the browser (2026-12-07) | A pasted token, no token-exchange service. | A classic token with the `repo` scope, so one token covers every project, one's own and those one is added to; the wizard makes it short and clear (W1). |
 
 ## Overview
 
@@ -380,7 +381,7 @@ The browser already opens, commits, creates and links repositories through the f
 - **`Directory` where the browser has it,** out of the desktop's `ForgeDirectory`: search, add as Can Edit or Can View, remove, one's access, and accepting GitHub's invitation for the person joining.
 - **The kept document** in IndexedDB.
 - **The link in the web build:** `#repo=…&branch=…` read on load, and taken up again after signing in to GitLab.
-- **GitHub's sign-in in the browser** as the open decision settles it (the pasted token today).
+- **GitHub's token in the browser, made once** (decision 16): a classic token with `repo` (a fine-grained one cannot reach projects one is only added to), from a link that fills it in, with three steps said in the wizard; what it gives, how to revoke it, and a new one asked for when it expires. Today's hint for a fine-grained token changes. Its first use checks that creating a repository, adding someone and accepting an invitation all work under `repo`.
 
 **Tests:** both backends pass one set of backend tests (the web-API one over the forges' fakes, as `forge::fake` already answers); the live branch made, joined and published through the web API; a checkpoint whose second commit is refused and retried; a wasm build check.
 
