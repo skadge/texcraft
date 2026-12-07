@@ -1,12 +1,59 @@
 # Working together: live editing and review
 
-> **Status:** plan, 2026-11-22, decisions settled (§9); live editing over a git repository revised 2026-12-04 (§5.3–§5.7, decisions 7–9). Review (comments, suggestions) is built; live editing is not. It details the "Comments and working together" part of [`ROADMAP.md`](ROADMAP.md). The ordered work is in [`collaboration-roadmap.md`](collaboration-roadmap.md).
+> **Status:** plan, 2026-11-22, decisions settled (§9); live editing over a git repository revised 2026-12-04 (§5.3–§5.7, decisions 7–9); the goal and the sharing flow from the browser added 2026-12-07 (the first section, decisions 13–15). Review (comments, suggestions) is built; live editing is not. It details the "Comments and working together" part of [`ROADMAP.md`](ROADMAP.md). The ordered work is in [`collaboration-roadmap.md`](collaboration-roadmap.md).
 
-Overleaf's two collaborative features are the ones people choose it for:
+## The goal: sharing a project as Overleaf does
+
+TeXCraft aims to replace Overleaf entirely, and most people will use it in their browser (operator, 2026-12-07, decision 13). Overleaf's two collaborative features are the ones people choose it for:
 - several people typing in the same project at once;
 - reviewing: comments on a passage, and suggested changes the author accepts or rejects.
 
-TeXCraft needs both. It should also keep what makes it TeXCraft: a desktop app that works offline, projects that are ordinary folders (often git repositories), and no server of ours if we can avoid one.
+TeXCraft needs both, reached through the flow below, the same in the browser and on the desktop. It should also keep what makes it TeXCraft: projects that are ordinary git repositories, a desktop app that works offline, and no server of ours if we can avoid one. The rest of this document is how.
+
+### Sharing a project (the owner)
+
+1. **One button: Share the Project.**
+2. **Where the project will live.** A project with no forge yet opens a short wizard:
+   - choose GitLab or GitHub (gitlab.com, github.com, or a GitLab of one's own);
+   - it says plainly that **everyone who works on the project needs an account there** (free), and that the project is kept there as a private git repository, which they own;
+   - it signs in to that forge.
+3. **TeXCraft creates the repository** (private) and syncs the project to it. A project already on a forge skips steps 2 and 3.
+4. **Who may work on it** (optional, also later): people added by their user name on the forge, each as **Can edit** (write access) or **Can view** (read access).
+5. **The link,** to copy and send by any means.
+
+### Opening the link (a collaborator)
+
+The link opens TeXCraft's web build, or the desktop app where it is installed. TeXCraft signs them in to the forge if needed, then:
+
+- **Already added to the project:** TeXCraft opens it (a clone on the desktop, the forge's web API in the browser) and joins the people editing it, or starts a session of one if nobody is.
+- **Not added yet** (a private project): they can **Ask to Join**. The request reaches the project's members through the relays (§5.7). The next time the owner, or anyone who may add people, has the project open, TeXCraft asks them: "@name asks to join: Can Edit, Can View, Decline". Once added, the collaborator's TeXCraft notices, accepts GitHub's invitation for them, and opens the project, with no second click. Next to Ask to Join, from the start, the fallback: "Or send your GitLab user name, @name, to whoever sent you this link." A user name, not an email: the forges add people by user name, and nobody's email is passed around.
+- **A public project they are not on:** it opens to watch (§5.7).
+
+Adding someone straight from the link, with nobody online, is not possible without a server: no forge has a project invite link, and a link carrying a token that can add members would give the repository to whoever got hold of it.
+
+### What the browser has already, and what it lacks
+
+**Already built** (C5, [`forges.md`](forges.md)): the browser works with the forges through their web APIs, since a page cannot speak git to them (their git endpoints do not answer web pages, CORS). It opens a project from a branch, commits and updates, creates a repository with the project as its first commit (Save Project to…, New Project on a forge), and links a project to an existing one. Signing in: GitLab through OAuth with PKCE in the page; GitHub with a pasted personal access token, because GitHub's sign-in does not answer web pages (checked again 2026-12-07). Steps 2, 3 and 5 of the owner's flow mostly exist; the work is around them.
+
+**Missing for the flow in the browser:**
+- **The live project over the forges' web APIs.** The session's backend (§5.9) has one implementation for a real repository, `texcraft_collab::Git`: a clone on disk, fetched and pushed with git, so desktop only. The browser needs a second one over `texcraft_forge`: the live branch's `room.json`, members and updates read through the API, one's own files committed to it, and a checkpoint as two commits (the sources, then the live branch). Two points to settle: making the live branch an orphan (GitHub's Git Data API can, as Save Project to… does; GitLab's commits API may not, to check), and a checkpoint that is no longer pushed in one step.
+- **Calls that do not block.** `Backend` and `Directory` are blocking traits, run on a thread; the browser has no threads to block. They become asynchronous (as `texcraft_forge::Forge` already is) or are driven through `texcraft_forge::task`.
+- **Who may take part, from the page.** `Directory` (search, add, remove, one's access) is implemented in the desktop's code (`ForgeDirectory`); it moves where the browser can use it, with Can View beside Can Edit, and accepting GitHub's invitation for the person joining.
+- **The kept document** (§5.4) in the browser's storage (IndexedDB) instead of the data folder.
+- **The relays from the page** (L6): the Nostr client over the browser's WebSocket.
+- **The link in the web build:** reading `#repo=…&branch=…`, and coming back to it after the round trip of signing in to GitLab (today the page does not reopen the dialog it left from).
+- **Share the Project** as one button and wizard over these pieces, in place of Save Project to… and Share the Project Live as separate steps (W2).
+- **GitHub's sign-in** stays an **open decision**: the pasted token (no server, several steps on GitHub the wizard walks through), or a small token-exchange function holding TeXCraft's client secret and storing nothing (one click, but a service, against principle 3).
+
+### Order of the work
+
+1. The live project in the browser: its backend over the forges' web APIs, calls that do not block, the kept document in the browser's storage (roadmap W1).
+2. Share the Project and its wizard, in the browser and on the desktop (W2).
+3. The browser in live sessions, through the relays the desktop already uses (L6).
+4. Asking to join from the link (L7).
+5. Direct connections (WebRTC), desktop and browser together, last: they lower the delay (from about half a second through the relays to tens of milliseconds) and the load on public relays, but let no new pair of people work together (L8).
+
+The ordered work is in [`collaboration-roadmap.md`](collaboration-roadmap.md).
 
 ## 1. What exists to build on
 
@@ -121,7 +168,7 @@ A live project is a git repository on a forge (the *primary repository*). Write 
 
 - **Inviting.** Share › Invite to the Project: A types B's user name on the forge (searched through its API). TeXCraft adds B to the repository through the API: on GitLab, a project member with the Developer role; on GitHub, a collaborator with write access, which B accepts on GitHub (the dialog says so). It then shows the link to send to B.
 - **A forge is required** (decision 10): GitLab (gitlab.com or a self-managed instance) or GitHub, whose APIs add members and say what access someone has. A project on another git host is pushed and pulled as now, but cannot be shared live; the Share dialog says so.
-- **The link** is `texcraft://join#repo=<https address>&branch=<branch>`, or the web build's address with the same fragment. The desktop app registers the scheme. The link holds no secret: it says where the project is, and is useless without access to the repository, so it can be sent by any means.
+- **The link** is `texcraft://join#repo=<https address>&branch=<branch>&ask=<lobby>`, or the web build's address with the same fragment (never sent to a server). The desktop app registers the scheme. It gives no access: it says where the project is, and `ask` only lets its holder ask to join (§5.7). It can be sent by any means.
 - **The room key** (256 bits, random) is made when the project is first shared and kept on the live branch (§5.5). Whoever can read the repository can derive the room's public name (HKDF) and decrypt its frames; nobody else can. For a private repository that is exactly its members. Relays see only the public name and encrypted frames.
 - **Writers.** Each person's key (the ed25519 key made on first use, R1) is listed in `members/<fingerprint>.json` on the live branch, with their display name and forge user name. A person adds their own entry on first joining, by pushing it: only someone with write access can. Peers accept edits only in frames signed by a listed key, and fetch the list again when an unknown key announces itself.
 - **Removing someone.** The Share dialog removes them on the forge (through the API where there is one), then moves the project to a new room key and deletes their member file. They keep what they already had, as with any clone; the dialog says so plainly.
@@ -165,7 +212,13 @@ This is the acceptance test of live editing, step by step:
 
 ### 5.7 Someone with the link who is not on the project
 
-- **A private repository:** C cannot clone it. TeXCraft says so: "This project is private. Ask its owner to add you; your GitLab user name is c-name", with the name copyable. Nothing leaks, since the link holds no secret, and without a server C has no way to knock.
+- **A private repository:** C cannot clone it. TeXCraft offers **Ask to Join**, and beside it, from the start: "Or send your GitLab user name, c-name, to whoever sent you this link", with the name copyable. Nothing about the project leaks.
+- **Asking to join** goes through the project's meeting relays, with no server of ours:
+  - **The lobby.** When the project is first shared, TeXCraft makes a random lobby secret (128 bits), kept in `room.json` so every member's copy has it, and put in the link as `ask`. From it, HKDF derives the lobby's public name on the relays and the key that seals requests. Relays see only the name. New Link (in the Share dialog) makes a new secret; old links can then no longer ask.
+  - **The request.** C signs in to the forge, and C's copy publishes a sealed request on the lobby: the forge, C's user name and display name. It is a stored event with an expiry (NIP-40, a week), not an ephemeral one, so it waits for someone to come online; it is published again while C keeps the page open. Whether the default relays keep such events from unknown keys is to be checked, as was done for ephemeral events (L5).
+  - **The answer.** Every member's copy reads the lobby while the project is open. One whose forge access lets it add people shows the request: "@c-name asks to join: Can Edit, Can View, Decline". Adding calls the forge's API, as Share does, and posts a sealed answer. C's copy, on that answer (or on finding its access when it looks again), accepts GitHub's invitation through the API and opens the project.
+  - **What a request proves.** Nothing about who sent it: anyone with the link can ask in any user name. That is harmless, since adding @c-name gives access to that forge account only; the prompt shows the name as the forge has it, with its avatar.
+  - **Anyone with this link may edit (or view)**, a choice in the Share dialog, off by default: a member's copy that is open adds requesters without asking, and the dialog says that anyone the link is forwarded to gets in.
 - **A public repository, or read access without write** (a GitLab Reporter, GitHub read): C can clone and can read the room key, but cannot push a member file, so peers refuse C's edits. C joins as a **watcher**:
   - the text and the others' carets live, the editor read-only and saying why;
   - C's badge shown to the others as watching;
@@ -304,3 +357,9 @@ Added by the operator on 2026-12-05:
 10. **A forge is required for live projects:** one online backend (GitLab or GitHub to start) holds the shared state and the permissions. Other backends come behind the same seam (§5.9).
 11. **No compatibility with retex.** retex has no live editing; TeXCraft's protocol, document layout and links are its own.
 12. **Git only at checkpoints** (§5.8): live data goes between the copies; the repository is written at the automatic versions' pace, not every few seconds.
+
+Added by the operator on 2026-12-07:
+
+13. **The primary target is the browser:** TeXCraft is to replace Overleaf entirely, used mostly in a browser, with the sharing flow of the first section. Everything in it works in the browser and on the desktop alike.
+14. **Share the Project is one button with a short wizard:** choose a forge (saying collaborators need an account there), create the repository, sync, add people as Can Edit or Can View, copy the link.
+15. **The link lets one ask to join** (§5.7), with sending one's forge user name to the owner as the fallback shown from the start. Direct connections (WebRTC) come after the browser joins sessions; the internet matters, the local network less.
