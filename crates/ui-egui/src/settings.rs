@@ -212,6 +212,21 @@ fn section_heading(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     });
 }
 
+/// A heading over a group of a section's settings (#97); search results go without them.
+fn group(ui: &mut egui::Ui, t: &Tokens, name: &str) {
+    if searching(ui) {
+        return;
+    }
+    ui.add_space(t.unit * 3.0);
+    let r = ui.label(RichText::new(name).font(t.strong()).color(t.text_muted));
+    ui.ctx().accesskit_node_builder(r.id, |node| {
+        node.set_role(egui::accesskit::Role::Heading);
+        node.set_label(name);
+    });
+    widgets::hairline(ui, t);
+    ui.add_space(t.unit);
+}
+
 /// Whether results are drawn (a section's text that is not a setting is left out then).
 fn searching(ui: &egui::Ui) -> bool {
     filter(ui).is_some()
@@ -396,7 +411,9 @@ pub(crate) fn setting(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, con
             ui.set_width(text_width);
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(RichText::new(name).font(t.strong()));
-            ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
+            if !help.is_empty() {
+                ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
+            }
         });
         let shown = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(response) = control(ui) {
@@ -531,22 +548,24 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
         None
     });
-    if app.desktop_window {
-        setting(
-            ui,
-            t,
-            tl!("System title bar"),
-            tl!("The system's title bar above the window, in place of the window's buttons in the top bar."),
-            |ui| {
-                let mut on = app.prefs.system_title_bar;
-                let r = ui.checkbox(&mut on, "");
-                if r.changed() {
-                    app.prefs.system_title_bar = on;
-                    app.prefs_changed = true;
-                }
-                Some(r)
-            },
-        );
+    // Where it changes nothing (a tiling desktop, an override in the environment), not shown.
+    if app.desktop_window && app.title_bar_choice() {
+        let detail = if cfg!(target_os = "macos") {
+            tl!(
+                "The system's title bar above the window, in place of the top bar under the window's buttons. Takes effect when TeXCraft starts again."
+            )
+        } else {
+            tl!("The system's title bar above the window, in place of the window's buttons in the top bar.")
+        };
+        setting(ui, t, tl!("System title bar"), detail, |ui| {
+            let mut on = app.prefs.system_title_bar;
+            let r = ui.checkbox(&mut on, "");
+            if r.changed() {
+                app.prefs.system_title_bar = on;
+                app.prefs_changed = true;
+            }
+            Some(r)
+        });
     }
     crate::updates::setting(app, ui, t);
     setting(ui, t, tl!("Show tips at startup"), tl!("A tip of the day on the start page, about a feature that is easy to miss."), |ui| {
@@ -560,6 +579,7 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    group(ui, t, tl!("Typing"));
     setting(
         ui,
         t,
@@ -575,6 +595,18 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    // The size chosen, on a line of LaTeX.
+    if !searching(ui) {
+        let preview = egui::text::LayoutJob::simple_singleline(
+            "\\section{Introduction} % E = mc^2".to_owned(),
+            app.tokens.code_font(),
+            app.tokens.syntax_command,
+        );
+        egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(preview);
+        });
+    }
     let mut autosave = app.session.settings.autosave;
     setting(
         ui,
@@ -607,17 +639,10 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    group(ui, t, tl!("Spelling"));
     spelling(app, ui, t);
+    group(ui, t, tl!("Grammar"));
     grammar(app, ui, t);
-    if searching(ui) {
-        return;
-    }
-    let preview =
-        egui::text::LayoutJob::simple_singleline("\\section{Introduction} % E = mc^2".to_owned(), app.tokens.code_font(), app.tokens.syntax_command);
-    egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(preview);
-    });
 }
 
 /// The spelling languages offered, by tag; others can be set by agents (`language.spelling_options`).
@@ -750,17 +775,25 @@ fn grammar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         Some(r)
     });
-    for (id, _) in texcraft_engine::grammar::GROUPS {
-        let name = grammar_group(id);
-        setting(ui, t, name, tl!("Rules of this kind are checked."), |ui| {
+    // The kinds of rules, a row each without an explanation of its own: one caption says what
+    // they are (#97: six rows saying "Rules of this kind are checked." made the page long).
+    if !searching(ui) {
+        ui.label(RichText::new(tl!("The kinds of grammar rules checked:")).font(t.small()).color(t.text_muted));
+    }
+    let mut turned = None;
+    for &(id, _) in &texcraft_engine::grammar::GROUPS {
+        setting(ui, t, grammar_group(id), "", |ui| {
             let mut on = !options.groups_off.contains(id);
             let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
             if r.changed() {
-                app.run("grammar.rule", json!({"group": id, "on": on}));
-                app.prefs_changed = true;
+                turned = Some((id, on));
             }
             Some(r)
         });
+    }
+    if let Some((id, on)) = turned {
+        app.run("grammar.rule", json!({"group": id, "on": on}));
+        app.prefs_changed = true;
     }
     for rule in &options.rules_off {
         setting(ui, t, rule, tl!("Turned off from the text's menu (Turn Off This Rule)."), |ui| {

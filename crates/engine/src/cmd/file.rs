@@ -141,6 +141,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.delete_folder",
+            label: "Delete Folder",
+            menu: &[],
+            shortcut: None,
+            params: path_schema,
+            enabled: always,
+            run: delete_folder,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.set_main",
             label: "Set as Main Document",
             menu: &[],
@@ -260,7 +270,7 @@ fn replace(s: &mut Session, p: &Value) -> Result<Value> {
     let path = path_param(p, "path")?;
     let q = query(p)?;
     let replacement = string(p, "replacement")?;
-    let tx = replacements(s, &path, &q, replacement)?;
+    let tx = replacements(s, &path, &q, replacement, &[])?;
     let count = tx.changes().len();
     s.apply_edit(&path, &tx, Origin::Local)?;
     Ok(json!({"replaced": count, "revision": s.revision}))
@@ -268,14 +278,27 @@ fn replace(s: &mut Session, p: &Value) -> Result<Value> {
 
 /// The edit that replaces every match of `q` in `path`'s text with `replacement`: a change per
 /// match, so it is undone in one step.
-pub(super) fn replacements(s: &Session, path: &ProjectPath, q: &crate::find::Query, replacement: &str) -> Result<Transaction> {
+/// The replacements of every match in `path`, but those at the places (line and column, from 1)
+/// in `skip`.
+pub(super) fn replacements(
+    s: &Session,
+    path: &ProjectPath,
+    q: &crate::find::Query,
+    replacement: &str,
+    skip: &[(usize, usize)],
+) -> Result<Transaction> {
     let text = s.project.text(path).map_err(|e| e.to_string())?;
+    let ranges = q.matches(text)?;
+    let places = if skip.is_empty() { Vec::new() } else { crate::find::places(text, &ranges) };
     let mut changes = Vec::new();
     let (mut chars, mut scanned) = (0, 0);
-    for r in q.matches(text)? {
+    for (i, r) in ranges.into_iter().enumerate() {
         chars += text[scanned..r.start].chars().count();
         let len = text[r.clone()].chars().count();
-        changes.push(Change { start: chars, end: chars + len, text: q.replacement_for(text, r.clone(), replacement)? });
+        let skipped = places.get(i).is_some_and(|at| skip.contains(&(at.line, at.column)));
+        if !skipped {
+            changes.push(Change { start: chars, end: chars + len, text: q.replacement_for(text, r.clone(), replacement)? });
+        }
         chars += len;
         scanned = r.end;
     }
@@ -544,6 +567,27 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     close(s, p)?;
     s.touch();
     Ok(json!({}))
+}
+
+/// Deletes folder `path` with every file in it, at any depth (#82); its files' tabs close. The
+/// files deleted, sorted.
+fn delete_folder(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = path_param(p, "path")?;
+    let inside = format!("{}/", path.as_str());
+    let files: Vec<ProjectPath> = s.project.paths().filter(|f| f.as_str().starts_with(&inside)).cloned().collect();
+    let empty = s.folders.iter().any(|f| f == &path || f.as_str().starts_with(&inside));
+    if files.is_empty() && !empty {
+        return Err(format!("there is no folder `{path}`"));
+    }
+    for f in &files {
+        s.project.remove(f).map_err(|e| e.to_string())?;
+        close_tab(s, f);
+    }
+    s.folders.retain(|f| f != &path && !f.as_str().starts_with(&inside));
+    if !files.is_empty() {
+        s.touch();
+    }
+    Ok(json!({"deleted": files.iter().map(ProjectPath::as_str).collect::<Vec<_>>()}))
 }
 
 fn set_main(s: &mut Session, p: &Value) -> Result<Value> {

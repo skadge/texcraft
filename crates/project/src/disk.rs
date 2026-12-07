@@ -29,7 +29,7 @@ impl Project {
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| Error::Io(format!("creating {}: {e}", parent.display())))?;
             }
-            std::fs::write(&target, contents.as_bytes()).map_err(|e| Error::Io(format!("writing {}: {e}", target.display())))?;
+            craft_atomic::atomic_write(&target, contents.as_bytes()).map_err(|e| Error::Io(format!("writing {}: {e}", target.display())))?;
         }
         Ok(())
     }

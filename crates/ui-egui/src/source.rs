@@ -238,6 +238,19 @@ pub(crate) struct Passage {
 }
 
 /// Completions offered at the caret.
+/// A snippet's fields being filled in: each field's places, as marks that follow the typing, the
+/// field the caret is in, and where the caret goes after the last.
+struct Fields {
+    groups: Vec<Vec<(MarkId, MarkId)>>,
+    current: usize,
+    end: MarkId,
+}
+
+/// What a screen reader hears when the caret goes to a field.
+fn field_said(n: usize, total: usize) -> String {
+    tf!("Field {n} of {total}: Tab for the next", n = n, total = total)
+}
+
 pub(crate) struct CompletionList {
     pub items: Vec<texcraft_engine::Completion>,
     pub selected: usize,
@@ -254,6 +267,14 @@ const COMPLETION_ROWS: usize = 8;
 
 /// Room between the gutter and the text, and above the first line.
 const TEXT_MARGIN: Vec2 = vec2(4.0, 8.0);
+
+/// What [`SourceEditor::comment_lines`] does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LineComment {
+    Out,
+    In,
+    Toggle,
+}
 
 /// The editor's state across frames (one per editor pane).
 pub(crate) struct SourceEditor {
@@ -304,6 +325,10 @@ pub(crate) struct SourceEditor {
     pub completion: Option<CompletionList>,
     /// Ask for completions at the end of this frame.
     wants_completion: bool,
+    /// A snippet's fields being filled in.
+    fields: Option<Fields>,
+    /// A snippet chosen in the completion list, by its id: the window inserts it.
+    pub wants_snippet: Option<String>,
     /// The caret's rectangle on screen, for the completion list.
     caret_screen: Option<Rect>,
     /// Where the pointer rests and since when; then what the language server said about it.
@@ -366,6 +391,8 @@ impl Default for SourceEditor {
             flash: None,
             completion: None,
             wants_completion: false,
+            fields: None,
+            wants_snippet: None,
             caret_screen: None,
             resting: None,
             hover: None,
@@ -486,6 +513,29 @@ impl SourceEditor {
         } else {
             self.anchor = Some((mark, into));
         }
+    }
+
+    /// The line the reader is on, as last drawn: the caret's when it is in view, else the first
+    /// shown. `None` before the editor was first drawn.
+    pub fn reading_line(&self) -> Option<usize> {
+        if self.layout.tops.is_empty() {
+            return None;
+        }
+        let (first, count) = self.view;
+        let caret = self.doc.buffer.char_to_line(self.caret().min(self.doc.buffer.len_chars()));
+        Some(if (first..first + count).contains(&caret) { caret } else { first })
+    }
+
+    /// Next frame, shows the line holding char `at` `below` points under the view's top (where
+    /// another view showed it), the caret staying where it is.
+    pub fn show_line_at(&mut self, at: usize, below: f32) {
+        if let Some((old, _)) = self.anchor.take() {
+            self.doc.buffer.remove_mark(old);
+        }
+        let at = self.doc.buffer.line_to_char(self.doc.buffer.char_to_line(at.min(self.doc.buffer.len_chars())));
+        let mark = self.doc.buffer.add_mark(at, Bias::Right);
+        self.anchor = Some((mark, -below.max(0.0)));
+        self.reveal = false;
     }
 
     pub fn set_doc(&mut self, doc: Doc) {
@@ -897,7 +947,7 @@ impl SourceEditor {
                     horizontal_arrows: true,
                     vertical_arrows: true,
                     // Escape returns several carets to one before it leaves the editor.
-                    escape: vim_mode.is_some() || self.completion.is_some() || self.multi() || self.ghost.is_some(),
+                    escape: vim_mode.is_some() || self.completion.is_some() || self.multi() || self.ghost.is_some() || self.fields.is_some(),
                 },
             );
         });
@@ -917,6 +967,7 @@ impl SourceEditor {
             }
         }
         self.middle_click_paste(&ctx, id);
+        self.follow_fields();
         out.changed = self.doc.buffer.version() != version;
         // Folds follow the edits; a jump or a motion into one unfolds it.
         self.resolve_folds();
@@ -934,7 +985,9 @@ impl SourceEditor {
             let at = self.doc.buffer.mark(mark);
             self.doc.buffer.remove_mark(mark);
             if let Some(at) = at {
-                self.lay_out(ui, t, self.layout.width);
+                // Not drawn yet at any width (shown formatted until now): the width it will have.
+                let width = if self.layout.width > 0.0 { self.layout.width } else { (ui.available_width() - gutter - margin.x - 24.0).max(40.0) };
+                self.lay_out(ui, t, width);
                 let line = self.doc.buffer.char_to_line(at);
                 let top = self.layout.tops.get(line).copied().unwrap_or(0.0) + margin.y;
                 scroll = scroll.vertical_scroll_offset((top + into).max(0.0));
@@ -1188,7 +1241,7 @@ impl SourceEditor {
     }
 
     fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers, now: f64, indent: &str, ctx: &egui::Context, out: &mut Output) {
-        if self.completion_key(key, modifiers) || self.popup_key(key) {
+        if self.completion_key(key, modifiers) || self.popup_key(key) || self.field_key(key, modifiers) {
             return;
         }
         let inserting = self.vim.as_ref().is_none_or(|v| v.mode().is_inserting());
@@ -1254,6 +1307,174 @@ impl SourceEditor {
             }
         }
         self.reveal = true;
+    }
+
+    // ----- Snippets -----
+
+    /// Puts `body` (a snippet's, docs/design/snippets.md) in place of the selection, the selection
+    /// in its selection mark, then selects its first field, or puts the caret at its caret mark.
+    /// One undoable edit. The number of fields to fill in.
+    pub fn insert_snippet(&mut self, body: &str, clipboard: &str) -> usize {
+        self.end_fields();
+        self.completion = None;
+        let r = self.doc.selection.primary();
+        let (a, b) = (r.start(), r.end());
+        let buffer = &self.doc.buffer;
+        let selected = buffer.slice(a, b);
+        let line_start = buffer.line_to_char(buffer.char_to_line(a));
+        let indent: String = buffer.slice(line_start, a).chars().take_while(|c| matches!(c, ' ' | '\t')).collect();
+        let x = texcraft_engine::snippets::expand(body, &selected, clipboard, &indent);
+        let first = x.fields.first().and_then(|(_, places)| places.first()).map(|p| (a + p.start, a + p.end));
+        let (anchor, head) = first.unwrap_or((a + x.caret, a + x.caret));
+        let before = self.doc.selection.clone();
+        let after = Selection::single(anchor, head);
+        if self.doc.buffer.edit(Transaction::replace(a, b, &x.text), &before, &after, EditKind::Other).is_err() {
+            return 0;
+        }
+        self.doc.buffer.seal();
+        self.doc.selection = after;
+        self.want_x = None;
+        self.reveal = true;
+        if !x.fields.is_empty() {
+            let buffer = &mut self.doc.buffer;
+            let groups = x
+                .fields
+                .iter()
+                .map(|(_, places)| {
+                    places.iter().map(|p| (buffer.add_mark(a + p.start, Bias::Left), buffer.add_mark(a + p.end, Bias::Right))).collect()
+                })
+                .collect();
+            let end = buffer.add_mark(a + x.caret, Bias::Right);
+            self.fields = Some(Fields { groups, current: 0, end });
+            self.announce = Some(field_said(1, x.fields.len()));
+        }
+        self.vim_insert();
+        x.fields.len()
+    }
+
+    /// The places of the snippet's fields, the current field's first: for drawing them.
+    fn field_places(&self) -> Vec<(bool, usize, usize)> {
+        let Some(f) = &self.fields else { return Vec::new() };
+        let b = &self.doc.buffer;
+        f.groups.iter().enumerate().flat_map(|(i, g)| g.iter().filter_map(move |(s, e)| Some((i == f.current, b.mark(*s)?, b.mark(*e)?)))).collect()
+    }
+
+    /// Tab and Shift+Tab step through the fields; Escape ends them (and, in Vim, leaves Insert
+    /// mode too). True when the key was the fields'.
+    fn field_key(&mut self, key: egui::Key, m: egui::Modifiers) -> bool {
+        let Some(f) = &self.fields else { return false };
+        if m.command || m.alt {
+            return false;
+        }
+        match key {
+            egui::Key::Tab if m.shift => {
+                if let Some(i) = f.current.checked_sub(1) {
+                    self.go_to_field(i);
+                }
+                true
+            }
+            egui::Key::Tab => {
+                self.go_to_field(f.current + 1);
+                true
+            }
+            egui::Key::Escape => {
+                self.end_fields();
+                self.vim.is_none()
+            }
+            _ => false,
+        }
+    }
+
+    /// Selects field `i`'s first place; past the last field, the caret goes to the snippet's caret
+    /// mark and the fields end.
+    fn go_to_field(&mut self, i: usize) {
+        let Some(f) = &mut self.fields else { return };
+        let total = f.groups.len();
+        let place = f.groups.get(i).and_then(|g| g.first()).copied();
+        let b = &self.doc.buffer;
+        match place.and_then(|(s, e)| Some((b.mark(s)?, b.mark(e)?))) {
+            Some((s, e)) => {
+                f.current = i;
+                // Vim types at the caret: it goes after the field's text.
+                let anchor = if self.vim.is_some() { e } else { s };
+                self.doc.selection = Selection::single(anchor, e);
+                self.announce = Some(field_said(i + 1, total));
+            }
+            None => {
+                let end = b.mark(f.end).unwrap_or_else(|| self.caret());
+                self.doc.selection = Selection::single(end, end);
+                self.end_fields();
+                self.announce = Some(tl!("Snippet filled in").to_owned());
+            }
+        }
+        self.doc.buffer.seal();
+        self.vim_sync();
+        self.want_x = None;
+        self.reveal = true;
+    }
+
+    /// The fields end: the caret went elsewhere, Escape, or past the last.
+    pub fn end_fields(&mut self) {
+        let Some(f) = self.fields.take() else { return };
+        for (s, e) in f.groups.into_iter().flatten() {
+            self.doc.buffer.remove_mark(s);
+            self.doc.buffer.remove_mark(e);
+        }
+        self.doc.buffer.remove_mark(f.end);
+    }
+
+    /// After the frame's input: the places of the current field take the text typed in the one the
+    /// caret is in, as part of the same undo step; the fields end when the caret leaves them.
+    fn follow_fields(&mut self) {
+        let Some(f) = &self.fields else { return };
+        let b = &self.doc.buffer;
+        let places: Vec<(usize, usize)> =
+            f.groups.get(f.current).into_iter().flatten().filter_map(|(s, e)| Some((b.mark(*s)?, b.mark(*e)?))).collect();
+        let r = self.doc.selection.primary();
+        let Some(&(s0, e0)) = places.iter().find(|(s, e)| *s <= r.start() && r.end() <= *e) else {
+            self.end_fields();
+            return;
+        };
+        let text = b.slice(s0, e0);
+        let changes: Vec<Change> = places
+            .iter()
+            .filter(|(s, e)| (*s, *e) != (s0, e0) && b.slice(*s, *e) != text)
+            .map(|(s, e)| Change { start: *s, end: *e, text: text.clone() })
+            .collect();
+        if changes.is_empty() {
+            return;
+        }
+        let Ok(tx) = Transaction::new(changes) else { return };
+        let before = self.doc.selection.clone();
+        let after = before.map(&tx);
+        self.doc.buffer.join_next(true);
+        if self.doc.buffer.edit(tx, &before, &after, EditKind::Other).is_ok() {
+            self.doc.selection = after;
+        }
+        self.doc.buffer.join_next(false);
+    }
+
+    /// In Vim's Normal mode, a snippet just inserted goes on in Insert mode, as after `c`, with
+    /// the caret after its first field's text.
+    fn vim_insert(&mut self) {
+        let Some(vim) = &mut self.vim else { return };
+        if vim.mode().is_inserting() {
+            return;
+        }
+        let head = self.doc.selection.primary().end();
+        self.doc.selection = Selection::single(head, head);
+        let (top, rows) = self.view;
+        let mut vctx = Ctx {
+            buffer: &mut self.doc.buffer,
+            selection: &mut self.doc.selection,
+            now: 0.0,
+            view_top: top,
+            view_rows: rows,
+            clipboard: None,
+            indent: "  ",
+        };
+        vim.sync(&mut vctx);
+        let _ = vim.key(Key::Char('i'), &mut vctx);
     }
 
     // ----- Several carets -----
@@ -1615,7 +1836,6 @@ impl SourceEditor {
             K::Z if m.command && !m.shift => self.undo(false),
             K::Z if m.command && m.shift => self.undo(true),
             K::Y if m.command => self.undo(true),
-            K::Slash if m.command => self.toggle_comment(),
             _ => {}
         }
         if !keep_x {
@@ -1776,33 +1996,47 @@ impl SourceEditor {
         }
     }
 
-    /// Ctrl+/ comments the selected lines out with `%`, or back in when all are comments.
-    fn toggle_comment(&mut self) {
+    /// Comments the lines of the selection out with `%`, or back in (#87): each line not blank,
+    /// at its indentation. [`LineComment::Toggle`] comments them in when all are comments, else
+    /// out. What it did, for the status line; `None` when it changed nothing.
+    pub fn comment_lines(&mut self, how: LineComment) -> Option<String> {
         let b = &self.doc.buffer;
         let r = self.doc.selection.primary();
         let (first, last) = (b.char_to_line(r.start()), b.char_to_line(r.end().saturating_sub(1).max(r.start())));
-        let lines: Vec<(usize, String)> = (first..=last).map(|l| (l, b.line(l))).collect();
-        let all = lines.iter().filter(|(_, t)| !t.trim().is_empty()).all(|(_, t)| t.trim_start().starts_with('%'));
+        let lines: Vec<(usize, String)> = (first..=last).map(|l| (l, b.line(l))).filter(|(_, t)| !t.trim().is_empty()).collect();
+        let commented = |t: &str| t.trim_start().starts_with('%');
+        let out = match how {
+            LineComment::Out => true,
+            LineComment::In => false,
+            LineComment::Toggle => !lines.iter().all(|(_, t)| commented(t)),
+        };
         let mut changes = Vec::new();
         for (l, text) in &lines {
-            if text.trim().is_empty() {
-                continue;
-            }
             let lead = text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
             let at = b.line_to_char(*l) + lead;
-            if all {
+            if out {
+                changes.push(texcraft_buffer::Change { start: at, end: at, text: "% ".to_owned() });
+            } else if commented(text) {
                 let n = if text.chars().nth(lead + 1) == Some(' ') { 2 } else { 1 };
                 changes.push(texcraft_buffer::Change { start: at, end: at + n, text: String::new() });
-            } else {
-                changes.push(texcraft_buffer::Change { start: at, end: at, text: "% ".to_owned() });
             }
         }
-        let Ok(tx) = Transaction::new(changes) else { return };
+        let count = changes.len();
+        if count == 0 {
+            return None;
+        }
+        let tx = Transaction::new(changes).ok()?;
         let before = self.doc.selection.clone();
         let after = before.map(&tx);
-        if self.doc.buffer.edit(tx, &before, &after, EditKind::Other).is_ok() {
-            self.doc.selection = after;
-        }
+        self.doc.buffer.edit(tx, &before, &after, EditKind::Other).ok()?;
+        self.doc.selection = after;
+        let said = match (out, count) {
+            (true, 1) => tl!("Line commented out."),
+            (true, _) => tl!("{n} lines commented out."),
+            (false, 1) => tl!("Line uncommented."),
+            (false, _) => tl!("{n} lines uncommented."),
+        };
+        Some(said.replace("{n}", &count.to_string()))
     }
 
     /// Keys for the completion list while it is open; true when the list used the key.
@@ -1836,6 +2070,13 @@ impl SourceEditor {
             return;
         }
         let text = item.text.clone();
+        let snippet = item.snippet.clone();
+        if let Some(id) = snippet {
+            // The abbreviation goes; the window inserts the snippet in its place.
+            self.replace_range(start, caret, "", EditKind::Other);
+            self.wants_snippet = Some(id);
+            return;
+        }
         self.replace_range(start, caret, &text, EditKind::Other);
         self.vim_sync();
     }
@@ -2371,6 +2612,7 @@ impl SourceEditor {
                     Rect::from_min_max(pos2(rect.left() + gutter - 1.5 * t.unit, y0), pos2(rect.left() + gutter - 0.75 * t.unit, origin.y + bottom));
                 painter.rect_filled(bar, 1.0, if p.selected { p.color } else { p.color.gamma_multiply(0.7) });
             }
+            self.paint_fields(painter, t, galley, origin + vec2(0.0, *top), (line_start, line_len));
             // The find bar's matches.
             let from = self.matches.partition_point(|(_, e)| *e <= line_start);
             for (ms, me) in self.matches[from..].iter().take_while(|(s, _)| *s <= line_end) {
@@ -2666,6 +2908,32 @@ impl SourceEditor {
 }
 
 /// Paints chars `s..e` of one line's galley (`through_break`: and its line break).
+impl SourceEditor {
+    /// A snippet's fields on one line (`line_start`, `line_len`, in characters): the current
+    /// field's places stronger; an empty place is a thin bar.
+    fn paint_fields(&self, painter: &egui::Painter, t: &Tokens, galley: &Galley, at: Pos2, (line_start, line_len): (usize, usize)) {
+        let line_end = line_start + line_len;
+        for (current, fs, fe) in self.field_places().into_iter().filter(|(_, fs, fe)| *fe >= line_start && *fs <= line_end) {
+            let (a, z) = (fs.saturating_sub(line_start).min(line_len), fe.saturating_sub(line_start).min(line_len));
+            let color = if current { t.search_match } else { t.search_match.gamma_multiply(0.5) };
+            if a < z {
+                paint_span(painter, galley, at, (a, z), color, false);
+                continue;
+            }
+            let mut rows = galley.rows.iter().scan(0, |n, r| {
+                let start = *n;
+                *n += r.char_count_excluding_newline().0;
+                Some((start, r))
+            });
+            if let Some((start, row)) = rows.find(|(start, r)| a <= start + r.char_count_excluding_newline().0) {
+                let x = row.pos.x + row.x_offset(egui::text::CharIndex(a - start));
+                let bar = Rect::from_min_max(pos2(x - 1.0, row.min_y()), pos2(x + 1.0, row.max_y())).translate(at.to_vec2());
+                painter.rect_filled(bar, 0.0, if current { t.accent } else { t.text_muted });
+            }
+        }
+    }
+}
+
 fn paint_span(painter: &egui::Painter, galley: &Galley, at: Pos2, (s, e): (usize, usize), color: egui::Color32, through_break: bool) {
     let mut row_start = 0;
     for row in &galley.rows {

@@ -384,10 +384,19 @@ fn remember(app: &mut App, symbol: &Symbol) {
 /// The palette, in the side panel.
 pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
+    // Its Close, at the end of the title's row: the rail has no button for the palette (#93).
+    let mut close = false;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.add_space(t.unit * 2.0);
         widgets::section_title(ui, &t, tl!("Symbols"));
+        widgets::right_aligned(ui, "symbols-close", |ui| {
+            close = widgets::icon_button_tip(ui, &t, "x", (tl!("Close Symbols"), tl!("Close Symbols")), true).clicked();
+        });
     });
+    if close {
+        toggle(app);
+        return;
+    }
     let id = egui::Id::unique("texcraft-symbols-search");
     let mut chosen: Option<Symbol> = None;
     let query = app.symbols.query.clone();

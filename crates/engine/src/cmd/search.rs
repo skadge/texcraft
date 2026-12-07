@@ -48,6 +48,14 @@ fn replace_schema() -> Value {
         "files".to_owned(),
         json!({"type": "array", "items": {"type": "string"}, "description": "Only in these files (default: every text file of the project)."}),
     );
+    props.insert(
+        "skip".to_owned(),
+        json!({"type": "array", "description": "Matches left as they are, by their file, line and column (from 1) as `project.find` gives them.", "items": {"type": "object", "properties": {
+            "path": {"type": "string"},
+            "line": {"type": "integer", "minimum": 1},
+            "column": {"type": "integer", "minimum": 1}
+        }, "required": ["path", "line", "column"], "additionalProperties": false}}),
+    );
     json!({"type": "object", "properties": props, "required": ["pattern", "replacement"], "additionalProperties": false})
 }
 
@@ -87,7 +95,22 @@ fn find(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"count": total, "files": files, "truncated": total >= MAX_MATCHES}))
 }
 
-/// Replaces every match in every text file (or in `files`): one edit per file, so Undo in the
+/// `skip`'s matches: their file, line and column.
+fn skipped(p: &Value) -> Result<Vec<(String, usize, usize)>> {
+    let Some(list) = p.get("skip").filter(|v| !v.is_null()) else { return Ok(Vec::new()) };
+    let list = list.as_array().ok_or("`skip` is a list of matches")?;
+    list.iter()
+        .map(|m| {
+            let n = |k: &str| m.get(k).and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok());
+            match (m.get("path").and_then(Value::as_str), n("line"), n("column")) {
+                (Some(path), Some(line), Some(column)) => Ok((path.to_owned(), line, column)),
+                _ => Err("each match of `skip` has a `path`, a `line` and a `column`".to_owned()),
+            }
+        })
+        .collect()
+}
+
+/// Replaces every match in every text file (or in `files`), but those in `skip`: one edit per file, so Undo in the
 /// editor takes back a file's replacements in one step. Nothing changes when a file cannot be
 /// read as text or a replacement cannot be made.
 fn replace(s: &mut Session, p: &Value) -> Result<Value> {
@@ -105,10 +128,12 @@ fn replace(s: &mut Session, p: &Value) -> Result<Value> {
             .collect::<Result<Vec<_>>>()?,
         Some(_) => return Err("`files` is a list of paths".to_owned()),
     };
+    let skip = skipped(p)?;
     // Every edit is worked out before any is made.
     let mut edits = Vec::new();
     for path in paths {
-        let tx = replacements(s, &path, &q, replacement)?;
+        let here: Vec<(usize, usize)> = skip.iter().filter(|(f, ..)| f == path.as_str()).map(|(_, line, column)| (*line, *column)).collect();
+        let tx = replacements(s, &path, &q, replacement, &here)?;
         if !tx.changes().is_empty() {
             edits.push((path, tx));
         }

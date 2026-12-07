@@ -1,6 +1,7 @@
 //! The side panel's Search (docs/ROADMAP.md, E10): the text to find in every text file of the
 //! project, with Match Case, Regular Expression and Whole Word, the matches grouped by file, and
-//! Replace All across the files after a confirmation that says how many.
+//! Replace All across the files after a confirmation that says how many. With Replace shown,
+//! each file and match has a tick box: those unticked are left out of Replace All (#88).
 //!
 //! Finding is `project.find` and replacing `project.replace`, with the same matching as the find
 //! bar. Choosing a match (a click, or Enter) opens its file at its line.
@@ -32,6 +33,9 @@ pub(crate) struct Search {
     error: Option<String>,
     /// Files whose matches are folded away.
     collapsed: HashSet<String>,
+    /// Left out of Replace All: whole files, and matches (file, line, column), for the query.
+    left_out_files: HashSet<String>,
+    left_out: HashSet<(String, u32, u32)>,
     /// Give the keyboard to the query field (and select its text) next frame.
     pub focus: bool,
 }
@@ -39,6 +43,7 @@ pub(crate) struct Search {
 /// One match: its line (from 1), its text, and its line's text around it.
 struct Match {
     line: u32,
+    column: u32,
     text: String,
     before: String,
     after: String,
@@ -71,6 +76,7 @@ fn parse(v: &Value) -> Found {
                             ms.iter()
                                 .map(|m| Match {
                                     line: m["line"].as_u64().and_then(|l| u32::try_from(l).ok()).unwrap_or(1),
+                                    column: m["column"].as_u64().and_then(|c| u32::try_from(c).ok()).unwrap_or(1),
                                     text: s(m, "text"),
                                     before: s(m, "before"),
                                     after: s(m, "after"),
@@ -92,6 +98,11 @@ impl Search {
         let key = (session.revision(), self.query.clone());
         if self.computed.as_ref() == Some(&key) {
             return;
+        }
+        // Another query: every match is ticked again.
+        if self.computed.as_ref().is_none_or(|(_, q)| q != &key.1) {
+            self.left_out_files.clear();
+            self.left_out.clear();
         }
         self.computed = Some(key);
         self.error = None;
@@ -131,7 +142,22 @@ pub(crate) fn open(app: &mut App) {
 enum Action {
     Open(String, u32),
     Toggle(String),
+    /// A file's tick box, or a match's (its line and column).
+    Tick(String, Option<(u32, u32)>),
     ReplaceAll,
+}
+
+impl Search {
+    /// Whether Replace All replaces this match.
+    fn ticked(&self, path: &str, m: &Match) -> bool {
+        !self.left_out_files.contains(path) && !self.left_out.contains(&(path.to_owned(), m.line, m.column))
+    }
+
+    /// The matches Replace All replaces, and their files.
+    fn ticked_counts(&self, found: &Found) -> (usize, usize) {
+        let per_file = found.files.iter().map(|f| f.matches.iter().filter(|m| self.ticked(&f.path, m)).count());
+        per_file.fold((0, 0), |(m, f), n| (m + n, f + usize::from(n > 0)))
+    }
 }
 
 pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
@@ -194,7 +220,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     search.refresh(&mut app.session);
-    let any = search.found.as_ref().is_some_and(|f| f.count > 0);
+    let any = search.found.as_ref().is_some_and(|f| search.ticked_counts(f).0 > 0);
     if search.replace {
         ui.horizontal(|ui| {
             ui.add_space(t.unit + 24.0 + t.unit * 1.5);
@@ -234,7 +260,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(t.unit);
     widgets::hairline(ui, &t);
     if let Some(found) = &search.found {
-        results(ui, &t, found, &search.collapsed, to_results, &mut action);
+        results(ui, &t, found, &search, to_results, &mut action);
     }
     match action {
         Some(Action::Open(path, line)) => {
@@ -252,12 +278,33 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         Some(Action::Toggle(path)) if !search.collapsed.remove(&path) => {
             search.collapsed.insert(path);
         }
+        Some(Action::Tick(path, None)) if !search.left_out_files.remove(&path) => {
+            search.left_out_files.insert(path);
+        }
+        Some(Action::Tick(path, Some((line, column)))) => {
+            let key = (path, line, column);
+            if !search.left_out.remove(&key) {
+                search.left_out.insert(key);
+            }
+        }
         Some(Action::ReplaceAll) => {
             if let Some(found) = &search.found {
-                let (m, n) = matches_in_files(found);
+                let (m, n) = if search.left_out_files.is_empty() && search.left_out.is_empty() {
+                    matches_in_files(found)
+                } else {
+                    let (m, n) = search.ticked_counts(found);
+                    (trn(m, "{n} match", "{n} matches"), trn(n, "{n} file", "{n} files"))
+                };
                 let mut params = search.params();
                 params["replacement"] = json!(search.replacement);
-                params["files"] = json!(found.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>());
+                let files = found.files.iter().filter(|f| !search.left_out_files.contains(&f.path));
+                params["files"] = json!(files.clone().map(|f| f.path.as_str()).collect::<Vec<_>>());
+                let skip: Vec<Value> = files
+                    .flat_map(|f| {
+                        f.matches.iter().filter(|m| !search.ticked(&f.path, m)).map(|m| json!({"path": f.path, "line": m.line, "column": m.column}))
+                    })
+                    .collect();
+                params["skip"] = json!(skip);
                 app.view.dialog = Some(Dialog::Confirm(Confirm {
                     title: tl!("Replace {matches} in {files}?").replace("{matches}", &m).replace("{files}", &n),
                     message: tl!("In a file open in the editor, Undo takes back its replacements in one step.").to_owned(),
@@ -267,7 +314,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
                 }));
             }
         }
-        Some(Action::Toggle(_)) | None => {}
+        Some(Action::Toggle(_) | Action::Tick(..)) | None => {}
     }
     app.search = search;
 }
@@ -278,7 +325,10 @@ enum Item<'a> {
     Match(&'a str, &'a Match),
 }
 
-fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, collapsed: &HashSet<String>, focus_first: bool, action: &mut Option<Action>) {
+fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, search: &Search, focus_first: bool, action: &mut Option<Action>) {
+    let collapsed = &search.collapsed;
+    // With Replace shown, a tick box before each row: what Replace All replaces.
+    let ticks = search.replace;
     let mut items = Vec::new();
     for f in &found.files {
         items.push(Item::File(f));
@@ -304,7 +354,17 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, collapsed: &HashSet<Str
                         icon_color: None,
                         muted: false,
                     };
-                    let r = widgets::row(ui, t, &row);
+                    let r = ui
+                        .horizontal(|ui| {
+                            if ticks {
+                                let on = !search.left_out_files.contains(&f.path);
+                                if tick(ui, t, on, &tl!("Replace in {file}").replace("{file}", &f.path)) {
+                                    *action = Some(Action::Tick(f.path.clone(), None));
+                                }
+                            }
+                            widgets::row(ui, t, &row)
+                        })
+                        .inner;
                     let said = trn(f.matches.len(), "{n} match", "{n} matches");
                     ui.ctx().accesskit_node_builder(r.id, |node| {
                         node.set_description(said);
@@ -316,7 +376,17 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, collapsed: &HashSet<Str
                     r
                 }
                 Some(Item::Match(path, m)) => {
-                    let r = match_row(ui, t, m);
+                    let r = ui
+                        .horizontal(|ui| {
+                            if ticks {
+                                let name = tl!("Replace the match at line {line}").replace("{line}", &m.line.to_string());
+                                if tick(ui, t, search.ticked(path, m), &name) {
+                                    *action = Some(Action::Tick((*path).to_owned(), Some((m.line, m.column))));
+                                }
+                            }
+                            match_row(ui, t, m)
+                        })
+                        .inner;
                     if r.clicked() {
                         *action = Some(Action::Open((*path).to_owned(), m.line));
                     }
@@ -329,6 +399,14 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, collapsed: &HashSet<Str
             }
         }
     });
+}
+
+/// A row's tick box, named `name`; whether it was clicked.
+fn tick(ui: &mut egui::Ui, t: &Tokens, on: bool, name: &str) -> bool {
+    let mut value = on;
+    let r = ui.add_sized(vec2(t.row_height, t.row_height), egui::Checkbox::without_text(&mut value));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, name));
+    r.clicked()
 }
 
 /// At most this many characters of the line are shown before a match.

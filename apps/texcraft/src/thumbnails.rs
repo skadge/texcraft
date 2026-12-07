@@ -41,7 +41,7 @@ pub fn store(thumbnail: &Thumbnail) {
     bytes.extend_from_slice(&thumbnail.width.to_le_bytes());
     bytes.extend_from_slice(&thumbnail.height.to_le_bytes());
     bytes.extend_from_slice(&thumbnail.rgba);
-    let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, bytes));
+    let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| craft_atomic::atomic_write(&path, &bytes));
     if let Err(e) = written {
         log::warn!("saving the thumbnail {}: {e}", path.display());
     }

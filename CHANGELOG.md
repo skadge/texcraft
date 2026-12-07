@@ -5,6 +5,149 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.35.0 (2026-12-07)
+
+A first look at bibliographies: a `.bib` file can be read and edited as a table (GitHub #98).
+
+### A Tabular view of .bib files
+
+- The toolbar's switch reads Source and Tabular for a `.bib` file. Tabular shows its references
+  as a table: key, authors, title, year, type, and how many times the project cites each. Click
+  a column's header to sort by it; the search keeps the references whose key, authors, title,
+  type or year contain what you type, with accents and TeX commands read as letters
+  (`G{\"o}del` is found as "Gödel"). Keys the project cites that no `.bib` file has end the
+  table, each opening its first citation.
+- The selected reference is a form beside the table: its type, its key, the fields its type needs
+  (marked) and its other fields, each as written with how it reads under it; authors one per
+  line. A change is written when you leave the box (Enter, Tab or a click elsewhere); Escape
+  drops it. A new key also changes the citations of the old one in the project's `.tex` files
+  and the cross-references in its `.bib` files. Add a Field and each field's remove button,
+  New Reference, Duplicate, Delete Reference, and BibTeX pasted into the table (Ctrl+V) add
+  and remove references. Undo and Redo work in the table.
+- Each change touches only the characters it needs, and new fields and entries are laid out as
+  the file's own. An entry that cannot be read to its end is marked with the reason and not
+  edited.
+- **Tools › Regenerate Keys…** gives references keys made from a pattern, such as
+  `{author:lower}{year}{word:lower}` (`lamport1978time`). The parts are `{author}`, `{authors}`,
+  `{initials}`, `{year}`, `{yy}`, `{word}`, `{words2}`, `{words3}` and `{type}`, each with
+  `:lower`, `:upper` or `:title`. The dialog lists each old and new key with the citations it
+  changes, and a box to keep any of them; with a reference selected, it can change that one
+  alone. Keys and their citations are renamed together. The pattern is remembered, and new
+  references take their keys from it.
+- **Tools › Add from DOI or arXiv…** (also in New Reference's menu) takes DOIs, arXiv
+  identifiers or links to either, several at once, looks them up at doi.org, Crossref or
+  arXiv, and shows each reference with its key before Add writes it. A reference the file
+  already has is named, with Show It, instead of being added twice. Only the identifiers are
+  sent.
+- Agents have the same through the `bib.*` commands: `bib.entries`, `bib.set_field`,
+  `bib.set_type`, `bib.rename`, `bib.add`, `bib.duplicate`, `bib.remove`, `bib.paste`,
+  `bib.regenerate_keys`, `bib.fetch`, `bib.fetched` and `bib.add_from`.
+
+### Fixes
+
+- Exporting (to PowerPoint or another format) works again on the desktop: it failed with
+  retex's message that the process's TeX Live was already chosen (GitHub #99).
+
+### Known limits
+
+- Find Duplicates, Remove Uncited References, Sort the File, a list of the file's problems and
+  Cite in the Document are still to come.
+- A looked-up reference is shown as one line (key, type, title, authors, year) before it is
+  added, not in the full form.
+- In the browser, arXiv or doi.org may not answer a web page; the lookup then says it works in
+  the desktop app.
+- After Regenerate Keys or a renamed key, Undo takes back the change of each file separately,
+  and citations outside the project keep the old keys.
+- The lookups were tested against a stand-in for the three services, not yet against the real
+  ones by hand.
+
+## 0.34.2 (2026-12-06)
+
+Fixes and tidying from a first round of use of 0.34.
+
+### Editing
+
+- In the formatted view, a right-click opens the text's menu again: it opened and closed at once
+  (GitHub #91). The menu also has Bold and Italic now, and on a grammar problem its message,
+  its replacements, Ignore and Turn Off This Rule, as the source's menu has.
+- Manage Snippets no longer grows taller and taller once open until nothing can be seen
+  (GitHub #92).
+
+### Panels
+
+- The symbol palette has its own Close (×) in its title row (GitHub #93).
+- The Review panel has a "Show comments beside the text" switch: once hidden, the comments in
+  the margin could only come back from All Commands (GitHub #94).
+- The outline folds or unfolds every section with one button, as the file list does, instead of
+  a menu with two entries (GitHub #95).
+- The History panel no longer has an Unlink… button. Unlink from the Repository… stays in All
+  Commands, and its question now says what it does: the project's git remote is removed, as
+  `git remote remove` does, and neither the project nor the repository changes (GitHub #96).
+
+### Settings
+
+- Settings › Editor is grouped under Typing, Spelling and Grammar, the font sample sits under
+  the font size it shows, and the kinds of grammar rules no longer each repeat the same
+  explanation (GitHub #97).
+
+### Known limits
+
+- These changes were tested in the test suite, not yet by hand on every system; the macOS
+  title bar layout from 0.34.1 is still untried on a Mac.
+
+## 0.34.1 (2026-12-06)
+
+(0.34.0 was not released: its Windows and macOS builds failed. This is that release, with them
+fixed.)
+
+### Snippets
+
+- Your own pieces of LaTeX, kept with your preferences for every project (GitHub #83, #85).
+  A snippet can say where the selection goes, where the caret ends, and have numbered fields
+  with defaults and the clipboard's text. Insert one from Insert › My Snippets, from a shortcut
+  you give it, or by typing its abbreviation and picking it in the completion list; in the
+  source, Tab and Shift+Tab step through its fields. Insert › My Snippets › Manage Snippets…
+  makes, edits, reorders and deletes them, and New Snippet from Selection… makes one from the
+  selected text. Import and export, and the command palette's entries, will come later.
+
+### Editing
+
+- Ctrl+H opens Replace on Windows and Linux; on a Mac it stays ⌥⌘F (GitHub #89).
+- Edit › Line Comments: Comment Out Lines, Uncomment Lines and Toggle Line Comment (Ctrl+/,
+  ⌘/ on a Mac) (GitHub #87).
+- Edit › Replace in Project (Ctrl+Shift+H) opens Search with Replace shown. Untick a file or a
+  match to leave it as it is; Replace All replaces only the ticked ones (GitHub #88).
+- In the formatted view, margin notes and endnotes show as small markers, as footnotes do, and
+  open in the in-place editor (GitHub #79).
+- Switching between Source and Formatted keeps the passage you were reading in view
+  (GitHub #77).
+
+### Files
+
+- A folder's menu in the file tree has Delete Folder…, which asks first and says how many files
+  go with it (GitHub #82).
+- A project with a long file tree starts with its folders folded, except the one holding the open
+  file; the Files header has Collapse All Folders and Expand All Folders (GitHub #80, #81).
+
+### Window
+
+- Who draws the title bar now follows the rule shared by the Craft apps: TeXCraft's own top bar
+  with its buttons in the order and on the side your desktop uses (GNOME, KDE), the system's
+  frame on tiling desktops, and `TEXCRAFT_TITLEBAR=app` or `=system` to choose. The macOS
+  layout, under the window's own buttons, is untried.
+- The window opens at the size and place it was left, maximized if it was. On Wayland, which
+  does not tell windows where they are, only its size and maximized state come back.
+- Settings › Appearance › Theme › System now follows the desktop's light or dark setting on
+  Linux, also as it changes.
+
+### Fixes
+
+- `\include` of a file in a subfolder builds in the window, as it did with the command line
+  (GitHub #78; retex 2.9.3).
+- Saving a project, exports and TeXCraft's own files can no longer leave a half-written file
+  after a crash or a full disk.
+- In the browser, Download PDF and exports no longer risk being cancelled by the browser.
+
 ## 0.33.0 (2026-12-04)
 
 ### Presentations

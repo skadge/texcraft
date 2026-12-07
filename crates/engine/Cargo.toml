@@ -22,6 +22,7 @@ grammar = ["dep:harper-core", "dep:getrandom03"]
 templates-download = ["texcraft-templates/download"]
 
 [dependencies]
+craft-atomic.workspace = true
 texcraft-project = { workspace = true }
 base64 = "0.22"
 texcraft-latex = { workspace = true }
@@ -37,6 +38,8 @@ getrandom = { workspace = true }
 ed25519-dalek = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# arXiv's answers (Atom) for Add from DOI or arXiv (MIT OR Apache-2.0; retex-bib's already).
+roxmltree = "0.21"
 regex = { workspace = true }
 retex-lsp = { workspace = true }
 retex-synctex = { workspace = true }

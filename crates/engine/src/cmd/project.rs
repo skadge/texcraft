@@ -193,7 +193,7 @@ fn write_zip(s: &mut Session, _: String, path: Option<String>, data: Vec<u8>, fi
         Some(roots) => roots.check(&path, Access::Write)?,
         None => path,
     };
-    std::fs::write(&path, &data).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    craft_atomic::atomic_write(&path, &data).map_err(|e| format!("writing {}: {e}", path.display()))?;
     Ok(json!({"path": path.display().to_string(), "files": files, "bytes": data.len()}))
 }
 
@@ -486,7 +486,7 @@ fn write_changed(s: &mut Session, dir: &Path) -> Result<Vec<texcraft_project::Pr
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
             }
-            std::fs::write(&target, contents.as_bytes()).map_err(|e| format!("writing {}: {e}", target.display()))?;
+            craft_atomic::atomic_write(&target, contents.as_bytes()).map_err(|e| format!("writing {}: {e}", target.display()))?;
         } else {
             refused.push(path);
             continue;

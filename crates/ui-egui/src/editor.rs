@@ -297,6 +297,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             crate::find_bar::show(app, ui);
         }
+        // The toolbar's switch counts this frame: the view switched to draws it, and takes what
+        // the switch asked of it (where to show).
+        let formatted = current.as_ref().is_some_and(|p| app.editor.formatted.shows(p));
         match current {
             // The file in conflict, passage by passage, whatever the editor's mode.
             Some(path) if in_view => crate::conflicts::show(app, ui, &path),
@@ -315,7 +318,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     crate::figure_view::svg_bar(app, ui, &path);
                 }
                 let area = ui.available_rect_before_wrap();
-                if formatted {
+                if app.bib.shows(&path) && crate::bib_view::available(&path) {
+                    crate::bib_view::show(app, ui, &path);
+                } else if formatted {
                     crate::formatted::show(app, ui, &path);
                 } else {
                     source(app, ui, &path);
@@ -448,6 +453,13 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
     if !shown_text {
         return false;
     }
+    // A .bib file shown as a table: Undo and Paste are the table's.
+    if let Some(path) = app.session.current()
+        && app.bib.shows(path)
+        && crate::bib_view::available(path)
+    {
+        return crate::bib_view::command(app, id);
+    }
     // The formatted view makes its own edits; the others show the source they change.
     if let Some(done) = crate::formatted_edit::command(app, id, params) {
         return done;
@@ -570,6 +582,18 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
                 _ => texcraft_vim::Fold::OpenAll,
             };
             let said = source.fold(action);
+            app.view.status = Some((said, false));
+            app.editor.focus = true;
+            return true;
+        }
+        "edit.comment_lines" | "edit.uncomment_lines" | "edit.toggle_line_comment" => {
+            let how = match id {
+                "edit.comment_lines" => crate::source::LineComment::Out,
+                "edit.uncomment_lines" => crate::source::LineComment::In,
+                _ => crate::source::LineComment::Toggle,
+            };
+            let none = if how == crate::source::LineComment::Out { tl!("No line to comment out.") } else { tl!("No commented line to uncomment.") };
+            let said = source.comment_lines(how).unwrap_or_else(|| none.to_owned());
             app.view.status = Some((said, false));
             app.editor.focus = true;
             return true;
@@ -858,10 +882,13 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(t.unit * 2.0);
         let path = app.session.current().cloned();
-        let can = path.as_ref().is_some_and(crate::formatted::available);
-        let on = path.as_ref().is_some_and(|p| app.editor.formatted.shows(p));
+        // A .bib file's other view is its table (#98).
+        let bib = path.as_ref().is_some_and(crate::bib_view::available);
+        let can = bib || path.as_ref().is_some_and(crate::formatted::available);
+        let on = path.as_ref().is_some_and(|p| if bib { app.bib.shows(p) } else { app.editor.formatted.shows(p) });
         let only_tex = tl!("Only LaTeX files (.tex) have a formatted view.");
-        let options = [(tl!("Source"), None), (tl!("Formatted"), if can { None } else { Some(only_tex) })];
+        let other = if bib { tl!("Tabular") } else { tl!("Formatted") };
+        let options = [(tl!("Source"), None), (other, if can { None } else { Some(only_tex) })];
         // What the right end needs: Find and the More menu, and the margin after them.
         let right_end = 2.0 * (t.toolbar_height - 2.0 * t.unit + 2.0) + 3.0 * t.unit;
         // What the labels give way to: the first groups keep the mode switch's labels, and the
@@ -872,12 +899,20 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < groups_width(&t, WITH_MODE_LABELS);
         let mode_width = widgets::segmented_width(ui, &t, &labels, mode_compact);
         let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < groups_width(&t, WITH_SUGGEST_LABEL);
-        let mode_icons = mode_compact.then_some(&["code", "type"][..]);
+        let mode_icons = mode_compact.then_some(if bib { &["code", "table"][..] } else { &["code", "type"][..] });
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
-            app.editor.formatted.set(path, choice == 1);
+            if bib {
+                crate::bib_view::switch(app, path, choice == 1);
+            } else {
+                crate::formatted::switch(app, path, choice == 1);
+            }
             if choice == 0 {
                 app.editor.focus = true;
             }
+        }
+        // The table has its own search and nothing to format.
+        if bib && on {
+            return;
         }
         if !on {
             ui.add_space(t.unit);
@@ -989,6 +1024,20 @@ fn apply_wrap(app: &mut App, _ctx: &egui::Context, w: &Wrap) {
         source.select(select_from, select_from + inner.chars().count());
         source.reveal = true;
     }
+}
+
+/// The completion list at `at`, when asked for: the user's snippets by their abbreviation first,
+/// then the language server's. A snippet chosen in it is inserted.
+fn complete(app: &mut App, ui: &egui::Ui, path: &ProjectPath, at: Option<(usize, usize)>) {
+    if let Some(id) = app.editor.source.wants_snippet.take() {
+        crate::snippets::insert(app, &serde_json::json!({ "id": id }));
+    }
+    let Some((line, column)) = at else { return };
+    let before: String = app.editor.source.doc.buffer.line(line).chars().take(column).collect();
+    let mut items = crate::snippets::completions(app, &before);
+    items.extend(app.session.complete(path, line, column));
+    app.editor.source.offer(items);
+    ui.ctx().request_repaint();
 }
 
 /// Lines (from 0) of `path` with warnings or errors.
@@ -1363,11 +1412,7 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         out
     };
     // After the text went to the session, so the language server sees what was typed.
-    if let Some((line, column)) = out.complete_at {
-        let items = app.session.complete(path, line, column);
-        app.editor.source.offer(items);
-        ui.ctx().request_repaint();
-    }
+    complete(app, ui, path, out.complete_at);
     if let Some((line, column)) = out.hover_at {
         let text = app.session.hover(path, line, column).unwrap_or_default();
         if let Some((_, slot)) = app.editor.source.hover.as_mut() {

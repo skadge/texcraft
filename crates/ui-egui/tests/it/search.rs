@@ -1,5 +1,5 @@
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
@@ -70,4 +70,40 @@ fn replace_all_in_the_project_asks_first_then_replaces_in_every_file() {
     assert!(text(&harness).contains("First lINe"), "intro.tex was not replaced");
     let main = harness.state().session().project().text(&ProjectPath::new("main.tex").unwrap()).unwrap().to_owned();
     assert!(main.contains("\\INput"), "main.tex was not replaced");
+}
+
+/// Edit › Replace in Project opens Search with Replace shown; the files and matches unticked are
+/// left out of Replace All, and the confirmation counts only the others (#88).
+#[test]
+fn replace_in_project_leaves_out_what_is_unticked() {
+    let mut harness = harness(project().unwrap());
+    ui_cmd::run(harness.state_mut(), "view.replace_in_project");
+    harness.run();
+    harness.get_by_label("Search in the project").type_text("needle");
+    harness.run();
+    harness.get_by_label("Replace with").click();
+    harness.run();
+    harness.get_by_label("Replace with").type_text("pin");
+    harness.run();
+    // The second match (line 3) unticked: only the first is replaced.
+    harness.get_by_label("Replace the match at line 3").click();
+    harness.run();
+    harness.get_by_label("Replace All").click();
+    harness.run();
+    assert!(harness.query_by_label_contains("Replace 1 match in 1 file?").is_some(), "the confirmation counts the unticked match");
+    harness.get_all_by_label("Replace All").last().unwrap().click();
+    harness.run();
+    let intro = ProjectPath::new("chapters/intro.tex").unwrap();
+    let text = harness.state().session().project().text(&intro).map(str::to_owned).unwrap_or_default();
+    assert_eq!(text, "First line\nThe pin is here.\nA needle again.");
+
+    // A whole file unticked: nothing left to replace.
+    let mut harness = self::harness(project().unwrap());
+    ui_cmd::run(harness.state_mut(), "view.replace_in_project");
+    harness.run();
+    harness.get_by_label("Search in the project").type_text("needle");
+    harness.run();
+    harness.get_by_label("Replace in chapters/intro.tex").click();
+    harness.run();
+    assert!(harness.get_by_label("Replace All").accesskit_node().is_disabled(), "Replace All with nothing ticked");
 }

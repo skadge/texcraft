@@ -55,6 +55,7 @@ impl App {
                 Entry::Separator => children.push(Node::Separator),
                 Entry::Recent => children.push(self.recent_submenu()),
                 Entry::Rewrite if crate::ai::offered(self) => children.push(self.rewrite_submenu()),
+                Entry::Snippets => children.push(self.snippets_submenu()),
                 _ => {}
             }
         }
@@ -86,6 +87,26 @@ impl App {
         children.push(Node::Separator);
         children.push(Item::new("project.clear_recent", t("Clear Recent Projects")).into());
         Node::submenu(t("Open Recent"), children)
+    }
+
+    /// My Snippets: those the user put in the menu, each `snippet.insert` with its id; a disabled
+    /// line when there are none; then New Snippet from Selection… and Manage Snippets….
+    fn snippets_submenu(&self) -> Node {
+        let mut children: Vec<Node> = self
+            .session
+            .snippets()
+            .iter()
+            .filter(|s| s.in_menu)
+            .map(|s| Item::new(CommandRef::with_params("snippet.insert", json!({"id": s.id})), s.name.clone()).into())
+            .collect();
+        if children.is_empty() {
+            children.push(Item::new(NO_RECENT, t("Your snippets appear here.")).enabled(false).into());
+        }
+        children.push(Node::Separator);
+        let (label, enabled) = ui_cmd::menu_entry(self, "snippet.new_from_selection");
+        children.push(Item::new("snippet.new_from_selection", label).enabled(enabled.is_ok()).into());
+        children.push(Item::new("snippet.manage", t("Manage Snippets…")).into());
+        Node::submenu(t("My Snippets"), children)
     }
 
     /// Rewrite with AI: each way of rewriting the selection, then Translate to… its languages,

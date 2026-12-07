@@ -238,14 +238,13 @@ fn a_section_folds_from_its_chevron_and_the_keyboard_and_stays_folded() {
     assert_eq!(focused, Some(name), "the keyboard left the section it folded");
 }
 
-/// Issue #31: Collapse All and Expand All, in the outline's menu.
+/// Issues #31 and #95: Collapse All and Expand All, one button in the outline's header that
+/// changes with what it does.
 #[test]
 fn collapse_all_and_expand_all_fold_and_unfold_every_section() {
     let mut h = harness();
     let all = rows(&h).len();
     for (entry, folded) in [("Collapse All", true), ("Expand All", false)] {
-        h.get_by_role_and_label(Role::Button, "Outline options").click();
-        h.run();
         h.get_by_role_and_label(Role::Button, entry).click();
         for _ in 0..2 {
             h.run();

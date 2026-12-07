@@ -20,6 +20,7 @@ mod language;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+pub mod snippets;
 pub mod spelling;
 pub mod update;
 pub use grammar::{GrammarOptions, GrammarProblem};
@@ -109,6 +110,10 @@ pub struct Settings {
     /// installed (`build.missing_packages`); the browser build follows `package_server`.
     #[serde(default)]
     pub missing_packages: texcraft_compile::missing::MissingPackages,
+    /// The key patterns used, the latest first: it gives new references their keys
+    /// (`bib.regenerate_keys`, `bib.add`, `bib.add_from`).
+    #[serde(default)]
+    pub key_patterns: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -129,6 +134,7 @@ impl Default for Settings {
             updates: update::Saved::default(),
             package_server: Default::default(),
             missing_packages: Default::default(),
+            key_patterns: Vec::new(),
         }
     }
 }
@@ -218,6 +224,10 @@ pub struct Session {
     /// these live in the session: shown in the file tree until a file is put in them, and not
     /// saved (a folder is written when it has a file).
     folders: std::collections::BTreeSet<ProjectPath>,
+    /// The user's snippets (`snippet.*`), set by the app from its preferences, and how many times
+    /// they changed, for the app to keep them.
+    snippets: Vec<snippets::Snippet>,
+    snippets_revision: u64,
     /// The project's files in its folder as last read or written there, their baselines
     /// (docs/design/outside-changes.md): a save writes only what TeXCraft changed and nothing
     /// changed outside meanwhile, and removes from the folder the files the project no longer has
@@ -280,6 +290,8 @@ pub struct Session {
     saved_outputs: std::collections::BTreeMap<&'static str, PathBuf>,
     /// The latest release and what this copy can do about it (docs/ROADMAP.md, A8).
     update: cmd::update::State,
+    /// References being looked up by DOI or arXiv identifier (`bib.fetch`).
+    bib_fetch: cmd::bib::Fetching,
     /// What a window asks about missing packages ([`Session::take_package_question`]).
     packages: PackageQuestion,
     /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
@@ -356,6 +368,8 @@ impl Session {
             library: None,
             template_files: std::collections::BTreeMap::new(),
             folders: std::collections::BTreeSet::new(),
+            snippets: Vec::new(),
+            snippets_revision: 0,
             #[cfg(not(target_arch = "wasm32"))]
             disk: outside::Disk::default(),
             conflicts: conflicts::Conflicts::default(),
@@ -387,6 +401,7 @@ impl Session {
             grammar: grammar::State::default(),
             saved_outputs: std::collections::BTreeMap::new(),
             update: cmd::update::State::default(),
+            bib_fetch: cmd::bib::Fetching::default(),
             packages: PackageQuestion::default(),
             preparing: None,
             live: None,
@@ -512,6 +527,26 @@ impl Session {
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// The user's snippets, in their order.
+    pub fn snippets(&self) -> &[snippets::Snippet] {
+        &self.snippets
+    }
+
+    /// Sets the snippets (from the preferences, at start), without counting it as a change.
+    pub fn set_snippets(&mut self, list: Vec<snippets::Snippet>) {
+        self.snippets = list;
+    }
+
+    /// How many times the snippets changed through `snippet.*`: the app keeps them when it moves.
+    pub fn snippets_revision(&self) -> u64 {
+        self.snippets_revision
+    }
+
+    pub(crate) fn snippets_mut(&mut self) -> &mut Vec<snippets::Snippet> {
+        self.snippets_revision += 1;
+        &mut self.snippets
     }
 
     /// The folders made in this session that no file is in yet (`file.new_folder`).

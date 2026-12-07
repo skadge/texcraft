@@ -732,7 +732,7 @@ pub(super) fn prepare_push(s: &mut Session, p: &Value) -> Result<Prepared> {
         None
     } else {
         let text = crate::import::gitignore();
-        std::fs::write(&ignore, &text).map_err(|e| format!("{} cannot be written: {e}", ignore.display()))?;
+        craft_atomic::atomic_write(&ignore, text.as_bytes()).map_err(|e| format!("{} cannot be written: {e}", ignore.display()))?;
         Some(text)
     };
     if s.dirty || s.history.is_none() {

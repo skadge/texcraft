@@ -1539,7 +1539,7 @@ fn write_project_off(file: &std::path::Path, off: bool) -> Result<()> {
         std::fs::create_dir_all(dir).map_err(|e| format!("creating {}: {e}", dir.display()))?;
     }
     let text = serde_json::to_string_pretty(&ProjectSetting { enabled: !off }).map_err(|e| e.to_string())?;
-    std::fs::write(file, text + "\n").map_err(|e| format!("writing {}: {e}", file.display()))
+    craft_atomic::atomic_write(file, (text + "\n").as_bytes()).map_err(|e| format!("writing {}: {e}", file.display()))
 }
 
 #[cfg(test)]

@@ -154,7 +154,7 @@ fn screenshot(request: ControlRequest, ctx: &egui::Context) {
         let answer = match encode(&image) {
             Err(e) => json!({"ok": false, "error": e}),
             Ok(bytes) => match &path {
-                Some(path) => match std::fs::write(path, &bytes) {
+                Some(path) => match craft_atomic::atomic_write(path, &bytes) {
                     Ok(()) => json!({"ok": true, "result": {"path": path.display().to_string(), "width": image.width(), "height": image.height()}}),
                     Err(e) => json!({"ok": false, "error": format!("writing {}: {e}", path.display())}),
                 },

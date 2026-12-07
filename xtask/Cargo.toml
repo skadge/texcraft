@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 serde_json = { workspace = true }
+# The gate's step runner and the asset attribution check, shared by the Craft apps.
+craft-xtask = { workspace = true }
 # `cargo xtask templates`: fetches every template of the catalogue (network) and builds it.
 texcraft-templates = { workspace = true, features = ["download"] }
 # `cargo xtask template-thumbnails`: a template's first page, rendered and written as a PNG.

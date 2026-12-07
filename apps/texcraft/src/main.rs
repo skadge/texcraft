@@ -9,6 +9,7 @@ mod accent;
 mod control;
 #[cfg(target_os = "macos")]
 mod mac_menu;
+mod placement;
 mod thumbnails;
 
 use std::sync::Arc;
@@ -39,6 +40,8 @@ struct Shell {
     save_failed: bool,
     /// The desktop's accent colour, followed.
     accent: accent::DesktopAccent,
+    /// The main window's size and place, kept for the next start.
+    placement: placement::Remembered,
 }
 
 fn file_dialog(req: PickRequest) -> FileDialog {
@@ -127,6 +130,7 @@ impl eframe::App for Shell {
         if let Some(color) = self.accent.poll(ui.ctx()) {
             self.app.set_desktop_accent(color);
         }
+        self.placement.follow(ui.ctx());
         let app = &mut self.app;
         if let Err(e) = texcraft_engine::guard::catch_panic(|| app.frame(ui)) {
             log::error!("frame: {e}");
@@ -156,6 +160,7 @@ impl eframe::App for Shell {
     }
 
     fn on_exit(&mut self) {
+        self.placement.save();
         if let Some(control) = &mut self.control {
             control.shut_down();
         }
@@ -322,7 +327,7 @@ fn run() -> eframe::Result {
     }
     // The formats built while the window opens (retex's prepare), so the first build is quick;
     // the status bar says so while it runs.
-    session.set_preparing(texcraft_compile::prepare_in_background(texcraft_compile::Engine::Auto, prefs.missing_packages));
+    session.set_preparing(texcraft_compile::prepare_in_background(texcraft_compile::Engine::Auto));
     let mut app = texcraft_ui_egui::App::with_prefs(session, prefs);
     if let Some(why) = &report.read_only {
         let what = texcraft_ui_egui::i18n::t("The preferences cannot be saved, so changes are kept for this session only: {error}");
@@ -344,11 +349,18 @@ fn run() -> eframe::Result {
     }
     // Without the system's title bar, the top bar holds the window's controls.
     app.set_desktop_window(true);
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title("TeXCraft")
-        .with_app_id("io.gitlab.severin_lemaignan.TeXCraft")
-        .with_inner_size([1400.0, 900.0])
-        .with_decorations(system_title_bar);
+    // Who draws the title bar on this desktop (craft-window's policy, the suite's rule): read
+    // once, for the app's own bar; the setting and `TEXCRAFT_TITLEBAR` choose between that and
+    // the system's.
+    let backend = craft_window::policy::Backend::from_env();
+    let frame = craft_window::policy::decide_for(craft_window::Prefix::new("TEXCRAFT"), backend, craft_window::policy::TitleBarPref::Integrated);
+    app.set_frame_decision(frame.clone());
+    let wanted = if system_title_bar && frame.overridden.is_none() { craft_window::policy::Frame::Native } else { frame.frame };
+    let viewport = egui::ViewportBuilder::default().with_title("TeXCraft").with_app_id("io.gitlab.severin_lemaignan.TeXCraft");
+    // Where the window was left (craft-window's restore).
+    let placement = placement::Remembered::open(backend == craft_window::policy::Backend::Wayland);
+    let viewport = placement.apply(viewport);
+    let mut viewport = craft_window::policy::apply(viewport, &wanted);
     match eframe::icon_data::from_png_bytes(WINDOW_ICON) {
         Ok(icon) => viewport = viewport.with_icon(Arc::new(icon)),
         Err(e) => log::warn!("the window icon: {e}"),
@@ -360,7 +372,7 @@ fn run() -> eframe::Result {
         Box::new(|cc| {
             // In the creator, so that winit's default menu doesn't stay up.
             #[cfg(target_os = "macos")]
-            let app = mac_menu::install(app, &cc.egui_ctx);
+            let mut app = mac_menu::install(app, &cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             let wake = ctx.clone();
             let dialogs = Dialogs::new(Arc::new(move || wake.request_repaint()));
@@ -372,7 +384,12 @@ fn run() -> eframe::Result {
                 None => None,
             };
             let accent = accent::DesktopAccent::start(cc.egui_ctx.clone());
-            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent }))
+            // The desktop's light or dark preference, followed as it changes (on Linux through
+            // the settings portal, which the window system often does not pass on).
+            if let Some(theme) = craft_platform::appearance::egui_service() {
+                app.set_system_theme(theme);
+            }
+            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement }))
         }),
     )
 }

@@ -23,6 +23,11 @@ const fn ui(id: &'static str, label: &'static str, menu: &'static str, shortcut:
     UiCommand { id, label, menu, shortcut }
 }
 
+/// Shortcuts that come first on Windows and Linux, where they are the usual ones, before the
+/// command's own (which stays a second shortcut there, and the only one on a Mac, where ⌘H hides
+/// the app) (#89).
+pub const FIRST_OFF_MAC: &[(&str, &str)] = &[("edit.replace", "Ctrl+H")];
+
 /// View commands.
 pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.undo", "Undo", "Edit", Some("Cmd+Z")),
@@ -37,6 +42,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.goto_line", "Go to Line…", "Edit", Some("Cmd+Alt+G")),
     ui("view.go_to_file", "Go to File…", "Edit", Some("Cmd+P")),
     ui("view.find_in_project", "Find in Project", "Edit", Some("Cmd+Shift+F")),
+    // The side panel's Search with its Replace row shown (#88).
+    ui("view.replace_in_project", "Replace in Project", "Edit", Some("Cmd+Shift+H")),
     ui("view.show_in_pdf", "Show in PDF", "Edit", Some("Cmd+Alt+J")),
     // From the formatted view: the source, with the caret and selection where they were.
     ui("view.show_in_source", "Show in Source", "Edit", None),
@@ -49,6 +56,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.unfold", "Unfold", "Edit", Some("Cmd+Shift+]")),
     ui("edit.fold_all", "Fold All", "Edit", Some("Cmd+Alt+Shift+[")),
     ui("edit.unfold_all", "Unfold All", "Edit", Some("Cmd+Alt+Shift+]")),
+    // `%` before the selected lines, and taken away (#87). Cmd+D adds the next occurrence.
+    ui("edit.comment_lines", "Comment Out Lines", "Edit", None),
+    ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
+    ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
     ui("edit.comment", "Comment", "Edit", Some("Cmd+Alt+M")),
     ui("edit.next_comment", "Next Comment", "Edit", Some("F8")),
     ui("edit.previous_comment", "Previous Comment", "Edit", Some("Shift+F8")),
@@ -100,6 +111,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.math_display", "Displayed Formula", "Insert", None),
     ui("edit.equation", "Numbered Equation", "Insert", None),
     ui("edit.symbols", "Symbols…", "Insert", None),
+    // The user's snippets (docs/design/snippets.md); each one is `snippet.insert` with its id.
+    ui("snippet.new_from_selection", "New Snippet from Selection…", "Insert", None),
+    ui("snippet.manage", "Manage Snippets…", "Insert", None),
     // A presentation's slides (beamer frames), in either view: after the slide at the caret, or
     // the slide itself moved over the block before or after it (a slide, a section's heading).
     ui("edit.new_slide", "New Slide", "Insert", None),
@@ -142,6 +156,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.side.hide", "Hide Side Panel", "View", None),
     // The outline's sections, folded to their first level or unfolded, in the outline shown;
     // the folds are kept per document for the session.
+    // Every folder of the file tree folded, or open (#81).
+    ui("files.collapse_all", "Collapse All Folders", "View", None),
+    ui("files.expand_all", "Expand All Folders", "View", None),
     ui("outline.collapse_all", "Collapse All", "View", None),
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
@@ -264,9 +281,12 @@ pub enum Entry {
     Recent,
     /// Rewrite with AI: the ways of rewriting the selection, when a model is connected.
     Rewrite,
+    /// My Snippets: the user's snippets in their menu, then New Snippet from Selection… and,
+    /// always last, Manage Snippets….
+    Snippets,
 }
 
-use Entry::{Command as C, Recent, Rewrite, Separator as S, Submenu as Sub};
+use Entry::{Command as C, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
 
 /// The menus' entries, the one definition the in-window menus and the system's menu bar (macOS)
 /// are built from. They keep what is used often; the rest is a level down, and every command,
@@ -313,6 +333,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.find"),
             C("edit.replace"),
             C("view.find_in_project"),
+            C("view.replace_in_project"),
             Sub(tn!("Go To"), &[C("view.go_to_file"), C("edit.goto_line"), C("view.show_in_pdf"), C("view.show_in_source")]),
             S,
             Sub(tn!("Spelling and Grammar"), &[C("edit.spelling.next"), C("edit.quick_fix"), C("edit.ai_grammar")]),
@@ -335,6 +356,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                 &[C("conflict.open"), C("conflict.next"), C("conflict.previous"), S, C("conflict.keep_all_mine"), C("conflict.take_all_theirs")],
             ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
+            Sub(tn!("Line Comments"), &[C("edit.comment_lines"), C("edit.uncomment_lines"), C("edit.toggle_line_comment")]),
             Rewrite,
             C("edit.ai_edit"),
             S,
@@ -367,6 +389,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
             C("edit.symbols"),
+            Snippets,
             Sub(
                 tn!("Slides"),
                 &[C("edit.new_slide"), C("edit.move_slide_up"), C("edit.move_slide_down"), S, C("edit.hide_slide"), S, C("view.slide_overview")],
@@ -430,7 +453,7 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
         Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent => true,
+        Entry::Recent | Entry::Snippets => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
     })
@@ -473,6 +496,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
+        "snippet.new_from_selection" => crate::snippets::from_selection_enabled(app),
         // The browser gives a page the clipboard's text only with the paste keys.
         "edit.paste" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser, paste with Ctrl+V (Cmd+V on a Mac): a menu cannot read the clipboard there.").to_owned())
@@ -617,7 +641,13 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.search" => app.view.side = Some(Side::Search),
         "view.side.history" => app.view.side = Some(Side::History),
         "view.find_in_project" => crate::search::open(app),
+        "view.replace_in_project" => {
+            crate::search::open(app);
+            app.search.replace = true;
+        }
         "view.side.hide" => app.view.side = None,
+        "files.collapse_all" => crate::side::fold_folders(app, false),
+        "files.expand_all" => crate::side::fold_folders(app, true),
         "outline.collapse_all" => crate::side::fold_all(app, true),
         "outline.expand_all" => crate::side::fold_all(app, false),
         "view.comments" => crate::review::toggle_margin(app),
@@ -669,6 +699,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_command(app, id, params),
         "view.slide_overview" => crate::formatted::overview_command(app, params),
         "edit.insert_symbol" => crate::symbols::run(app, params),
+        id if id.starts_with("snippet.") => crate::snippets::run(app, id, params),
         id if id.starts_with("conflict.") && crate::conflicts::run(app, id) => {}
         id if id.starts_with("window.") => {
             if !crate::window::run(app, id) {

@@ -11,5 +11,6 @@ publish = false
 workspace = true
 
 [dependencies]
+craft-atomic.workspace = true
 thiserror = { workspace = true }
 serde = { workspace = true }

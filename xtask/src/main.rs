@@ -3,7 +3,9 @@
 //! - `layers`: each workspace crate may depend only on crates of a lower layer, and only the
 //!   `ui-egui` layer and the apps may use a UI toolkit.
 //! - `wasm`: the web app and the crates it uses build for wasm32-unknown-unknown.
-//! - `ci`: fmt, clippy, tests, layers, the i18n lint, wasm, guide-check, in that order.
+//! - `ci`: fmt, clippy, tests, layers, the i18n lint, wasm, guide-check, assets, in that order,
+//!   stopping at the first failure, with a summary of each step (craft-xtask's runner).
+//! - `assets`: every asset file has a row in `ATTRIBUTION.md` (craft-xtask's check).
 //! - `guide-check`: the user guide's pages, links and anchors (`docs/guide/`; see `guide.rs`).
 //! - `i18n-report [OUT]`: the English interface strings and what each catalog in `i18n/` lacks
 //!   (`i18n.rs`); with `OUT`, the strings are written there for translators.
@@ -65,6 +67,7 @@ fn main() -> ExitCode {
         "wasm" => wasm(),
         "ci" => ci(),
         "guide-check" => guide::check(),
+        "assets" => assets(),
         "icons" => icons::run(),
         "i18n-report" => i18n::report(&root(), std::env::args().nth(2).as_deref().map(std::path::Path::new)),
         "i18n-lint" => i18n::lint(&root()),
@@ -83,7 +86,7 @@ fn main() -> ExitCode {
             None => Err("usage: cargo xtask version-worker DIR (a Trunk build's folder; Trunk's hooks set TRUNK_STAGING_DIR)".to_owned()),
         },
         _ => Err(
-            "usage: cargo xtask layers | wasm | ci | guide-check | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | version-worker [DIR]"
+            "usage: cargo xtask layers | wasm | ci | guide-check | assets | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | version-worker [DIR]"
                 .to_owned(),
         ),
     };
@@ -150,15 +153,46 @@ fn wasm() -> Result<(), String> {
     run(env!("CARGO"), &["check", "--target", "wasm32-unknown-unknown", "-p", "texcraft-web"])
 }
 
+/// The asset attribution check's policy: `ATTRIBUTION.md`, whose rows may name a folder
+/// (`examples/article/`) or a pattern; everything under `assets/` is an asset.
+const ASSETS: craft_xtask::assets::Policy<'static> = craft_xtask::assets::Policy {
+    row_mode: craft_xtask::assets::RowMode::Patterns,
+    all_files_under: &["assets"],
+    ..craft_xtask::assets::Policy::new("ATTRIBUTION.md")
+};
+
+fn assets() -> Result<(), String> {
+    let report = craft_xtask::assets::run(&root(), &ASSETS).map_err(|e| e.to_string())?;
+    if report.is_ok() {
+        eprintln!("assets: {} files, each with its row in {}", report.assets, ASSETS.attribution_file);
+        Ok(())
+    } else {
+        Err(report.violations.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
+    }
+}
+
 fn ci() -> Result<(), String> {
-    let cargo = env!("CARGO");
-    run(cargo, &["fmt", "--all", "--check"])?;
-    run(cargo, &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"])?;
-    run(cargo, &["test", "--workspace"])?;
-    layers()?;
-    i18n::lint(&root())?;
-    wasm()?;
-    guide::check()
+    use craft_xtask::runner::{self, RunOptions, Step};
+    let root = runner::root(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).map_err(|e| e.to_string())?;
+    let cargo = |args: &'static [&'static str], label: &'static str| {
+        let root = root.clone();
+        Step::new(label, move |log| {
+            let mut c = runner::cargo(&root);
+            c.args(args);
+            runner::run(c, log.command(&format!("cargo {}", args.join(" "))))
+        })
+    };
+    let mut steps = vec![
+        cargo(&["fmt", "--all", "--check"], "fmt"),
+        cargo(&["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], "clippy"),
+        cargo(&["test", "--workspace"], "test"),
+        Step::new("layers", |_| layers()),
+        Step::new("i18n-lint", |_| i18n::lint(&root)),
+        cargo(&["check", "--target", "wasm32-unknown-unknown", "-p", "texcraft-web"], "wasm"),
+        Step::new("guide-check", |_| guide::check()),
+        Step::new("assets", |_| assets()),
+    ];
+    runner::run_steps(&mut steps, &RunOptions::default().with_title("TeXCraft checks")).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn templates(only: Option<&str>) -> Result<(), String> {

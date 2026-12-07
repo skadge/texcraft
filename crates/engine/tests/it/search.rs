@@ -86,3 +86,16 @@ fn a_failing_replacement_changes_no_file() {
     assert_eq!(s.revision(), before);
     assert_eq!(text(&s, "main.tex"), "Cat\n\\input{b}\n");
 }
+
+/// Matches left out by their place, as `project.find` gives it, stay as they are (#88).
+#[test]
+fn replacing_skips_the_matches_left_out() {
+    let mut s = session().unwrap();
+    let found = s.execute("project.find", &json!({"pattern": "cat"})).unwrap();
+    let second = &found["files"][0]["matches"][1];
+    let skip = json!([{"path": "chapters/b.tex", "line": second["line"], "column": second["column"]}]);
+    let r = s.execute("project.replace", &json!({"pattern": "cat", "replacement": "dog", "skip": skip})).unwrap();
+    assert_eq!(r["replaced"].as_u64(), found["count"].as_u64().map(|n| n - 1));
+    assert_eq!(text(&s, "chapters/b.tex"), "no match\nA dog, a cat.");
+    assert_eq!(text(&s, "main.tex"), "dog\n\\input{b}\n", "a match in another file was skipped");
+}

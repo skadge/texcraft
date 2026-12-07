@@ -177,6 +177,54 @@ fn tree<'a>(paths: impl Iterator<Item = &'a ProjectPath>, empty: impl Iterator<I
     root
 }
 
+impl Folder {
+    /// The rows the tree under this folder takes with every folder open.
+    fn rows(&self) -> usize {
+        self.files.len() + self.folders.values().map(|f| 1 + f.rows()).sum::<usize>()
+    }
+
+    /// The paths of every folder under this one (`prefix` is this one's).
+    fn paths(&self, prefix: &str, out: &mut Vec<String>) {
+        for (name, sub) in &self.folders {
+            let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            sub.paths(&path, out);
+            out.push(path);
+        }
+    }
+}
+
+/// Past this many rows with every folder open, the tree starts with its folders folded (#80):
+/// a small project shows all its files at once, a larger one its top level.
+const OPEN_ROWS: usize = 15;
+
+/// How the file tree shows its folders: the user's choices, and the default for the others.
+struct TreeFolding<'a> {
+    chosen: &'a std::collections::HashMap<String, bool>,
+    /// The tree is long: folders start folded.
+    folded: bool,
+    /// The file shown: its folders start open, so that it is seen.
+    current: Option<&'a str>,
+}
+
+impl TreeFolding<'_> {
+    fn open(&self, path: &str) -> bool {
+        self.chosen
+            .get(path)
+            .copied()
+            .unwrap_or_else(|| !self.folded || self.current.is_some_and(|c| c.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))))
+    }
+}
+
+/// `files.collapse_all` and `files.expand_all`: every folder of the file tree folded, or open.
+pub(crate) fn fold_folders(app: &mut App, open: bool) {
+    let root = tree(app.session.project().paths(), app.session.empty_folders());
+    let mut paths = Vec::new();
+    root.paths("", &mut paths);
+    app.view.folders = paths.into_iter().map(|p| (p, open)).collect();
+    let said = if open { tl!("Every folder is open.") } else { tl!("Every folder is folded.") };
+    app.view.status = Some((said.to_owned(), false));
+}
+
 /// The icon for a file, from its extension.
 fn file_icon(path: &ProjectPath) -> &'static str {
     match path.extension().as_str() {
@@ -229,11 +277,22 @@ enum Action {
     Move(ProjectPath, String),
     NewIn(&'static str, String),
     Delete(ProjectPath),
-    Toggle(String),
+    /// A folder, and whether it is open.
+    Toggle(String, bool),
+    DeleteFolder(String),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
+    let root = tree(app.session.project().paths(), app.session.empty_folders());
+    let current = app.session.current().map(|p| p.as_str().to_owned());
+    let mut folders = Vec::new();
+    root.paths("", &mut folders);
+    let long = root.rows() > OPEN_ROWS;
+    let any_open = {
+        let folding = TreeFolding { chosen: &app.view.folders, folded: long, current: current.as_deref() };
+        folders.iter().any(|f| folding.open(f))
+    };
     header(ui, &t, tl!("Files"), |ui| {
         let new_file = widgets::icon_button(ui, &t, "file-plus", tl!("New File…"), true);
         app.region(crate::Region::Side, new_file.id);
@@ -250,12 +309,19 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         } else if add.clicked() {
             ui_cmd::run(app, "file.import");
         }
+        if !folders.is_empty() {
+            let (icon, id) = if any_open { ("chevrons-down-up", "files.collapse_all") } else { ("chevrons-up-down", "files.expand_all") };
+            let (label, _) = ui_cmd::menu_entry(app, id);
+            if widgets::icon_button(ui, &t, icon, label, true).clicked() {
+                ui_cmd::run(app, id);
+            }
+        }
     });
-    let root = tree(app.session.project().paths(), app.session.empty_folders());
+    let folding = TreeFolding { chosen: &app.view.folders, folded: long, current: current.as_deref() };
     let mut action = None;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
-        folder(app, ui, &root, "", 0, &mut action);
+        folder(app, ui, &root, "", 0, &folding, &mut action);
         // Below the rows: the project's top level, where a dragged file can be dropped.
         let rest = ui.allocate_response(ui.available_size().max(egui::vec2(0.0, t.row_height)), egui::Sense::hover());
         drop_target(ui, &t, &rest);
@@ -272,8 +338,38 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         Some(Action::SetMain(p)) => {
             app.run("file.set_main", json!({"path": p.as_str()}));
         }
-        Some(Action::Toggle(dir)) if !app.view.collapsed.remove(&dir) => {
-            app.view.collapsed.insert(dir);
+        Some(Action::DeleteFolder(dir)) => {
+            let inside = format!("{dir}/");
+            let project = app.session.project();
+            let files = project.paths().filter(|p| p.as_str().starts_with(&inside)).count();
+            let main = project.main().is_some_and(|m| m.as_str().starts_with(&inside));
+            let name = dir.rsplit('/').next().unwrap_or(&dir);
+            let mut message = match files {
+                0 => tl!("The empty folder is removed.").to_owned(),
+                n => crate::i18n::trn(
+                    n,
+                    "The folder and the file in it are removed from the project.",
+                    "The folder and the {n} files in it are removed from the project.",
+                ),
+            };
+            if main {
+                message.push(' ');
+                message.push_str(tl!("The main document is one of them."));
+            }
+            if files > 0 {
+                message.push(' ');
+                message.push_str(tl!("This cannot be undone."));
+            }
+            app.view.dialog = Some(Dialog::Confirm(Confirm {
+                title: tl!("Delete {folder}?").replace("{folder}", name),
+                message,
+                action: tl!("Delete"),
+                command: "file.delete_folder",
+                params: json!({"path": dir}),
+            }));
+        }
+        Some(Action::Toggle(dir, open)) => {
+            app.view.folders.insert(dir, !open);
         }
         Some(Action::Rename(p)) => {
             let from = p.as_str().to_owned();
@@ -320,15 +416,15 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 params: json!({"path": p.as_str()}),
             }));
         }
-        Some(Action::Toggle(_)) | None => {}
+        None => {}
     }
 }
 
-fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usize, action: &mut Option<Action>) {
+fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usize, folding: &TreeFolding<'_>, action: &mut Option<Action>) {
     let t = app.tokens;
     for (name, sub) in &node.folders {
         let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
-        let open = !app.view.collapsed.contains(&path);
+        let open = folding.open(&path);
         let row = Row {
             depth,
             icon: if open { "folder-open" } else { "folder" },
@@ -341,7 +437,7 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         };
         let r = widgets::row(ui, &t, &row);
         if r.clicked() {
-            *action = Some(Action::Toggle(path.clone()));
+            *action = Some(Action::Toggle(path.clone(), open));
         }
         drop_target(ui, &t, &r);
         if let Some(p) = dropped(&r) {
@@ -354,9 +450,13 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             if crate::top_bar::item(ui, &t, Some("folder-plus"), tl!("New Folder…"), None, Ok(())) {
                 *action = Some(Action::NewIn("file.new_folder", path.clone()));
             }
+            ui.separator();
+            if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete Folder…"), None, Ok(())) {
+                *action = Some(Action::DeleteFolder(path.clone()));
+            }
         });
         if open {
-            folder(app, ui, sub, &path, depth + 1, action);
+            folder(app, ui, sub, &path, depth + 1, folding, action);
         }
     }
     let main = app.session.project().main();
@@ -485,18 +585,16 @@ fn outline(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     widgets::hairline(ui, &t);
     let mut chosen = None;
+    // One button that folds or unfolds every section, as the files' header has (#95).
+    let any_open = any_unfolded(app);
     header(ui, &t, tl!("Outline"), |ui| {
-        let more = widgets::icon_button(ui, &t, "ellipsis", tl!("Outline options"), true);
-        widgets::keyboard_menu(ui, &more);
-        egui::Popup::menu(&more).show(|ui| {
-            ui.set_min_width(180.0);
-            for id in ["outline.collapse_all", "outline.expand_all"] {
-                let (label, enabled) = ui_cmd::menu_entry(app, id);
-                if crate::top_bar::item(ui, &t, None, label, None, enabled) {
-                    chosen = Some(id);
-                }
+        if let Some(any_open) = any_open {
+            let (icon, id) = if any_open { ("chevrons-down-up", "outline.collapse_all") } else { ("chevrons-up-down", "outline.expand_all") };
+            let (label, _) = ui_cmd::menu_entry(app, id);
+            if widgets::icon_button(ui, &t, icon, label, true).clicked() {
+                chosen = Some(id);
             }
-        });
+        }
     });
     if let Some(id) = chosen {
         ui_cmd::run(app, id);
@@ -713,6 +811,17 @@ pub(crate) fn fold_all(app: &mut App, folded: bool) {
     if folded {
         set.extend(keys.into_iter().zip(parents).filter(|(_, p)| *p).filter_map(|(k, _)| k.map(|(k, _)| k)));
     }
+}
+
+/// Whether a section of the outline shown that has sections under it is unfolded; `None` when
+/// none has any (nothing to fold).
+fn any_unfolded(app: &mut App) -> Option<bool> {
+    let (doc, keys) = shown_outline(app)?;
+    let parents = parents(&keys);
+    let folded = app.view.outline_folded.get(&doc);
+    let mut keys = keys.into_iter().zip(parents).filter(|(_, p)| *p).map(|(k, _)| k).peekable();
+    keys.peek()?;
+    Some(keys.any(|k| k.is_none_or(|(k, _)| folded.is_none_or(|f| !f.contains(&k)))))
 }
 
 /// Whether each entry has entries under it: the next one is deeper, or an include not read.

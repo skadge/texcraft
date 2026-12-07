@@ -60,3 +60,29 @@ fn a_file_is_not_moved_over_another() -> R {
     assert_eq!(s.execute("file.read", &json!({"path": "x.tex"}))?["text"], "moved");
     Ok(())
 }
+
+/// A folder deleted takes every file in it, at any depth, and their tabs (#82); a folder whose
+/// name only starts the same stays.
+#[test]
+fn a_folder_deleted_takes_its_files_and_tabs_and_nothing_else() -> R {
+    let mut s = session();
+    for path in ["chapters/one.tex", "chapters/parts/two.tex", "chapters2/three.tex"] {
+        s.execute("file.new", &json!({"path": path}))?;
+    }
+    s.execute("file.new_folder", &json!({"path": "chapters/empty"}))?;
+    s.execute("file.open", &json!({"path": "chapters/parts/two.tex"}))?;
+    let before = s.project().paths().count();
+    let done = s.execute("file.delete_folder", &json!({"path": "chapters"}))?;
+    assert_eq!(done["deleted"].as_array().map(Vec::len), Some(2), "{done}");
+    let left: Vec<&str> = s.project().paths().map(|p| p.as_str()).collect();
+    assert_eq!(left.len(), before - 2);
+    assert!(left.iter().all(|p| !p.starts_with("chapters/")) && left.contains(&"chapters2/three.tex"), "{left:?}");
+    assert!(empty_folders(&s).is_empty(), "the empty folder inside stayed");
+    assert!(s.current().is_none_or(|p| !p.as_str().starts_with("chapters/")), "a deleted file is still shown");
+    assert!(s.execute("file.delete_folder", &json!({"path": "chapters"})).is_err(), "deleted twice");
+    // An empty folder alone.
+    s.execute("file.new_folder", &json!({"path": "notes"}))?;
+    s.execute("file.delete_folder", &json!({"path": "notes"}))?;
+    assert!(empty_folders(&s).is_empty());
+    Ok(())
+}

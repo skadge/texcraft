@@ -60,12 +60,13 @@ pub(crate) struct InPlace {
     pub focus: bool,
 }
 
-/// A part of a paragraph that opens in the editor: its bytes, and for a formula its math and
-/// whether it is displayed.
+/// A part of a paragraph that opens in the editor: its bytes, for a formula its math and
+/// whether it is displayed, for a note where it goes and its text's bytes (#79).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Atom {
     pub range: Range<usize>,
     pub math: Option<(Range<usize>, bool)>,
+    pub note: Option<(texcraft_latex::view::NotePlace, Range<usize>)>,
 }
 
 impl InPlace {
@@ -78,9 +79,23 @@ impl InPlace {
     /// The editor of a run in a paragraph: a formula's math, or the run's source.
     pub(crate) fn of_atom(path: &ProjectPath, text: &str, atom: &Atom) -> InPlace {
         let anchor = Anchor::Run(atom.range.clone());
-        match &atom.math {
-            Some((math, display)) => InPlace::new(path, text, math.clone(), What::Formula { display: *display, env: None }, anchor, formula_title()),
-            None => InPlace::new(path, text, atom.range.clone(), What::Source, anchor, tl!("LaTeX: a command the view does not show").to_owned()),
+        use texcraft_latex::view::NotePlace;
+        match (&atom.math, &atom.note) {
+            (Some((math, display)), _) => {
+                InPlace::new(path, text, math.clone(), What::Formula { display: *display, env: None }, anchor, formula_title())
+            }
+            // A note: its text alone, inside the braces.
+            (None, Some((place, inner))) => {
+                let title = match place {
+                    NotePlace::Foot => tl!("Footnote (LaTeX)"),
+                    NotePlace::Margin => tl!("Margin note (LaTeX)"),
+                    NotePlace::End => tl!("Endnote (LaTeX)"),
+                };
+                InPlace::new(path, text, inner.clone(), What::Source, anchor, title.to_owned())
+            }
+            (None, None) => {
+                InPlace::new(path, text, atom.range.clone(), What::Source, anchor, tl!("LaTeX: a command the view does not show").to_owned())
+            }
         }
     }
 }

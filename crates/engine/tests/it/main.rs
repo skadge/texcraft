@@ -1,6 +1,7 @@
 //! Integration tests for texcraft-engine.
 
 mod ai;
+mod bib;
 mod browser_sign_ins;
 mod build_options;
 mod clone;
@@ -42,6 +43,7 @@ mod rename;
 mod review;
 mod search;
 mod slides;
+mod snippets;
 mod spelling;
 mod sync;
 mod templates;

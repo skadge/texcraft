@@ -38,7 +38,7 @@ pub(crate) struct Editing {
     /// items, after the items went): one undo takes both back.
     joins: bool,
     /// A toolbar or menu command for the next frame's view, with its parameters.
-    commands: Vec<(String, serde_json::Value)>,
+    pub(crate) commands: Vec<(String, serde_json::Value)>,
     /// The caret's line, to tell lines apart that meet at one source offset.
     caret_line: Option<usize>,
     /// The horizontal position kept by Up and Down, on screen.
@@ -640,6 +640,7 @@ fn run_command(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, id: &str, para
         "edit.cite" => insert_atom(app, f, &format!("\\cite{{{}}}", param("key"))),
         "edit.ref" => insert_atom(app, f, &format!("\\{}{{{}}}", ref_command(app), param("key"))),
         "edit.footnote" => insert_after_selection(app, f, &format!("\\footnote{{{}}}", edit::escape(&param("text")))),
+        "snippet.insert" => snippet(app, f, &param("id"), &param("clipboard")),
         "edit.link" => link(app, f, &param("url"), &param("text")),
         "edit.math_inline" => replace(app, f, &format!("\\({}\\)", param("latex")), EditKind::Other),
         "edit.math_display" if !edit::takes_block(f.text, insertion(app, f)) => {
@@ -698,6 +699,35 @@ fn insert_after_selection(app: &mut App, f: &Frame<'_>, source: &str) {
     let end = edit::typing_point(f.text, if a == h { caret_byte(app) } else { f.doc.source(a.max(h)).unwrap_or_else(|| caret_byte(app)) });
     let caret = end + source.len();
     commit(app, f, &[Change { range: end..end, text: source.to_owned() }], (caret, caret), EditKind::Other);
+}
+
+/// A snippet (docs/design/snippets.md) at the caret, or around the selected text when it is in
+/// one run; the caret at its first field or its caret mark. The view does not step through fields.
+fn snippet(app: &mut App, f: &Frame<'_>, id: &str, clipboard: &str) {
+    let Some(body) = app.session.snippets().iter().find(|s| s.id == id).map(|s| s.body.clone()) else { return };
+    let Some((a, h)) = selection(app, f) else { return };
+    let range = if a == h {
+        let at = edit::typing_point(f.text, caret_byte(app));
+        at..at
+    } else {
+        match f.doc.pieces(f.text, a, h).as_slice() {
+            [one] => one.clone(),
+            _ => {
+                say(app, tl!("Select text within one paragraph to put it in a snippet."));
+                return;
+            }
+        }
+    };
+    let selected = f.text.get(range.clone()).unwrap_or_default();
+    let line_start = f.text.get(..range.start).and_then(|s| s.rfind('\n')).map_or(0, |i| i + 1);
+    let indent: String = f.text.get(line_start..).unwrap_or_default().chars().take_while(|c| matches!(c, ' ' | '\t')).collect();
+    let x = texcraft_engine::snippets::expand(&body, selected, clipboard, &indent);
+    let byte = |c: usize| range.start + x.text.char_indices().nth(c).map_or(x.text.len(), |(b, _)| b);
+    let (from, to) = x.fields.first().and_then(|(_, p)| p.first()).map_or((byte(x.caret), byte(x.caret)), |p| (byte(p.start), byte(p.end)));
+    commit(app, f, &[Change { range, text: x.text.clone() }], (from, to), EditKind::Other);
+    if x.fields.len() > 1 {
+        say(app, tl!("The snippet's other fields are filled in with their defaults: in Source, Tab steps through them."));
+    }
 }
 
 /// A link: the selected text (in one run) made the link's text, or the address at the caret.
@@ -1507,8 +1537,9 @@ pub(crate) fn spelling(app: &mut App, id: &str, params: &serde_json::Value) -> b
 
 /// The text's context menu, opened by a right-click or from the keyboard (Shift+F10, the Menu
 /// key, which give its first entry the keyboard): on a misspelled word its spellings, Add to
-/// Dictionary and Ignore first; then the clipboard and Select All. Each entry runs its command;
-/// closed from the keyboard without a choice, it gives the keyboard back to the text.
+/// Dictionary and Ignore first, on a grammar problem its message and replacements; then the
+/// clipboard, Select All, Bold and Italic. Each entry runs its command; closed from the keyboard
+/// without a choice, it gives the keyboard back to the text.
 fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui::Response, focused: bool) {
     let t = app.tokens;
     let ctx = ui.ctx().clone();
@@ -1524,7 +1555,9 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
         if !inside {
             set_selection(app, f, at, at);
         }
-        menu = menu.open_memory(egui::SetOpenCommand::Bool(true)).at_position(p);
+        // At the pointer, which egui keeps for the following frames (`at_position` would place it
+        // this frame only: the menu closed again on the next, #91).
+        menu = menu.open_memory(egui::SetOpenCommand::Bool(true));
         app.editor.formatted.editing.focus = true;
     }
     let asked = std::mem::take(&mut app.editor.formatted.editing.menu_by_key);
@@ -1547,7 +1580,10 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
     let word = misspelled_at_caret(app).map(|(_, w)| w);
     let offered = word.as_ref().map(|w| crate::spell::suggestions(app, w));
     let selected = selection(app, f).is_some_and(|(a, h)| a != h);
+    // On a grammar problem: its message, its replacements, Ignore and Turn Off This Rule.
+    let grammar = app.editor.source.grammar_at_caret().cloned();
     let mut chosen: Option<(&'static str, serde_json::Value)> = None;
+    let mut grammar_choice: Option<(&'static str, serde_json::Value)> = None;
     let shown = menu.show(|ui| {
         ui.set_min_width(220.0);
         let mut focus = keyed == Some(true);
@@ -1573,14 +1609,44 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
             }
             ui.separator();
         }
+        if let Some(problem) = &grammar {
+            ui.label(egui::RichText::new(&problem.message).font(t.small()).color(t.text_muted));
+            let changes = problem.fixes.iter().map(|f| {
+                let text = f.edits.first().map(|e| e.text.clone()).unwrap_or_default();
+                ("edit.grammar.replace", f.title.clone(), serde_json::json!({"text": text}))
+            });
+            let mut others = vec![("edit.grammar.ignore", tl!("Ignore").to_owned(), serde_json::json!({}))];
+            if problem.grammar.as_ref().is_some_and(|g| g.rule.is_some()) {
+                others.push(("edit.grammar.rule_off", tl!("Turn Off This Rule").to_owned(), serde_json::json!({})));
+            }
+            for (id, label, params) in changes.chain(others) {
+                let icon = if id == "edit.grammar.replace" { Some("pencil") } else { crate::top_bar::icon_for(id) };
+                let item = crate::top_bar::item_response(ui, &t, icon, &label, None, Ok(()));
+                if std::mem::take(&mut focus) {
+                    item.request_focus();
+                }
+                if item.clicked() {
+                    grammar_choice = Some((id, params));
+                }
+            }
+            ui.separator();
+        }
         for (id, label) in [
             ("edit.cut", tl!("Cut")),
             ("edit.copy", tl!("Copy")),
             ("edit.paste", tl!("Paste")),
             ("edit.select_all", tl!("Select All")),
+            ("", ""),
+            ("edit.bold", tl!("Bold")),
+            ("edit.italic", tl!("Italic")),
+            ("", ""),
             ("view.show_in_source", tl!("Show in Source")),
             ("view.show_in_pdf", tl!("Show in PDF")),
         ] {
+            if id.is_empty() {
+                ui.separator();
+                continue;
+            }
             let enabled = match id {
                 "edit.cut" | "edit.copy" if !selected => Err(tl!("Select some text first.").to_owned()),
                 _ => crate::ui_cmd::enabled(app, id),
@@ -1617,20 +1683,30 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, f: &Frame<'_>, response: &egui
                 chosen = Some((id, serde_json::json!({"hidden": !hidden})));
             }
         }
-        if chosen.is_some() {
+        if chosen.is_some() || grammar_choice.is_some() {
             ui.close();
         }
     });
     if keyed == Some(true) {
         ctx.data_mut(|d| d.insert_temp(by_key, false));
     }
-    if shown.is_none() || chosen.is_some() {
+    let picked = chosen.is_some() || grammar_choice.is_some();
+    if shown.is_none() || picked {
         ctx.data_mut(|d| d.remove::<bool>(by_key));
-        if keyed.is_some() || chosen.is_some() {
+        if keyed.is_some() || picked {
             app.editor.formatted.editing.focus = true;
         }
     }
     if let Some((id, params)) = chosen {
         crate::ui_cmd::run_with(app, id, &params);
+    }
+    // The problem as the menu showed it: the caret may have moved since.
+    if let Some((id, params)) = grammar_choice
+        && let Some(problem) = &grammar
+        && let Some(mark) = &problem.grammar
+    {
+        crate::grammar::act(app, mark, problem, id, &params);
+        app.editor.focus = false;
+        app.editor.formatted.editing.focus = true;
     }
 }

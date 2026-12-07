@@ -19,6 +19,8 @@ mod ai_chat;
 mod ai_make;
 mod app_icon;
 mod autosave;
+mod bib_tools;
+mod bib_view;
 pub mod commands;
 mod conflicts;
 pub mod control;
@@ -50,6 +52,7 @@ mod missing_packages;
 mod outside;
 mod pdf_view;
 pub mod prefs;
+mod snippets;
 mod source;
 mod spell;
 mod symbols;
@@ -184,8 +187,9 @@ pub(crate) struct View {
     pub log_hidden: bool,
     /// The raw log's search.
     pub log_search: preview::LogSearch,
-    /// Folders folded in the file tree.
-    pub collapsed: std::collections::HashSet<String>,
+    /// The file tree's folders opened (true) or folded (false) by the user; the others are as
+    /// the side panel's default has them (folded in a long tree).
+    pub folders: std::collections::HashMap<String, bool>,
     /// Entries folded in the outline, for the session: by document (its main file, or the file
     /// shown for one the document does not include), the entries' keys (`side::fold_key`).
     pub outline_folded: std::collections::HashMap<String, std::collections::HashSet<String>>,
@@ -236,6 +240,9 @@ pub(crate) struct View {
     pub rail_active: Option<egui::Id>,
 }
 
+/// The desktop's light or dark preference, asked with the frame's context.
+pub type SystemTheme = Box<dyn Fn(&egui::Context) -> Option<egui::Theme>>;
+
 pub struct App {
     session: Session,
     tokens: Tokens,
@@ -251,6 +258,14 @@ pub struct App {
     /// The desktop's accent colour, as the shell reads it (none in the browser, or where the
     /// desktop shares none).
     desktop_accent: Option<egui::Color32>,
+    /// The desktop's light or dark preference, from the shell (craft-platform's appearance
+    /// service, which follows the desktop's settings as they change); egui's own guess without it.
+    system_theme: Option<SystemTheme>,
+    /// craft-window's frame decision for the app's own bar, from the shell.
+    frame_decision: Option<craft_window::policy::Decision>,
+    /// The macOS window's `movable` flag as last set (craft-window's title bar).
+    #[cfg(target_os = "macos")]
+    movable: Option<bool>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -288,6 +303,10 @@ pub struct App {
     ctx: egui::Context,
     /// The preferences changed since the shell last took them.
     prefs_changed: bool,
+    /// The snippets' revision last kept in the preferences and the keymap.
+    snippets_kept: u64,
+    /// A snippet with a clipboard mark waits for the clipboard's text: its id, and since when.
+    snippet_paste: Option<(String, f64)>,
     /// The shell runs in a desktop window, whose frame the app can draw itself.
     desktop_window: bool,
     /// Whether the system's frame was last asked for (`ViewportCommand::Decorations`).
@@ -319,6 +338,8 @@ pub struct App {
     live: live::State,
     /// The symbol palette's search.
     symbols: symbols::Palette,
+    /// The Tabular view of `.bib` files.
+    bib: bib_view::State,
     /// Writing the project by itself, and versions made by themselves.
     autosave: autosave::Autosave,
     /// Looking at the project's folder for files changed outside TeXCraft.
@@ -376,8 +397,9 @@ impl App {
         // engine has its own setting, Package server).
         session.set_asks_about_packages(cfg!(not(target_arch = "wasm32")));
         session.set_user_words(&prefs.words);
+        session.set_snippets(prefs.snippets.clone().unwrap_or_else(texcraft_engine::snippets::starters));
         let (layout, side) = (prefs.layout(), prefs.side());
-        let keys = keys::Keys::new(prefs.shortcuts.clone());
+        let keys = keys::Keys::new(prefs.shortcuts.clone(), session.snippets());
         i18n::set_language(&prefs.language);
         session.set_interface_language(&i18n::spelling_fallback());
         let mut app = Self {
@@ -406,7 +428,7 @@ impl App {
                 focus_restore: None,
                 focus_into_modal: false,
                 focus_fallback: None,
-                collapsed: std::collections::HashSet::new(),
+                folders: std::collections::HashMap::new(),
                 outline_folded: std::collections::HashMap::new(),
                 status: None,
                 last_edit: Some(0.0),
@@ -436,6 +458,10 @@ impl App {
             pdf: pdf_view::PdfView::default(),
             applied: None,
             desktop_accent: None,
+            system_theme: None,
+            frame_decision: None,
+            #[cfg(target_os = "macos")]
+            movable: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -457,6 +483,8 @@ impl App {
             reveals: Vec::new(),
             ctx: egui::Context::default(),
             prefs_changed: false,
+            snippets_kept: 0,
+            snippet_paste: None,
             desktop_window: false,
             decorations: None,
             dropped: Vec::new(),
@@ -472,6 +500,7 @@ impl App {
             ai: ai::AiView::default(),
             live: live::State::default(),
             symbols: symbols::Palette::default(),
+            bib: bib_view::State::default(),
             autosave: autosave::Autosave::default(),
             outside: outside::Outside::default(),
             conflict_view: conflicts::ConflictView::default(),
@@ -503,6 +532,18 @@ impl App {
             self.rebuild_tokens();
             self.ctx.request_repaint();
         }
+    }
+
+    /// Where the desktop's light or dark preference comes from, given by the shell: asked each
+    /// frame, `None` while it does not know.
+    pub fn set_system_theme(&mut self, theme: SystemTheme) {
+        self.system_theme = Some(theme);
+        self.ctx.request_repaint();
+    }
+
+    /// The desktop's light or dark preference: the shell's service, else egui's.
+    fn system_theme(&self, ctx: &egui::Context) -> Option<egui::Theme> {
+        self.system_theme.as_ref().and_then(|f| f(ctx)).or_else(|| ctx.system_theme())
     }
 
     /// The desktop's accent colour, as the shell last gave it.
@@ -545,9 +586,54 @@ impl App {
         self.pdf.set_two_pages(layout.two_pages);
     }
 
-    /// Whether the app draws the window's frame: its controls, moving and resizing.
+    /// Who draws the title bar (craft-window's policy): the desktop's decision for the app's own
+    /// bar, unless Settings › Use system title bar asks for the system's (an override in
+    /// `TEXCRAFT_TITLEBAR` or `CRAFT_TITLEBAR` wins over both). In the browser, the system's.
+    pub(crate) fn window_frame(&self) -> craft_window::policy::Frame {
+        use craft_window::policy::Frame;
+        if !self.desktop_window {
+            return Frame::Native;
+        }
+        match &self.frame_decision {
+            Some(d) if d.overridden.is_some() => d.frame.clone(),
+            _ if self.prefs.system_title_bar => Frame::Native,
+            Some(d) => d.frame.clone(),
+            None => Frame::Integrated(craft_window::policy::Captions {
+                family: craft_window::policy::CaptionFamily::Generic,
+                layout: craft_window::Layout::default(),
+            }),
+        }
+    }
+
+    /// The decision for the app's own bar on this desktop, from the shell, which reads the desktop
+    /// once at start ([`craft_window::policy::decide_for`] with the app's bar asked for).
+    pub fn set_frame_decision(&mut self, decision: craft_window::policy::Decision) {
+        self.frame_decision = Some(decision);
+    }
+
+    /// Whether Settings › System title bar changes anything here: not where the desktop's frame
+    /// is the only one (a tiling desktop) or the environment forces one.
+    pub(crate) fn title_bar_choice(&self) -> bool {
+        self.frame_decision.as_ref().is_none_or(|d| d.overridden.is_none() && !matches!(d.frame, craft_window::policy::Frame::Native))
+    }
+
+    /// Whether the app draws the window's frame: its buttons, moving and resizing.
     pub(crate) fn own_frame(&self) -> bool {
-        self.desktop_window && !self.prefs.system_title_bar
+        matches!(self.window_frame(), craft_window::policy::Frame::Integrated(_))
+    }
+
+    /// Whether the app's bar is the window's title bar, with its own buttons or under macOS's
+    /// traffic lights: its empty space moves the window.
+    pub(crate) fn bar_is_title_bar(&self) -> bool {
+        !matches!(self.window_frame(), craft_window::policy::Frame::Native)
+    }
+
+    /// The room macOS's traffic lights take at the start of the app's bar, when they sit over it.
+    pub(crate) fn inset_leading(&self) -> f32 {
+        match self.window_frame() {
+            craft_window::policy::Frame::Inset(inset) => inset.leading,
+            _ => 0.0,
+        }
     }
 
     /// The preferences, when they changed since the last call; the shell stores them.
@@ -864,7 +950,7 @@ impl App {
         self.prefs.theme = theme;
         self.prefs_changed = true;
         let scheme = match theme {
-            prefs::ThemePref::System => Tokens::system(ctx).scheme,
+            prefs::ThemePref::System => Tokens::system_scheme(self.system_theme(ctx)),
             prefs::ThemePref::Light => Scheme::Light,
             prefs::ThemePref::Dark => Scheme::Dark,
         };
@@ -1076,6 +1162,8 @@ impl App {
         self.draw(ui);
         // After the frame, so the system's menus show what it changed.
         self.sync_system_menu();
+        let ctx = ui.ctx().clone();
+        window::after_frame(self, &ctx);
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) {
@@ -1102,7 +1190,7 @@ impl App {
         }
         // Following the system: its theme may be known only after the first frames (the
         // browser), or change while the app runs.
-        if self.prefs.theme == prefs::ThemePref::System && Tokens::system(ctx).scheme != self.tokens.scheme {
+        if self.prefs.theme == prefs::ThemePref::System && Tokens::system_scheme(self.system_theme(ctx)) != self.tokens.scheme {
             let changed = self.prefs_changed;
             self.set_theme(ctx, prefs::ThemePref::System);
             self.prefs_changed = changed;
@@ -1158,9 +1246,15 @@ impl App {
         self.system_menu_clicks(ctx);
         // Ctrl+F in Settings is its search, not the editor's.
         settings::claim_keys(self, ctx);
-        for id in self.keys.dispatch(ctx) {
-            ui_cmd::run(self, &id);
+        for key in self.keys.dispatch(ctx) {
+            // A command with parameters (a snippet's shortcut) comes as `id {json}`.
+            match craft_keymap::CommandRef::parse_key(&key) {
+                Some(c) if !c.params.is_null() => ui_cmd::run_with(self, &c.id, &c.params),
+                _ => ui_cmd::run(self, &key),
+            }
         }
+        snippets::take_paste(self, ctx);
+        snippets::keep(self);
         fields::deliver(self, ctx);
         self.escape_focus_mode(ctx);
         // Presentation mode: the PDF's page takes the whole window.
@@ -1173,9 +1267,10 @@ impl App {
         if thumbnail {
             self.update_thumbnail();
         }
-        if self.desktop_window && self.decorations != Some(self.prefs.system_title_bar) {
-            self.decorations = Some(self.prefs.system_title_bar);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(self.prefs.system_title_bar));
+        let decorated = !self.own_frame();
+        if self.desktop_window && self.decorations != Some(decorated) {
+            self.decorations = Some(decorated);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(decorated));
         }
         self.dropped_files(ctx);
         self.view.regions.clear();

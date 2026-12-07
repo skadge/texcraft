@@ -357,7 +357,7 @@ fn save_pdf(s: &mut Session, p: &Value) -> Result<Value> {
         None => path,
     };
     let (pdf, kind) = s.pdf_to_save()?;
-    std::fs::write(&path, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    craft_atomic::atomic_write(&path, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", path.display()))?;
     Ok(json!({"path": path.display().to_string(), "bytes": pdf.len(), "kind": kind}))
 }
 
@@ -399,7 +399,7 @@ fn write_output(s: &mut Session, kind: &'static str, data: &[u8], path: std::pat
         Some(roots) => roots.check(&path, crate::file_access::Access::Write)?,
         None => path,
     };
-    std::fs::write(&path, data).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    craft_atomic::atomic_write(&path, data).map_err(|e| format!("writing {}: {e}", path.display()))?;
     s.output_saved(kind, path.clone());
     Ok(json!({"output": kind, "path": path.display().to_string(), "bytes": data.len()}))
 }
@@ -486,7 +486,7 @@ fn export_to(s: &mut Session, p: &Value, format: texcraft_compile::Export, path:
 /// Writes an export's file and its media beside it; what was written, for the command's result.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_export(format: texcraft_compile::Export, path: &std::path::Path, exported: &texcraft_compile::Exported) -> Result<Value> {
-    std::fs::write(path, &exported.data).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    craft_atomic::atomic_write(path, &exported.data).map_err(|e| format!("writing {}: {e}", path.display()))?;
     let dir = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     let mut files = vec![path.display().to_string()];
     for (rel, data) in &exported.media {
@@ -494,7 +494,7 @@ fn write_export(format: texcraft_compile::Export, path: &std::path::Path, export
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
         }
-        std::fs::write(&target, data).map_err(|e| format!("writing {}: {e}", target.display()))?;
+        craft_atomic::atomic_write(&target, data).map_err(|e| format!("writing {}: {e}", target.display()))?;
         files.push(target.display().to_string());
     }
     Ok(json!({"format": format, "path": path.display().to_string(), "bytes": exported.data.len(), "files": files}))
