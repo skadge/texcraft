@@ -91,6 +91,9 @@ fn entries(s: &mut Session, p: &Value) -> Result<Value> {
             if seen.get(r.key.as_str()).copied().unwrap_or(0) > 1 {
                 problems.push("duplicate_key");
             }
+            if r.error.is_some() {
+                problems.push("syntax_error");
+            }
             json!({
                 "key": r.key,
                 "type": r.kind,
@@ -102,6 +105,7 @@ fn entries(s: &mut Session, p: &Value) -> Result<Value> {
                 "cited": places.len(),
                 "places": places_json(places),
                 "problems": problems,
+                "error": r.error,
             })
         })
         .collect();

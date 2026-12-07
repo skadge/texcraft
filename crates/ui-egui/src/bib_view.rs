@@ -105,7 +105,8 @@ struct Row {
     year: String,
     cited: u64,
     places: Vec<(String, u64)>,
-    duplicate: bool,
+    /// What is wrong with it, as the row's name says it; drawn as a warning.
+    problems: Vec<String>,
 }
 
 fn rows(v: &Value) -> Vec<Row> {
@@ -124,9 +125,23 @@ fn rows(v: &Value) -> Vec<Row> {
             year: s(r, "year"),
             cited: r["cited"].as_u64().unwrap_or(0),
             places: places(&r["places"]),
-            duplicate: r["problems"].as_array().is_some_and(|p| p.iter().any(|x| x == "duplicate_key")),
+            problems: problems(r),
         })
         .collect()
+}
+
+/// A reference's problems, in words.
+fn problems(r: &Value) -> Vec<String> {
+    let has = |p: &str| r["problems"].as_array().is_some_and(|ps| ps.iter().any(|x| x == p));
+    let mut out = Vec::new();
+    if has("duplicate_key") {
+        out.push(tl!("its key is used twice").to_owned());
+    }
+    if has("syntax_error") {
+        let said = r["error"].as_str().unwrap_or_default();
+        out.push(crate::i18n::fill(tl!("it cannot be read to its end: {error}"), &[("error", said)]));
+    }
+    out
 }
 
 fn places(v: &Value) -> Vec<(String, u64)> {
@@ -290,7 +305,7 @@ fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row]) {
         let _ = r.accessible_name(tl!("Search references"));
         let total = v["total"].as_u64().unwrap_or(0);
         let cited = v["cited"].as_u64().unwrap_or(0);
-        let problems = list.iter().filter(|r| r.duplicate).count() + v["missing"].as_array().map_or(0, Vec::len);
+        let problems = list.iter().filter(|r| !r.problems.is_empty()).count() + v["missing"].as_array().map_or(0, Vec::len);
         let mut words = crate::i18n::trn(total as usize, "{n} reference", "{n} references");
         words.push_str(" · ");
         words.push_str(&crate::i18n::trn(cited as usize, "{n} cited", "{n} cited"));
@@ -404,9 +419,9 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
             let mut name = format!("{}, {}, {}, {}, {}", row.key, row.authors, row.title, row.year, kind_name(&row.kind));
             name.push_str(", ");
             name.push_str(&crate::i18n::trn(row.cited as usize, "cited {n} time", "cited {n} times"));
-            if row.duplicate {
+            for problem in &row.problems {
                 name.push_str(", ");
-                name.push_str(tl!("its key is used twice"));
+                name.push_str(problem);
             }
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, selected, &name));
             if focus.as_ref().is_some_and(|(k, l)| *k == row.key && *l == row.line) {
@@ -425,7 +440,7 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
             }
             for (c, x, w) in cells(rect.left(), width) {
                 let (text, color) = match c {
-                    Column::Key => (row.key.clone(), if row.duplicate { t.warning } else { t.text }),
+                    Column::Key => (row.key.clone(), if row.problems.is_empty() { t.text } else { t.warning }),
                     Column::Authors => (row.authors.clone(), t.text),
                     Column::Title => (row.title.clone(), t.text),
                     Column::Year => (row.year.clone(), t.text),
@@ -434,7 +449,7 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
                 };
                 let mut x = x;
                 let mut w = w;
-                if c == Column::Key && row.duplicate {
+                if c == Column::Key && !row.problems.is_empty() {
                     let icon = egui::Rect::from_min_size(egui::pos2(x, rect.center().y - 7.0), vec2(14.0, 14.0));
                     crate::icons::paint(ui, icon, "triangle-exclamation-point", 14.0, t.warning);
                     x += 18.0;

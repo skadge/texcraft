@@ -1,11 +1,13 @@
 //! A `.bib` file's references and a project's citations of them, for the Tabular view of a `.bib`
 //! file (docs/design/bibliography-view.md, #98).
 //!
-//! The references come from retex's reader: each entry's type, key, line, and its author, title
-//! and year as read. Until retex-bib reads a file with byte ranges (retex #75), that is all the
-//! view shows, and it edits nothing; the model stays the same shape when the ranges come.
+//! The references come from retex-bib's lossless reader (`retex_bib::syntax`, retex 2.10): each
+//! entry's type, key, place and byte range, and its author, title and year as read (white space
+//! collapsed, `@string` macros expanded). The byte ranges are what edits will change.
 
-use crate::refs;
+use std::ops::Range;
+
+use retex_bib::{latex, names, syntax};
 
 /// A reference of a `.bib` file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,46 +17,66 @@ pub struct Reference {
     pub kind: String,
     /// The line of its key, from 1.
     pub line: u32,
+    /// The bytes of the entry, from its `@` to its closing delimiter.
+    pub span: Range<usize>,
     /// The author field (or the editor's), as read: names joined by "and".
     pub author: Option<String>,
     pub title: Option<String>,
     pub year: Option<String>,
+    /// Why the entry could not be read to its end, as biber says it.
+    pub error: Option<String>,
 }
 
-/// The references of `.bib` text, in the file's order.
+/// The references of `.bib` text, in the file's order; an entry without a key is none.
 pub fn references(text: &str) -> Vec<Reference> {
-    refs::entries(text)
-        .into_iter()
-        .map(|e| Reference { key: e.key, kind: e.kind, line: e.line, author: e.author, title: e.title, year: e.year })
+    let file = syntax::parse(text);
+    file.entries()
+        .filter_map(|e| {
+            let key = e.key.as_ref()?;
+            let value = |name: &str| e.field(name).map(|f| f.value.text.clone());
+            Some(Reference {
+                key: key.text.clone(),
+                kind: e.ty_lower.clone(),
+                line: file.position(text, key.span.start).line,
+                span: e.span.range(),
+                author: value("author").or_else(|| value("editor")),
+                title: value("title"),
+                year: value("year").or_else(|| value("date").map(|d| d.chars().take(4).collect())),
+                error: e.error.as_ref().map(ToString::to_string),
+            })
+        })
         .collect()
 }
 
 /// The authors as a table shows them: their family names, "Holt, Quelch and Taylor", or the first
-/// one and "et al." past three.
+/// one and "et al." past three or with "and others".
 pub fn authors_short(author: &str) -> String {
-    let names: Vec<String> = author.split(" and ").map(refs::family).filter(|n| !n.is_empty() && n != "others").collect();
-    let others = author.split(" and ").any(|n| n.trim() == "others");
+    let Ok(list) = names::parse_list(&latex::decode(author)) else {
+        return readable(author);
+    };
+    let names: Vec<String> = list.names.iter().map(|n| latex::plain(&n.family_name())).filter(|n| !n.is_empty()).collect();
     match names.as_slice() {
         [] => String::new(),
-        [one] if others => format!("{one} et al."),
+        [one] if list.others => format!("{one} et al."),
         [one] => one.clone(),
-        [a, b] if !others => format!("{a} and {b}"),
-        [a, b, c] if !others => format!("{a}, {b} and {c}"),
+        [a, b] if !list.others => format!("{a} and {b}"),
+        [a, b, c] if !list.others => format!("{a}, {b} and {c}"),
         [a, ..] => format!("{a} et al."),
     }
 }
 
-/// A field's value as it reads, for the table: braces gone, dashes and ties as typeset, the
-/// common escaped characters as themselves. (retex-bib's decoding replaces this once public.)
+/// A field's value as it reads, for the table and the search: accents and symbols decoded, braces
+/// and commands gone, ties as spaces (retex-bib's `latex::plain`). retex-bib 2.10 drops a command
+/// without arguments, the logos with it ("The {\TeX}book" read "The book"; retex #78): these are
+/// spelt first.
 pub fn readable(value: &str) -> String {
-    let mut out = value.replace("---", "—").replace("--", "–").replace('~', "\u{a0}");
-    for (from, to) in [("\\LaTeX", "LaTeX"), ("\\TeX", "TeX")] {
-        out = out.replace(from, to);
+    let mut spelt = value.to_owned();
+    for (command, text) in
+        [("\\LaTeXe", "LaTeX2e"), ("\\LaTeX", "LaTeX"), ("\\BibTeX", "BibTeX"), ("\\TeX", "TeX"), ("\\ldots", "…"), ("\\dots", "…"), ("\\ ", " ")]
+    {
+        spelt = spelt.replace(command, text);
     }
-    for (from, to) in [("\\&", "&"), ("\\%", "%"), ("\\$", "$"), ("\\_", "_"), ("\\#", "#")] {
-        out = out.replace(from, to);
-    }
-    out.chars().filter(|c| !matches!(c, '{' | '}')).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+    latex::plain(&spelt).trim().to_owned()
 }
 
 /// A citation of a key in LaTeX text: `\cite{a,b}` is two.
@@ -87,6 +109,14 @@ mod tests {
         assert_eq!(authors_short("A. One and B. Two and C. Three and D. Four"), "One et al.");
         assert_eq!(authors_short("A. One and others"), "One et al.");
         assert_eq!(authors_short("{World Health Organization}"), "World Health Organization");
+        assert_eq!(authors_short(r#"Kurt G{\"o}del and Ludwig van Beethoven"#), "Gödel and Beethoven");
+    }
+
+    #[test]
+    fn a_value_reads_with_its_logos_and_accents() {
+        assert_eq!(readable(r"The {\TeX}book"), "The TeXbook");
+        assert_eq!(readable(r"\LaTeX\ Companion"), "LaTeX Companion");
+        assert_eq!(readable(r#"G{\"o}del, Escher, Bach\ldots"#), "Gödel, Escher, Bach…");
     }
 
     #[test]

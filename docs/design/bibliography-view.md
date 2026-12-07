@@ -1,6 +1,6 @@
 # The bibliography view: a `.bib` file as a table of references
 
-> **Status:** agreed, not started · **Issue:** #98 · **Written:** 2026-12-06
+> **Status:** agreed; step 1 done, step 2 in part (no `bib.problems` yet) · **Issue:** #98 · **Written:** 2026-12-06
 
 A `.bib` file opens, like a `.tex` file, with the toolbar's switch between two views; for a
 `.bib` file they are **Source** and **Tabular**. Tabular shows the file's references as a table, one row per entry, and the
@@ -159,8 +159,9 @@ each field's name and value spans, with the text between them (comments, blank l
 Nothing ever reformats the file, reorders it or changes a field the user did not touch. An entry
 that does not parse is never edited by the view.
 
-**Where the parser lives:** retex-bib. Its biber reader (`biber::bib`) reads what the view must
-show, but for running biber, not for editing, so it lacks:
+**Where the parser lives:** retex-bib. Its biber reader (`biber::bib`) read what the view must
+show, but for running biber, not for editing; it lacked the following, which retex 2.10.0 added
+(retex #75: `retex_bib::syntax`, public `names` and `latex`, `types`):
 
 1. **Positions.** It keeps each entry's line only. The view needs byte ranges (the editor's buffer
    is UTF-8; the reader walks `char`s): of each entry, its type, its key, and each field's name and
@@ -219,7 +220,7 @@ own table; a combined view of all of a project's references can come later.
 ## Steps
 
 1. **retex-bib:** `syntax` with ranges, names and decoding public, the types' fields; a retex
-   release.
+   release. Done: retex 2.10.0.
 2. **Read:** the table (columns, sort, search) and the form read-only, Show in Source, Cited in,
    the problems. `bib.entries`, `bib.problems`.
 3. **Edit:** the form's fields, type and key (renaming its citations), Add a field, New,

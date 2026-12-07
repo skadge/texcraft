@@ -48,3 +48,16 @@ fn only_a_bib_file_has_references() -> Result<(), String> {
     assert!(s.execute("bib.entries", &json!({"path": "main.tex"})).is_err());
     Ok(())
 }
+
+#[test]
+fn an_entry_read_only_in_part_is_a_problem_with_the_readers_message() -> Result<(), String> {
+    let mut s = session()?;
+    let broken = "@article{whole, title = {Whole}, year = 2001}\n@article{broken, title = {Half} year = 2002}\n";
+    s.execute("file.write", &json!({"path": "refs.bib", "text": broken}))?;
+    let v = s.execute("bib.entries", &json!({"path": "refs.bib"}))?;
+    let of = |key: &str| v["references"].as_array().into_iter().flatten().find(|r| r["key"] == key).cloned().unwrap_or_default();
+    assert_eq!(of("whole")["problems"], json!([]), "{v}");
+    assert_eq!(of("broken")["problems"], json!(["syntax_error"]), "{v}");
+    assert!(of("broken")["error"].as_str().is_some_and(|e| !e.is_empty()), "{v}");
+    Ok(())
+}
