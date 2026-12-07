@@ -23,6 +23,9 @@ use texcraft_review::{Id, Placement, State, Thread};
 use super::Kept;
 use crate::{Result, Session};
 
+/// The head's field naming the message that opened the thread.
+const FIRST: &str = "first";
+
 /// A thread's parts, as the document holds them.
 fn parts_of(thread: &Thread) -> Option<BTreeMap<String, String>> {
     let mut v = serde_json::to_value(thread).ok()?;
@@ -33,6 +36,11 @@ fn parts_of(thread: &Thread) -> Option<BTreeMap<String, String>> {
     // The range is the sticky ends'; here it would change with every edit.
     anchor["start"] = Value::from(0);
     anchor["end"] = Value::from(0);
+    // Which message opened the thread: ids made in the same millisecond on two copies sort at
+    // random, and the first message says whose thread it is.
+    if let Some(first) = thread.messages.first() {
+        obj.insert(FIRST.to_owned(), Value::from(first.id.to_string()));
+    }
     let mut parts = BTreeMap::new();
     parts.insert("head".to_owned(), serde_json::to_string(&v).ok()?);
     parts.insert("anchor".to_owned(), serde_json::to_string(&anchor).ok()?);
@@ -45,12 +53,13 @@ fn parts_of(thread: &Thread) -> Option<BTreeMap<String, String>> {
 /// The thread the document holds as `shared`, its passage in `text` (its file's text here).
 fn thread_of(id: Id, shared: &SharedThread, text: Option<&str>) -> Option<Thread> {
     let mut v: Value = serde_json::from_str(shared.parts.get("head")?).ok()?;
+    let first = v.as_object_mut()?.remove(FIRST).and_then(|f| f.as_str().map(str::to_owned));
     v["id"] = Value::from(id.to_string());
     v["anchor"] = serde_json::from_str(shared.parts.get("anchor")?).ok()?;
     let mut messages: Vec<Value> =
         shared.parts.iter().filter(|(k, _)| k.starts_with("m:")).filter_map(|(_, m)| serde_json::from_str(m).ok()).collect();
-    // Ids are time-ordered.
-    messages.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    // Ids are time-ordered; the message that opened the thread stays first.
+    messages.sort_by_key(|m| (m["id"].as_str() != first.as_deref(), m["id"].as_str().map(str::to_owned)));
     v["messages"] = Value::from(messages);
     let mut thread: Thread = serde_json::from_value(v).ok()?;
     match (shared.anchor.as_ref().and_then(|(_, at)| *at), text) {
@@ -174,6 +183,38 @@ impl Session {
         // already: it goes into the document and to the others here.
         let update = doc.shared.edit(path.as_str(), &tx).map_err(|e| e.to_string())?;
         doc.outbox.push(update);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use texcraft_review::{Anchor, Author, Message, Thread};
+
+    use super::*;
+
+    fn message(id: Id, name: &str) -> Message {
+        Message::new(id, Author::new(name, format!("key-{name}")), chrono::Utc::now(), format!("{name} writes"))
+    }
+
+    /// A reply made in the same millisecond as the comment, on another copy, can have the smaller
+    /// id: the thread is still the comment's author's.
+    #[test]
+    fn a_reply_sorting_before_the_comment_does_not_take_the_thread() -> std::result::Result<(), String> {
+        let comment = message(Id::new(1_000, u128::MAX), "Ada");
+        let reply = message(Id::new(1_000, 0), "Bob");
+        let thread = Thread {
+            id: Id::new(1_000, 7),
+            anchor: Anchor::new("main.tex", "Hello", 0, 5),
+            state: State::Open,
+            suggestion: None,
+            messages: vec![comment, reply],
+        };
+        let parts = parts_of(&thread).ok_or("no parts")?;
+        let shared = SharedThread { parts, anchor: None };
+        let back = thread_of(thread.id, &shared, Some("Hello")).ok_or("not read back")?;
+        assert_eq!(back.author().map(|a| a.name.as_str()), Some("Ada"));
+        assert_eq!(back.messages.len(), 2);
         Ok(())
     }
 }
