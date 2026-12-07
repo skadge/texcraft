@@ -40,3 +40,35 @@ fn the_example_project_builds_cleanly_with_its_references_resolved() -> Result<(
     assert!(outcome.pages > 1, "the example lost its content: {} pages", outcome.pages);
     Ok(())
 }
+
+/// A reference added to the `.bib` file, with no change to the document, resolves its citation
+/// at the next build: BibTeX runs again on a `.bib` file's change alone (#98).
+#[test]
+fn a_reference_added_to_the_bib_file_alone_resolves_at_the_next_build() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("texcraft-bib-edit-{}", std::process::id()));
+    let mut backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone()));
+    let tex =
+        "\\documentclass{article}\n\\begin{document}\nAs \\cite{knuth} says.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n";
+    let other = "@misc{other, title = {Other}, year = 2000}\n";
+    let added = "@misc{other, title = {Other}, year = 2000}\n@book{knuth, author = {Donald E. Knuth}, title = {The {\\TeX}book}, year = 1984}\n";
+    let mut build = |id: u64, bib: &str| -> Result<Vec<String>, String> {
+        let path = |p: &str| ProjectPath::new(p).map_err(|e| e.to_string());
+        let outcome = backend.compile(&Job {
+            files: vec![(path("main.tex")?, Arc::from(tex.as_bytes())), (path("refs.bib")?, Arc::from(bib.as_bytes()))],
+            main: path("main.tex")?,
+            id,
+            options: Options::default(),
+            project: None,
+            packages: Default::default(),
+            missing_packages: Default::default(),
+        });
+        assert_eq!(outcome.status, Status::Built, "{:?}", outcome.diagnostics);
+        Ok(outcome.diagnostics.iter().map(|d| d.message.to_lowercase()).filter(|m| m.contains("undefined")).collect())
+    };
+    let before = build(1, other)?;
+    let after = build(2, added)?;
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!before.is_empty(), "the citation of a key no .bib file has was not undefined");
+    assert!(after.is_empty(), "the added reference did not resolve the citation: {after:?}");
+    Ok(())
+}
