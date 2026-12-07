@@ -15,6 +15,7 @@ use std::ops::Range;
 pub mod auxfile;
 pub mod bib;
 pub mod bib_edit;
+pub mod bib_keys;
 pub mod document;
 pub mod edit;
 pub mod figure;

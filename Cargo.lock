@@ -9273,6 +9273,7 @@ dependencies = [
  "regex",
  "retex-lsp",
  "retex-synctex",
+ "roxmltree 0.21.2",
  "semver",
  "serde",
  "serde_json",

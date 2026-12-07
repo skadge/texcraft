@@ -4,13 +4,20 @@
 //! edit the file. Every edit is the few byte ranges it needs (`texcraft_latex::bib_edit`), made as
 //! one edit of the file, which Undo takes back.
 
-use std::collections::HashMap;
+mod fetch;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
+use texcraft_forge::task::Pending;
 use texcraft_latex::bib;
 use texcraft_latex::bib::types::{self, Dialect};
-use texcraft_latex::bib_edit::{self, At, Edit};
+use texcraft_latex::bib_edit::{self, At, Edit, NewEntry};
+use texcraft_latex::bib_keys::{self, Pattern};
 use texcraft_project::ProjectPath;
+
+pub use fetch::{Fetched, Id};
 
 use super::{CommandSpec, always, path_param};
 use crate::{Change, Origin, Result, Session, Transaction};
@@ -29,6 +36,10 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         spec("bib.duplicate", "Duplicate a Reference", one_schema, duplicate, true),
         spec("bib.remove", "Delete a Reference", one_schema, remove, true),
         spec("bib.paste", "Add References from BibTeX Text", paste_schema, paste, true),
+        spec("bib.regenerate_keys", "Regenerate Keys", regenerate_schema, regenerate_keys, true),
+        spec("bib.fetch", "Look Up References by DOI or arXiv Identifier", fetch_schema, fetch, false),
+        spec("bib.fetched", "The References Looked Up", fetched_schema, fetched, false),
+        spec("bib.add_from", "Add References from DOI or arXiv", add_from_schema, add_from, true),
     ]
 }
 
@@ -94,7 +105,7 @@ fn add_schema() -> Value {
     json!({"type": "object", "properties": {
         "path": {"type": "string", "description": "The .bib file."},
         "type": {"type": "string", "description": "The entry type (`article`, `book`, …)."},
-        "key": {"type": "string", "description": "Its key; without one, from the first author and the year (`holt2004`), not one the file has."},
+        "key": {"type": "string", "description": "Its key; without one, from the key pattern (`{author:lower}{year}` until another is used: `holt2004`), not one the file has."},
         "fields": {"type": "object", "description": "Field names and values as written, without the outer braces.", "additionalProperties": {"type": "string"}},
         "after": after_schema()
     }, "required": ["path", "type"], "additionalProperties": false})
@@ -342,10 +353,9 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
             .collect::<Result<_>>()?,
         Some(_) => return Err("the parameter `fields` is not an object".to_owned()),
     };
-    let field = |name: &str| fields.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str());
     let key = match p.get("key").and_then(Value::as_str) {
         Some(k) => k.to_owned(),
-        None => bib_edit::suggest_key(&text, field("author").or_else(|| field("editor")), field("year").or_else(|| field("date"))),
+        None => bib_keys::suggest(&text, &key_pattern(s), ty, &fields),
     };
     let edits = bib_edit::add(&text, after(p)?, ty, &key, &fields)?;
     edit(s, &path, &text, &edits)?;
@@ -375,4 +385,307 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
     edit(s, &path, &text, &edits)?;
     let added: Vec<Value> = keys.iter().map(|(from, key)| json!({"pasted": from, "key": key, "line": line_of(s, &path, key)})).collect();
     Ok(json!({"added": added}))
+}
+
+// Regenerate Keys.
+
+/// The key pattern last used, or the default one.
+fn key_pattern(s: &Session) -> Pattern {
+    s.settings.key_patterns.first().and_then(|p| Pattern::parse(p).ok()).unwrap_or_default()
+}
+
+/// The key patterns kept with the settings.
+const KEPT_PATTERNS: usize = 6;
+
+fn regenerate_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "path": {"type": "string", "description": "The .bib file."},
+        "pattern": {"type": "string", "description": "Text with parts in braces: {author}, {authors} (two, or the first and EtAl), {initials}, {year}, {yy}, {word}, {words2}, {words3}, {type}, each with :lower, :upper or :title; text outside braces is kept. Without it, the one last used (at first `{author:lower}{year}`)."},
+        "keys": {"type": "array", "items": {"type": "string"}, "description": "The references to give new keys (else all of them); the others keep theirs, which are never taken."},
+        "apply": {"type": "boolean", "description": "Rename them, with their citations in the project's .tex files and the cross-references in its .bib files, as one change of each file; the pattern is kept for new references. Without it, only the keys they would get."}
+    }, "required": ["path"], "additionalProperties": false})
+}
+
+/// `bib.regenerate_keys {path, pattern?, keys?, apply?}`.
+fn regenerate_keys(s: &mut Session, p: &Value) -> Result<Value> {
+    let (path, text) = bib_file(s, p)?;
+    let given = p.get("pattern").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+    let pattern = match given {
+        Some(g) => Pattern::parse(g)?,
+        None => key_pattern(s),
+    };
+    let only: Option<HashSet<String>> = match p.get("keys") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(a)) => Some(a.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
+        Some(_) => return Err("the parameter `keys` is not a list of keys".to_owned()),
+    };
+    let new = bib_keys::regenerate(&text, &pattern, only.as_ref());
+    let cited = citations(s);
+    let keys: Vec<Value> =
+        new.iter().map(|k| json!({"old": k.old, "new": k.new, "line": k.line, "citations": cited.get(&k.old).map_or(0, Vec::len)})).collect();
+    let apply = p.get("apply").and_then(Value::as_bool).unwrap_or(false);
+    let mut files = Vec::new();
+    if apply && !new.is_empty() {
+        let renames: HashMap<String, String> = new.iter().map(|k| (k.old.clone(), k.new.clone())).collect();
+        let own: Vec<(At<'_>, String)> = new.iter().map(|k| (At { key: &k.old, line: Some(k.line) }, k.new.clone())).collect();
+        let mut own = bib_edit::rename_keys(&text, &own)?;
+        // Every file's edits are found before any is made.
+        let project = s.project();
+        let mut others: Vec<(ProjectPath, String, Vec<Edit>)> = Vec::new();
+        for other in project.paths() {
+            let Ok(t) = project.text(other) else { continue };
+            let found = match other.extension().as_str() {
+                "tex" => bib_edit::citation_edits_many(t, &renames),
+                "bib" => bib_edit::cross_reference_edits_many(t, &renames),
+                _ => continue,
+            };
+            if *other == path {
+                own.extend(found);
+            } else if !found.is_empty() {
+                others.push((other.clone(), t.to_owned(), found));
+            }
+        }
+        files.push(path.as_str().to_owned());
+        for (other, t, found) in others {
+            edit(s, &other, &t, &found)?;
+            files.push(other.as_str().to_owned());
+        }
+        edit(s, &path, &text, &own)?;
+    }
+    let text_of = given.map_or_else(|| s.settings.key_patterns.first().cloned().unwrap_or_else(|| bib_keys::DEFAULT.to_owned()), str::to_owned);
+    if apply {
+        s.settings.key_patterns.retain(|k| *k != text_of);
+        s.settings.key_patterns.insert(0, text_of.clone());
+        s.settings.key_patterns.truncate(KEPT_PATTERNS);
+    }
+    Ok(json!({"pattern": text_of, "keys": keys, "applied": apply && !new.is_empty(), "files": files}))
+}
+
+// Add from DOI or arXiv.
+
+/// A lookup's results: each identifier as given, with its reference or why there is none.
+type Looked = Vec<(String, std::result::Result<Fetched, String>)>;
+
+/// References being looked up by DOI or arXiv identifier, in the background.
+pub struct Fetching {
+    connect: super::forge::Connect,
+    pending: Option<Pending<Looked>>,
+    done: Option<Looked>,
+}
+
+impl Default for Fetching {
+    fn default() -> Self {
+        Self { connect: Arc::new(texcraft_forge::transport), pending: None, done: None }
+    }
+}
+
+impl Session {
+    /// Looks references up through the transports `connect` makes, instead of the network (tests).
+    pub fn set_bib_transport(&mut self, connect: impl Fn() -> Box<dyn texcraft_forge::Transport> + Send + Sync + 'static) {
+        self.bib_fetch.connect = Arc::new(connect);
+    }
+}
+
+fn ids_param(p: &Value) -> Result<(Vec<Id>, Vec<String>)> {
+    let text = match p.get("ids") {
+        Some(Value::String(t)) => t.clone(),
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"),
+        _ => return Err("the parameter `ids` (DOIs and arXiv identifiers) is missing".to_owned()),
+    };
+    let (ids, not) = fetch::ids(&text);
+    if ids.is_empty() {
+        return Err(if not.is_empty() {
+            "No DOI or arXiv identifier was given.".to_owned()
+        } else {
+            format!("{} is not a DOI or an arXiv identifier.", not.join(", "))
+        });
+    }
+    Ok((ids, not))
+}
+
+/// Starts looking `ids` up.
+fn start(s: &mut Session, ids: Vec<Id>) -> Result<Pending<Looked>> {
+    let connect = s.bib_fetch.connect.clone();
+    texcraft_forge::task::spawn(move || async move {
+        let transport = connect();
+        let mut out = Vec::new();
+        for id in ids {
+            out.push((id.text(), fetch::fetch(&*transport, &id).await));
+        }
+        Ok(out)
+    })
+}
+
+/// Waits for a lookup (the desktop: a browser cannot wait).
+fn wait(pending: Pending<Looked>) -> Result<Looked> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return pending.wait().map_err(|e| e.to_string());
+    #[cfg(target_arch = "wasm32")]
+    {
+        drop(pending);
+        Err("A browser cannot wait for the lookup: start it with `wait: false` and read it with `bib.fetched`.".to_owned())
+    }
+}
+
+/// The reference of `path`'s text that has the DOI or arXiv identifier of `id` already: its key
+/// and line.
+fn existing(text: &str, id: &str) -> Option<(String, u32)> {
+    let id = Id::parse(id)?;
+    let file = bib::syntax::parse(text);
+    let same = |e: &bib::syntax::Entry| {
+        let field = |n: &str| e.field(n).map(|f| f.value.text.trim().to_lowercase());
+        let doi = field("doi").and_then(|d| match Id::parse(&d) {
+            Some(Id::Doi(d)) => Some(d.to_lowercase()),
+            _ => None,
+        });
+        match &id {
+            Id::Doi(d) => doi.as_deref() == Some(d.to_lowercase().as_str()),
+            Id::Arxiv(a, _) => {
+                let a = a.to_lowercase();
+                field("eprint").and_then(|e| Id::parse(&e)).is_some_and(|e| matches!(e, Id::Arxiv(x, _) if x.to_lowercase() == a))
+                    || doi.as_deref() == Some(format!("10.48550/arxiv.{a}").as_str())
+            }
+        }
+    };
+    let e = file.entries().find(|e| e.error.is_none() && same(e))?;
+    let k = e.key.as_ref()?;
+    Some((k.text.clone(), file.position(text, k.span.start).line))
+}
+
+/// A lookup's results as JSON: for `path`'s text, the key each would get and the reference that
+/// has it already.
+fn looked_json(s: &Session, text: Option<&str>, looked: &Looked) -> Vec<Value> {
+    let pattern = key_pattern(s);
+    let mut taken: HashSet<String> = text.map(|t| bib::references(t).into_iter().map(|r| r.key).collect()).unwrap_or_default();
+    looked
+        .iter()
+        .map(|(id, r)| match r {
+            Err(e) => json!({"id": id, "error": e}),
+            Ok(f) => {
+                let fields: Vec<Value> = f.fields.iter().map(|(k, v)| json!({"name": k, "value": v})).collect();
+                let mut v = json!({"id": id, "type": f.ty, "fields": fields});
+                if let Some(t) = text {
+                    if let Some((key, line)) = existing(t, id) {
+                        v["existing"] = json!({"key": key, "line": line});
+                    } else {
+                        let key = bib_edit::unique_key(&taken, &pattern.key(&f.ty, &|n| f.field(n).map(str::to_owned)));
+                        taken.insert(key.clone());
+                        v["key"] = json!(key);
+                    }
+                }
+                v
+            }
+        })
+        .collect()
+}
+
+fn fetch_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "ids": {"type": ["string", "array"], "items": {"type": "string"}, "description": "DOIs (`10.1145/359545.359563`), arXiv identifiers (`2101.00001`, `hep-th/9901001`) or links to either, one or more a line. Only the identifier is sent, to doi.org (Crossref when its registry gives no BibTeX) or arXiv."},
+        "path": {"type": "string", "description": "A .bib file: each reference gets the key it would have there (from the key pattern), or the reference that has its DOI or arXiv identifier already."},
+        "wait": {"type": "boolean", "description": "Wait for the answers (the default; the desktop only). With false, the lookup runs in the background and `bib.fetched` gives its results."}
+    }, "required": ["ids"], "additionalProperties": false})
+}
+
+fn fetched_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "path": {"type": "string", "description": "As for `bib.fetch`."}
+    }, "additionalProperties": false})
+}
+
+fn add_from_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "path": {"type": "string", "description": "The .bib file."},
+        "ids": {"type": ["string", "array"], "items": {"type": "string"}, "description": "As for `bib.fetch`: looked up, then added (the desktop only)."},
+        "results": {"type": "array", "items": {"type": "object"}, "description": "References `bib.fetch` gave, added without asking again."},
+        "after": after_schema()
+    }, "required": ["path"], "additionalProperties": false})
+}
+
+fn text_of(s: &Session, p: &Value) -> Result<Option<String>> {
+    match p.get("path") {
+        None | Some(Value::Null) => Ok(None),
+        Some(_) => Ok(Some(bib_file(s, p)?.1)),
+    }
+}
+
+/// `bib.fetch {ids, path?, wait?}`.
+fn fetch(s: &mut Session, p: &Value) -> Result<Value> {
+    let (ids, not) = ids_param(p)?;
+    let text = text_of(s, p)?;
+    let pending = start(s, ids)?;
+    if p.get("wait").and_then(Value::as_bool).unwrap_or(true) {
+        let looked = wait(pending)?;
+        return Ok(json!({"results": looked_json(s, text.as_deref(), &looked), "unread": not}));
+    }
+    s.bib_fetch.pending = Some(pending);
+    s.bib_fetch.done = None;
+    Ok(json!({"started": true, "unread": not}))
+}
+
+/// `bib.fetched {path?}`: the lookup in the background, once it has ended.
+fn fetched(s: &mut Session, p: &Value) -> Result<Value> {
+    if let Some(pending) = &mut s.bib_fetch.pending
+        && let Some(outcome) = pending.poll()
+    {
+        s.bib_fetch.pending = None;
+        s.bib_fetch.done = Some(outcome.unwrap_or_else(|e| vec![(String::new(), Err(e.to_string()))]));
+    }
+    let text = text_of(s, p)?;
+    let results = s.bib_fetch.done.as_ref().map(|d| looked_json(s, text.as_deref(), d));
+    Ok(json!({"fetching": s.bib_fetch.pending.is_some(), "results": results}))
+}
+
+/// `bib.add_from {path, ids | results, after?}`: the references not in the file yet, keys from
+/// the key pattern; those it has are named, not added again.
+fn add_from(s: &mut Session, p: &Value) -> Result<Value> {
+    let (path, text) = bib_file(s, p)?;
+    let results: Vec<Value> = match p.get("results") {
+        Some(Value::Array(r)) => looked_json(s, Some(&text), &r.iter().map(from_json).collect()),
+        _ => {
+            let (ids, _) = ids_param(p)?;
+            let pending = start(s, ids)?;
+            looked_json(s, Some(&text), &wait(pending)?)
+        }
+    };
+    let mut entries = Vec::new();
+    let (mut existing, mut failed) = (Vec::new(), Vec::new());
+    for r in &results {
+        if let Some(e) = r.get("error") {
+            failed.push(json!({"id": r["id"], "error": e}));
+        } else if let Some(e) = r.get("existing") {
+            existing.push(json!({"id": r["id"], "key": e["key"], "line": e["line"]}));
+        } else {
+            let fields = r["fields"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|f| Some((f["name"].as_str()?.to_owned(), f["value"].as_str()?.to_owned())))
+                .collect();
+            entries.push((
+                r["id"].clone(),
+                NewEntry { ty: r["type"].as_str().unwrap_or("misc").to_owned(), key: r["key"].as_str().unwrap_or_default().to_owned(), fields },
+            ));
+        }
+    }
+    let list: Vec<NewEntry> = entries.iter().map(|(_, e)| e.clone()).collect();
+    let edits = bib_edit::add_many(&text, after(p)?, &list)?;
+    edit(s, &path, &text, &edits)?;
+    let added: Vec<Value> = entries.iter().map(|(id, e)| json!({"id": id, "key": e.key, "line": line_of(s, &path, &e.key)})).collect();
+    Ok(json!({"added": added, "existing": existing, "failed": failed}))
+}
+
+/// A result of `bib.fetch` given back: its reference, or why there is none.
+fn from_json(v: &Value) -> (String, std::result::Result<Fetched, String>) {
+    let id = v["id"].as_str().unwrap_or_default().to_owned();
+    if let Some(e) = v["error"].as_str() {
+        return (id, Err(e.to_owned()));
+    }
+    let fields = v["fields"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| Some((f["name"].as_str()?.to_owned(), f["value"].as_str()?.to_owned())))
+        .collect();
+    (id, Ok(Fetched { ty: v["type"].as_str().unwrap_or("misc").to_owned(), fields }))
 }

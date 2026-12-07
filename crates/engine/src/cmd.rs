@@ -13,7 +13,7 @@ use crate::{Result, Session};
 
 pub(crate) mod accounts;
 mod ai;
-mod bib;
+pub(crate) mod bib;
 mod build;
 pub(crate) mod clone;
 pub(crate) mod conflict;

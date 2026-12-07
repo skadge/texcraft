@@ -4,7 +4,7 @@
 //! entry follows the layout of the file's own (indentation, `=` spacing, trailing commas). An entry
 //! that cannot be read to its end is never edited.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use retex_bib::syntax::{self, Entry, Field, File, PieceKind};
@@ -273,8 +273,37 @@ pub fn set_key(text: &str, at: At<'_>, to: &str) -> Result<Vec<Edit>, String> {
     Ok(vec![Edit { range: key.span.range(), text: to.to_owned() }])
 }
 
+/// Gives entries new keys at once (`a` to `b` and `b` to `a` swap them): each entry `at` gets its
+/// key. A key kept by an entry not renamed is refused.
+pub fn rename_keys(text: &str, renames: &[(At<'_>, String)]) -> Result<Vec<Edit>, String> {
+    let file = syntax::parse(text);
+    let mut spans = Vec::new();
+    for (at, to) in renames {
+        check_name("key", to)?;
+        let entry = find(&file, text, *at)?;
+        let key = entry.key.as_ref().ok_or("the entry has no key")?;
+        spans.push((key.span, to.clone()));
+    }
+    let renamed: HashSet<usize> = spans.iter().map(|(s, _)| s.start).collect();
+    let kept: HashSet<&str> =
+        file.entries().filter_map(|e| e.key.as_ref()).filter(|k| !renamed.contains(&k.span.start)).map(|k| k.text.as_str()).collect();
+    let mut given = HashSet::new();
+    for (_, to) in &spans {
+        if kept.contains(to.as_str()) || !given.insert(to.as_str()) {
+            return Err(format!("another entry has the key `{to}`"));
+        }
+    }
+    Ok(spans.into_iter().map(|(span, text)| Edit { range: span.range(), text }).collect())
+}
+
 /// The edits that make the citations of `from` in LaTeX text cite `to`.
 pub fn citation_edits(tex: &str, from: &str, to: &str) -> Vec<Edit> {
+    citation_edits_many(tex, &HashMap::from([(from.to_owned(), to.to_owned())]))
+}
+
+/// The edits that make the citations of each key of `renames` in LaTeX text cite its new key, all
+/// found in the text as it is (so `a` to `b` and `b` to `a` swap them).
+pub fn citation_edits_many(tex: &str, renames: &HashMap<String, String>) -> Vec<Edit> {
     let starts: Vec<usize> = std::iter::once(0).chain(tex.match_indices('\n').map(|(i, _)| i + 1)).collect();
     let byte = |line: u32, column: usize| -> Option<usize> {
         let start = *starts.get(line as usize)?;
@@ -284,10 +313,11 @@ pub fn citation_edits(tex: &str, from: &str, to: &str) -> Vec<Edit> {
     };
     retex_lsp::scan::places(tex)
         .into_iter()
-        .filter(|p| p.kind == retex_lsp::scan::Kind::Cite && p.name == from)
+        .filter(|p| p.kind == retex_lsp::scan::Kind::Cite)
         .filter_map(|p| {
+            let to = renames.get(&p.name)?;
             let range = byte(p.line, p.start)?..byte(p.line, p.end)?;
-            (tex.get(range.clone()) == Some(from)).then(|| Edit { range, text: to.to_owned() })
+            (tex.get(range.clone()) == Some(p.name.as_str())).then(|| Edit { range, text: to.clone() })
         })
         .collect()
 }
@@ -298,6 +328,11 @@ const CROSS_FIELDS: [&str; 4] = ["crossref", "xref", "xdata", "related"];
 /// The edits that make the cross-references to `from` in `.bib` text (`crossref`, `xref`, `xdata`,
 /// `related`, a list of keys for the last two) name `to`.
 pub fn cross_reference_edits(text: &str, from: &str, to: &str) -> Vec<Edit> {
+    cross_reference_edits_many(text, &HashMap::from([(from.to_owned(), to.to_owned())]))
+}
+
+/// [`cross_reference_edits`] for each key of `renames`, found in the text as it is.
+pub fn cross_reference_edits_many(text: &str, renames: &HashMap<String, String>) -> Vec<Edit> {
     let file = syntax::parse(text);
     let mut out = Vec::new();
     for entry in file.entries().filter(|e| e.error.is_none()) {
@@ -310,9 +345,9 @@ pub fn cross_reference_edits(text: &str, from: &str, to: &str) -> Vec<Edit> {
             let mut at = p.content.start;
             for item in content.split(',') {
                 let lead = item.len() - item.trim_start().len();
-                if item.trim() == from {
+                if let Some(to) = renames.get(item.trim()) {
                     let start = at + lead;
-                    out.push(Edit { range: start..start + from.len(), text: to.to_owned() });
+                    out.push(Edit { range: start..start + item.trim().len(), text: to.clone() });
                 }
                 at += item.len() + 1;
             }
@@ -385,24 +420,46 @@ fn insert_entries(text: &str, file: &File, after: Option<At<'_>>, entries: &str)
 /// Adds an entry of type `ty` with `key` and `fields` (values as written), laid out as the file's
 /// entries are, after the entry `after` or at the end.
 pub fn add(text: &str, after: Option<At<'_>>, ty: &str, key: &str, fields: &[(String, String)]) -> Result<Vec<Edit>, String> {
-    check_type(ty)?;
-    check_name("key", key)?;
+    add_many(text, after, &[NewEntry { ty: ty.to_owned(), key: key.to_owned(), fields: fields.to_vec() }])
+}
+
+/// An entry to add: its type, key and fields (values as written).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewEntry {
+    pub ty: String,
+    pub key: String,
+    pub fields: Vec<(String, String)>,
+}
+
+/// Adds entries, in their order, laid out as the file's entries are, after the entry `after` or at
+/// the end. A key the file or an earlier one has is refused.
+pub fn add_many(text: &str, after: Option<At<'_>>, entries: &[NewEntry]) -> Result<Vec<Edit>, String> {
     let file = syntax::parse(text);
-    if keys(&file).contains(key) {
-        return Err(format!("another entry has the key `{key}`"));
-    }
-    for (name, value) in fields {
-        check_name("field name", name)?;
-        check_value(value)?;
-    }
+    let mut taken = keys(&file);
     let s = style(text, &file);
-    let mut entry = format!("@{}{{{key},", ty.to_ascii_lowercase());
-    for (i, (name, value)) in fields.iter().enumerate() {
-        let comma = if i + 1 < fields.len() || s.trailing_comma { "," } else { "" };
-        entry.push_str(&format!("\n{}{name}{}{{{value}}}{comma}", s.indent, s.eq));
+    let mut out = Vec::new();
+    for e in entries {
+        check_type(&e.ty)?;
+        check_name("key", &e.key)?;
+        if !taken.insert(e.key.clone()) {
+            return Err(format!("another entry has the key `{}`", e.key));
+        }
+        for (name, value) in &e.fields {
+            check_name("field name", name)?;
+            check_value(value)?;
+        }
+        let mut entry = format!("@{}{{{},", e.ty.to_ascii_lowercase(), e.key);
+        for (i, (name, value)) in e.fields.iter().enumerate() {
+            let comma = if i + 1 < e.fields.len() || s.trailing_comma { "," } else { "" };
+            entry.push_str(&format!("\n{}{name}{}{{{value}}}{comma}", s.indent, s.eq));
+        }
+        entry.push_str("\n}");
+        out.push(entry);
     }
-    entry.push_str("\n}");
-    Ok(vec![insert_entries(text, &file, after, &entry)?])
+    if out.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![insert_entries(text, &file, after, &out.join("\n\n"))?])
 }
 
 /// A copy of an entry, under a new key (its key with a letter), after it. The new key with the edit.

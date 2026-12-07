@@ -7,9 +7,9 @@
 
 use std::ops::Range;
 
+use retex_bib::{latex, names};
 /// The fields of each entry type, BibTeX's and biblatex's (retex-bib's table).
-pub use retex_bib::types;
-use retex_bib::{latex, names, syntax};
+pub use retex_bib::{syntax, types};
 
 /// A reference of a `.bib` file.
 #[derive(Debug, Clone, PartialEq, Eq)]

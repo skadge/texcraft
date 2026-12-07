@@ -372,6 +372,10 @@ enum Act {
     Duplicate(String, u64),
     Delete(String, u64),
     Paste(String),
+    /// Tools › Regenerate Keys.
+    Regenerate,
+    /// Tools › Add from DOI or arXiv, and New Reference's.
+    AddFrom,
 }
 
 /// Runs a `bib.*` command on the file; its result, or `None` with its error on the status line.
@@ -387,6 +391,12 @@ fn select_result(app: &mut App, v: &Value) -> Option<(String, u64)> {
     app.bib.selected = Some((key.clone(), line));
     app.bib.details = true;
     Some((key, line))
+}
+
+/// Selects a reference with its details shown, as a tool asked.
+pub(crate) fn select(app: &mut App, key: String, line: u64) {
+    app.bib.selected = Some((key, line));
+    app.bib.details = true;
 }
 
 fn say(app: &mut App, text: String) {
@@ -495,6 +505,14 @@ fn apply(app: &mut App, path: &ProjectPath, act: Act) {
             app.bib.details = false;
             app.bib.focus = app.bib.selected.clone();
         }
+        Act::Regenerate => {
+            let selected = app.bib.selected.clone().map(|(k, _)| k);
+            crate::bib_tools::open_regenerate(app, path, selected);
+        }
+        Act::AddFrom => {
+            let after = app.bib.selected.clone();
+            crate::bib_tools::open_add(app, path, after);
+        }
         Act::Copy(key) => {
             app.ctx.copy_text(format!("\\cite{{{key}}}"));
             app.view.status = Some((tl!("Copied \\cite{{key}}.").replace("{key}", &key), false));
@@ -516,6 +534,25 @@ fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row], a
                     act.push(Act::New((*ty).to_owned()));
                     ui.close();
                 }
+            }
+            ui.separator();
+            if ui.button(tl!("From DOI or arXiv…")).clicked() {
+                act.push(Act::AddFrom);
+                ui.close();
+            }
+        });
+        ui.add_space(t.unit);
+        let r = widgets::framed_button(ui, t, None, tl!("Tools"), tl!("Tools"), true);
+        widgets::keyboard_menu(ui, &r);
+        egui::Popup::menu(&r).show(|ui| {
+            ui.set_min_width(200.0);
+            if ui.button(tl!("Regenerate Keys…")).clicked() {
+                act.push(Act::Regenerate);
+                ui.close();
+            }
+            if ui.button(tl!("Add from DOI or arXiv…")).clicked() {
+                act.push(Act::AddFrom);
+                ui.close();
             }
         });
         ui.add_space(t.unit);

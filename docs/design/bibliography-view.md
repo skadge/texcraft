@@ -1,6 +1,6 @@
 # The bibliography view: a `.bib` file as a table of references
 
-> **Status:** agreed; steps 1 to 3 done but for `bib.problems` and Cite in the Document; step 4 next · **Issue:** #98 · **Written:** 2026-12-06
+> **Status:** agreed; steps 1 to 3 done but for `bib.problems` and Cite in the Document; step 4: Regenerate Keys and Add from DOI or arXiv done, the other tools next · **Issue:** #98 · **Written:** 2026-12-06
 
 A `.bib` file opens, like a `.tex` file, with the toolbar's switch between two views; for a
 `.bib` file they are **Source** and **Tabular**. Tabular shows the file's references as a table, one row per entry, and the
@@ -101,7 +101,8 @@ being regenerated is never taken.
 
 The dialog: the pattern (with the last ones used offered), and a preview table **Old key → New
 key · Citations changed**, one row per reference whose key changes, each with a box to leave it
-as it is. **Regenerate** applies the ticked rows. The pattern is kept with the preferences; New
+as it is; with a reference selected, the dialog offers it alone or all of them (the table selects
+one reference at a time). **Regenerate** applies the ticked rows. The pattern is kept with the preferences; New
 Reference suggests keys from it too.
 
 ### Add from DOI or arXiv
@@ -124,8 +125,11 @@ instead of added again.
 - **In the browser:** the same where the service allows a page to ask it (CORS); where it does
   not, the field says that this source works in the desktop app only (AGENTS.md rule 15).
 
-`bib.fetch {ids}` gives the entries without adding them; `bib.add_from {path, ids, after?}` adds
-them.
+`bib.fetch {ids, path?, wait?}` gives the entries without adding them (with `path`, the key each
+would get there, or the reference that has it already); without `wait`, it runs in the background
+and `bib.fetched` gives its results. `bib.add_from {path, ids | results, after?}` adds them, from
+identifiers or from what `bib.fetch` gave. In the dialog, each reference shows as a line (its key,
+type, title, authors and year), not yet in the form.
 
 ### Other tools (proposed)
 
@@ -202,8 +206,9 @@ Every action of the view is a command (AGENTS.md rule 14):
 | `bib.rename` | `{path, key, to}` | Renames its key and every citation of it. |
 | `bib.regenerate_keys` | `{path, pattern, keys?, apply?}` | The keys the pattern gives (old, new, citations changed); with `apply`, renames them. |
 | `bib.paste` | `{path, text}` | Adds the entries of BibTeX text. |
-| `bib.fetch` | `{ids}` | The entries for DOIs and arXiv identifiers, fetched, not added. |
-| `bib.add_from` | `{path, ids, after?}` | Fetches and adds them. |
+| `bib.fetch` | `{ids, path?, wait?}` | The entries for DOIs and arXiv identifiers, fetched, not added. |
+| `bib.fetched` | `{path?}` | The results of a `bib.fetch` run in the background, once it has ended. |
+| `bib.add_from` | `{path, ids \| results, after?}` | Fetches and adds them (or adds what `bib.fetch` gave). |
 | `bib.problems` | `{path?}` | Unreadable entries, duplicate keys, missing needed fields, citations of no entry. |
 
 ## Accessibility

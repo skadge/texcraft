@@ -159,3 +159,32 @@ fn new_delete_and_pasted_text_add_and_remove_references() -> Result<(), String> 
     assert!(bib(&h).contains("@book{pasted, title = {Pasted}}"), "{}", bib(&h));
     Ok(())
 }
+
+#[test]
+fn regenerate_keys_shows_the_new_keys_and_renames_only_the_ticked_ones() -> Result<(), String> {
+    let mut h = tabular()?;
+    h.get_by_label("Tools").click();
+    h.run();
+    h.get_by_label("Regenerate Keys…").click();
+    h.run();
+    h.run();
+    h.get_by_label("Key pattern").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run();
+    h.get_by_label("Key pattern").type_text("{author:lower}{yy}");
+    h.run();
+    h.run();
+    assert!(h.query_by_label("knuth1984 → knuth84").is_some(), "the preview shows the new key");
+    assert_eq!(bib(&h), BIB, "the preview changed the file");
+    // Unticked, a row keeps its key.
+    h.get_by_label("lamport1978 → lamport78").click();
+    h.run();
+    h.run();
+    h.get_by_label("Regenerate").click();
+    h.run();
+    let now = bib(&h);
+    assert!(now.contains("@book{knuth84,") && now.contains("@article{lamport1978,"), "{now}");
+    assert!(h.state().session().settings.key_patterns.first().is_some_and(|p| p == "{author:lower}{yy}"), "the pattern is kept for new references");
+    Ok(())
+}

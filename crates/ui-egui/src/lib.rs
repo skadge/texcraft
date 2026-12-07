@@ -19,6 +19,7 @@ mod ai_chat;
 mod ai_make;
 mod app_icon;
 mod autosave;
+mod bib_tools;
 mod bib_view;
 pub mod commands;
 mod conflicts;
