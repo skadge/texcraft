@@ -1,6 +1,6 @@
 # Working together: live editing and review
 
-> **Status:** plan, 2026-11-22, decisions settled (§9); live editing over a git repository revised 2026-12-04 (§5.3–§5.7, decisions 7–9); the goal and the sharing flow from the browser added 2026-12-07 (the first section, decisions 13–15). Review (comments, suggestions) is built; live editing is not. It details the "Comments and working together" part of [`ROADMAP.md`](ROADMAP.md). The ordered work is in [`collaboration-roadmap.md`](collaboration-roadmap.md).
+> **Status:** plan, 2026-11-22, decisions settled (§9); live editing over a git repository revised 2026-12-04 (§5.3–§5.7, decisions 7–9); the goal and the sharing flow from the browser added 2026-12-07 (the first section, decisions 13–16). Review (comments, suggestions) is built; live editing is not. It details the "Comments and working together" part of [`ROADMAP.md`](ROADMAP.md). The ordered work is in [`collaboration-roadmap.md`](collaboration-roadmap.md).
 
 ## The goal: sharing a project as Overleaf does
 
@@ -43,7 +43,11 @@ Adding someone straight from the link, with nobody online, is not possible witho
 - **The relays from the page** (L6): the Nostr client over the browser's WebSocket.
 - **The link in the web build:** reading `#repo=…&branch=…`, and coming back to it after the round trip of signing in to GitLab (today the page does not reopen the dialog it left from).
 - **Share the Project** as one button and wizard over these pieces, in place of Save Project to… and Share the Project Live as separate steps (W2).
-- **GitHub's sign-in** stays an **open decision**: the pasted token (no server, several steps on GitHub the wizard walks through), or a small token-exchange function holding TeXCraft's client secret and storing nothing (one click, but a service, against principle 3).
+- **GitHub in the browser keeps the pasted token** (decision 16): it is made once, so the wizard must make that once clear and short:
+  - **A classic token with the `repo` scope,** not a fine-grained one. A fine-grained token reaches only the repositories of one owner, and GitHub lists "contributing to repositories where the user is a collaborator" among what such tokens cannot do (checked in GitHub's documentation, 2026-12-07), so a collaborator would need a token per project. A classic token "can access every repository that you can access": one token covers every project, one's own and those one is added to.
+  - **One link** opens GitHub's page for a new classic token with the scope and its name filled in (`https://github.com/settings/tokens/new?scopes=repo&description=TeXCraft`); the wizard says in three steps what to do there (choose how long it lasts, Generate, copy) and where to paste it, and that it is asked for once, kept in this browser (Settings › Accounts › Remember sign-ins in this browser).
+  - **Said plainly:** the token gives TeXCraft in this browser access to all of one's repositories, can be revoked on GitHub at any time, and stops working at the date chosen, when TeXCraft asks for a new one. Whether GitHub's own scope list covers creating repositories, adding collaborators and accepting invitations under `repo` alone is checked with W1's first request of each.
+  - Today's hint asks for a fine-grained token "for this repository" (`crates/ui-egui/src/forge.rs`, `token_note`): it changes to the above.
 
 ### Order of the work
 
@@ -363,3 +367,4 @@ Added by the operator on 2026-12-07:
 13. **The primary target is the browser:** TeXCraft is to replace Overleaf entirely, used mostly in a browser, with the sharing flow of the first section. Everything in it works in the browser and on the desktop alike.
 14. **Share the Project is one button with a short wizard:** choose a forge (saying collaborators need an account there), create the repository, sync, add people as Can Edit or Can View, copy the link.
 15. **The link lets one ask to join** (§5.7), with sending one's forge user name to the owner as the fallback shown from the start. Direct connections (WebRTC) come after the browser joins sessions; the internet matters, the local network less.
+16. **GitHub in the browser with a pasted token,** not a token-exchange service: painful once, then kept. A classic token with the `repo` scope, made from a link that fills it in, so one token covers every project (first section).
