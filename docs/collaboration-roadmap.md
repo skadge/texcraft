@@ -1,8 +1,8 @@
 # Roadmap: review and working together
 
-> **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
+> **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9); the browser made the primary target 2026-12-07 (decisions 13–15: W1, W2, L6 to L8 reordered). The goal and the sharing flow are the first section of [`collaboration.md`](collaboration.md). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
 
-## Decisions (operator, 2026-11-22, 2026-12-04 and 2026-12-05)
+## Decisions (operator, 2026-11-22, 2026-12-04, 2026-12-05 and 2026-12-07)
 
 | # | Question | Decision | What it means for the work |
 |---|---|---|---|
@@ -18,6 +18,9 @@
 | 10 | The online backend (2026-12-05) | A forge is required for live projects. | One online backend holds the shared state and the permissions: GitLab or GitHub first, behind the `Backend` trait (design §5.9), so others can follow. Projects on other git hosts push and pull as now but are not shared live. |
 | 11 | retex (2026-12-05) | No compatibility required. | retex has no live editing. The wire format, document layout and links are TeXCraft's own; L6 is TeXCraft's web build only. |
 | 12 | How often git is used (2026-12-05) | Only at checkpoints. | Live data goes between the copies. The repository is written at the automatic versions' pace (design §5.8): after 5 minutes without typing, every 15 minutes of steady typing, on leaving, on closing, on asking for a version. |
+| 13 | The primary target (2026-12-07) | The browser: TeXCraft replaces Overleaf, used mostly in a browser. | The sharing flow (design, first section) is the acceptance test. The browser's live backend (W1) and its place in sessions (L6) come before direct connections. |
+| 14 | Sharing (2026-12-07) | One Share the Project button with a short wizard. | W2: choose a forge (saying collaborators need an account there), create the repository, sync, add people as Can Edit or Can View, copy the link. It replaces Share › Invite to the Project as the way in. |
+| 15 | Someone with the link who is not on the project (2026-12-07) | They can ask to join; sending their user name to the owner is the fallback, shown from the start. | L7: join requests through the meeting relays, answered by any member who may add people when they next open the project. WebRTC moves after it (L8); the local network is not a priority. |
 
 ## Overview
 
@@ -35,7 +38,11 @@
 | **L3** Invites and members | Invite by forge user name, a join link, watchers for those who may not edit | L2, C5 |
 | **L4** Sessions on one network | Live editing between machines on a local network: presence, carets, follow, one committer | L3 |
 | **L5** Anywhere | Live editing over the internet, with no server of ours | L4 |
-| **L6** With the browser | TeXCraft's web build in sessions | L5, plan phase 6 |
+| **W1** The live project in the browser | A live project's branch read and written through the forges' web APIs (which the browser already uses for projects), its document kept in the browser | L2, L3, C5 |
+| **W2** Share the Project | One button and a short wizard: forge, repository, sync, people, link; browser and desktop | W1 |
+| **L6** With the browser | TeXCraft's web build in sessions, through the relays | L5, W1 |
+| **L7** Asking to join | A link holder not on the project asks; a member adds them when next online | W2, L6 |
+| **L8** Direct connections | WebRTC between copies, desktop and browser, the relays as the fallback | L6 |
 
 Later, outside this roadmap: cloud backends and named-people sharing (`craft-cloud`, `craft_ui::share`), one-time-key invites, notifications of mentions, and moving the traits to craft-libs.
 
@@ -340,7 +347,7 @@ Steps 1 to 3 of the walk-through, and someone with the link who is not on the pr
 
 ## L5: Anywhere
 
-**Status:** **in part** (2026-12-05): a live project's copies meet online through its relays, with every frame carried by them, which design §5.2 has as the fallback; direct connections (WebRTC) are not built. Built differently from below: a small Nostr client of our own (`texcraft_collab::relay`: BIP-340 signatures with `k256`, WebSocket with `tungstenite` over rustls) instead of the `nostr` crate; each session signs with throwaway keys rather than the member key, so that nothing links two sessions or a session to a person; frames are packed into ephemeral events (kind 25050, a `t` tag with the room id) of at most 16 KiB, a longer frame cut into parts, at most two events every 100 ms. There is no host: each copy asks a newcomer for its work, repeats its presence and asks for what it lacks every 20 seconds, and takes a copy silent for 60 seconds to have left; the smallest peer id commits. Default relays, checked by hand on 2026-12-05 (ephemeral events from unknown keys, 16 KiB, about 0.3–0.6 s end to end): `nos.lol`, `nostr.mom`, `relay.primal.net` (relay.damus.io rate-limits, offchain.pub accepts only keys it trusts, primal refuses ephemeral events over 32 KiB). The test relay is `texcraft_collab::relay::LocalRelay` (it checks signatures), not a binary. Not yet: changing a project's relays (they are set when it is shared), direct connections, finding who is online before going online, and the check between two networks.
+**Status:** **in part** (2026-12-05): a live project's copies meet online through its relays, with every frame carried by them, which design §5.2 has as the fallback; direct connections (WebRTC) are not built. Built differently from below: a small Nostr client of our own (`texcraft_collab::relay`: BIP-340 signatures with `k256`, WebSocket with `tungstenite` over rustls) instead of the `nostr` crate; each session signs with throwaway keys rather than the member key, so that nothing links two sessions or a session to a person; frames are packed into ephemeral events (kind 25050, a `t` tag with the room id) of at most 16 KiB, a longer frame cut into parts, at most two events every 100 ms. There is no host: each copy asks a newcomer for its work, repeats its presence and asks for what it lacks every 20 seconds, and takes a copy silent for 60 seconds to have left; the smallest peer id commits. Default relays, checked by hand on 2026-12-05 (ephemeral events from unknown keys, 16 KiB, about 0.3–0.6 s end to end): `nos.lol`, `nostr.mom`, `relay.primal.net` (relay.damus.io rate-limits, offchain.pub accepts only keys it trusts, primal refuses ephemeral events over 32 KiB). The test relay is `texcraft_collab::relay::LocalRelay` (it checks signatures), not a binary. Not yet: changing a project's relays (they are set when it is shared), finding who is online before going online, and the check between two networks. Direct connections moved to L8 (decision 15): the deliverables below about them are L8's.
 
 **Deliverables:**
 - **Meeting over public relays:**
@@ -363,16 +370,81 @@ Steps 1 to 3 of the walk-through, and someone with the link who is not on the pr
 
 ---
 
+## W1: The live project in the browser
+
+The browser already opens, commits, creates and links repositories through the forges' web APIs, and signs in to GitLab (C5, `docs/forges.md`). W1 is what a live project needs on top (design, first section, "What the browser has already, and what it lacks").
+
+**Deliverables:**
+- **A backend over the forges' web APIs** behind `Backend` (design §5.9), beside `Git`: the live branch's room, members and updates read through `texcraft_forge`; one's member file and updates committed to it; a checkpoint as a commit of the sources then one of the live branch, the second retried when refused. The live branch made as an orphan: GitHub's Git Data API (as Save Project to… does); on GitLab, to check, else made by the first desktop copy or from a commit of its own.
+- **`Backend` and `Directory` that do not block:** asynchronous, as `texcraft_forge::Forge` is, or driven through `texcraft_forge::task`, so one session logic runs on the desktop's threads and in the page.
+- **`Directory` where the browser has it,** out of the desktop's `ForgeDirectory`: search, add as Can Edit or Can View, remove, one's access, and accepting GitHub's invitation for the person joining.
+- **The kept document** in IndexedDB.
+- **The link in the web build:** `#repo=…&branch=…` read on load, and taken up again after signing in to GitLab.
+- **GitHub's sign-in in the browser** as the open decision settles it (the pasted token today).
+
+**Tests:** both backends pass one set of backend tests (the web-API one over the forges' fakes, as `forge::fake` already answers); the live branch made, joined and published through the web API; a checkpoint whose second commit is refused and retried; a wasm build check.
+
+**Done when:** in a browser, someone opens a link to a live project they were added to and has its document, with their member file on the live branch, and a checkpoint of theirs appears on both branches.
+
+---
+
+## W2: Share the Project
+
+**Deliverables:**
+- **One button, Share the Project,** in the browser and on the desktop.
+- **The wizard** for a project with no forge: GitLab or GitHub (or one's own GitLab); "Everyone who works on this project needs an account there"; sign in; a private repository created and the project synced to it.
+- **People:** add by forge user name, searched, as Can Edit or Can View; list and remove, as L3.
+- **The link,** copied, with New Link (a new lobby secret, L7).
+- **Commands:** `session.share {forge, name?}`, `session.invite {user, access}`; L3's others unchanged.
+
+**Tests:** over the forges' fakes: the wizard's steps leave a private repository holding the project, the live branch and the lobby; Can View gives read access only; the link has no key in it.
+
+**Done when:** from a project made in the browser, the owner shares it in one flow and the link opens it for an added collaborator.
+
+---
+
 ## L6: With the browser
 
 **Deliverables:**
-- **TeXCraft's web build in sessions:** the browser's `RTCPeerConnection` through web-sys, signalling over WebSocket to the same public relays, the kept document in IndexedDB, the live branch through the forges' web APIs.
+- **TeXCraft's web build in sessions, through the relays:** the Nostr client of L5 over the browser's WebSocket (web-sys), its signatures and sealing unchanged (pure Rust), over W1's backend.
 
 **Tests:**
 - A wasm test of the transport against the test relay.
 - A two-client test, TeXCraft desktop and TeXCraft web, through the test relay, run in CI where a browser is available.
 
-**Done when:** someone in a browser and someone in TeXCraft on their desktop write together.
+**Done when:** someone in a browser and someone in TeXCraft on their desktop write together over the internet.
+
+---
+
+## L7: Asking to join
+
+Design §5.7.
+
+**Deliverables:**
+- **The lobby:** its secret in `room.json` and in the link (`ask`); its public name and sealing key derived from it.
+- **Ask to Join** for a link holder without access, with the fallback beside it from the start: their forge user name, to send to whoever sent the link.
+- **Requests** as stored, sealed events with an expiry; members' copies read them while the project is open; "@name asks to join: Can Edit, Can View, Decline" for one who may add people; the answer sealed back; the requester's copy accepts GitHub's invitation and opens the project.
+- **Anyone with this link may edit (or view),** off by default, saying that a forwarded link lets anyone in.
+- **Commands:** `session.ask {link}`, `session.requests`, `session.answer {user, access | decline}`.
+
+**Tests:** over the test relay and the forges' fakes: a request answered by a member who comes online later; a declined one; a link made stale by New Link cannot ask; a request read by the relay shows only the lobby's name.
+
+**Done when:** someone opens the link while not on the project, asks, and is editing once the owner opens the project and says yes, without sending anything by hand.
+
+---
+
+## L8: Direct connections
+
+L5's direct-connection deliverables, for the desktop and the browser together.
+
+**Deliverables:**
+- **Signalling** over the meeting relays: offers, answers and candidates as plain SDP and ICE strings, sealed and addressed to one copy, so the desktop (`str0m`) and the browser (`RTCPeerConnection`) read the same messages.
+- **Per pair, direct or through the relays:** direct when a data channel opens within 10 seconds, the relays otherwise and again when it drops; what arrives both ways taken once. STUN from public servers; TURN only where a project lists one.
+- **Before starting:** `str0m`'s DTLS (OpenSSL or pure Rust, for the packages and Windows and macOS) and its tree against the licence allowlist. A direct connection shows each person's address to the others; design §5.2 says so, with a "through the relays only" setting.
+
+**Tests:** desktop and headless browser over the test relay, directly; a pair behind a strict NAT (network namespaces) falling back to the relays and converging; the check between two networks by hand.
+
+**Done when:** a desktop and a browser on different networks connect directly, and a pair that cannot still writes together.
 
 ---
 
@@ -401,6 +473,6 @@ Steps 1 to 3 of the walk-through, and someone with the link who is not on the pr
 | `ulid` | MIT | Review ids (R1) |
 | `gix` | MIT OR Apache-2.0 | Git (R6) |
 | `mdns-sd` | Apache-2.0 OR MIT | Local discovery (L4) |
-| `str0m` | MIT OR Apache-2.0 | WebRTC on the desktop (L5) |
+| `str0m` | MIT OR Apache-2.0 | WebRTC on the desktop (L8) |
 | `nostr` | MIT | Meeting over Nostr relays (L5) |
 | `rumqttc` | Apache-2.0 | Meeting over MQTT brokers (L5) |
