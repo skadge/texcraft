@@ -5,6 +5,62 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.35.0 (2026-12-07)
+
+A first look at bibliographies: a `.bib` file can be read and edited as a table (GitHub #98).
+
+### A Tabular view of .bib files
+
+- The toolbar's switch reads Source and Tabular for a `.bib` file. Tabular shows its references
+  as a table: key, authors, title, year, type, and how many times the project cites each. Click
+  a column's header to sort by it; the search keeps the references whose key, authors, title,
+  type or year contain what you type, with accents and TeX commands read as letters
+  (`G{\"o}del` is found as "Gödel"). Keys the project cites that no `.bib` file has end the
+  table, each opening its first citation.
+- The selected reference is a form beside the table: its type, its key, the fields its type needs
+  (marked) and its other fields, each as written with how it reads under it; authors one per
+  line. A change is written when you leave the box (Enter, Tab or a click elsewhere); Escape
+  drops it. A new key also changes the citations of the old one in the project's `.tex` files
+  and the cross-references in its `.bib` files. Add a Field and each field's remove button,
+  New Reference, Duplicate, Delete Reference, and BibTeX pasted into the table (Ctrl+V) add
+  and remove references. Undo and Redo work in the table.
+- Each change touches only the characters it needs, and new fields and entries are laid out as
+  the file's own. An entry that cannot be read to its end is marked with the reason and not
+  edited.
+- **Tools › Regenerate Keys…** gives references keys made from a pattern, such as
+  `{author:lower}{year}{word:lower}` (`lamport1978time`). The parts are `{author}`, `{authors}`,
+  `{initials}`, `{year}`, `{yy}`, `{word}`, `{words2}`, `{words3}` and `{type}`, each with
+  `:lower`, `:upper` or `:title`. The dialog lists each old and new key with the citations it
+  changes, and a box to keep any of them; with a reference selected, it can change that one
+  alone. Keys and their citations are renamed together. The pattern is remembered, and new
+  references take their keys from it.
+- **Tools › Add from DOI or arXiv…** (also in New Reference's menu) takes DOIs, arXiv
+  identifiers or links to either, several at once, looks them up at doi.org, Crossref or
+  arXiv, and shows each reference with its key before Add writes it. A reference the file
+  already has is named, with Show It, instead of being added twice. Only the identifiers are
+  sent.
+- Agents have the same through the `bib.*` commands: `bib.entries`, `bib.set_field`,
+  `bib.set_type`, `bib.rename`, `bib.add`, `bib.duplicate`, `bib.remove`, `bib.paste`,
+  `bib.regenerate_keys`, `bib.fetch`, `bib.fetched` and `bib.add_from`.
+
+### Fixes
+
+- Exporting (to PowerPoint or another format) works again on the desktop: it failed with
+  retex's message that the process's TeX Live was already chosen (GitHub #99).
+
+### Known limits
+
+- Find Duplicates, Remove Uncited References, Sort the File, a list of the file's problems and
+  Cite in the Document are still to come.
+- A looked-up reference is shown as one line (key, type, title, authors, year) before it is
+  added, not in the full form.
+- In the browser, arXiv or doi.org may not answer a web page; the lookup then says it works in
+  the desktop app.
+- After Regenerate Keys or a renamed key, Undo takes back the change of each file separately,
+  and citations outside the project keep the old keys.
+- The lookups were tested against a stand-in for the three services, not yet against the real
+  ones by hand.
+
 ## 0.34.2 (2026-12-06)
 
 Fixes and tidying from a first round of use of 0.34.

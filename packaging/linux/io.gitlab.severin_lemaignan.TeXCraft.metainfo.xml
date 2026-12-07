@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.35.0" date="2026-12-07" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.35.0</url>
+      <description>
+        <p>A Tabular view of .bib files: references as a sortable, searchable table with how often each is cited, edited in a form; new keys from a pattern with their citations; references added from a DOI or an arXiv identifier.</p>
+      </description>
+    </release>
     <release version="0.34.2" date="2026-12-06" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.34.2</url>
       <description>
