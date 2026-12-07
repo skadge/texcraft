@@ -32,6 +32,11 @@ mod language;
 mod live;
 /// The repository's name a project's link names, when it reads as one.
 pub use live::link_name as live_link_name;
+
+/// The repository a project's link names, if it is one.
+pub fn live_link_repo(link: &str) -> Option<String> {
+    live::read_link(link).ok().map(|(repo, _)| repo)
+}
 mod outside;
 mod pdf;
 mod project;

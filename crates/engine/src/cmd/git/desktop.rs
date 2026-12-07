@@ -796,9 +796,13 @@ pub(crate) fn live_backend(s: &mut Session, p: &Value) -> Result<(texcraft_colla
         _ => (Wire::Http(http), target.https.clone()),
     };
     let directory = match (&signed, texcraft_forge::Address::parse_as(&target.https, Some(service))) {
-        (SignIn::Key(key), Ok(address)) => {
-            Some(ForgeDirectory { key: key.clone(), connect: connect.clone(), clients: clients.clone(), renewed: renewing.clone(), address })
-        }
+        (SignIn::Key(key), Ok(address)) => Some(crate::live::forge::ForgeDirectory(crate::live::forge::Reach {
+            key: key.clone(),
+            connect: connect.clone(),
+            clients: clients.clone(),
+            renewed: renewing.clone(),
+            address,
+        })),
         _ => None,
     };
     let credentials: Credentials = match signed {
@@ -814,62 +818,6 @@ pub(crate) fn live_backend(s: &mut Session, p: &Value) -> Result<(texcraft_colla
         git = git.with_directory(Box::new(d));
     }
     Ok((git, slot))
-}
-
-/// Who may take part in a live project: its repository's members on the forge
-/// (docs/collaboration.md §5.3), asked with the push's sign-in on the backend's thread.
-struct ForgeDirectory {
-    key: super::super::forge::Key,
-    connect: super::super::forge::Connect,
-    clients: texcraft_forge::oauth::Clients,
-    renewed: Renewed,
-    address: texcraft_forge::Address,
-}
-
-impl ForgeDirectory {
-    fn members(&self) -> std::result::Result<texcraft_forge::members::Members, String> {
-        let transport = (self.connect)();
-        let token = texcraft_forge::task::block_on(self.key.clone().token(&*transport, &self.clients, &self.renewed)).map_err(|e| e.to_string())?;
-        Ok(texcraft_forge::members::Members::new((self.connect)(), self.address.clone(), token))
-    }
-}
-
-impl texcraft_collab::Directory for ForgeDirectory {
-    fn me(&mut self) -> std::result::Result<String, String> {
-        texcraft_forge::task::block_on(self.members()?.me()).map_err(|e| e.to_string())
-    }
-
-    fn access(&mut self) -> std::result::Result<texcraft_collab::Access, String> {
-        use texcraft_forge::members::Access as A;
-        Ok(match texcraft_forge::task::block_on(self.members()?.access()).map_err(|e| e.to_string())? {
-            A::Write => texcraft_collab::Access::Write,
-            A::Read => texcraft_collab::Access::Read,
-            A::None => texcraft_collab::Access::None,
-        })
-    }
-
-    fn search(&mut self, query: &str) -> std::result::Result<Vec<texcraft_collab::Person>, String> {
-        let found = texcraft_forge::task::block_on(self.members()?.search(query)).map_err(|e| e.to_string())?;
-        Ok(found.into_iter().map(|u| texcraft_collab::Person { login: u.login, name: u.name }).collect())
-    }
-
-    fn people(&mut self) -> std::result::Result<Vec<texcraft_collab::Person>, String> {
-        let found = texcraft_forge::task::block_on(self.members()?.list()).map_err(|e| e.to_string())?;
-        Ok(found.into_iter().map(|u| texcraft_collab::Person { login: u.login, name: u.name }).collect())
-    }
-
-    fn admit(&mut self, login: &str) -> std::result::Result<texcraft_collab::Admitted, String> {
-        use texcraft_forge::members::Added;
-        Ok(match texcraft_forge::task::block_on(self.members()?.add(login)).map_err(|e| e.to_string())? {
-            Added::Member => texcraft_collab::Admitted::Member,
-            Added::Invited => texcraft_collab::Admitted::Invited,
-            Added::Already => texcraft_collab::Admitted::Already,
-        })
-    }
-
-    fn dismiss(&mut self, login: &str) -> std::result::Result<(), String> {
-        texcraft_forge::task::block_on(self.members()?.remove(login)).map_err(|e| e.to_string())
-    }
 }
 
 /// The live project's link: its repository over HTTPS and its sources' branch.

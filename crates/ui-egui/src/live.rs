@@ -490,11 +490,51 @@ fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Va
     note(ui, tl!("The link holds no secret: only those the forge lets in can open the project."), t.text_muted);
 }
 
-/// Opening a project's link: the project cloned into a new folder, then opened live.
+/// Opens a project's link given to the page (the web build's address): from its forge when
+/// signed in to it, else Import a Project at its forge's card, the address filled in, where one
+/// signs in or gives a token (the project joins its live session once open). Whether it started.
+pub(crate) fn open_given_link(app: &mut App, link: &str) -> bool {
+    let name = texcraft_engine::live_link_name(link).unwrap_or_default();
+    match app.session.execute("live.open_link", &json!({"link": link, "background": true})) {
+        Ok(v) if v["started"] == true => {
+            crate::import::begin(app, name, true);
+            true
+        }
+        Ok(v) => {
+            crate::forge::opened(app, &v);
+            true
+        }
+        Err(e) => {
+            match texcraft_engine::live_link_repo(link) {
+                Some(repo) => crate::import::run_forge_open(app, &json!({"url": repo})),
+                None => app.view.status = Some((crate::i18n::msg(&e), true)),
+            }
+            false
+        }
+    }
+}
+
+/// Opening a project's link: the project cloned into a new folder, then opened live; in the
+/// browser, opened from its forge into the browser's projects.
 fn open_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.label(RichText::new(tl!("Open a project's link")).strong().color(t.text));
     crate::forge::field(ui, t, tl!("The link you were sent"), &mut app.live.link, "texcraft://join#repo=…", false);
     let named = texcraft_engine::live_link_name(&app.live.link);
+    if app.documents.is_none() {
+        ui.add_space(t.unit * 2.0);
+        if widgets::framed_button(ui, t, Some("people"), tl!("Open"), tl!("Open the Project's Link"), named.is_some()).clicked() {
+            let params = json!({"link": app.live.link.trim(), "background": true});
+            match app.session.execute("live.open_link", &params) {
+                Ok(v) if v["started"] == true => {
+                    crate::import::begin(app, named.unwrap_or_default(), true);
+                    app.live.link.clear();
+                }
+                Ok(v) => crate::forge::opened(app, &v),
+                Err(e) => app.view.status = Some((crate::i18n::msg(&e), true)),
+            }
+        }
+        return;
+    }
     if app.live.link_folder.is_empty()
         && let (Some(docs), Some(name)) = (&app.documents, &named)
     {

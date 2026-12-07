@@ -55,9 +55,9 @@ pub use cmd::forge_auth::{Progress as SignInProgress, Unavailable as SignInUnava
 pub use cmd::forge_pick::Lookup as ForgeLookup;
 /// A git hosting service recognised by a remote's address (`git.remotes`' `hosting`).
 pub use cmd::git::{Hosting as GitHosting, hosting as git_hosting};
-pub use cmd::live_link_name;
 /// What the end of an update check or installation was ([`Session::poll_update`]).
 pub use cmd::update::{Event as UpdateEvent, State as Updates};
+pub use cmd::{live_link_name, live_link_repo};
 pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
 pub use texcraft_compile::missing;
@@ -308,9 +308,12 @@ pub struct Session {
     /// The live project: its backend and what this copy gave and took (docs/collaboration.md §5.5).
     repo: Option<live::repo::Repo>,
     /// Where live projects keep their documents (the user's data folder).
-    live_store: Option<PathBuf>,
+    live_store: Option<live::repo::LiveStore>,
     /// Why the last attempt to share the project live failed.
     live_failed_share: Option<String>,
+    /// A project link is being opened (live.open_link): once the project is open, whether it is
+    /// live is said.
+    live_open_asked: bool,
     /// Finding live projects' sessions on the local network: how to start it, and it once started.
     discovery_make: Option<live::MakeDiscovery>,
     discovery: Option<Box<dyn texcraft_collab::discover::Discovery>>,
@@ -415,6 +418,7 @@ impl Session {
             repo: None,
             live_store: None,
             live_failed_share: None,
+            live_open_asked: false,
             discovery_make: None,
             discovery: None,
             discovery_room: None,
