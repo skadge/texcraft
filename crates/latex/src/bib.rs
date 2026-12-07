@@ -90,18 +90,10 @@ pub fn authors_short(author: &str) -> String {
     }
 }
 
-/// A field's value as it reads, for the table and the search: accents and symbols decoded, braces
-/// and commands gone, ties as spaces (retex-bib's `latex::plain`). retex-bib 2.10 drops a command
-/// without arguments, the logos with it ("The {\TeX}book" read "The book"; retex #78): these are
-/// spelt first.
+/// A field's value as it reads, for the table and the search: accents, symbols and logos decoded,
+/// braces and other commands gone, ties as spaces (retex-bib's `latex::plain`).
 pub fn readable(value: &str) -> String {
-    let mut spelt = value.to_owned();
-    for (command, text) in
-        [("\\LaTeXe", "LaTeX2e"), ("\\LaTeX", "LaTeX"), ("\\BibTeX", "BibTeX"), ("\\TeX", "TeX"), ("\\ldots", "…"), ("\\dots", "…"), ("\\ ", " ")]
-    {
-        spelt = spelt.replace(command, text);
-    }
-    latex::plain(&spelt).trim().to_owned()
+    latex::plain(value)
 }
 
 /// The names of an author or editor list as written, one each: split at "and" outside braces, in
