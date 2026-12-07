@@ -354,6 +354,8 @@ pub struct App {
     /// The system's documents folder, where Import a Project puts new folders until another is
     /// chosen (the shell says where it is).
     documents: Option<std::path::PathBuf>,
+    /// A project's link the page was given while signing in to its forge: opened once signed in.
+    waiting_link: Option<String>,
     /// Import a Project's Zip File: the folder to unzip the new project into (the desktop).
     zip_into: Option<std::path::PathBuf>,
     /// The git servers' credentials last put in the preferences, by revision.
@@ -509,6 +511,7 @@ impl App {
             conflict_view: conflicts::ConflictView::default(),
             sync: sync::SyncView::default(),
             documents: None,
+            waiting_link: None,
             zip_into: None,
             git_hosts_kept: 0,
             importing: None,
@@ -881,6 +884,11 @@ impl App {
         self.session.take_library_changes()
     }
 
+    /// The live projects' documents that changed, for a shell that keeps them (the browser).
+    pub fn take_live_kept(&mut self) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+        self.session.take_live_kept()
+    }
+
     /// Shows `message` on the status line, as an error or not: for the shell's own work, such
     /// as storing the projects.
     pub fn report(&mut self, message: String, error: bool) {
@@ -1098,6 +1106,16 @@ impl App {
     /// when it proposes a server, a dialog asks before adding it. Whether it proposed one.
     pub fn forge_propose_server(&mut self, query: &str) -> bool {
         forge_server::propose(self, query)
+    }
+
+    /// Opens a project's link the page was given (`#repo=…&branch=…`, docs/collaboration.md
+    /// §5.3); whether it is being opened (else Import a Project asks to sign in first).
+    pub fn open_project_link(&mut self, link: &str) -> bool {
+        if self.session.forge_signing_in().is_some() {
+            self.waiting_link = Some(link.to_owned());
+            return true;
+        }
+        live::open_given_link(self, link)
     }
 
     /// Runs an engine command and puts its error, if any, on the status line. A command that

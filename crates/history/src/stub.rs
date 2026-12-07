@@ -71,6 +71,10 @@ impl History {
         Err(NOT_YET.to_owned())
     }
 
+    pub fn message_of(&self, _commit: &str) -> Result<String> {
+        Err(NOT_YET.to_owned())
+    }
+
     pub fn files_at(&self, _commit: &str) -> Result<Vec<(String, Vec<u8>)>> {
         Err(NOT_YET.to_owned())
     }

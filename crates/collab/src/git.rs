@@ -18,13 +18,13 @@
 
 use std::path::PathBuf;
 
-use crate::backend::{Access, Backend, Directory, Member, Outside, Publish, Published, Result, Room, State, Update};
-use serde::{Deserialize, Serialize};
+pub use crate::backend::LIVE_BRANCH;
+use crate::backend::to_json as json;
+use crate::backend::{
+    Access, Backend, Directory, Fut, Member, Outside, Publish, Published, Record, Result, Room, State, Update, read_live_files, ready,
+};
 use texcraft_gitwire::{Http, Remote};
 use texcraft_history::{History, Snapshot};
-
-/// The live branch's name.
-pub const LIVE_BRANCH: &str = "texcraft-live";
 
 /// How the repository's remote is reached.
 pub enum Wire {
@@ -33,15 +33,6 @@ pub enum Wire {
     Http(std::sync::Arc<dyn Fn() -> Box<dyn Http> + Send + Sync>),
     /// Git's own command line (a remote over SSH).
     System,
-}
-
-/// The record beside each update: the sources' commit published with it.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct Record {
-    #[serde(default)]
-    sources: Option<String>,
-    #[serde(default)]
-    time: Option<String>,
 }
 
 /// The credentials for the remote, asked for before each exchange with it (a sign-in's token
@@ -68,12 +59,6 @@ impl std::fmt::Debug for Git {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Git").field("dir", &self.dir).field("url", &self.url).field("branch", &self.branch).finish_non_exhaustive()
     }
-}
-
-fn json<T: Serialize>(value: &T) -> Vec<u8> {
-    let mut v = serde_json::to_vec_pretty(value).unwrap_or_default();
-    v.push(b'\n');
-    v
 }
 
 impl Git {
@@ -165,48 +150,15 @@ impl Git {
 
     /// The room, members and updates at commit `live` of the live branch.
     fn read_live(h: &History, live: &str) -> Result<(Option<Room>, Vec<Member>, Vec<Update>)> {
-        let mut room = None;
-        let mut members = Vec::new();
-        let mut bins = std::collections::BTreeMap::new();
-        let mut records = std::collections::BTreeMap::new();
-        for (path, bytes) in h.tree_files(live)? {
-            let parts: Vec<&str> = path.split('/').collect();
-            match parts.as_slice() {
-                ["room.json"] => room = serde_json::from_slice::<Room>(&bytes).ok(),
-                ["members", name] if name.ends_with(".json") => {
-                    if let Ok(m) = serde_json::from_slice::<Member>(&bytes) {
-                        members.push(m);
-                    }
-                }
-                ["updates", author, name] => {
-                    if let Some(seq) = name.strip_suffix(".bin").and_then(|n| n.parse::<u64>().ok()) {
-                        bins.insert(((*author).to_owned(), seq), bytes);
-                    } else if let Some(seq) = name.strip_suffix(".json").and_then(|n| n.parse::<u64>().ok()) {
-                        records.insert(((*author).to_owned(), seq), serde_json::from_slice::<Record>(&bytes).unwrap_or_default());
-                    }
-                }
-                _ => {}
-            }
-        }
-        if let Some(r) = &room
-            && r.format > crate::backend::FORMAT
-        {
-            return Err("This project was shared live by a newer TeXCraft: update TeXCraft to open it live.".to_owned());
-        }
-        let updates = bins
-            .into_iter()
-            .map(|((author, seq), bytes)| {
-                let record: Record = records.remove(&(author.clone(), seq)).unwrap_or_default();
-                Update { author, seq, bytes, sources: record.sources }
-            })
-            .collect();
-        Ok((room, members, updates))
+        read_live_files(h.tree_files(live)?)
     }
 
     /// The sources' commits made outside TeXCraft: `head` when no update names it, with the
     /// sources at the newest named commit before it.
     fn outside(h: &History, head: &str, named: &[String]) -> Result<Option<Outside>> {
-        if named.iter().any(|n| n == head) {
+        // Named by an update, or a checkpoint whose update is not published yet (a copy in a
+        // browser commits the sources first).
+        if named.iter().any(|n| n == head) || h.message_of(head).is_ok_and(|m| crate::backend::is_checkpoint(&m)) {
             return Ok(None);
         }
         let mut bases: Vec<&String> = Vec::new();
@@ -272,11 +224,13 @@ impl Git {
 }
 
 impl Backend for Git {
-    fn access(&mut self) -> Result<Access> {
-        if let Some(d) = &mut self.directory {
-            self.access = d.access()?;
-        }
-        Ok(self.access)
+    fn access(&mut self) -> Fut<'_, Access> {
+        Box::pin(async move {
+            if let Some(d) = &mut self.directory {
+                self.access = d.access().await?;
+            }
+            Ok(self.access)
+        })
     }
 
     fn directory(&mut self) -> Option<&mut dyn Directory> {
@@ -286,7 +240,40 @@ impl Backend for Git {
         }
     }
 
-    fn rotate(&mut self, gone: &str) -> Result<Room> {
+    fn room_here(&mut self) -> Option<Room> {
+        let h = self.history().ok()?;
+        let live = h.ref_id(&self.tracking(LIVE_BRANCH)).ok().flatten()?;
+        Self::read_live(&h, &live).ok()?.0
+    }
+
+    fn fetch(&mut self) -> Fut<'_, State> {
+        ready(self.fetch_now())
+    }
+
+    fn create<'a>(&'a mut self, room: &'a Room, me: &'a Member, first: &'a Update) -> Fut<'a, ()> {
+        ready(self.create_now(room, me, first))
+    }
+
+    fn join<'a>(&'a mut self, me: &'a Member) -> Fut<'a, ()> {
+        ready(self.join_now(me))
+    }
+
+    fn rotate<'a>(&'a mut self, gone: &'a str) -> Fut<'a, Room> {
+        ready(self.rotate_now(gone))
+    }
+
+    fn publish<'a>(&'a mut self, p: &'a Publish) -> Fut<'a, Published> {
+        ready(self.publish_now(p))
+    }
+
+    fn describe(&self) -> String {
+        self.url.trim_end_matches(".git").replace("https://", "")
+    }
+}
+
+/// The calls themselves, done at once on the caller's thread (git on disk and over HTTP).
+impl Git {
+    fn rotate_now(&mut self, gone: &str) -> Result<Room> {
         let h = self.history()?;
         let remote = self.remote()?;
         for _ in 0..3 {
@@ -304,13 +291,7 @@ impl Backend for Git {
         Err("The live branch kept moving: try again.".to_owned())
     }
 
-    fn room_here(&mut self) -> Option<Room> {
-        let h = self.history().ok()?;
-        let live = h.ref_id(&self.tracking(LIVE_BRANCH)).ok().flatten()?;
-        Self::read_live(&h, &live).ok()?.0
-    }
-
-    fn fetch(&mut self) -> Result<State> {
+    fn fetch_now(&mut self) -> Result<State> {
         let h = self.history()?;
         let remote = self.remote()?;
         let live = self.fetch_branch(&remote, &h, LIVE_BRANCH)?;
@@ -326,7 +307,7 @@ impl Backend for Git {
         Ok(State { room, members, updates, outside, version })
     }
 
-    fn create(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()> {
+    fn create_now(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()> {
         let h = self.history()?;
         let remote = self.remote()?;
         if self.fetch_branch(&remote, &h, LIVE_BRANCH)?.is_some() {
@@ -347,7 +328,7 @@ impl Backend for Git {
         Ok(())
     }
 
-    fn join(&mut self, me: &Member) -> Result<()> {
+    fn join_now(&mut self, me: &Member) -> Result<()> {
         if self.access != Access::Write {
             return Err("You may watch this project but not edit it.".to_owned());
         }
@@ -367,7 +348,7 @@ impl Backend for Git {
         Err("The live branch kept moving while joining: try again.".to_owned())
     }
 
-    fn publish(&mut self, p: &Publish) -> Result<Published> {
+    fn publish_now(&mut self, p: &Publish) -> Result<Published> {
         if self.access != Access::Write {
             return Err("You may watch this project but not edit it.".to_owned());
         }
@@ -391,9 +372,5 @@ impl Backend for Git {
             return Ok(Published::Stale);
         }
         Ok(Published::Done { version: self.version(&h)? })
-    }
-
-    fn describe(&self) -> String {
-        self.url.trim_end_matches(".git").replace("https://", "")
     }
 }

@@ -135,8 +135,106 @@ pub enum Published {
     Stale,
 }
 
+/// The line a checkpoint's commit of the sources ends with: `TeXCraft-Checkpoint: <author> <seq>`,
+/// the author's member id and the update's count. A backend that commits the sources before the
+/// update naming them (the forges' web APIs) is read correctly in between: a commit with this
+/// line is TeXCraft's, never one made outside.
+pub const CHECKPOINT: &str = "TeXCraft-Checkpoint:";
+
+/// `message` with the checkpoint line of `author`'s update `seq`.
+pub fn checkpoint_message(message: &str, author: &str, seq: u64) -> String {
+    format!("{}\n\n{CHECKPOINT} {author} {seq}\n", message.trim_end())
+}
+
+/// Whether a commit's `message` is a checkpoint's.
+pub fn is_checkpoint(message: &str) -> bool {
+    message.lines().any(|l| l.trim_start().starts_with(CHECKPOINT))
+}
+
+/// The live branch beside the sources' (docs/collaboration.md §5.5): `room.json`,
+/// `members/<id>.json`, and `updates/<id>/<seq>.bin` with `updates/<id>/<seq>.json` ([`Record`]).
+pub const LIVE_BRANCH: &str = "texcraft-live";
+
+/// The record beside each update: the sources' commit published with it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Record {
+    #[serde(default)]
+    pub sources: Option<String>,
+    #[serde(default)]
+    pub time: Option<String>,
+}
+
+/// `value` as the live branch writes JSON: pretty, with a last newline.
+pub fn to_json<T: Serialize>(value: &T) -> Vec<u8> {
+    let mut v = serde_json::to_vec_pretty(value).unwrap_or_default();
+    v.push(b'\n');
+    v
+}
+
+/// The room, members and updates in the live branch's `files` (paths and bytes). Files it does
+/// not know are left alone; a room written by a newer format is refused.
+pub fn read_live_files(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Result<(Option<Room>, Vec<Member>, Vec<Update>)> {
+    let mut room = None;
+    let mut members = Vec::new();
+    let mut bins = std::collections::BTreeMap::new();
+    let mut records = std::collections::BTreeMap::new();
+    for (path, bytes) in files {
+        let parts: Vec<&str> = path.split('/').collect();
+        match parts.as_slice() {
+            ["room.json"] => room = serde_json::from_slice::<Room>(&bytes).ok(),
+            ["members", name] if name.ends_with(".json") => {
+                if let Ok(m) = serde_json::from_slice::<Member>(&bytes) {
+                    members.push(m);
+                }
+            }
+            ["updates", author, name] => {
+                if let Some(seq) = name.strip_suffix(".bin").and_then(|n| n.parse::<u64>().ok()) {
+                    bins.insert(((*author).to_owned(), seq), bytes);
+                } else if let Some(seq) = name.strip_suffix(".json").and_then(|n| n.parse::<u64>().ok()) {
+                    records.insert(((*author).to_owned(), seq), serde_json::from_slice::<Record>(&bytes).unwrap_or_default());
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(r) = &room
+        && r.format > FORMAT
+    {
+        return Err("This project was shared live by a newer TeXCraft: update TeXCraft to open it live.".to_owned());
+    }
+    let updates = bins
+        .into_iter()
+        .map(|((author, seq), bytes)| {
+            let record: Record = records.remove(&(author.clone(), seq)).unwrap_or_default();
+            Update { author, seq, bytes, sources: record.sources }
+        })
+        .collect();
+    Ok((room, members, updates))
+}
+
 /// What went wrong talking to the backend.
 pub type Result<T> = std::result::Result<T, String>;
+
+/// A backend's answer, to come: the desktop waits for it on a thread of its own, the browser on
+/// the page's event loop (docs/collaboration.md, W1). Not `Send`: a browser's request is not.
+pub type Fut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = Result<T>> + 'a>>;
+
+/// An answer that is there already, from a backend whose calls are done at once (git on disk,
+/// memory).
+pub fn ready<'a, T: 'a>(value: Result<T>) -> Fut<'a, T> {
+    Box::pin(std::future::ready(value))
+}
+
+/// The answer of `future` when it has one without waiting: a backend whose calls are done at
+/// once (tests, [`Memory`], the git backend). A call that would wait is an error.
+pub fn now<T>(future: Fut<'_, T>) -> Result<T> {
+    let mut future = future;
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.as_mut().poll(&mut cx) {
+        std::task::Poll::Ready(v) => v,
+        std::task::Poll::Pending => Err("The backend's answer is not there yet.".to_owned()),
+    }
+}
 
 /// Someone on the service that decides who may take part (a forge's user).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,44 +257,45 @@ pub enum Admitted {
 }
 
 /// Who may take part (docs/collaboration.md §5.3): the service that decides it, as a backend
-/// offers it. Calls block.
+/// offers it.
 pub trait Directory: Send {
     /// This person's name there.
-    fn me(&mut self) -> Result<String>;
+    fn me(&mut self) -> Fut<'_, String>;
     /// What this person may do.
-    fn access(&mut self) -> Result<Access>;
+    fn access(&mut self) -> Fut<'_, Access>;
     /// People found by name, to admit.
-    fn search(&mut self, query: &str) -> Result<Vec<Person>>;
+    fn search<'a>(&'a mut self, query: &'a str) -> Fut<'a, Vec<Person>>;
     /// Those who may write.
-    fn people(&mut self) -> Result<Vec<Person>>;
+    fn people(&mut self) -> Fut<'_, Vec<Person>>;
     /// Lets `login` write.
-    fn admit(&mut self, login: &str) -> Result<Admitted>;
+    fn admit<'a>(&'a mut self, login: &'a str) -> Fut<'a, Admitted>;
     /// Takes `login`'s access away.
-    fn dismiss(&mut self, login: &str) -> Result<()>;
+    fn dismiss<'a>(&'a mut self, login: &'a str) -> Fut<'a, ()>;
 }
 
-/// The online service behind a live project. Calls block: run them off the interface's thread.
+/// The online service behind a live project. Its calls answer later ([`Fut`]): run them off the
+/// interface's thread, or on the page's event loop.
 pub trait Backend: Send {
     /// What this person may do.
-    fn access(&mut self) -> Result<Access>;
+    fn access(&mut self) -> Fut<'_, Access>;
     /// The room as this copy last saw it, without the network: none when the project was not
     /// live then. Opening a live project offline starts from it.
     fn room_here(&mut self) -> Option<Room>;
     /// The backend's state, as far as the live project goes.
-    fn fetch(&mut self) -> Result<State>;
+    fn fetch(&mut self) -> Fut<'_, State>;
     /// Makes the project live: its room, the first member, and the document's first state.
-    fn create(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()>;
+    fn create<'a>(&'a mut self, room: &'a Room, me: &'a Member, first: &'a Update) -> Fut<'a, ()>;
     /// Adds this person's member entry, on first joining.
-    fn join(&mut self, me: &Member) -> Result<()>;
+    fn join<'a>(&'a mut self, me: &'a Member) -> Fut<'a, ()>;
     /// Who may take part, when this backend can say and change it.
     fn directory(&mut self) -> Option<&mut dyn Directory> {
         None
     }
     /// After someone was removed: a new room key, and the member entries of `gone` (a forge
     /// login) deleted. Returns the new room.
-    fn rotate(&mut self, gone: &str) -> Result<Room>;
+    fn rotate<'a>(&'a mut self, gone: &'a str) -> Fut<'a, Room>;
     /// Publishes a checkpoint: the author's update and the sources.
-    fn publish(&mut self, checkpoint: &Publish) -> Result<Published>;
+    fn publish<'a>(&'a mut self, checkpoint: &'a Publish) -> Fut<'a, Published>;
     /// Says in words where the project is, for the interface ("gitlab.com/ada/paper").
     fn describe(&self) -> String;
 }
@@ -237,15 +336,41 @@ impl Memory {
 }
 
 impl Backend for Memory {
-    fn access(&mut self) -> Result<Access> {
-        Ok(self.access.unwrap_or(Access::Write))
+    fn access(&mut self) -> Fut<'_, Access> {
+        ready(Ok(self.access.unwrap_or(Access::Write)))
     }
 
     fn room_here(&mut self) -> Option<Room> {
         self.store.lock().ok().and_then(|s| s.room.clone())
     }
 
-    fn fetch(&mut self) -> Result<State> {
+    fn fetch(&mut self) -> Fut<'_, State> {
+        ready(self.fetch_now())
+    }
+
+    fn create<'a>(&'a mut self, room: &'a Room, me: &'a Member, first: &'a Update) -> Fut<'a, ()> {
+        ready(self.create_now(room, me, first))
+    }
+
+    fn join<'a>(&'a mut self, me: &'a Member) -> Fut<'a, ()> {
+        ready(self.join_now(me))
+    }
+
+    fn rotate<'a>(&'a mut self, gone: &'a str) -> Fut<'a, Room> {
+        ready(self.rotate_now(gone))
+    }
+
+    fn publish<'a>(&'a mut self, p: &'a Publish) -> Fut<'a, Published> {
+        ready(self.publish_now(p))
+    }
+
+    fn describe(&self) -> String {
+        "memory".to_owned()
+    }
+}
+
+impl Memory {
+    fn fetch_now(&mut self) -> Result<State> {
         let s = self.store.lock().map_err(|_| "the store is poisoned".to_owned())?;
         let outside = s.outside.as_ref().map(|(v, after)| Outside {
             id: v.to_string(),
@@ -255,7 +380,7 @@ impl Backend for Memory {
         Ok(State { room: s.room.clone(), members: s.members.clone(), updates: s.updates.clone(), outside, version: Some(s.version.to_string()) })
     }
 
-    fn create(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()> {
+    fn create_now(&mut self, room: &Room, me: &Member, first: &Update) -> Result<()> {
         let mut s = self.store.lock().map_err(|_| "the store is poisoned".to_owned())?;
         if s.room.is_some() {
             return Err("The project is live already.".to_owned());
@@ -267,7 +392,7 @@ impl Backend for Memory {
         Ok(())
     }
 
-    fn join(&mut self, me: &Member) -> Result<()> {
+    fn join_now(&mut self, me: &Member) -> Result<()> {
         if self.access.unwrap_or(Access::Write) != Access::Write {
             return Err("You may watch this project but not edit it.".to_owned());
         }
@@ -279,7 +404,7 @@ impl Backend for Memory {
         Ok(())
     }
 
-    fn rotate(&mut self, gone: &str) -> Result<Room> {
+    fn rotate_now(&mut self, gone: &str) -> Result<Room> {
         let mut s = self.store.lock().map_err(|_| "the store is poisoned".to_owned())?;
         let mut room = s.room.clone().ok_or("The project is not live.")?;
         room.key = new_key()?;
@@ -288,7 +413,7 @@ impl Backend for Memory {
         Ok(room)
     }
 
-    fn publish(&mut self, p: &Publish) -> Result<Published> {
+    fn publish_now(&mut self, p: &Publish) -> Result<Published> {
         if self.access.unwrap_or(Access::Write) != Access::Write {
             return Err("You may watch this project but not edit it.".to_owned());
         }
@@ -304,10 +429,6 @@ impl Backend for Memory {
         s.checkpoints.push((v, p.sources.clone(), p.message.clone()));
         s.outside = None;
         Ok(Published::Done { version: Some(v.to_string()) })
-    }
-
-    fn describe(&self) -> String {
-        "memory".to_owned()
     }
 }
 

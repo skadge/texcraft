@@ -168,7 +168,16 @@ mod web {
             let changes = self.app.take_library_changes();
             let prefs = self.app.take_changed_prefs();
             let thumbnails = self.app.take_thumbnails();
+            let live = self.app.take_live_kept();
             if let Some(store) = &self.store {
+                for (id, doc, state) in live {
+                    let store = store.clone();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        if let Err(e) = store.put_live(&id, &doc, &state).await {
+                            log::warn!("a live project's document could not be kept: {e}");
+                        }
+                    });
+                }
                 // The first save of the page asks the browser to keep the projects until the user
                 // deletes them; the start page says whether it agreed.
                 if !self.asked_to_keep && changes.iter().any(|c| matches!(c, Change::Saved(..))) {
@@ -770,6 +779,45 @@ mod web {
         Some(search)
     }
 
+    /// Where a project's link waits in this tab while one signs in to its forge.
+    const JOIN_LINK: &str = "texcraft-join-link";
+
+    /// A project's link given to the page (`#repo=…&branch=…`, docs/collaboration.md §5.3), as
+    /// `texcraft://join#…`: taken out of the address bar and kept in the tab, so that it is taken
+    /// up again when the page comes back from signing in to GitLab (`returned`).
+    fn join_link(returned: bool) -> Option<String> {
+        let window = web_sys::window()?;
+        let location = window.location();
+        let hash = location.hash().unwrap_or_default();
+        if hash.contains("repo=") {
+            let path = format!("{}{}", location.pathname().unwrap_or_else(|_| "/".to_owned()), location.search().unwrap_or_default());
+            if let Ok(history) = window.history()
+                && let Err(e) = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path))
+            {
+                log::warn!("the project's link could not be taken out of the address: {e:?}");
+            }
+            let link = format!("texcraft://join{hash}");
+            if let Err(e) = WebStorage::Tab.storage().and_then(|s| s.set_item(JOIN_LINK, &link).map_err(|e| format!("{e:?}"))) {
+                log::warn!("the project's link is not kept while signing in: {e}");
+            }
+            return Some(link);
+        }
+        let storage = WebStorage::Tab.storage().ok()?;
+        let kept = storage.get_item(JOIN_LINK).ok().flatten();
+        if !returned {
+            let _ = storage.remove_item(JOIN_LINK);
+            return None;
+        }
+        kept
+    }
+
+    /// The link is open: it is not taken up again.
+    fn join_link_done() {
+        if let Ok(storage) = WebStorage::Tab.storage() {
+            let _ = storage.remove_item(JOIN_LINK);
+        }
+    }
+
     /// The engine worker's script, made by Trunk (`index.html`), under its plain name.
     const WORKER: &str = "engine-worker_loader.js";
 
@@ -802,6 +850,7 @@ mod web {
             session.enable_updates(texcraft_engine::update::Install::Browser);
             let (page, returned) = sign_in_return();
             let link = if returned.is_none() { server_link() } else { None };
+            let join = join_link(returned.is_some());
             let signins: Signins = texcraft_engine::browser_secrets::BrowserSecrets::new(WebStorage::Local, WebStorage::Tab);
             session.set_forge_secrets(std::sync::Arc::new(signins));
             session.set_forge_redirect(&page);
@@ -825,6 +874,7 @@ mod web {
                     }
                 }
                 session.use_library(library);
+                session.set_live_kept(store.live().await.unwrap_or_default());
                 prefs = store.prefs().await.ok().flatten().and_then(|json| serde_json::from_str(&json).ok());
                 thumbnails = store.thumbnails().await.unwrap_or_default();
             }
@@ -849,6 +899,11 @@ mod web {
             }
             if let Some(query) = link {
                 app.forge_propose_server(&query);
+            }
+            if let Some(join) = join
+                && app.open_project_link(&join)
+            {
+                join_link_done();
             }
             let chosen = Chosen::default();
             let repaint = Repaint::default();
