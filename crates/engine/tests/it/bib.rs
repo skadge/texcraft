@@ -61,3 +61,51 @@ fn an_entry_read_only_in_part_is_a_problem_with_the_readers_message() -> Result<
     assert!(of("broken")["error"].as_str().is_some_and(|e| !e.is_empty()), "{v}");
     Ok(())
 }
+
+fn text(s: &Session, path: &str) -> String {
+    texcraft_project::ProjectPath::new(path).ok().and_then(|p| s.project().text(&p).ok().map(str::to_owned)).unwrap_or_default()
+}
+
+#[test]
+fn renaming_a_key_renames_its_citations_in_the_documents() -> Result<(), String> {
+    let mut s = session()?;
+    let v = s.execute("bib.rename", &json!({"path": "refs.bib", "key": "lamport1978", "to": "lamport78"}))?;
+    assert_eq!(v["citations"], 2, "{v}");
+    assert!(text(&s, "refs.bib").starts_with("@article{lamport78,\n"));
+    assert!(text(&s, "main.tex").contains("\\cite{lamport78} and \\cite{lamport78,ghost}"), "{}", text(&s, "main.tex"));
+    let refused = s.execute("bib.rename", &json!({"path": "refs.bib", "key": "lamport78", "to": "knuth1984"}));
+    assert!(refused.is_err(), "a key another reference has");
+    Ok(())
+}
+
+#[test]
+fn a_field_is_set_as_written_and_removed_with_null() -> Result<(), String> {
+    let mut s = session()?;
+    s.execute("bib.set_field", &json!({"path": "refs.bib", "key": "lamport1978", "field": "journal", "value": "Comm.~ACM"}))?;
+    let v = s.execute("bib.entries", &json!({"path": "refs.bib"}))?;
+    let fields = &v["references"][0]["fields"];
+    let journal = fields.as_array().into_iter().flatten().find(|f| f["name"] == "journal").cloned().unwrap_or_default();
+    assert_eq!(journal["value"], "Comm.~ACM", "{v}");
+    assert!(v["references"][0]["required"].as_array().is_some_and(|r| !r.is_empty()), "an article's required fields: {v}");
+    s.execute("bib.set_field", &json!({"path": "refs.bib", "key": "lamport1978", "field": "journal", "value": null}))?;
+    assert!(!text(&s, "refs.bib").contains("journal"));
+    Ok(())
+}
+
+#[test]
+fn a_new_reference_gets_a_key_from_its_author_and_year_and_pasted_ones_keep_theirs() -> Result<(), String> {
+    let mut s = session()?;
+    let v = s.execute(
+        "bib.add",
+        &json!({"path": "refs.bib", "type": "book", "fields": {"author": "Donald E. Knuth", "year": "1984"}, "after": {"key": "lamport1978"}}),
+    )?;
+    assert_eq!(v["key"], "knuth1984a", "knuth1984 is taken: {v}");
+    let v = s.execute("bib.paste", &json!({"path": "refs.bib", "text": "@misc{fresh, note = {n}}\n@misc{lamport1978, note = {again}}"}))?;
+    assert_eq!(v["added"], json!([{"pasted": "fresh", "key": "fresh"}, {"pasted": "lamport1978", "key": "lamport1978a"}]));
+    s.execute("bib.remove", &json!({"path": "refs.bib", "key": "fresh"}))?;
+    assert_eq!(
+        keys(&s.execute("bib.entries", &json!({"path": "refs.bib"}))?),
+        ["lamport1978", "knuth1984a", "knuth1984", "knuth1984", "lamport1978a"]
+    );
+    Ok(())
+}

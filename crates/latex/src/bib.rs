@@ -7,6 +7,8 @@
 
 use std::ops::Range;
 
+/// The fields of each entry type, BibTeX's and biblatex's (retex-bib's table).
+pub use retex_bib::types;
 use retex_bib::{latex, names, syntax};
 
 /// A reference of a `.bib` file.
@@ -25,6 +27,21 @@ pub struct Reference {
     pub year: Option<String>,
     /// Why the entry could not be read to its end, as biber says it.
     pub error: Option<String>,
+    /// Its fields, in the file's order.
+    pub fields: Vec<FieldText>,
+}
+
+/// A field of a reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldText {
+    /// As written (`Author`).
+    pub name: String,
+    /// The value as written: inside its braces or quotes, or the whole value for a number, a macro
+    /// or a concatenation (`raw`).
+    pub value: String,
+    pub raw: bool,
+    /// As read: white space collapsed, macros expanded.
+    pub read: String,
 }
 
 /// The references of `.bib` text, in the file's order; an entry without a key is none.
@@ -43,6 +60,14 @@ pub fn references(text: &str) -> Vec<Reference> {
                 title: value("title"),
                 year: value("year").or_else(|| value("date").map(|d| d.chars().take(4).collect())),
                 error: e.error.as_ref().map(ToString::to_string),
+                fields: e
+                    .fields
+                    .iter()
+                    .map(|f| {
+                        let (value, raw) = crate::bib_edit::written(text, f);
+                        FieldText { name: f.name.text.clone(), value, raw, read: f.value.text.clone() }
+                    })
+                    .collect(),
             })
         })
         .collect()
