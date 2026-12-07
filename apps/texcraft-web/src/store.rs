@@ -30,13 +30,16 @@ use web_sys::{IdbDatabase, IdbKeyRange, IdbObjectStore, IdbOpenDbRequest, IdbReq
 fn name() -> &'static str {
     if texcraft_engine::update::beta_build() { "texcraft-beta" } else { "texcraft" }
 }
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 const PROJECTS: &str = "projects";
 const REVIEWS: &str = "reviews";
 const APP: &str = "app";
 const THUMBNAILS: &str = "thumbnails";
 const VERSIONS: &str = "versions";
 const BLOBS: &str = "blobs";
+/// Live projects' shared documents (docs/collaboration.md §5.4), by project id: an array of the
+/// document's bytes and the state kept beside it.
+const LIVE: &str = "live";
 
 fn why(e: JsValue) -> String {
     // A DOMException thrown at once (a put the quota refuses) keeps its name.
@@ -121,7 +124,7 @@ impl Store {
         let upgrade = Closure::<dyn FnMut()>::new(move || {
             let Ok(db) = upgrading.result().and_then(|r| r.dyn_into::<IdbDatabase>()) else { return };
             let names = db.object_store_names();
-            for store in [PROJECTS, REVIEWS, APP, THUMBNAILS, VERSIONS, BLOBS] {
+            for store in [PROJECTS, REVIEWS, APP, THUMBNAILS, VERSIONS, BLOBS, LIVE] {
                 if !names.contains(store)
                     && let Err(e) = db.create_object_store(store)
                 {
@@ -155,6 +158,27 @@ impl Store {
         let (tx, store) = self.store(name, IdbTransactionMode::Readwrite)?;
         store.put_with_key(value, &JsValue::from_str(key)).map_err(why)?;
         committed(&tx).await
+    }
+
+    /// The live projects' documents kept in this browser: each project's id, document and state.
+    pub async fn live(&self) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>, String> {
+        Ok(self
+            .all(LIVE)
+            .await?
+            .into_iter()
+            .filter_map(|(id, v)| {
+                let pair: Array = v.dyn_into().ok()?;
+                let doc: Uint8Array = pair.get(0).dyn_into().ok()?;
+                let state: Uint8Array = pair.get(1).dyn_into().ok()?;
+                Some((id, doc.to_vec(), state.to_vec()))
+            })
+            .collect())
+    }
+
+    /// Keeps live project `id`'s document and state.
+    pub async fn put_live(&self, id: &str, doc: &[u8], state: &[u8]) -> Result<(), String> {
+        let pair = Array::of2(&Uint8Array::from(doc), &Uint8Array::from(state));
+        self.put(LIVE, id, &pair).await
     }
 
     /// The projects, each with its review threads and its history.

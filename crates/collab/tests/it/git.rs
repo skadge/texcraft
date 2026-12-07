@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use texcraft_buffer::Transaction;
 use texcraft_collab::Shared;
-use texcraft_collab::backend::{Backend, Member, Publish, Published, Room, Sources, Update};
+use texcraft_collab::backend::{Backend, Member, Publish, Published, Room, Sources, Update, now};
 use texcraft_collab::git::{Git, Wire};
 use texcraft_gitwire::Remote;
 use texcraft_gitwire::fake::Server;
@@ -81,7 +81,7 @@ impl Copy {
 
     /// Fetches and applies whatever it has not taken in yet.
     fn fetch(&mut self) -> texcraft_collab::backend::State {
-        let state = self.git.fetch().unwrap();
+        let state = now(self.git.fetch()).unwrap();
         for u in &state.updates {
             let key = (u.author.clone(), u.seq);
             if !self.taken.contains(&key) {
@@ -105,7 +105,7 @@ impl Copy {
                 message: format!("Edited by {}", self.me.name),
                 version: self.version.clone(),
             };
-            match self.git.publish(&p).unwrap() {
+            match now(self.git.publish(&p)).unwrap() {
                 Published::Done { version } => {
                     self.seq += 1;
                     self.taken.push((self.me.id(), self.seq));
@@ -150,7 +150,7 @@ fn shared(scratch: &Scratch) -> (Server, Copy, Copy) {
     // Sharing: the room, Ada as first member, the document's first state.
     let room = Room { format: 1, project: "p-1".into(), key: "00".repeat(32), relays: Vec::new() };
     let first = Update { author: ada.me.id(), seq: 1, bytes: ada.doc.snapshot(), sources: None };
-    ada.git.create(&room, &ada.me, &first).unwrap();
+    now(ada.git.create(&room, &ada.me, &first)).unwrap();
     ada.seq = 1;
     ada.taken.push((ada.me.id(), 1));
     ada.published = ada.doc.state_vector();
@@ -159,7 +159,7 @@ fn shared(scratch: &Scratch) -> (Server, Copy, Copy) {
     let mut bob = Copy::new(&scratch.0, "bob", "b2", &server, 22);
     let state = bob.fetch();
     assert_eq!(state.room.as_ref().map(|r| r.project.as_str()), Some("p-1"));
-    bob.git.join(&bob.me).unwrap();
+    now(bob.git.join(&bob.me)).unwrap();
     bob.fetch();
     (server, ada, bob)
 }
@@ -270,7 +270,7 @@ fn a_checkpoint_made_offline_comes_back_as_a_merge_commit_of_both_histories() {
         message: "Offline".into(),
         version: ada.version.clone(),
     };
-    assert!(ada.git.publish(&p).is_err(), "an offline publish said it worked");
+    assert!(now(ada.git.publish(&p)).is_err(), "an offline publish said it worked");
     let offline = ada.history().head().unwrap().unwrap();
     // Meanwhile Bob publishes.
     bob.type_at("main.tex", 51, "[Bob] ");

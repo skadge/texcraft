@@ -1,15 +1,15 @@
 //! The live project (docs/collaboration.md §5.4, §5.5, §5.8): the project's shared document
 //! kept on disk, and the backend where the others' work waits when they are not online.
 //!
-//! The backend's calls block, so they run on a thread of their own, one at a time; the session
-//! takes their outcomes each frame ([`Session::live_step`]). Git is reached only:
+//! The backend's calls answer later, so they run in the background one at a time (a thread on the
+//! desktop, the page's event loop in the browser, `texcraft_forge::task`); the session takes
+//! their outcomes each frame ([`Session::live_step`]). Git is reached only:
 //! - when the project opens, and on joining or coming back (a fetch);
 //! - at a checkpoint (a publish): the automatic versions' pace, when someone leaves, when asked;
 //! - when a publish is refused because someone published first (a fetch, then the publish again).
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,59 @@ fn unb64(text: &str) -> Vec<u8> {
 
 fn now() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64 / 1000.0
+}
+
+/// Where live projects' documents are kept between runs: a folder of the user's data (the
+/// desktop), or memory the shell stores (the browser).
+#[derive(Debug)]
+pub(crate) enum LiveStore {
+    Folder(PathBuf),
+    Memory {
+        /// Each project's document and the state kept beside it.
+        docs: std::collections::BTreeMap<String, (Vec<u8>, Vec<u8>)>,
+        /// Projects written since the shell last asked.
+        changed: std::collections::BTreeSet<String>,
+    },
+}
+
+/// A project id as a name: letters, digits and dashes.
+fn safe(id: &str) -> Option<String> {
+    let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    (!safe.is_empty()).then_some(safe)
+}
+
+impl LiveStore {
+    fn read(&self, id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
+        let id = safe(id)?;
+        match self {
+            LiveStore::Folder(dir) => {
+                let dir = dir.join(id);
+                Some((std::fs::read(dir.join("document.bin")).ok()?, std::fs::read(dir.join("state.json")).ok()?))
+            }
+            LiveStore::Memory { docs, .. } => docs.get(&id).cloned(),
+        }
+    }
+
+    fn write(&mut self, id: &str, doc: Vec<u8>, state: Vec<u8>) -> std::result::Result<(), String> {
+        let Some(id) = safe(id) else { return Ok(()) };
+        match self {
+            LiveStore::Folder(dir) => {
+                let dir = dir.join(id);
+                let write = |name: &str, bytes: &[u8]| -> std::io::Result<()> {
+                    std::fs::create_dir_all(&dir)?;
+                    let tmp = dir.join(format!("{name}.tmp"));
+                    std::fs::write(&tmp, bytes)?;
+                    std::fs::rename(&tmp, dir.join(name))
+                };
+                write("document.bin", &doc).and_then(|()| write("state.json", &state)).map_err(|e| e.to_string())
+            }
+            LiveStore::Memory { docs, changed } => {
+                docs.insert(id.clone(), (doc, state));
+                changed.insert(id);
+                Ok(())
+            }
+        }
+    }
 }
 
 /// What the copy keeps beside its document, between runs.
@@ -86,6 +139,10 @@ enum Done {
     Dismissed(String, std::result::Result<Room, String>),
 }
 
+fn stopped() -> String {
+    "The live project's connection stopped: open the project again.".to_owned()
+}
+
 fn no_directory() -> String {
     "This project's backend cannot say who takes part: add people on its forge.".to_owned()
 }
@@ -108,10 +165,12 @@ pub struct Status {
     pub invited: Option<std::result::Result<String, String>>,
 }
 
-/// A live project: its backend's thread, and what this copy took in and gave.
+/// A live project: its backend, and what this copy took in and gave.
 pub(crate) struct Repo {
-    jobs: Sender<Job>,
-    done: Receiver<Done>,
+    /// The backend while no call runs; a call takes it and gives it back with its outcome.
+    backend: Option<Box<dyn Backend>>,
+    pending: Option<texcraft_forge::task::Pending<(Box<dyn Backend>, Done)>>,
+    wake: texcraft_collab::Waker,
     queue: VecDeque<Job>,
     running: Option<&'static str>,
     pub(crate) room: Option<Room>,
@@ -137,9 +196,10 @@ pub(crate) struct Repo {
     status: Status,
     /// The document as last written to disk (its state vector), and when.
     saved_doc: Option<(Vec<u8>, f64)>,
-    /// A sign-in renewed by the backend's thread, to keep (desktop).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// A sign-in renewed by the backend's calls, to keep.
     renewed: Option<crate::cmd::forge::Renewed>,
+    /// Opened online to see whether the project is live: when it is not, say nothing.
+    quiet: bool,
 }
 
 impl std::fmt::Debug for Repo {
@@ -148,57 +208,59 @@ impl std::fmt::Debug for Repo {
     }
 }
 
-/// Runs `backend`'s calls on a thread of its own; `wake` is called after each.
-fn worker(mut backend: Box<dyn Backend>, wake: texcraft_collab::Waker) -> Result<(Sender<Job>, Receiver<Done>)> {
-    let (jobs, inbox) = channel::<Job>();
-    let (outbox, done) = channel::<Done>();
-    std::thread::Builder::new()
-        .name("live-project".into())
-        .spawn(move || {
-            for job in inbox {
-                let outcome = match job {
-                    Job::Fetch => Done::Fetched(backend.fetch()),
-                    Job::Publish(p) => Done::Published(backend.publish(&p)),
-                    Job::Create(c) => Done::Created(backend.create(&c.0, &c.1, &c.2)),
-                    Job::Join(me) => Done::Joined(backend.join(&me)),
-                    Job::Access => {
-                        let login = backend.directory().and_then(|d| d.me().ok());
-                        Done::Access(backend.access().map(|a| (login, a)))
-                    }
-                    Job::People => Done::People(backend.directory().ok_or_else(no_directory).and_then(|d| d.people())),
-                    Job::Search(q) => {
-                        let found = backend.directory().ok_or_else(no_directory).and_then(|d| d.search(&q));
-                        Done::Found(q, found)
-                    }
-                    Job::Admit(login) => {
-                        let done = backend.directory().ok_or_else(no_directory).and_then(|d| d.admit(&login));
-                        Done::Admitted(login, done)
-                    }
-                    Job::Dismiss(login) => {
-                        let done = match backend.directory().ok_or_else(no_directory).and_then(|d| d.dismiss(&login)) {
-                            Ok(()) => backend.rotate(&login),
-                            Err(e) => Err(e),
-                        };
-                        Done::Dismissed(login, done)
-                    }
-                };
-                if outbox.send(outcome).is_err() {
-                    break;
-                }
-                wake();
-            }
-        })
-        .map_err(|e| format!("The live project's connection could not start: {e}"))?;
-    Ok((jobs, done))
+/// Runs `job` on `backend`: what it did.
+async fn run(backend: &mut dyn Backend, job: Job) -> Done {
+    match job {
+        Job::Fetch => Done::Fetched(backend.fetch().await),
+        Job::Publish(p) => Done::Published(backend.publish(&p).await),
+        Job::Create(c) => Done::Created(backend.create(&c.0, &c.1, &c.2).await),
+        Job::Join(me) => Done::Joined(backend.join(&me).await),
+        Job::Access => {
+            let login = match backend.directory() {
+                Some(d) => d.me().await.ok(),
+                None => None,
+            };
+            Done::Access(backend.access().await.map(|a| (login, a)))
+        }
+        Job::People => Done::People(match backend.directory() {
+            Some(d) => d.people().await,
+            None => Err(no_directory()),
+        }),
+        Job::Search(q) => {
+            let found = match backend.directory() {
+                Some(d) => d.search(&q).await,
+                None => Err(no_directory()),
+            };
+            Done::Found(q, found)
+        }
+        Job::Admit(login) => {
+            let done = match backend.directory() {
+                Some(d) => d.admit(&login).await,
+                None => Err(no_directory()),
+            };
+            Done::Admitted(login, done)
+        }
+        Job::Dismiss(login) => {
+            let dismissed = match backend.directory() {
+                Some(d) => d.dismiss(&login).await,
+                None => Err(no_directory()),
+            };
+            let done = match dismissed {
+                Ok(()) => backend.rotate(&login).await,
+                Err(e) => Err(e),
+            };
+            Done::Dismissed(login, done)
+        }
+    }
 }
 
 impl Repo {
     fn new(backend: Box<dyn Backend>, me: Member, wake: texcraft_collab::Waker) -> Result<Self> {
         let describe = backend.describe();
-        let (jobs, done) = worker(backend, wake)?;
         Ok(Self {
-            jobs,
-            done,
+            backend: Some(backend),
+            pending: None,
+            wake,
             queue: VecDeque::new(),
             running: None,
             room: None,
@@ -218,16 +280,46 @@ impl Repo {
             retry_at: None,
             status: Status::default(),
             saved_doc: None,
-            #[cfg(not(target_arch = "wasm32"))]
             renewed: None,
+            quiet: false,
         })
     }
 
     fn start(&mut self, job: Job, what: &'static str) {
-        if self.jobs.send(job).is_ok() {
-            self.running = Some(what);
-        } else {
-            self.status.error = Some("The live project's connection stopped: open the project again.".to_owned());
+        let Some(mut backend) = self.backend.take() else {
+            self.status.error = Some(stopped());
+            return;
+        };
+        let wake = self.wake.clone();
+        let started = texcraft_forge::task::spawn(move || async move {
+            let done = run(&mut *backend, job).await;
+            wake();
+            Ok((backend, done))
+        });
+        match started {
+            Ok(pending) => {
+                self.pending = Some(pending);
+                self.running = Some(what);
+            }
+            Err(e) => self.status.error = Some(e),
+        }
+    }
+
+    /// The running call's outcome, once it has one; its backend taken back.
+    fn take_done(&mut self) -> Option<Done> {
+        let outcome = self.pending.as_mut()?.poll()?;
+        self.pending = None;
+        match outcome {
+            Ok((backend, done)) => {
+                self.backend = Some(backend);
+                Some(done)
+            }
+            Err(_) => {
+                // The call stopped without an answer: its backend is gone with it.
+                self.running = None;
+                self.status.error = Some(stopped());
+                None
+            }
         }
     }
 
@@ -240,7 +332,21 @@ impl Repo {
 impl Session {
     /// Where live projects keep their documents (the user's data folder; never the project).
     pub fn set_live_store(&mut self, dir: PathBuf) {
-        self.live_store = Some(dir);
+        self.live_store = Some(LiveStore::Folder(dir));
+    }
+
+    /// Keeps live projects' documents in memory, for a shell that stores them itself (the
+    /// browser, in IndexedDB): `kept`, as it stored them (each project's id, document and state),
+    /// fills it; [`Session::take_live_kept`] gives what changed since.
+    pub fn set_live_kept(&mut self, kept: Vec<(String, Vec<u8>, Vec<u8>)>) {
+        let docs = kept.into_iter().map(|(id, doc, state)| (id, (doc, state))).collect();
+        self.live_store = Some(LiveStore::Memory { docs, changed: Default::default() });
+    }
+
+    /// The live documents kept in memory that changed since last asked, for the shell to store.
+    pub fn take_live_kept(&mut self) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+        let Some(LiveStore::Memory { docs, changed }) = &mut self.live_store else { return Vec::new() };
+        std::mem::take(changed).into_iter().filter_map(|id| docs.get(&id).map(|(d, s)| (id, d.clone(), s.clone()))).collect()
     }
 
     /// The live project's id, when the project is live here.
@@ -308,6 +414,29 @@ impl Session {
         repo.want_fetch = true;
         self.repo = Some(repo);
         Ok(true)
+    }
+
+    /// Opens the project live through `backend` when it does not know offline whether the
+    /// project is live (the forge's web API, the browser): the first fetch says, and takes the
+    /// document kept on this computer when there is one. A project that is not live there is
+    /// said so ([`Session::live_status`]'s error) and closed.
+    pub fn live_open_online(&mut self, backend: Box<dyn Backend>) -> Result<()> {
+        if self.repo.is_some() {
+            return Err("The project is live already.".to_owned());
+        }
+        let me = self.live_member().unwrap_or(Member { key: String::new(), name: "Guest".to_owned(), user: None });
+        let mut repo = Repo::new(backend, me, self.live_wake())?;
+        repo.queue.push_back(Job::Access);
+        repo.want_fetch = true;
+        self.repo = Some(repo);
+        Ok(())
+    }
+
+    /// A project opened online only to see whether it is live: when it is not, nothing is said.
+    pub(crate) fn live_quiet_if_not_live(&mut self, quiet: bool) {
+        if let Some(repo) = &mut self.repo {
+            repo.quiet = quiet;
+        }
     }
 
     /// Whether this person may only watch the live project: the forge gives them read access,
@@ -401,11 +530,12 @@ impl Session {
             if now() >= until {
                 return false;
             }
-            if let Some(repo) = &self.repo
-                && repo.running.is_some()
-                && let Ok(done) = repo.done.recv_timeout(std::time::Duration::from_millis(100))
-            {
-                self.repo_done(done);
+            // A browser cannot wait: its calls end on the page's event loop, between frames.
+            #[cfg(target_arch = "wasm32")]
+            return false;
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.repo.as_ref().is_some_and(|r| r.running.is_some()) {
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
     }
@@ -414,12 +544,11 @@ impl Session {
     pub(crate) fn repo_step(&mut self) -> bool {
         let mut came = false;
         loop {
-            let Some(repo) = &self.repo else { return came };
-            let Ok(done) = repo.done.try_recv() else { break };
+            let Some(repo) = &mut self.repo else { return came };
+            let Some(done) = repo.take_done() else { break };
             came = true;
             self.repo_done(done);
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(slot) = self.repo.as_ref().and_then(|r| r.renewed.clone()) {
             self.keep_renewed(&slot);
         }
@@ -568,6 +697,10 @@ impl Session {
                 }
                 self.save_kept();
             }
+            Done::Fetched(Err(_)) if self.repo.as_ref().is_some_and(|r| r.quiet && r.room.is_none()) => {
+                // Only looking whether the project is live, and the forge could not say.
+                self.repo = None;
+            }
             Done::Fetched(Err(e)) => {
                 if let Some(repo) = &mut self.repo {
                     repo.failed(format!("The project's repository could not be reached ({e}). Your work is kept here."));
@@ -615,7 +748,28 @@ impl Session {
 
     /// Takes in what a fetch found: the others' updates, commits made outside TeXCraft.
     fn take_fetched(&mut self, state: Fetched) -> Result<()> {
-        let Some(room) = state.room else { return Err("The project is no longer live in its repository.".to_owned()) };
+        let Some(room) = state.room else {
+            if self.repo.as_ref().is_some_and(|r| r.room.is_none()) {
+                // Opened online, and not live there.
+                let quiet = self.repo.as_ref().is_some_and(|r| r.quiet);
+                self.repo = None;
+                if !quiet {
+                    self.live_failed_share = Some("This project is not shared live yet: share it live first.".to_owned());
+                }
+                return Ok(());
+            }
+            return Err("The project is no longer live in its repository.".to_owned());
+        };
+        // Opened online: the document kept on this computer, if this copy took part before.
+        if self.doc.is_none()
+            && self.repo.as_ref().is_some_and(|r| r.room.is_none())
+            && let Some((kept, saved)) = self.load_kept(&room.project)
+        {
+            self.doc = Some(kept);
+            if let Some(repo) = &mut self.repo {
+                repo.saved = saved;
+            }
+        }
         if room.format > texcraft_collab::backend::FORMAT {
             return Err("This project was shared live by a newer TeXCraft: update TeXCraft to take part.".to_owned());
         }
@@ -784,17 +938,10 @@ impl Session {
         }))
     }
 
-    /// The kept document's folder for project `id`.
-    fn kept_dir(&self, id: &str) -> Option<PathBuf> {
-        let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
-        (!safe.is_empty()).then(|| self.live_store.as_ref().map(|d| d.join(safe))).flatten()
-    }
-
     /// The document kept for project `id`, and what was kept beside it.
     fn load_kept(&self, id: &str) -> Option<(Kept, Saved)> {
-        let dir = self.kept_dir(id)?;
-        let state = std::fs::read(dir.join("document.bin")).ok()?;
-        let saved: Saved = serde_json::from_slice(&std::fs::read(dir.join("state.json")).ok()?).ok()?;
+        let (state, saved) = self.live_store.as_ref()?.read(id)?;
+        let saved: Saved = serde_json::from_slice(&saved).ok()?;
         let kept = Kept::load(&state).ok()?;
         Some((kept, saved))
     }
@@ -814,16 +961,10 @@ impl Session {
     fn save_kept(&mut self) {
         let Some(repo) = &self.repo else { return };
         let Some(doc) = &self.doc else { return };
-        let Some(dir) = self.kept_dir(&repo.saved.project) else { return };
-        let write = |name: &str, bytes: &[u8]| -> std::io::Result<()> {
-            std::fs::create_dir_all(&dir)?;
-            let tmp = dir.join(format!("{name}.tmp"));
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(&tmp, dir.join(name))
-        };
+        let Some(store) = &mut self.live_store else { return };
         let saved = serde_json::to_vec_pretty(&repo.saved).unwrap_or_default();
         let sv = doc.shared.state_vector();
-        if let Err(e) = write("document.bin", &doc.shared.snapshot()).and_then(|()| write("state.json", &saved)) {
+        if let Err(e) = store.write(&repo.saved.project, doc.shared.snapshot(), saved) {
             log::warn!("live project: the document could not be kept: {e}");
             return;
         }
@@ -858,7 +999,6 @@ impl Session {
     }
 
     /// The live project's thread keeps the sign-in it renews here (desktop).
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn live_keep_renewed(&mut self, slot: crate::cmd::forge::Renewed) {
         if let Some(repo) = &mut self.repo {
             repo.renewed = Some(slot);

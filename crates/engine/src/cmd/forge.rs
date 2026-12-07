@@ -49,7 +49,7 @@ pub(crate) type Renewed = std::sync::Arc<std::sync::Mutex<Option<Grant>>>;
 
 impl Key {
     /// The token to send, renewing the sign-in first when it has expired (into `renewed`).
-    pub(super) async fn token(
+    pub(crate) async fn token(
         self,
         transport: &dyn texcraft_forge::Transport,
         clients: &Clients,
@@ -385,6 +385,9 @@ fn opened(s: &mut Session, loaded: Loaded, key: Key, remember: bool) -> Result<V
         // Kept in the browser at once, with its link.
         super::project::save_to(s, &PathBuf::from(name))?;
     }
+    // Live there: joined (a link opened asks loudly, live.open_link).
+    let asked = std::mem::take(&mut s.live_open_asked);
+    s.live_probe_forge(!asked);
     Ok(result)
 }
 
@@ -832,6 +835,41 @@ impl Session {
             (Err(e), _) => Err(self.forge_failed(e)),
             _ => Err(texcraft_forge::Error::Stopped.to_string()),
         })
+    }
+}
+
+impl Session {
+    /// The live backend of the project's forge link, through its web API (W1), with the key a
+    /// forge operation would use; `p` may give a token. The slot a renewed sign-in is put in.
+    pub(crate) fn live_forge_backend(&self, p: &Value) -> Result<Option<(Box<dyn texcraft_collab::Backend>, Renewed)>> {
+        let Some(link) = self.forge.clone() else { return Ok(None) };
+        let key = key_for(self, p, &link.address)?;
+        let renewed = Renewed::default();
+        let reach = crate::live::forge::Reach {
+            key,
+            connect: self.forge_transport.clone(),
+            clients: self.forge_auth_clients(),
+            renewed: renewed.clone(),
+            address: link.address.clone(),
+        };
+        Ok(Some((Box::new(crate::live::forge::ForgeLive::new(reach, &link.branch, None)), renewed)))
+    }
+
+    /// Opens the project live, in the background, when its forge link's repository has it live
+    /// (a project opened from a forge, or the browser's library). `quiet`: a project that is not
+    /// live says nothing.
+    pub(crate) fn live_probe_forge(&mut self, quiet: bool) {
+        if self.live_project() || self.roots().is_some() {
+            return;
+        }
+        if let Ok(Some((backend, renewed))) = self.live_forge_backend(&json!({})) {
+            if self.live_open_online(backend).is_ok() {
+                self.live_keep_renewed(renewed);
+                self.live_quiet_if_not_live(quiet);
+            }
+        } else if !quiet {
+            self.live_failed_share = Some("Sign in to the project's forge first: a live project is read from its repository.".to_owned());
+        }
     }
 }
 

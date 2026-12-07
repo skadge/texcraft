@@ -873,6 +873,11 @@ fn merge_request_note(ui: &mut egui::Ui, t: &Tokens, note: &mut MergeRequestNote
 
 /// Takes the outcome of a forge operation that ended, and keeps the window looking while one runs.
 pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
+    if app.session.forge_signing_in().is_none()
+        && let Some(link) = app.waiting_link.take()
+    {
+        crate::live::open_given_link(app, &link);
+    }
     let was = app.session.forge_busy().or(app.session.git_busy()).or(app.session.import_busy());
     match app.session.poll_forge() {
         Some(Ok(done)) => {

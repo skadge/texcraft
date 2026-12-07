@@ -10,6 +10,7 @@
 //! Review threads are in the shared document ([`threads`]).
 
 pub(crate) mod doc;
+pub mod forge;
 pub(crate) mod repo;
 pub(crate) mod threads;
 
