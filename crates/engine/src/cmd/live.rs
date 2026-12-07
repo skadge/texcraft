@@ -242,11 +242,11 @@ fn people_schema() -> Value {
 fn open_link_schema() -> Value {
     json!({"type": "object", "properties": {
         "link": {"type": "string", "description": "A project's link (texcraft://join#repo=…&branch=…), as live.link gives it."},
-        "folder": {"type": "string", "description": "The whole path of a new folder to keep the project in."},
+        "folder": {"type": "string", "description": "The whole path of a new folder to keep the project in. Without one (always in the browser), the project opens from its forge through its web API."},
         "background": {"type": "boolean", "description": "Clone in the background (the window does; project.cancel_clone stops it)."},
         "token": {"type": "string", "description": "An access token for the forge, when not signed in to it."},
         "open": {"type": "boolean", "description": "Open the project once it is cloned (default: true)."}
-    }, "required": ["link", "folder"], "additionalProperties": false})
+    }, "required": ["link"], "additionalProperties": false})
 }
 
 fn say_schema() -> Value {
@@ -400,17 +400,27 @@ fn can_share(s: &Session) -> Result<()> {
     if s.live_project() {
         return Err("The project is live already.".to_owned());
     }
-    if s.dir().is_none() {
+    if s.dir().is_none() && s.forge().is_none() {
         return Err("Save the project to GitLab or GitHub first: a live project is shared through its repository.".to_owned());
     }
     Ok(())
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn share(s: &mut Session, p: &Value) -> Result<Value> {
     if s.roots().is_some() {
         return Err("Sharing live is not available to agents: it writes to the project's repository on its forge.".to_owned());
     }
+    // A project linked to a forge branch (opened from it, the browser's): through its web API.
+    if let Some((backend, renewed)) = s.live_forge_backend(p)? {
+        s.live_share_with(backend)?;
+        s.live_keep_renewed(renewed);
+        return Ok(json!({"started": true}));
+    }
+    share_from_folder(s, p)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn share_from_folder(s: &mut Session, p: &Value) -> Result<Value> {
     let (backend, renewed) = super::git::live_backend(s, p)?;
     s.live_share_with(Box::new(backend))?;
     s.live_keep_renewed(renewed);
@@ -418,8 +428,8 @@ fn share(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn share(_: &mut Session, _: &Value) -> Result<Value> {
-    Err("Sharing live is not available in the browser yet.".to_owned())
+fn share_from_folder(_: &mut Session, _: &Value) -> Result<Value> {
+    Err("Save the project to GitLab or GitHub first: a live project is shared through its repository.".to_owned())
 }
 
 fn live_status(s: &mut Session, _: &Value) -> Result<Value> {
@@ -449,6 +459,10 @@ fn publish(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn fetch(s: &mut Session, p: &Value) -> Result<Value> {
+    if !s.live_project() && s.forge().is_some() {
+        s.live_probe_forge(false);
+        return Ok(waited(s, p));
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if !s.live_project() {
         let opened = open_if_live(s, p).ok_or("The project is not live: share it live first (File › Share the Project Live).")?;
@@ -486,8 +500,7 @@ fn invite(s: &mut Session, p: &Value) -> Result<Value> {
     s.live_invite(super::string(p, "user")?)?;
     let mut v = waited(s, p);
     v["people"] = s.live_people_json();
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Ok(link) = super::git::live_link(s) {
+    if let Ok(link) = project_link(s) {
         v["link"] = json!(link);
     }
     Ok(v)
@@ -509,19 +522,29 @@ fn people(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(s.live_people_json())
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn link(s: &mut Session, _: &Value) -> Result<Value> {
-    Ok(json!({"link": super::git::live_link(s)?}))
+    Ok(json!({"link": project_link(s)?}))
 }
 
-#[cfg(target_arch = "wasm32")]
-fn link(_: &mut Session, _: &Value) -> Result<Value> {
-    Err("Project links are not available in the browser yet.".to_owned())
+/// The project's link: from its forge link (a project opened from a forge, the browser's), or
+/// its folder's remote.
+fn project_link(s: &Session) -> Result<String> {
+    if let Some(link) = s.forge() {
+        let made = make_link(&link.address.web_url(), &link.branch);
+        // In the browser, the page's own address with the same fragment: it opens in a browser.
+        return Ok(match (cfg!(target_arch = "wasm32"), s.web_page(), made.split_once('#')) {
+            (true, Some(page), Some((_, fragment))) => format!("{page}#{fragment}"),
+            _ => made,
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    return super::git::live_link(s);
+    #[cfg(target_arch = "wasm32")]
+    Err("This project is on no forge: save it to GitLab or GitHub first.".to_owned())
 }
 
 /// A project's link: where its repository is, and its branch. It holds no secret: without
 /// access to the repository it opens nothing (docs/collaboration.md §5.3).
-#[cfg(not(target_arch = "wasm32"))]
 pub fn make_link(repo: &str, branch: &str) -> String {
     format!("texcraft://join#repo={}&branch={}", texcraft_forge::encode(repo), texcraft_forge::encode(branch))
 }
@@ -562,8 +585,31 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// In the browser (or with no folder given): the project opened from its forge through the API,
+/// then joined when it is live there.
+fn open_link_from_forge(s: &mut Session, p: &Value, repo: &str, branch: Option<String>) -> Result<Value> {
+    let mut params = json!({"url": repo});
+    if let Some(b) = branch {
+        params["branch"] = json!(b);
+    }
+    for key in ["background", "token", "remember"] {
+        if let Some(v) = p.get(key) {
+            params[key] = v.clone();
+        }
+    }
+    s.live_open_asked = true;
+    let opened = s.execute("forge.open", &params);
+    if opened.is_err() {
+        s.live_open_asked = false;
+    }
+    opened.map_err(|e| format!("{e} If the project is private, ask its owner to add you on its forge, with your user name there."))
+}
+
 fn open_link(s: &mut Session, p: &Value) -> Result<Value> {
     let (repo, branch) = read_link(super::string(p, "link")?)?;
+    if cfg!(target_arch = "wasm32") || p.get("folder").and_then(Value::as_str).is_none_or(|f| f.trim().is_empty()) {
+        return open_link_from_forge(s, p, &repo, branch);
+    }
     let mut params = json!({"url": repo, "folder": super::string(p, "folder")?});
     if let Some(b) = branch {
         params["branch"] = json!(b);

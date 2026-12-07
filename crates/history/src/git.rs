@@ -420,6 +420,14 @@ impl History {
         Ok(commit.parent_ids().next().map(|id| id.detach().to_string()))
     }
 
+    /// The message of commit `commit` (a full id).
+    pub fn message_of(&self, commit: &str) -> Result<String> {
+        let object = git!("A commit cannot be read", self.repo.find_object(self.parse(commit)?))?;
+        let commit = git!("A commit cannot be read", object.try_into_commit())?;
+        let message = git!("A commit cannot be read", commit.message_raw())?;
+        Ok(String::from_utf8_lossy(message).into_owned())
+    }
+
     fn full_path(&self, path: &str) -> String {
         if self.prefix.is_empty() { path.to_owned() } else { format!("{}/{path}", self.prefix) }
     }

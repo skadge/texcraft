@@ -994,6 +994,11 @@ impl Session {
         self.forge_auth.redirect = Some(page.to_owned());
     }
 
+    /// The page TeXCraft is served from (the web build), as its shell gave it.
+    pub(crate) fn web_page(&self) -> Option<&str> {
+        self.forge_auth.redirect.as_deref()
+    }
+
     /// Makes GitHub's seconds between polls last `second` (tests make them short).
     pub fn set_forge_poll_second(&mut self, second: Duration) {
         self.forge_auth.second = second;

@@ -488,3 +488,97 @@ fn a_suggestion_accepted_on_two_copies_at_once_is_applied_once() {
     let tid = texcraft_engine::review::Id::parse(&id).unwrap();
     assert_eq!(ada.review().get(tid).map(|t| &t.state), bob.review().get(tid).map(|t| &t.state));
 }
+
+/// Ada shares her project through the forge's web API (the browser's way, W1); Bob opens it
+/// online, with nothing on his computer. On GitLab and on GitHub.
+fn through_the_forge_web_api(fake: texcraft_engine::forge::fake::Fake, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use texcraft_engine::live::forge::forge_backend;
+    let dir = store(name);
+    let transports = fake.clone();
+    let connect: std::sync::Arc<dyn Fn() -> Box<dyn texcraft_engine::forge::Transport> + Send + Sync> =
+        std::sync::Arc::new(move || transports.transport());
+    let token = texcraft_engine::forge::Token::new("tok")?;
+    let backend = || forge_backend(connect.clone(), fake.address(), token.clone(), "main");
+
+    let mut ada = person("Ada", "a1", &dir);
+    write(&mut ada, MAIN);
+    ada.live_share_with(backend())?;
+    settle(&mut ada);
+    let live = fake.files("texcraft-live");
+    assert!(live.contains_key("room.json") && !live.contains_key("main.tex"), "the live branch: {:?}", live.keys().collect::<Vec<_>>());
+
+    // Bob opens it online: the first fetch says it is live and gives him the document.
+    let mut bob = person("Bob", "b2", &dir);
+    bob.live_open_online(backend())?;
+    settle(&mut bob);
+    assert_eq!(text(&mut bob), text(&mut ada));
+    assert_eq!(fake.files("texcraft-live").keys().filter(|p| p.starts_with("members/")).count(), 2, "Bob is not a member");
+
+    // Bob's checkpoint reaches the sources' branch, and Ada takes it in.
+    write(&mut bob, &MAIN.replace("Hello.", "Hello from Bob."));
+    bob.live_checkpoint_soon();
+    settle(&mut bob);
+    let main = String::from_utf8(fake.files("main").get("main.tex").cloned().unwrap_or_default())?;
+    assert!(main.contains("Hello from Bob."), "the sources' branch: {main:?}");
+    ada.live_fetch();
+    settle(&mut ada);
+    assert!(text(&mut ada).contains("Hello from Bob."));
+
+    // A co-author commits on the forge by hand; Ada, who typed meanwhile, keeps both.
+    let theirs = main.replace("\\begin{document}\n", "\\begin{document}\nBy hand.\n");
+    fake.push("main", &[("main.tex", Some(theirs.as_bytes()))]);
+    let mine = text(&mut ada).replace("\\end{document}", "Ada again.\n\\end{document}");
+    write(&mut ada, &mine);
+    ada.live_fetch();
+    settle(&mut ada);
+    let t = text(&mut ada);
+    assert!(t.contains("By hand.") && t.contains("Ada again.") && t.contains("Hello from Bob."), "a side was lost: {t:?}");
+    // Bob's own checkpoint was never taken for a commit made outside: nothing doubled.
+    assert_eq!(t.matches("Hello from Bob.").count(), 1, "{t:?}");
+    Ok(())
+}
+
+#[test]
+fn a_project_shared_through_gitlabs_web_api_opens_online_and_turns_meet() -> Result<(), Box<dyn std::error::Error>> {
+    let fake = texcraft_engine::forge::fake::Fake::new("https://gitlab.example", "ada/paper", "tok", &[("main.tex", MAIN.as_bytes())]);
+    through_the_forge_web_api(fake, "web-gitlab")
+}
+
+#[test]
+fn a_project_shared_through_githubs_web_api_opens_online_and_turns_meet() -> Result<(), Box<dyn std::error::Error>> {
+    let fake = texcraft_engine::forge::fake::Fake::github("ada/paper", "tok", &[("main.tex", MAIN.as_bytes())]);
+    through_the_forge_web_api(fake, "web-github")
+}
+
+/// The browser's way, by commands (W1): Ada opens her project from GitLab, which says nothing
+/// of live editing while it is not live, and shares it live; the link she copies opens it for
+/// Bob from the forge, with no folder, and he joins it.
+#[test]
+fn a_projects_link_opens_it_from_the_forge_and_joins_it_live() -> Result<(), Box<dyn std::error::Error>> {
+    let fake = texcraft_engine::forge::fake::Fake::new("https://gitlab.example", "ada/paper", "tok", &[("main.tex", MAIN.as_bytes())]);
+    let dir = store("link-from-forge");
+    let open = |name: &str, key: &str| {
+        let mut s = person(name, key, &dir);
+        let served = fake.clone();
+        s.set_forge_transport(move || served.transport());
+        s
+    };
+    let mut ada = open("Ada", "a1");
+    ada.execute("forge.open", &json!({"url": fake.address().web_url(), "token": "tok"}))?;
+    settle(&mut ada);
+    let status = ada.execute("live.status", &json!({}))?;
+    assert!(!ada.live_project() && status["error"].is_null(), "a project that is not live says so on opening: {status}");
+
+    ada.execute("live.share", &json!({}))?;
+    settle(&mut ada);
+    assert!(ada.live_project());
+    let link = ada.execute("live.link", &json!({}))?["link"].as_str().unwrap_or_default().to_owned();
+
+    let mut bob = open("Bob", "b2");
+    bob.execute("live.open_link", &json!({"link": link, "token": "tok"}))?;
+    settle(&mut bob);
+    assert!(bob.live_project(), "Bob's copy is not live: {}", bob.execute("live.status", &json!({}))?);
+    assert_eq!(text(&mut bob), text(&mut ada));
+    assert_eq!(fake.files("texcraft-live").keys().filter(|p| p.starts_with("members/")).count(), 2, "Bob is not a member");
+    Ok(())
+}

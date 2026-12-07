@@ -373,6 +373,8 @@ Steps 1 to 3 of the walk-through, and someone with the link who is not on the pr
 
 ## W1: The live project in the browser
 
+**Status (2026-12-08):** in part, on `feat/live-repository`. Done: the web-API backend (`texcraft_engine::live::forge`) and the asynchronous `Backend` and `Directory`, one set of session logic for threads and the page; the live branch made from the sources' head (on GitLab as on GitHub: no orphan commit, its files replaced); checkpoints marked with a `TeXCraft-Checkpoint` line; a project opened from a forge opens live when it is; the kept document in IndexedDB; the link as the page's address, read on load and after signing in; tests over both forges' fakes. To do: accepting GitHub's invitation from the browser; the first-use check of the classic token's scope; a run in a real browser.
+
 The browser already opens, commits, creates and links repositories through the forges' web APIs, and signs in to GitLab (C5, `docs/forges.md`). W1 is what a live project needs on top (design, first section, "What the browser has already, and what it lacks").
 
 **Deliverables:**

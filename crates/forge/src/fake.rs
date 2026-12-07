@@ -23,6 +23,7 @@ struct Entry {
 #[derive(Debug, Clone)]
 struct Commit {
     parent: Option<String>,
+    message: String,
     files: BTreeMap<String, Entry>,
     /// Its tree's id (GitHub's API names trees).
     tree: String,
@@ -392,10 +393,14 @@ impl Fake {
 
 /// A commit of `files` on `parent`, on no branch.
 fn make_commit(s: &mut State, parent: Option<String>, files: BTreeMap<String, Entry>) -> String {
+    make_commit_saying(s, parent, files, "")
+}
+
+fn make_commit_saying(s: &mut State, parent: Option<String>, files: BTreeMap<String, Entry>, message: &str) -> String {
     s.counter += 1;
     let id = id_of(&format!("commit {}", s.counter));
     let tree = make_tree(s, files.clone());
-    s.commits.insert(id.clone(), Commit { parent, files, tree });
+    s.commits.insert(id.clone(), Commit { parent, message: message.to_owned(), files, tree });
     id
 }
 
@@ -571,6 +576,13 @@ impl State {
                 }
             }
             ("POST", "/repository/commits") => self.commit(request),
+            ("GET", r) if r.starts_with("/repository/commits/") => match self.commits.get(&r["/repository/commits/".len()..]) {
+                Some(c) => json_response(
+                    200,
+                    &json!({"id": &r["/repository/commits/".len()..], "message": c.message, "parent_ids": c.parent.iter().collect::<Vec<_>>()}),
+                ),
+                None => message(404, "404 Commit Not Found"),
+            },
             ("POST", "/merge_requests") => self.merge_request(request),
             _ => message(404, "404 Not Found"),
         }
@@ -613,7 +625,8 @@ impl State {
     fn commit(&mut self, request: &Request) -> Response {
         run_race(self);
         let Ok(body) = serde_json::from_slice::<Value>(request.body.as_deref().unwrap_or_default()) else { return message(400, "bad JSON") };
-        let (Some(branch), Some(_message), Some(actions)) = (body["branch"].as_str(), body["commit_message"].as_str(), body["actions"].as_array())
+        let (Some(branch), Some(commit_message), Some(actions)) =
+            (body["branch"].as_str(), body["commit_message"].as_str(), body["actions"].as_array())
         else {
             return message(400, "branch, commit_message and actions are required");
         };
@@ -679,7 +692,8 @@ impl State {
             }
         }
         let parent = Some(parent).filter(|p| !p.is_empty());
-        let id = new_commit(self, branch, parent.clone(), files);
+        let id = make_commit_saying(self, parent.clone(), files, commit_message);
+        self.branches.insert(branch.to_owned(), id.clone());
         json_response(201, &json!({"id": id, "parent_ids": parent.into_iter().collect::<Vec<_>>()}))
     }
 }
@@ -807,7 +821,7 @@ impl State {
             ("GET", r) if r.starts_with("/git/commits/") => match self.commits.get(&r["/git/commits/".len()..]) {
                 Some(c) => json_response(
                     200,
-                    &json!({"sha": &r["/git/commits/".len()..], "tree": {"sha": c.tree}, "parents": c.parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}),
+                    &json!({"sha": &r["/git/commits/".len()..], "message": c.message, "tree": {"sha": c.tree}, "parents": c.parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}),
                 ),
                 None => message(404, "Not Found"),
             },
@@ -829,7 +843,7 @@ impl State {
                 if parent.as_ref().is_some_and(|p| !self.commits.contains_key(p)) {
                     return message(422, "Parent SHA does not exist or is not a commit object");
                 }
-                let id = make_commit(self, parent.clone(), files);
+                let id = make_commit_saying(self, parent.clone(), files, body["message"].as_str().unwrap_or_default());
                 json_response(201, &json!({"sha": id, "parents": parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}))
             }
             ("PATCH", r) if r.starts_with("/git/refs/heads/") => {
