@@ -56,7 +56,7 @@ pub fn typeset(dir: &Path, scratch: &Scratch) -> Result<Vec<u8>, Vec<String>> {
     let main = folder.join(NAME);
     std::fs::write(&main, scratch.document()).map_err(|e| one(format!("writing {}: {e}", main.display())))?;
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        retex::Retex::new().passes(1).halt_on_error(true).keep_files(dir.join("out")).compile_file(&main)
+        crate::in_process_retex().passes(1).halt_on_error(true).keep_files(dir.join("out")).compile_file(&main)
     }));
     let doc = match built {
         Ok(Ok(doc)) => doc,
