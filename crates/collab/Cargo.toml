@@ -24,6 +24,9 @@ getrandom = { workspace = true }
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 hkdf = "0.13"
 sha2 = "0.11"
+# Meeting over the internet through Nostr relays (docs/collaboration-roadmap.md, L5): BIP-340
+# signatures for the relays' events, Apache-2.0 OR MIT.
+k256 = { version = "0.13", default-features = false, features = ["schnorr"] }
 
 [features]
 # The git backend (a live project's room, members and updates on a branch of its repository).
@@ -34,14 +37,21 @@ texcraft-history = { workspace = true, optional = true }
 texcraft-gitwire = { workspace = true, optional = true }
 # Finding sessions on the local network (docs/collaboration-roadmap.md, L4), Apache-2.0 OR MIT.
 mdns-sd = "0.22"
-# Meeting over the internet through Nostr relays (docs/collaboration-roadmap.md, L5): BIP-340
-# signatures for the relays' events (Apache-2.0 OR MIT), WebSocket (MIT OR Apache-2.0) over
-# rustls (Apache-2.0 OR ISC OR MIT), with the roots the forge client trusts.
-k256 = { version = "0.13", default-features = false, features = ["schnorr", "std"] }
+# The relays' WebSocket on the desktop (MIT OR Apache-2.0) over rustls (Apache-2.0 OR ISC OR
+# MIT), with the roots the forge client trusts.
 tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-native-certs = "0.8"
 webpki-root-certs = "1"
+
+# The relays through the page's WebSocket in the browser (L6), MIT OR Apache-2.0.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location"] }
+getrandom = { workspace = true, features = ["wasm_js"] }
+# k256's rand_core 0.6 asks getrandom 0.2 for randomness once another crate turns on its `std`
+# (the engine's ed25519); in the browser that one needs its `js` source (MIT OR Apache-2.0).
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 
 [dev-dependencies]
 # Its own git backend, for the tests.

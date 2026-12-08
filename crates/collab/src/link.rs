@@ -9,6 +9,18 @@ use crate::wire::Msg;
 /// Called whenever something arrives, so a window that sleeps wakes up to show it.
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
 
+/// `Send` on the desktop, where links run beside threads; nothing in the browser, where
+/// everything runs on the page's one thread (its WebSocket is not `Send`).
+#[cfg(not(target_arch = "wasm32"))]
+pub trait MaybeSend: Send {}
+#[cfg(not(target_arch = "wasm32"))]
+impl<T: Send + ?Sized> MaybeSend for T {}
+/// `Send` on the desktop; nothing in the browser.
+#[cfg(target_arch = "wasm32")]
+pub trait MaybeSend {}
+#[cfg(target_arch = "wasm32")]
+impl<T: ?Sized> MaybeSend for T {}
+
 /// What a link reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -20,7 +32,7 @@ pub enum Event {
 }
 
 /// A copy's way to the others.
-pub trait Transport: Send {
+pub trait Transport: MaybeSend {
     /// Sends `msg` to every other copy.
     fn send(&self, msg: &Msg);
     /// The next thing that arrived, if any.
