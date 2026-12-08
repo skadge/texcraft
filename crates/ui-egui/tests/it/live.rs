@@ -157,3 +157,19 @@ fn a_watchers_editor_is_read_only_and_takes_typing_back() {
     assert_eq!(text(&w, "main.tex"), before, "a watcher's typing reached the project");
     assert!(w.query_by_label_contains("You may watch this project").is_some(), "why the typing was taken back is not said");
 }
+
+/// Share the Project for a project on no forge: the Live panel offers GitLab and GitHub, and the
+/// one chosen opens Save Project to…, which says that everyone needs an account there.
+#[test]
+fn sharing_a_project_on_no_forge_offers_the_forges_and_says_everyone_needs_an_account() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    let mut w = window(s);
+    ui_cmd::run(w.state_mut(), "project.share");
+    w.run_steps(3);
+    assert!(w.query_by_label("Save to GitLab and Share the Project").is_some(), "GitLab is not offered");
+    w.get_by_label("Save to GitHub and Share the Project").click();
+    w.run_steps(3);
+    let note = w.query_by_label_contains("needs an account on GitHub");
+    assert!(note.is_some(), "the dialog does not say that everyone needs a GitHub account");
+}

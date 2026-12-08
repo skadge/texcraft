@@ -327,12 +327,51 @@ fn say_repo(app: &mut App) {
 }
 
 /// The live project: sharing it through its repository, or how its exchanges stand.
+/// Share the Project for a project on no forge yet: it is saved to a new private repository on
+/// the forge chosen, then shared live (docs/collaboration.md, first section).
+fn share_from_nowhere(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
+        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
+    };
+    note(
+        ui,
+        tl!(
+            "Share the project through a repository on GitLab or GitHub: TeXCraft makes a private one and saves the project to it. Everyone who works on it needs an account on the forge you choose; you add them there by their user name, and send them the project's link."
+        ),
+        t.text_muted,
+    );
+    let busy = app.session.project().is_empty().then(|| tl!("Open a project to share first.").to_owned());
+    ui.horizontal_wrapped(|ui| {
+        use texcraft_engine::forge::Service;
+        if widgets::framed_button(ui, t, Some("people"), tl!("Save to GitLab and Share"), tl!("Save to GitLab and Share the Project"), busy.is_none())
+            .clicked()
+        {
+            crate::forge_save::ask_to_share(app, Service::GitLab);
+        }
+        if widgets::framed_button(ui, t, Some("people"), tl!("Save to GitHub and Share"), tl!("Save to GitHub and Share the Project"), busy.is_none())
+            .clicked()
+        {
+            crate::forge_save::ask_to_share(app, Service::GitHub);
+        }
+    });
+    if let Some(why) = busy {
+        note(ui, &why, t.text_muted);
+    }
+}
+
 fn repository(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
         ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
     };
     ui.label(RichText::new(tl!("Live project")).strong().color(t.text));
     let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    if s["live"] != json!(true) && !app.session.has_repository_elsewhere() {
+        share_from_nowhere(app, ui, t);
+        if let Some(why) = s["error"].as_str() {
+            note(ui, &crate::i18n::msg(why), t.text_muted);
+        }
+        return;
+    }
     if s["live"] != json!(true) {
         note(
             ui,
@@ -860,6 +899,16 @@ fn composer(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 /// `session.start` and `session.join` from a menu: the panel, with its forms.
 pub(crate) fn open(app: &mut App) {
     app.view.side = Some(Side::Live);
+}
+
+/// Share the Project (one button): a live project shows its people and link; one with a
+/// repository on a forge is shared live at once; one with none is offered GitLab or GitHub
+/// first (the Live panel's first section).
+pub(crate) fn share_project(app: &mut App) {
+    if !app.session.live_project() && app.session.has_repository_elsewhere() && app.run("live.share", json!({})).is_some() {
+        app.view.status = Some((tl!("Sharing the project live through its repository…").to_owned(), false));
+    }
+    open(app);
 }
 
 /// What the status bar shows during a session: the count of people, and messages not read.
