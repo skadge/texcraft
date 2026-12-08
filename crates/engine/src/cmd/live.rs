@@ -266,7 +266,6 @@ fn in_session(s: &Session) -> Result<()> {
     if s.live_role().is_some() { Ok(()) } else { Err("There is no live session.".to_owned()) }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn name(s: &Session, p: &Value) -> String {
     p.get("name")
         .and_then(Value::as_str)
@@ -366,8 +365,8 @@ fn can_go_online(s: &Session) -> Result<()> {
     is_live(s)
 }
 
-/// Meets the live project's other copies through its relays (docs/collaboration.md §5.2).
-#[cfg(not(target_arch = "wasm32"))]
+/// Meets the live project's other copies through its relays (docs/collaboration.md §5.2); in the
+/// browser too, through its WebSocket.
 fn online(s: &mut Session, p: &Value) -> Result<Value> {
     if s.roots().is_some() {
         return Err("Live sessions are not available to agents: they open a network connection.".to_owned());
@@ -381,11 +380,6 @@ fn online(s: &mut Session, p: &Value) -> Result<Value> {
     let name = name(s, p);
     s.live_go_online(Box::new(link), relays.clone(), &name)?;
     Ok(json!({"relays": relays}))
-}
-
-#[cfg(target_arch = "wasm32")]
-fn online(_: &mut Session, _: &Value) -> Result<Value> {
-    Err("Live sessions are not available in the browser yet.".to_owned())
 }
 
 fn is_live(s: &Session) -> Result<()> {

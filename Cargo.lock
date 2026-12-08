@@ -2870,7 +2870,6 @@ dependencies = [
  "digest 0.10.7",
  "elliptic-curve",
  "signature",
- "spki",
 ]
 
 [[package]]
@@ -3062,7 +3061,6 @@ dependencies = [
  "ff",
  "generic-array",
  "group",
- "pkcs8",
  "rand_core 0.6.4",
  "sec1",
  "subtle",
@@ -5954,7 +5952,6 @@ dependencies = [
  "cfg-if",
  "ecdsa",
  "elliptic-curve",
- "once_cell",
  "sha2 0.10.9",
  "signature",
 ]
@@ -8731,7 +8728,6 @@ dependencies = [
  "base16ct",
  "der",
  "generic-array",
- "pkcs8",
  "subtle",
  "zeroize",
 ]
@@ -9535,6 +9531,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "chrono",
+ "getrandom 0.2.17",
  "getrandom 0.4.3",
  "gix",
  "hkdf",
@@ -9551,6 +9548,8 @@ dependencies = [
  "texcraft-gitwire",
  "texcraft-history",
  "tungstenite",
+ "wasm-bindgen",
+ "web-sys",
  "webpki-root-certs",
  "yrs",
 ]
