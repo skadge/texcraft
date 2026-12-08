@@ -1,5 +1,6 @@
 //! #101: a problem marker in the gutter opens the popup of every problem on its line, most
-//! severe first, as Quick Fix does; each fix there applies to its own problem.
+//! severe first, as Quick Fix does; each fix there applies to its own problem; a right-click on
+//! a problem's text shows the context menu and no problem popup over it.
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -112,5 +113,29 @@ fn a_fix_in_a_popup_of_several_problems_applies_to_its_own_problem() -> Result<(
     let text = text(&mut h);
     assert!(text.contains("bold} there."), "the warning's fix was not applied: {text}");
     assert!(text.contains("Some words"), "the error's fix was applied instead: {text}");
+    Ok(())
+}
+
+#[test]
+fn a_right_click_on_a_problem_shows_the_context_menu_and_no_problem_popup() -> Result<(), String> {
+    let (mut h, hint) = harness(true)?;
+    let line = h
+        .query_all_by_role(Role::TextRun)
+        .find(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("Some words")))
+        .map(|n| n.rect())
+        .ok_or("line 3 is not shown")?;
+    // On `\bf` (columns 12 to 15 of 27): the pointer rests there until its hint's popup opens.
+    let at = line.left_center() + egui::vec2(line.width() * 13.5 / 27.0, 0.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(8);
+    assert!(h.query_by_label(&hint).is_some(), "resting on the hint did not open its popup");
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(6);
+    let entries: Vec<String> = h.query_all_by_label_contains("").filter_map(|n| n.accesskit_node().label()).collect();
+    assert!(entries.iter().any(|l| l.starts_with("Paste")), "the context menu did not open");
+    assert!(h.query_by_label(&hint).is_none(), "the problem's popup shows over the context menu");
     Ok(())
 }

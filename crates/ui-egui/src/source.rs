@@ -1043,6 +1043,8 @@ impl SourceEditor {
             };
             scroll = scroll.vertical_scroll_offset(target.max(0.0));
         }
+        // The text's context menu is open (or opens this frame): no problem popup covers it.
+        let mut menu_open = false;
         scroll.show_viewport(ui, |ui, viewport| {
             // The visible width, less the gutter, the margins and the scroll bar.
             let width = (viewport.width() - gutter - margin.x - 24.0).max(40.0);
@@ -1059,6 +1061,7 @@ impl SourceEditor {
                 response.request_focus();
             }
             self.mouse(&response, origin, &ctx, finger);
+            menu_open = response.secondary_clicked() || egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&response));
             let first = self.line_at_y(viewport.min.y - margin.y);
             let last = self.line_at_y(viewport.max.y - margin.y);
             self.view = (first, last.saturating_sub(first).max(1));
@@ -1096,8 +1099,11 @@ impl SourceEditor {
             self.offer_primary(&ctx);
         }
         self.paint_completion(&ctx, t, id);
+        if menu_open && self.popup.as_ref().is_some_and(|p| !p.pinned) {
+            self.popup = None;
+        }
         self.paint_popup(&ctx, t, id);
-        if let Some((_, text)) = self.hover.as_ref().filter(|(_, text)| !text.is_empty() && self.popup.is_none())
+        if let Some((_, text)) = self.hover.as_ref().filter(|(_, text)| !text.is_empty() && self.popup.is_none() && !menu_open)
             && let Some(p) = ctx.pointer_hover_pos()
         {
             let text = text.replace('`', "");
@@ -1127,6 +1133,7 @@ impl SourceEditor {
         if let Some((p, since)) = self.resting
             && now - since >= 0.4
             && self.completion.is_none()
+            && !menu_open
             && self.popup.as_ref().is_none_or(|pp| !(pp.pinned || pp.problem().is_some_and(|pr| pr.start <= p && p <= pr.end)))
             && let Some(problem) = self.problems.iter().find(|pr| pr.start <= p && p <= pr.end).cloned()
             && let Some(pointer) = ctx.pointer_hover_pos()
@@ -1149,6 +1156,7 @@ impl SourceEditor {
             && self.hover.is_none()
             && self.completion.is_none()
             && self.popup.is_none()
+            && !menu_open
         {
             out.hover_at = Some(line_col(&self.doc.buffer, p));
             // Asked once per resting place: an empty answer is kept.
