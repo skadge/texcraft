@@ -219,7 +219,8 @@ fn fetch_schema() -> Value {
 
 fn invite_schema() -> Value {
     json!({"type": "object", "properties": {
-        "user": {"type": "string", "description": "Their user name on the project's forge (GitLab: added as a Developer; GitHub: invited as a collaborator with write access, which they accept on GitHub)."},
+        "user": {"type": "string", "description": "Their user name on the project's forge (GitLab: added as a member; GitHub: invited as a collaborator, which they accept on GitHub)."},
+        "access": {"type": "string", "enum": ["edit", "view"], "description": "Can Edit (default: GitLab's Developer, GitHub's push) or Can View (GitLab's Reporter, GitHub's pull: they watch, and edit nothing)."},
         "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: live.people says how it went)."}
     }, "required": ["user"], "additionalProperties": false})
 }
@@ -491,7 +492,12 @@ pub(super) fn open_if_live(s: &mut Session, p: &Value) -> Option<Value> {
 }
 
 fn invite(s: &mut Session, p: &Value) -> Result<Value> {
-    s.live_invite(super::string(p, "user")?)?;
+    let access = match p.get("access").and_then(Value::as_str).unwrap_or("edit") {
+        "edit" => texcraft_collab::Access::Write,
+        "view" => texcraft_collab::Access::Read,
+        other => return Err(format!("Give the access as edit or view, not {other}.")),
+    };
+    s.live_invite(super::string(p, "user")?, access)?;
     let mut v = waited(s, p);
     v["people"] = s.live_people_json();
     if let Ok(link) = project_link(s) {

@@ -18,7 +18,7 @@ fn a_person_added_can_write_once_the_forge_lets_them_and_removed_cannot() {
         let m = members(&fake);
         let found = block_on(m.search("bo")).unwrap();
         assert!(found.iter().any(|u| u.login == "bob"), "bob was not found: {found:?}");
-        let added = block_on(m.add("@bob")).unwrap();
+        let added = block_on(m.add("@bob", Access::Write)).unwrap();
         if github {
             // GitHub's invitation must be accepted before the access counts.
             assert_eq!(added, Added::Invited);
@@ -28,10 +28,10 @@ fn a_person_added_can_write_once_the_forge_lets_them_and_removed_cannot() {
             assert_eq!(added, Added::Member);
         }
         assert!(block_on(m.list()).unwrap().iter().any(|u| u.login == "bob"), "bob is not a writer");
-        assert_eq!(block_on(m.add("bob")).unwrap(), Added::Already);
+        assert_eq!(block_on(m.add("bob", Access::Write)).unwrap(), Added::Already);
         block_on(m.remove("bob")).unwrap();
         assert!(!block_on(m.list()).unwrap().iter().any(|u| u.login == "bob"), "bob is still a writer");
-        assert!(block_on(m.add("nobody")).is_err(), "a user the forge does not have was added");
+        assert!(block_on(m.add("nobody", Access::Write)).is_err(), "a user the forge does not have was added");
     }
 }
 
@@ -42,5 +42,22 @@ fn ones_own_access_follows_the_forge() {
         assert_eq!(block_on(m.access()).unwrap(), Access::Write);
         fake.set_can_push(false);
         assert_eq!(block_on(m.access()).unwrap(), Access::Read);
+    }
+}
+
+#[test]
+fn a_person_added_to_view_reads_and_is_listed_so() {
+    for fake in papers() {
+        fake.add_user("carol");
+        let m = members(&fake);
+        let added = block_on(m.add("carol", Access::Read)).unwrap();
+        if added == Added::Invited {
+            fake.accept("carol");
+        }
+        let listed = block_on(m.list()).unwrap();
+        let carol = listed.iter().find(|u| u.login == "carol").and_then(|u| u.access);
+        let owner = listed.iter().map(|u| u.access).max().flatten();
+        assert_eq!(carol, Some(Access::Read), "{listed:?}");
+        assert!(owner > carol, "the owner writes, carol only reads: {listed:?}");
     }
 }
