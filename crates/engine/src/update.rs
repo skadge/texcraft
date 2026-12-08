@@ -2,7 +2,9 @@
 //! and what this copy can do about it, as the way it was installed allows.
 //!
 //! The latest release comes from GitLab's releases API (the project's releases, where CI publishes
-//! them; docs/releasing.md), and from the GitHub mirror's when gitlab.com cannot be reached. The
+//! them; docs/releasing.md), and from the GitHub mirror's when gitlab.com cannot be reached. A
+//! release copy is offered releases only; a beta (`0.36.0-beta.1`) is offered later betas and
+//! releases too ([`offered`]). The
 //! browser build asks its own site for `version.txt`, which the build writes beside the page.
 //! Requests carry nothing about the user: a plain GET, with the transport's `User-Agent`.
 //!
@@ -31,9 +33,10 @@ use serde_json::{Value, json};
 pub const GITLAB_PROJECT: &str = "severin-lemaignan/texcraft";
 /// The GitHub mirror, which has the same releases and the Windows and macOS zips.
 pub const GITHUB_REPO: &str = "skadge/texcraft";
-/// GitLab's latest release (not an upcoming one).
-pub const GITLAB_LATEST: &str = "https://gitlab.com/api/v4/projects/severin-lemaignan%2Ftexcraft/releases/permalink/latest";
-/// The mirror's latest release, asked when gitlab.com cannot be reached.
+/// GitLab's latest releases, betas among them, newest first.
+pub const GITLAB_RELEASES: &str = "https://gitlab.com/api/v4/projects/severin-lemaignan%2Ftexcraft/releases?per_page=20";
+/// The mirror's latest release, asked when gitlab.com cannot be reached: never a beta, which the
+/// mirror marks as a pre-release.
 pub const GITHUB_LATEST: &str = "https://api.github.com/repos/skadge/texcraft/releases/latest";
 /// The browser build's version, beside its page (`cargo xtask version-worker` writes it).
 pub const WEB_VERSION_FILE: &str = "version.txt";
@@ -135,9 +138,45 @@ fn capped(text: &str, max: usize) -> String {
     text.get(..end).unwrap_or_default().to_owned()
 }
 
-/// Reads GitLab's answer for a release (`GET /projects/:id/releases/permalink/latest`).
+/// Whether `version` (or its tag) is a beta: `0.36.0-beta.1`.
+pub fn is_beta(version: &str) -> bool {
+    version.split_once('-').is_some_and(|(_, pre)| pre.starts_with("beta"))
+}
+
+/// Whether this build is a beta, which the browser build keeps apart from the release on the same
+/// site (its storage, docs/releasing.md).
+pub fn beta_build() -> bool {
+    is_beta(env!("CARGO_PKG_VERSION"))
+}
+
+/// Whether a copy running `running` is offered `version`: a release always; a beta only when it
+/// runs a beta itself.
+pub fn offered(version: &str, running: &str) -> bool {
+    !version.contains('-') || (is_beta(version) && is_beta(running))
+}
+
+/// Reads GitLab's answer for its latest releases (`GET /projects/:id/releases`): the newest one a
+/// copy running `running` is offered ([`offered`]), if any.
+pub fn parse_gitlab_releases(body: &[u8], running: &str) -> Result<Found, String> {
+    let v: Value = serde_json::from_slice(body).map_err(|e| format!("GitLab's answer about the latest releases cannot be read: {e}"))?;
+    let list = v.as_array().ok_or("GitLab's answer about the latest releases is not a list")?;
+    let mut newest: Found = None;
+    for release in list.iter().filter_map(|r| gitlab_release(r).ok()) {
+        if offered(&release.version, running) && newest.as_ref().is_none_or(|n| is_newer(&release.version, &n.version)) {
+            newest = Some(release);
+        }
+    }
+    Ok(newest)
+}
+
+/// Reads GitLab's answer for a release (`GET /projects/:id/releases/:tag`).
 pub fn parse_gitlab(body: &[u8]) -> Result<Release, String> {
     let v: Value = serde_json::from_slice(body).map_err(|e| format!("GitLab's answer about the latest release cannot be read: {e}"))?;
+    gitlab_release(&v)
+}
+
+/// One release of GitLab's answer.
+fn gitlab_release(v: &Value) -> Result<Release, String> {
     let tag = v["tag_name"].as_str().unwrap_or_default();
     let version = tag_version(tag).ok_or_else(|| format!("GitLab's latest release has no version in its tag ({})", capped(tag, 40)))?;
     let fallback = format!("https://gitlab.com/{GITLAB_PROJECT}/-/releases/{tag}");
@@ -415,10 +454,11 @@ fn get(url: &str) -> texcraft_forge::Request {
 /// What a check found: the latest release, or none published.
 pub type Found = Option<Release>;
 
-/// Asks for the latest release through `transport`: GitLab's, else the mirror's when gitlab.com
-/// cannot be reached or fails (desktop); the site's `version.txt` (browser, `site` true). `now`
-/// keeps a cache in between from answering for the site's file.
-pub async fn latest(transport: &dyn texcraft_forge::Transport, site: bool, now: i64) -> Result<Found, String> {
+/// Asks for the latest release offered to a copy running `running` through `transport`: GitLab's,
+/// else the mirror's when gitlab.com cannot be reached or fails (desktop); the site's
+/// `version.txt` (browser, `site` true: a beta's site is its own, `/beta/`). `now` keeps a cache in
+/// between from answering for the site's file.
+pub async fn latest(transport: &dyn texcraft_forge::Transport, site: bool, now: i64, running: &str) -> Result<Found, String> {
     if site {
         let response =
             transport.send(get(&format!("{WEB_VERSION_FILE}?t={now}"))).await.map_err(|e| format!("The site could not be reached: {e}"))?;
@@ -428,8 +468,8 @@ pub async fn latest(transport: &dyn texcraft_forge::Transport, site: bool, now: 
             status => Err(format!("The site answered HTTP {status} for its version")),
         };
     }
-    let gitlab = match transport.send(get(GITLAB_LATEST)).await {
-        Ok(r) if r.status == 200 && !r.too_large => return parse_gitlab(&r.body).map(Some),
+    let gitlab = match transport.send(get(GITLAB_RELEASES)).await {
+        Ok(r) if r.status == 200 && !r.too_large => return parse_gitlab_releases(&r.body, running),
         Ok(r) if r.status == 404 => return Ok(None),
         Ok(r) => format!("gitlab.com answered HTTP {}", r.status),
         Err(e) => format!("gitlab.com could not be reached: {e}"),

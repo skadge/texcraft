@@ -327,9 +327,10 @@ fn check(s: &mut Session, params: &Value) -> Result<Value> {
         return Ok(json!({"started": false, "reason": "checking"}));
     }
     let site = s.update.install == Install::Browser;
+    let running = s.update.running.clone();
     let pending = texcraft_forge::task::spawn(move || async move {
         let transport = connect();
-        Ok(update::latest(&*transport, site, now).await)
+        Ok(update::latest(&*transport, site, now, &running).await)
     })?;
     s.update.checking = Some((pending, !automatic));
     s.update.error = None;
