@@ -2,7 +2,7 @@
 
 > **Status:** plan, 2026-11-22; live editing revised 2026-12-04 (decisions 7–9); the browser made the primary target 2026-12-07 (decisions 13–16: W1, W2, L6 to L8 reordered). The goal and the sharing flow are the first section of [`collaboration.md`](collaboration.md). F1, R1 and R2 are done, and most of R6 through C4, C5, C8 and C12 ([`ROADMAP.md`](ROADMAP.md)); the rest is to do. The design is in [`collaboration.md`](collaboration.md); this page orders the work. Each milestone ends with something a user can use. Each lists its deliverables, its tests, and how we know it is done.
 
-## Decisions (operator, 2026-11-22, 2026-12-04, 2026-12-05 and 2026-12-07)
+## Decisions (operator, 2026-11-22, 2026-12-04, 2026-12-05, 2026-12-07 and 2026-12-08)
 
 | # | Question | Decision | What it means for the work |
 |---|---|---|---|
@@ -21,6 +21,7 @@
 | 13 | The primary target (2026-12-07) | The browser: TeXCraft replaces Overleaf, used mostly in a browser. | The sharing flow (design, first section) is the acceptance test. The browser's live backend (W1) and its place in sessions (L6) come before direct connections. |
 | 14 | Sharing (2026-12-07) | One Share the Project button with a short wizard. | W2: choose a forge (saying collaborators need an account there), create the repository, sync, add people as Can Edit or Can View, copy the link. It replaces Share › Invite to the Project as the way in. |
 | 15 | Someone with the link who is not on the project (2026-12-07) | They can ask to join; sending their user name to the owner is the fallback, shown from the start. | L7: join requests through the meeting relays, answered by any member who may add people when they next open the project. WebRTC moves after it (L8); the local network is not a priority. |
+| 17 | Asking to join, its safety (2026-12-08) | The link's lobby secret only lets one ask; a member decides from the forge's own account details; no auto-admit for now. | The link holds the lobby secret, an exception to decision 8: it lets anyone the link reaches ask, never read or edit. A request proves no identity; the member's copy fetches the account from the forge (display name, avatar, creation date) and gently notes a recently created account, which may be a newcomer who made it for this. Answers are sealed with the lobby key, so link holders could read who was let in: accepted, since collaborators work together openly. One pending request per user name, a cap on those shown, resent at most every few minutes. "Anyone with this link may edit" is left out until a need shows. Whether the default relays keep a week-long request from unknown keys is checked in the first deployments. |
 | 16 | GitHub in the browser (2026-12-07) | A pasted token, no token-exchange service. | A classic token with the `repo` scope, so one token covers every project, one's own and those one is added to; the wizard makes it short and clear (W1). |
 
 ## Overview
@@ -430,8 +431,8 @@ Design §5.7.
 **Deliverables:**
 - **The lobby:** its secret in `room.json` and in the link (`ask`); its public name and sealing key derived from it.
 - **Ask to Join** for a link holder without access, with the fallback beside it from the start: their forge user name, to send to whoever sent the link.
-- **Requests** as stored, sealed events with an expiry; members' copies read them while the project is open; "@name asks to join: Can Edit, Can View, Decline" for one who may add people; the answer sealed back; the requester's copy accepts GitHub's invitation and opens the project.
-- **Anyone with this link may edit (or view),** off by default, saying that a forwarded link lets anyone in.
+- **Requests** as stored, sealed events with an expiry; members' copies read them while the project is open; "@name asks to join: Can Edit, Can View, Decline" for one who may add people, with the display name, avatar and account age fetched from the forge (not taken from the request) and a gentle note on a recently created account; one pending request per user name and a cap on those shown; the answer sealed back; the requester's copy accepts GitHub's invitation and opens the project.
+- **To check in the first deployments:** whether the default relays keep a week-long request from an unknown key (decision 17).
 - **Commands:** `session.ask {link}`, `session.requests`, `session.answer {user, access | decline}`.
 
 **Tests:** over the test relay and the forges' fakes: a request answered by a member who comes online later; a declined one; a link made stale by New Link cannot ask; a request read by the relay shows only the lobby's name.
