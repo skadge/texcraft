@@ -29,7 +29,10 @@ design is our own.
 
 The sketch above is the first layout (0.35.0). Since #102 the form is below the table, with the
 pane's width, and a divider between them that egui remembers as it does the other panes'; the
-table keeps the selected row in view when it gets shorter. When the pane is too short for both, the form replaces the table, with Back.
+table keeps the selected row in view when it gets shorter. The form's labels make a column beside
+their boxes when it is wide enough, and are above them when not; the fields the type needs and the
+others are under headings of their own, a line between them and the buttons for the whole reference (#103).
+When the pane is too short for both, the form replaces the table, with Back.
 
 ## The table
 

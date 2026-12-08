@@ -1,6 +1,7 @@
 //! The Tabular view of a `.bib` file (docs/design/bibliography-view.md, #98): the references as
 //! rows, sorted by a header and filtered by the search, the selected one's citations, a key cited
-//! in no `.bib` file, and back to the source at the entry; the form below the table (#102).
+//! in no `.bib` file, and back to the source at the entry; the form below the table (#102), its
+//! sections (#103).
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -258,5 +259,26 @@ fn the_selected_row_stays_in_view_when_the_table_gets_shorter() -> Result<(), St
         row.top() >= header.bottom() - 1.0 && row.bottom() <= divider.center().y,
         "the selected row is hidden: {row:?} between {header:?} and {divider:?}"
     );
+    Ok(())
+}
+
+/// The rect of the first node named `label` with `role`.
+fn rect_of(h: &Harness<'_, App>, role: Role, label: &str) -> Result<egui::Rect, String> {
+    Ok(h.query_all_by_label(label).find(|n| n.accesskit_node().role() == role).ok_or(format!("no {role:?} {label}"))?.rect())
+}
+
+#[test]
+fn the_fields_its_type_needs_are_under_their_own_heading_before_the_others() -> Result<(), String> {
+    let bib = "@article{lamport1978,\n  author = {Leslie Lamport},\n  title = {Time, Clocks},\n  year = 1978,\n  doi = {10.1145/359545.359563}\n}\n";
+    let mut h = tabular_with(bib, egui::vec2(1400.0, 900.0))?;
+    select(&mut h, "lamport1978")?;
+    let needed = rect_of(&h, Role::Heading, "Needed fields")?;
+    let year = rect_of(&h, Role::TextInput, "year (needed)")?;
+    let journal = rect_of(&h, Role::TextInput, "journal (needed)")?;
+    let others = rect_of(&h, Role::Heading, "Other fields")?;
+    let doi = rect_of(&h, Role::TextInput, "doi")?;
+    assert!(needed.bottom() <= year.top() && needed.bottom() <= journal.top(), "a needed field is above its heading");
+    assert!(year.bottom() <= others.top() && journal.bottom() <= others.top(), "a needed field is under Other fields");
+    assert!(others.bottom() <= doi.top(), "doi is not under Other fields");
     Ok(())
 }
