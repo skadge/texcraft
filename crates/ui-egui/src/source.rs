@@ -170,29 +170,75 @@ enum Line {
     Double,
 }
 
-/// The popup of a problem: its message, help and fixes.
-pub(crate) struct ProblemPopup {
+/// One problem a popup shows: its message, help and fixes.
+pub(crate) struct PopupItem {
     pub problem: Problem,
-    /// Where it opens, on screen.
-    at: Pos2,
     /// The fixes, once the editor pane asked the language server (with Fix All last).
     pub fixes: Option<Vec<texcraft_engine::Fix>>,
-    /// Opened from the keyboard (Quick Fix): it stays until Escape or a fix, and Up/Down choose.
+    /// For a build message, when a model is connected: its explanation, if asked for, and whether
+    /// a request is in flight. The editor pane sets it every frame, on the first build message.
+    pub ai: Option<(Option<texcraft_engine::ai::Explanation>, Option<String>)>,
+}
+
+impl PopupItem {
+    fn new(problem: Problem) -> Self {
+        let fixes = (!problem.fixes.is_empty()).then(|| problem.fixes.clone());
+        Self { problem, fixes, ai: None }
+    }
+}
+
+/// The popup of problems: one under the pointer, a misspelled word's, or every problem of a line
+/// (from its gutter marker or Quick Fix), most severe first.
+pub(crate) struct ProblemPopup {
+    pub items: Vec<PopupItem>,
+    /// Where it opens, on screen.
+    at: Pos2,
+    /// Opened from the keyboard or the gutter (Quick Fix, a marker): it stays until Escape, a fix
+    /// or a click elsewhere, and Up/Down choose among all its fixes.
     pinned: bool,
     selected: usize,
-    /// For a build message, when a model is connected: its explanation, if asked for, and whether
-    /// a request is in flight. The editor pane sets it every frame.
-    pub ai: Option<(Option<texcraft_engine::ai::Explanation>, Option<String>)>,
+    /// Drawn once already: a click in the frame it opened (on the marker, a menu) is not one
+    /// elsewhere.
+    shown: bool,
+}
+
+impl ProblemPopup {
+    fn new(items: Vec<PopupItem>, at: Pos2, pinned: bool) -> Self {
+        Self { items, at, pinned, selected: 0, shown: false }
+    }
+
+    /// Its first problem: the only one of a popup the pointer opened.
+    pub fn problem(&self) -> Option<&Problem> {
+        self.items.first().map(|i| &i.problem)
+    }
+
+    /// A misspelled word's or a grammar problem's popup, drawn small.
+    fn compact(&self) -> bool {
+        matches!(self.items.as_slice(), [only] if only.problem.spelling || only.problem.grammar.is_some())
+    }
+
+    /// The fixes it lists, in order, for Up/Down and Enter.
+    fn shown_fixes(&self) -> Vec<texcraft_engine::Fix> {
+        self.items.iter().flat_map(shown_fixes).collect()
+    }
+
+    /// The commands it offers after its fixes: a lone spelling or grammar problem's.
+    fn actions(&self) -> Vec<(&'static str, &'static str)> {
+        match self.items.as_slice() {
+            [only] => popup_actions(&only.problem),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Replacements a spelling or grammar popup offers, at most.
 pub(crate) const POPUP_FIXES: usize = 5;
 
-/// The fixes a popup lists: a spelling or grammar problem's first [`POPUP_FIXES`], the others'
-/// all.
-fn shown_fixes(popup: &ProblemPopup) -> Vec<texcraft_engine::Fix> {
-    let fixes = popup.fixes.clone().unwrap_or_default();
-    if popup.problem.spelling || popup.problem.grammar.is_some() { fixes.into_iter().take(POPUP_FIXES).collect() } else { fixes }
+/// The fixes a popup lists for a problem: a spelling or grammar problem's first [`POPUP_FIXES`],
+/// the others' all.
+fn shown_fixes(item: &PopupItem) -> Vec<texcraft_engine::Fix> {
+    let fixes = item.fixes.clone().unwrap_or_default();
+    if item.problem.spelling || item.problem.grammar.is_some() { fixes.into_iter().take(POPUP_FIXES).collect() } else { fixes }
 }
 
 /// The commands a spelling or grammar popup offers after its replacements, with their labels.
@@ -1019,6 +1065,7 @@ impl SourceEditor {
             let area = Area { rect, origin, gutter, lines: (first, last), focused };
             self.shown = Some((origin, ui.clip_rect()));
             self.paint(ui, t, &area, markers);
+            self.problem_markers(ui, t, &area, id, markers);
             self.fold_controls(ui, t, &area, id);
             if self.accept_drop
                 && response.contains_pointer()
@@ -1080,17 +1127,14 @@ impl SourceEditor {
         if let Some((p, since)) = self.resting
             && now - since >= 0.4
             && self.completion.is_none()
-            && self.popup.as_ref().is_none_or(|pp| !(pp.pinned || (pp.problem.start <= p && p <= pp.problem.end)))
+            && self.popup.as_ref().is_none_or(|pp| !(pp.pinned || pp.problem().is_some_and(|pr| pr.start <= p && p <= pr.end)))
             && let Some(problem) = self.problems.iter().find(|pr| pr.start <= p && p <= pr.end).cloned()
             && let Some(pointer) = ctx.pointer_hover_pos()
         {
-            let fixes = (!problem.fixes.is_empty()).then(|| problem.fixes.clone());
-            self.popup = Some(ProblemPopup { problem, at: pointer + vec2(0.0, 14.0), fixes, pinned: false, selected: 0, ai: None });
+            self.popup = Some(ProblemPopup::new(vec![PopupItem::new(problem)], pointer + vec2(0.0, 14.0), false));
         }
-        if let Some(popup) = &self.popup
-            && popup.fixes.is_none()
-        {
-            out.fixes_for = Some(popup.problem.line);
+        if let Some(item) = self.popup.as_ref().and_then(|p| p.items.iter().find(|i| i.fixes.is_none())) {
+            out.fixes_for = Some(item.problem.line);
         }
         out.apply_fix = self.apply_fix.take();
         out.popup_action = self.popup_action.take();
@@ -2149,26 +2193,64 @@ impl SourceEditor {
         }
     }
 
-    /// Opens the popup of the problem at the caret, or the first one on its line (Quick Fix,
-    /// Cmd+.); false when there is none.
+    /// Opens the popup of every problem on the caret's line, most severe first (Quick Fix,
+    /// Cmd+.); with the caret on a misspelled word or a grammar problem, or a line with only
+    /// those, that one's small popup. False when there is none.
     pub fn quick_fix(&mut self) -> bool {
         let caret = self.caret();
         let line = self.doc.buffer.char_to_line(caret);
-        let found =
-            self.problems.iter().find(|p| p.start <= caret && caret <= p.end).or_else(|| self.problems.iter().find(|p| p.line == line)).cloned();
-        let Some(problem) = found else { return false };
         let at = self.caret_screen.map_or(Pos2::ZERO, |c| c.left_bottom() + vec2(0.0, 4.0));
-        let fixes = (!problem.fixes.is_empty()).then(|| problem.fixes.clone());
-        self.popup = Some(ProblemPopup { problem, at, fixes, pinned: true, selected: 0, ai: None });
+        let words = |p: &&Problem| p.spelling || p.grammar.is_some();
+        let on_word = self.problems.iter().filter(words).find(|p| p.start <= caret && caret <= p.end);
+        let items: Vec<PopupItem> = match on_word {
+            Some(word) => vec![PopupItem::new(word.clone())],
+            None => self.line_items(line, None),
+        };
+        let items = if items.is_empty() {
+            self.problems.iter().filter(words).find(|p| p.line == line).cloned().map(PopupItem::new).into_iter().collect()
+        } else {
+            items
+        };
+        if items.is_empty() {
+            return false;
+        }
+        self.popup = Some(ProblemPopup::new(items, at, true));
         true
+    }
+
+    /// A line's build messages and hints (not its misspellings or grammar), most severe first;
+    /// with its gutter `marker`'s message too when no problem in the text says it (TeX noticed
+    /// there a problem that starts elsewhere).
+    fn line_items(&self, line: usize, marker: Option<&(Severity, String)>) -> Vec<PopupItem> {
+        let mut items: Vec<PopupItem> =
+            self.problems.iter().filter(|p| p.line == line && !p.spelling && p.grammar.is_none()).cloned().map(PopupItem::new).collect();
+        if let Some((severity, message)) = marker.filter(|(_, m)| !items.iter().any(|i| &i.problem.message == m)) {
+            let start = self.doc.buffer.line_to_char(line);
+            let problem = Problem {
+                start,
+                end: start,
+                line,
+                severity: *severity,
+                message: message.clone(),
+                help: Vec::new(),
+                fixes: Vec::new(),
+                build: false,
+                spelling: false,
+                grammar: None,
+            };
+            // Nothing to fix on this line.
+            items.push(PopupItem { problem, fixes: Some(Vec::new()), ai: None });
+        }
+        items.sort_by(|a, b| b.problem.severity.cmp(&a.problem.severity).then(a.problem.start.cmp(&b.problem.start)));
+        items
     }
 
     /// Keys for a popup opened from the keyboard; true when it used the key.
     fn popup_key(&mut self, key: egui::Key) -> bool {
         use egui::Key as K;
         let Some(popup) = self.popup.as_mut().filter(|p| p.pinned) else { return false };
-        let fixes = shown_fixes(popup);
-        let actions = popup_actions(&popup.problem);
+        let fixes = popup.shown_fixes();
+        let actions = popup.actions();
         let n = fixes.len() + actions.len();
         match key {
             K::ArrowDown if n > 0 => popup.selected = (popup.selected + 1) % n,
@@ -2178,7 +2260,7 @@ impl SourceEditor {
                     Some(fix) => self.apply_fix = Some(fix.clone()),
                     None => {
                         let action = actions.get(popup.selected - fixes.len()).map(|(id, _)| *id);
-                        self.popup_action = action.map(|id| (id, popup.problem.clone()));
+                        self.popup_action = action.zip(popup.problem().cloned());
                     }
                 }
                 self.popup = None;
@@ -2192,83 +2274,102 @@ impl SourceEditor {
         true
     }
 
-    /// The problem popup: the message, its help, and a button per fix.
+    /// The problem popup: each problem's message, its help, and a button per fix.
     fn paint_popup(&mut self, ctx: &egui::Context, t: &Tokens, id: egui::Id) {
-        let Some(popup) = &self.popup else {
+        let Some(popup) = &mut self.popup else {
             self.popup_rect = None;
             return;
         };
+        let fresh = !std::mem::replace(&mut popup.shown, true);
         // A popup the pointer opened closes when the pointer leaves both the text and the popup.
         if !popup.pinned
             && let Some(p) = ctx.pointer_hover_pos()
         {
             let in_popup = self.popup_rect.is_some_and(|r| r.expand(8.0).contains(p));
-            let on_text = self.resting.is_some_and(|(at, _)| popup.problem.start <= at && at <= popup.problem.end);
+            let on_text = self.resting.zip(popup.problem()).is_some_and(|((at, _), pr)| pr.start <= at && at <= pr.end);
             if !in_popup && !on_text {
                 self.popup = None;
                 self.popup_rect = None;
                 return;
             }
         }
-        if popup.problem.spelling || popup.problem.grammar.is_some() {
+        // One the keyboard or a gutter marker opened closes at a click elsewhere.
+        let elsewhere =
+            ctx.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| self.popup_rect.is_none_or(|r| !r.contains(p))));
+        if popup.pinned && !fresh && elsewhere {
+            self.popup = None;
+            self.popup_rect = None;
+            return;
+        }
+        if popup.compact() {
             return self.paint_compact_popup(ctx, t, id);
         }
+        let Some(popup) = &self.popup else { return };
         let mut chosen = None;
         let mut close = false;
         let mut ai_act = None;
-        let (icon, color) = match popup.problem.severity {
-            _ if popup.problem.spelling => ("type", t.spelling),
-            _ if popup.problem.grammar.is_some() => ("message-square-text", t.grammar),
-            Severity::Error => ("circle-exclamation-point", t.error),
-            Severity::Warning => ("triangle-exclamation-point", t.warning),
-            _ => ("info", t.note),
-        };
         let area = egui::Area::new(id.with("problem")).order(egui::Order::Foreground).fixed_pos(popup.at).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).fill(t.raised).stroke(t.hairline()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                 ui.set_max_width(440.0);
-                ui.horizontal(|ui| {
-                    crate::icons::decorative(ui, icon, 16.0, color);
-                    let label = ui.add(egui::Label::new(egui::RichText::new(&popup.problem.message).font(t.strong()).color(t.text)).wrap());
-                    crate::status::announce(ui, &label, &popup.problem.message);
-                });
-                for help in &popup.problem.help {
-                    ui.label(egui::RichText::new(help).font(t.small()).color(t.text_muted));
-                }
-                match &popup.fixes {
-                    Some(fixes) if !fixes.is_empty() => {
-                        ui.add_space(t.unit * 2.0);
-                        for (i, fix) in fixes.iter().enumerate() {
-                            let all = fix.everywhere > 0;
-                            let text = if all {
-                                crate::i18n::trn(
-                                    fix.everywhere,
-                                    "Apply this fix everywhere in this file ({n} place)",
-                                    "Apply this fix everywhere in this file ({n} places)",
-                                )
-                            } else {
-                                fix.title.clone()
-                            };
-                            let selected = popup.pinned && i == popup.selected;
-                            let button =
-                                egui::Button::image_and_text(crate::icons::image(if all { "list" } else { "pencil" }, 14.0, t.text_muted), text)
-                                    .fill(if selected { t.accent_soft } else { t.surface })
-                                    .stroke(if selected { egui::Stroke::new(1.0, t.accent) } else { t.hairline() });
-                            if ui.add(button).clicked() {
-                                chosen = Some(fix.clone());
+                // The fixes of all the problems are counted together, for Up/Down.
+                let mut index = 0;
+                for (n, item) in popup.items.iter().enumerate() {
+                    if n > 0 {
+                        ui.add_space(t.unit);
+                        ui.separator();
+                        ui.add_space(t.unit);
+                    }
+                    let problem = &item.problem;
+                    let (icon, color) = match problem.severity {
+                        Severity::Error => ("circle-exclamation-point", t.error),
+                        Severity::Warning => ("triangle-exclamation-point", t.warning),
+                        _ => ("info", t.note),
+                    };
+                    ui.horizontal(|ui| {
+                        crate::icons::decorative(ui, icon, 16.0, color);
+                        let label = ui.add(egui::Label::new(egui::RichText::new(&problem.message).font(t.strong()).color(t.text)).wrap());
+                        crate::status::announce(ui, &label, &problem.message);
+                    });
+                    for help in &problem.help {
+                        ui.label(egui::RichText::new(help).font(t.small()).color(t.text_muted));
+                    }
+                    match &item.fixes {
+                        Some(fixes) if !fixes.is_empty() => {
+                            ui.add_space(t.unit * 2.0);
+                            for fix in fixes {
+                                let all = fix.everywhere > 0;
+                                let text = if all {
+                                    crate::i18n::trn(
+                                        fix.everywhere,
+                                        "Apply this fix everywhere in this file ({n} place)",
+                                        "Apply this fix everywhere in this file ({n} places)",
+                                    )
+                                } else {
+                                    fix.title.clone()
+                                };
+                                let selected = popup.pinned && index == popup.selected;
+                                index += 1;
+                                let button =
+                                    egui::Button::image_and_text(crate::icons::image(if all { "list" } else { "pencil" }, 14.0, t.text_muted), text)
+                                        .fill(if selected { t.accent_soft } else { t.surface })
+                                        .stroke(if selected { egui::Stroke::new(1.0, t.accent) } else { t.hairline() });
+                                if ui.add(button).clicked() {
+                                    chosen = Some(fix.clone());
+                                }
                             }
                         }
+                        Some(_) => {}
+                        None => {
+                            ui.label(egui::RichText::new(tl!("Looking for fixes…")).font(t.small()).color(t.text_muted));
+                        }
                     }
-                    Some(_) => {}
-                    None => {
-                        ui.label(egui::RichText::new(tl!("Looking for fixes…")).font(t.small()).color(t.text_muted));
-                    }
-                }
-                if let Some((explanation, blocked)) = &popup.ai {
-                    ui.add_space(t.unit);
-                    match crate::ai::explanation(ui, t, explanation.as_ref(), blocked.as_deref()) {
-                        crate::ai::Act::Explain => ai_act = Some(Some(popup.problem.line)),
-                        crate::ai::Act::Cancel => ai_act = Some(None),
-                        crate::ai::Act::None => {}
+                    if let Some((explanation, blocked)) = &item.ai {
+                        ui.add_space(t.unit);
+                        match crate::ai::explanation(ui, t, explanation.as_ref(), blocked.as_deref()) {
+                            crate::ai::Act::Explain => ai_act = Some(Some(problem.line)),
+                            crate::ai::Act::Cancel => ai_act = Some(None),
+                            crate::ai::Act::None => {}
+                        }
                     }
                 }
                 if popup.pinned {
@@ -2300,8 +2401,9 @@ impl SourceEditor {
     /// (Ignore and Turn Off This Rule). The message is announced all the same.
     fn paint_compact_popup(&mut self, ctx: &egui::Context, t: &Tokens, id: egui::Id) {
         let Some(popup) = &self.popup else { return };
-        let fixes = shown_fixes(popup);
-        let actions = popup_actions(&popup.problem);
+        let Some(problem) = popup.problem() else { return };
+        let fixes = popup.shown_fixes();
+        let actions = popup.actions();
         let mut chosen = None;
         let mut action = None;
         let mut close = false;
@@ -2317,16 +2419,16 @@ impl SourceEditor {
                 // Said, not shown, for a misspelling; shown small for grammar, whose rule needs it.
                 let (spot, _) = ui.allocate_exact_size(vec2(0.0, 0.0), Sense::hover());
                 let said = ui.interact(spot, id.with("problem-said"), Sense::hover());
-                crate::status::announce(ui, &said, &popup.problem.message);
-                if popup.problem.grammar.is_some() {
-                    let message = egui::RichText::new(&popup.problem.message).font(t.small()).color(t.text_muted);
+                crate::status::announce(ui, &said, &problem.message);
+                if problem.grammar.is_some() {
+                    let message = egui::RichText::new(&problem.message).font(t.small()).color(t.text_muted);
                     egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| ui.add(egui::Label::new(message).wrap()));
                 }
-                match &popup.fixes {
+                match popup.items.first().and_then(|i| i.fixes.as_ref()) {
                     None => {
                         ui.label(egui::RichText::new(tl!("Looking for fixes…")).font(t.small()).color(t.text_muted));
                     }
-                    Some(_) if fixes.is_empty() && popup.problem.spelling => {
+                    Some(_) if fixes.is_empty() && problem.spelling => {
                         egui::Frame::new()
                             .inner_margin(egui::Margin::symmetric(6, 4))
                             .show(ui, |ui| ui.label(egui::RichText::new(tl!("No spellings to offer")).font(t.small()).color(t.text_muted)));
@@ -2363,7 +2465,7 @@ impl SourceEditor {
             self.popup = None;
             ctx.memory_mut(|m| m.request_focus(id));
         } else if let Some(command) = action {
-            self.popup_action = self.popup.take().map(|p| (command, p.problem));
+            self.popup_action = self.popup.take().and_then(|p| p.items.into_iter().next()).map(|i| (command, i.problem));
             ctx.memory_mut(|m| m.request_focus(id));
         } else if close {
             self.popup = None;
@@ -2636,17 +2738,6 @@ impl SourceEditor {
             let mid = y0 + first_row / 2.0;
             let color = if line == caret_line { t.text } else { t.text_muted };
             painter.text(pos2(number_right, mid), Align2::RIGHT_CENTER, (line + 1).to_string(), font.clone(), color);
-            if let Some((severity, message)) = markers.get(&(line as u32)) {
-                let (icon, color) = match severity {
-                    Severity::Error => ("circle-exclamation-point", t.error),
-                    Severity::Warning => ("triangle-exclamation-point", t.warning),
-                    _ => ("info", t.note),
-                };
-                let r = Rect::from_center_size(pos2(rect.left() + 2.5 * t.unit, mid), vec2(14.0, 14.0));
-                icons::paint(ui, r, icon, 13.0, color);
-                let hover = ui.interact(r, ui.scope_id().with(("marker", line)), Sense::hover());
-                let _ = hover.on_hover_text(message.as_str());
-            }
         }
         // The bracket at the caret and its match, outlined.
         if focused && let Some((a, z)) = self.bracket_pair() {
@@ -2737,6 +2828,58 @@ impl SourceEditor {
         }
         let g = ui.fonts_mut(|f| f.layout_no_wrap(text.clone(), t.code_font(), t.text_muted));
         ui.painter().galley(c.min + vec2(2.0, 0.0), g, t.text_muted);
+    }
+
+    /// The problem markers in the gutter, a line's most severe problem's icon. Each is a button:
+    /// a click opens the popup of every problem on its line, as Quick Fix does, or closes it.
+    fn problem_markers(&mut self, ui: &egui::Ui, t: &Tokens, area: &Area, id: egui::Id, markers: &Markers) {
+        let Area { rect, origin, lines: (first, last), .. } = *area;
+        let mut clicked = None;
+        for line in first..=last.min(self.layout.galleys.len().saturating_sub(1)) {
+            let Some(marker @ (severity, message)) = markers.get(&(line as u32)) else { continue };
+            if self.is_hidden(line) {
+                continue;
+            }
+            let (Some(galley), Some(top)) = (self.layout.galleys.get(line), self.layout.tops.get(line)) else { continue };
+            let first_row = galley.rows.first().map_or(t.code_line_height, |r| r.max_y());
+            let mid = origin.y + top + first_row / 2.0;
+            let (icon, color, kind) = match severity {
+                Severity::Error => ("circle-exclamation-point", t.error, tl!("Error: {what}")),
+                Severity::Warning => ("triangle-exclamation-point", t.warning, tl!("Warning: {what}")),
+                Severity::Note => ("info", t.note, tl!("Note: {what}")),
+                Severity::Hint => ("info", t.note, tl!("Hint: {what}")),
+            };
+            let r = Rect::from_center_size(pos2(rect.left() + 2.5 * t.unit, mid), vec2(14.0, 14.0));
+            let count = self.line_items(line, Some(marker)).len();
+            let many = crate::i18n::fill(
+                &crate::i18n::trn(count, "{n} problem on line {line}", "{n} problems on line {line}"),
+                &[("line", &(line + 1).to_string())],
+            );
+            let name = crate::i18n::fill(kind, &[("what", if count > 1 { &many } else { message })]);
+            let response = ui.interact(r, id.with(("marker", line)), Sense::click());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            let open = self.popup.as_ref().is_some_and(|p| p.pinned && p.problem().is_some_and(|pr| pr.line == line));
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_expanded(open));
+            if response.hovered() || response.has_focus() || open {
+                ui.painter().rect_filled(r.expand(2.0), t.corner(), t.hover);
+            }
+            if response.has_focus() {
+                ui.painter().rect_stroke(r.expand(2.0), t.corner(), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+            }
+            icons::paint(ui, r, icon, 13.0, color);
+            let hover = if count > 1 { format!("{message}\n{many}") } else { message.clone() };
+            if response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hover).clicked() {
+                clicked = Some((line, marker.clone(), open, r));
+            }
+        }
+        let Some((line, marker, open, r)) = clicked else { return };
+        self.popup = None;
+        if !open {
+            let items = self.line_items(line, Some(&marker));
+            self.popup = Some(ProblemPopup::new(items, r.right_bottom() + vec2(4.0, 2.0), true));
+            // Up/Down and Enter choose a fix, as after Quick Fix.
+            ui.ctx().memory_mut(|m| m.request_focus(id));
+        }
     }
 
     /// The fold markers in the gutter, on the shown lines that start a region, and the "…" chip
