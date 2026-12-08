@@ -27,6 +27,10 @@ pub enum Source {
     Remote { service: Option<&'static str>, place: String },
     /// The project's folder, changed outside TeXCraft.
     Outside,
+    /// A live project's repository: a commit made outside TeXCraft (plain git, the forge's web
+    /// editor) that changed the same passages as the live text. Settling it is an edit, which
+    /// reaches the others as any other.
+    Live,
 }
 
 impl Source {
@@ -35,6 +39,7 @@ impl Source {
     pub fn said(&self) -> String {
         match self {
             Source::Outside => "changed outside TeXCraft".to_owned(),
+            Source::Live => "a commit made outside TeXCraft".to_owned(),
             Source::Remote { service: Some("overleaf"), .. } => "Overleaf".to_owned(),
             Source::Remote { service: Some(service), place, .. } => format!("{} ({place})", service_name(service)),
             Source::Remote { service: None, place, .. } => place.clone(),
@@ -44,6 +49,7 @@ impl Source {
     fn json(&self) -> Value {
         match self {
             Source::Outside => json!({"kind": "outside", "said": self.said()}),
+            Source::Live => json!({"kind": "live", "said": self.said()}),
             Source::Remote { service, place } => json!({"kind": "remote", "service": service, "place": place, "said": self.said()}),
         }
     }
@@ -454,7 +460,7 @@ impl Session {
     /// choices made for the same passages before stay), and the remote's files in conflict before
     /// that are not any more go.
     pub(crate) fn remote_conflicts(&mut self, files: &[texcraft_forge::Conflict], source: &Source) {
-        self.conflicts.files.retain(|p, c| matches!(c.source, Source::Outside) || files.iter().any(|f| f.path == p.as_str()));
+        self.conflicts.files.retain(|p, c| !matches!(c.source, Source::Remote { .. }) || files.iter().any(|f| f.path == p.as_str()));
         for f in files {
             let Ok(path) = ProjectPath::new(&f.path) else { continue };
             self.conflicts.chosen.remove(&f.path);
@@ -480,8 +486,8 @@ impl Session {
     /// A pull or a Sync went through: the choices made for it were taken, and nothing is in
     /// conflict with the remote any more.
     pub(crate) fn remote_done(&mut self) {
-        self.conflicts.files.retain(|_, c| matches!(c.source, Source::Outside));
-        self.conflicts.finished.retain(|_, f| matches!(f.conflict.source, Source::Outside));
+        self.conflicts.files.retain(|_, c| !matches!(c.source, Source::Remote { .. }));
+        self.conflicts.finished.retain(|_, f| !matches!(f.conflict.source, Source::Remote { .. }));
         self.conflicts.chosen.clear();
     }
 
@@ -491,6 +497,18 @@ impl Session {
         if self.conflicts.files.get(path).is_some_and(|c| c.source == Source::Outside) {
             self.conflicts.files.remove(path);
         }
+    }
+
+    /// A live project's file that a commit made outside TeXCraft changed in the same passages as
+    /// the live text: in conflict, the live text kept until settled.
+    pub(crate) fn live_conflict(&mut self, path: &ProjectPath, base: Option<String>, theirs: Option<String>) {
+        let mine = match self.project.get(path) {
+            Some(Contents::Text(t)) => Some(t.clone()),
+            _ => None,
+        };
+        let why = if theirs.is_none() { "deleted" } else { "overlap" };
+        let made = FileConflict::new(Source::Live, why, base, mine, theirs, None);
+        self.conflicts.files.insert(path.clone(), made);
     }
 
     /// The project was replaced: nothing of the old one is in conflict.
@@ -571,6 +589,7 @@ impl Session {
                     self.touch();
                 }
             }
+            Source::Live => self.apply_edit(path, &edit_between(&mine, &result), Origin::Local)?,
             Source::Remote { .. } => {
                 self.apply_edit(path, &edit_between(&mine, &result), Origin::Local)?;
                 let choice = c.theirs_id.clone().map_or(Choice::Mine, Choice::Merged);
@@ -610,6 +629,13 @@ impl Session {
         let c = self.conflicts.files.get(path).cloned().ok_or_else(|| format!("{path} is not in conflict."))?;
         match c.source {
             Source::Outside => self.resolve_whole_outside(path, whole),
+            Source::Live => {
+                if let (Whole::Theirs, Some(theirs), Some(mine)) = (whole, &c.theirs, &c.mine) {
+                    self.apply_edit(path, &edit_between(mine, theirs), Origin::Local)?;
+                }
+                self.conflicts.files.remove(path);
+                Ok(json!({"path": path.as_str(), "keep": if whole == Whole::Mine { "mine" } else { "theirs" }, "left": self.conflicts.files.len()}))
+            }
             Source::Remote { .. } => {
                 let choice = match (whole, &c.theirs_id, &c.theirs, &c.mine) {
                     (Whole::Mine, Some(id), ..) => Choice::Merged(id.clone()),
@@ -664,6 +690,8 @@ impl Session {
         let Some(f) = self.conflicts.finished.remove(path) else { return };
         let mut c = f.conflict;
         match &c.source {
+            // The settling edit taken back: in conflict again, nothing else to undo.
+            Source::Live => {}
             Source::Remote { .. } => {
                 self.conflicts.chosen.remove(path.as_str());
                 if let Some(listed) = f.listed {

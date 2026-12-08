@@ -38,6 +38,14 @@ impl Log {
         self.edits.push_back(edit);
     }
 
+    /// Every file's edits after `revision`, oldest first; `None` when some are no longer kept.
+    pub(crate) fn all_since(&self, revision: u64) -> Option<Vec<&FileEdit>> {
+        if revision < self.dropped {
+            return None;
+        }
+        Some(self.edits.iter().filter(|e| e.revision > revision).collect())
+    }
+
     pub(crate) fn since(&self, path: &ProjectPath, revision: u64) -> Option<Vec<&FileEdit>> {
         if revision < self.dropped {
             return None;

@@ -29,6 +29,14 @@ mod grammar;
 pub(crate) mod history;
 mod image;
 mod language;
+mod live;
+/// The repository's name a project's link names, when it reads as one.
+pub use live::link_name as live_link_name;
+
+/// The repository a project's link names, if it is one.
+pub fn live_link_repo(link: &str) -> Option<String> {
+    live::read_link(link).ok().map(|(repo, _)| repo)
+}
 mod outside;
 mod pdf;
 mod project;
@@ -115,6 +123,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(link::specs());
         v.extend(ai::specs());
         v.extend(update::specs());
+        v.extend(live::specs());
         v
     })
 }
@@ -132,4 +141,19 @@ pub(crate) fn string<'a>(params: &'a Value, name: &str) -> Result<&'a str> {
 
 pub(crate) fn path_param(params: &Value, name: &str) -> Result<texcraft_project::ProjectPath> {
     texcraft_project::ProjectPath::new(string(params, name)?).map_err(|e| e.to_string())
+}
+
+/// Shows `path` in the editor (its tab opened), as opening a file does.
+/// The project's files and review threads as a checkpoint commits them.
+pub(crate) fn history_snapshot(s: &mut Session) -> Result<texcraft_history::Snapshot> {
+    history::snapshot(s)
+}
+
+pub(crate) fn file_show(s: &mut Session, path: &texcraft_project::ProjectPath) {
+    file::show(s, path);
+}
+
+/// Closes `path`'s tab, if it has one.
+pub(crate) fn file_close_tab(s: &mut Session, path: &texcraft_project::ProjectPath) {
+    file::close_tab(s, path);
 }

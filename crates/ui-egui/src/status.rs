@@ -68,6 +68,15 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
                 crate::spell::status(app, ui);
                 crate::review::status(app, ui);
             }
+            // The live session: who is here and unread messages; a click opens its panel.
+            if let Some(text) = crate::live::status_text(app) {
+                let button = egui::Button::new(egui::RichText::new(&text).font(t.small()).color(t.text_muted)).frame_when_inactive(false);
+                let r = ui.add(button);
+                widgets::focus_ring(ui, &t, &r, r.rect, t.corner());
+                if r.on_hover_text(tl!("Open the Live Session panel")).clicked() {
+                    crate::ui_cmd::run(app, "view.side.live");
+                }
+            }
             if !app.view.narrow {
                 ui.label(small(app.session.backend_name()));
             }

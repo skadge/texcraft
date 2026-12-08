@@ -282,6 +282,9 @@ pub(crate) struct SourceEditor {
     pub vim: Option<Vim>,
     /// Typing an opening bracket adds its closing one, and `\begin{…}` its `\end{…}`.
     pub auto_close: bool,
+    /// The text may be read, not edited (watching a live project): assistive technology is
+    /// told so, and what is typed is taken back.
+    pub read_only: bool,
     composer: Composer,
     layout: Layout,
     /// Where a mouse drag started.
@@ -335,6 +338,8 @@ pub(crate) struct SourceEditor {
     wants_definition: Option<usize>,
     /// The commented passages, in order.
     pub passages: Vec<Passage>,
+    /// Where the others in a live session are in this file: their carets and selections.
+    pub peers: Vec<crate::live::Mark>,
     /// Where the text was drawn last: its top left, and the part of the editor shown, on screen.
     shown: Option<(Pos2, Rect)>,
     /// Something the editor takes is being dragged: show where it would go, and say where it was
@@ -393,7 +398,9 @@ impl Default for SourceEditor {
             hover: None,
             wants_definition: None,
             auto_close: true,
+            read_only: false,
             passages: Vec::new(),
+            peers: Vec::new(),
             shown: None,
             accept_drop: false,
             paste_asked: None,
@@ -2622,6 +2629,15 @@ impl SourceEditor {
                     paint_span(painter, galley, origin + vec2(0.0, *top), (s, e.max(s + 1).min(line_len.max(s + 1))), t.search_match, false);
                 }
             }
+            // The others' selections in a live session, in their colours, under this copy's own.
+            for m in self.peers.iter().filter(|m| m.anchor != m.head) {
+                let (ms, me) = (m.anchor.min(m.head), m.anchor.max(m.head));
+                if ms <= line_start + line_len && me > line_start {
+                    let s = ms.saturating_sub(line_start);
+                    let e = (me - line_start).min(line_len);
+                    paint_span(painter, galley, origin + vec2(0.0, *top), (s, e), m.color.gamma_multiply(0.28), me > line_start + line_len);
+                }
+            }
             // The selection, or the selections.
             for r in self.doc.selection.ranges().iter().filter(|r| !r.is_empty() && r.start() <= line_start + line_len && r.end() > line_start) {
                 let s = r.start().saturating_sub(line_start);
@@ -2672,6 +2688,7 @@ impl SourceEditor {
                 egui::StrokeKind::Inside,
             );
         }
+        self.paint_peers(ui, t, origin);
         // The caret, and the marked text of a composition.
         if focused {
             let c = self.rect_at(caret).translate(origin.to_vec2());
@@ -2710,6 +2727,33 @@ impl SourceEditor {
                 painter.galley(c.min, g, t.text);
                 painter.hline(r.x_range(), r.bottom(), egui::Stroke::new(1.0, t.text));
             }
+        }
+    }
+
+    /// The others' carets in a live session: a bar in their colour, with their name on a flag above
+    /// it while they are active.
+    fn paint_peers(&self, ui: &egui::Ui, t: &Tokens, origin: Pos2) {
+        let painter = ui.painter();
+        let len = self.doc.buffer.len_chars();
+        for m in &self.peers {
+            let head = m.head.min(len);
+            if self.is_hidden(self.doc.buffer.char_to_line(head)) {
+                continue;
+            }
+            let c = self.rect_at(head).translate(origin.to_vec2());
+            painter.rect_filled(Rect::from_min_size(c.min, vec2(2.0, c.height())), 0.0, m.color);
+            if m.flag <= 0.0 {
+                continue;
+            }
+            let font = t.small();
+            let g = ui.fonts_mut(|f| f.layout_no_wrap(m.name.clone(), font, egui::Color32::WHITE));
+            let pad = vec2(4.0, 1.0);
+            let size = g.size() + 2.0 * pad;
+            // Above the line, or below it on the first line shown.
+            let top = if c.top() - size.y >= origin.y { c.top() - size.y } else { c.bottom() };
+            let flag = Rect::from_min_size(pos2(c.left(), top), size);
+            painter.rect_filled(flag, 2.0, m.color.gamma_multiply(m.flag));
+            painter.galley(flag.min + pad, g, egui::Color32::WHITE.gamma_multiply(m.flag));
         }
     }
 
@@ -2825,6 +2869,9 @@ impl SourceEditor {
         ui.ctx().accesskit_node_builder(id, |node| {
             node.set_role(egui::accesskit::Role::MultilineTextInput);
             node.set_label(name);
+            if self.read_only {
+                node.set_read_only();
+            }
             node.set_value(b.text());
             let (anchor, focus) = match mode {
                 Some(m) if !m.is_inserting() && !m.is_visual() => (self.caret(), self.caret()),

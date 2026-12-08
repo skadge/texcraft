@@ -34,6 +34,7 @@ pub use texcraft_buffer::{Change, Origin, Transaction};
 pub mod guard;
 pub mod import;
 pub mod library;
+pub mod live;
 mod review_store;
 pub use texcraft_review as review;
 
@@ -55,6 +56,7 @@ pub use cmd::forge_pick::Lookup as ForgeLookup;
 pub use cmd::git::{Hosting as GitHosting, hosting as git_hosting};
 /// What the end of an update check or installation was ([`Session::poll_update`]).
 pub use cmd::update::{Event as UpdateEvent, State as Updates};
+pub use cmd::{live_link_name, live_link_repo};
 pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
 pub use texcraft_compile::missing;
@@ -294,6 +296,26 @@ pub struct Session {
     packages: PackageQuestion,
     /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
     preparing: Option<texcraft_compile::warm_up::Preparing>,
+    /// The live session this copy is in (docs/collaboration.md §5).
+    live: Option<live::Live>,
+    /// The project's shared document, during a live session or when the project is live.
+    doc: Option<live::Kept>,
+    /// The live project: its backend and what this copy gave and took (docs/collaboration.md §5.5).
+    repo: Option<live::repo::Repo>,
+    /// Where live projects keep their documents (the user's data folder).
+    live_store: Option<live::repo::LiveStore>,
+    /// Why the last attempt to share the project live failed.
+    live_failed_share: Option<String>,
+    /// A project link is being opened (live.open_link): once the project is open, whether it is
+    /// live is said.
+    live_open_asked: bool,
+    /// Finding live projects' sessions on the local network: how to start it, and it once started.
+    discovery_make: Option<live::MakeDiscovery>,
+    discovery: Option<Box<dyn texcraft_collab::discover::Discovery>>,
+    /// The room looked for on the network.
+    discovery_room: Option<String>,
+    /// What wakes the window when something arrives from the session.
+    live_waker: Option<texcraft_collab::Waker>,
 }
 
 /// The question of what to do about missing packages, while the setting is Ask: only a window
@@ -385,6 +407,16 @@ impl Session {
             bib_fetch: cmd::bib::Fetching::default(),
             packages: PackageQuestion::default(),
             preparing: None,
+            live: None,
+            doc: None,
+            repo: None,
+            live_store: None,
+            live_failed_share: None,
+            live_open_asked: false,
+            discovery_make: None,
+            discovery: None,
+            discovery_room: None,
+            live_waker: None,
         }
     }
 
@@ -979,6 +1011,9 @@ impl Session {
     /// Makes `tx` (character offsets in the text as it is) in the text file `path`, and records it
     /// for [`Session::edits_since`]. Every change of a file's text goes through here.
     pub(crate) fn apply_edit(&mut self, path: &ProjectPath, tx: &Transaction, origin: Origin) -> Result<()> {
+        if !matches!(origin, Origin::Remote | Origin::External) && self.live_watching() {
+            return Err("You may watch this live project but not edit it: ask its owner for write access on its forge.".to_owned());
+        }
         let old = self.project.text(path).map_err(|e| e.to_string())?;
         let new = edits::apply(old, tx).ok_or_else(|| format!("the edits do not fit in `{path}` ({} characters)", old.chars().count()))?;
         if tx.is_empty() {
@@ -1083,6 +1118,12 @@ impl Session {
     }
 
     pub(crate) fn replace_project(&mut self, project: Project, dir: Option<PathBuf>) {
+        // Another project: this copy leaves the session it was in, and the live project.
+        self.live_leave();
+        self.repo = None;
+        self.doc = None;
+        self.live_failed_share = None;
+        self.discovery_room = None;
         self.forget_conflicts();
         self.current = project.main().cloned();
         self.open = self.current.iter().cloned().collect();

@@ -23,6 +23,7 @@ struct Entry {
 #[derive(Debug, Clone)]
 struct Commit {
     parent: Option<String>,
+    message: String,
     files: BTreeMap<String, Entry>,
     /// Its tree's id (GitHub's API names trees).
     tree: String,
@@ -70,6 +71,13 @@ struct State {
     taken: std::collections::BTreeSet<String>,
     /// The bodies of the requests that made repositories.
     created: Vec<Value>,
+    /// The instance's other users, by login (their id is their place plus 100).
+    users: Vec<String>,
+    /// The repository's members besides the account: login and access level (GitLab's: 30
+    /// writes; GitHub's collaborators are 30 once they accept).
+    members: BTreeMap<String, u64>,
+    /// GitHub's invitations not accepted yet.
+    invited: BTreeMap<String, u64>,
 }
 
 /// A project the fake lists or finds.
@@ -153,6 +161,30 @@ impl Fake {
             ..Default::default()
         };
         Self { state: Arc::new(Mutex::new(state)) }
+    }
+
+    /// Another user of the instance, who can be found and added (`crate::members`).
+    pub fn add_user(&self, login: &str) {
+        self.lock().users.push(login.to_owned());
+    }
+
+    /// The repository's members besides the account, with their access level; GitHub's invited
+    /// collaborators appear once they accept ([`Fake::accept`]).
+    pub fn members(&self) -> BTreeMap<String, u64> {
+        self.lock().members.clone()
+    }
+
+    /// The GitHub invitations not accepted yet.
+    pub fn invited(&self) -> Vec<String> {
+        self.lock().invited.keys().cloned().collect()
+    }
+
+    /// `login` accepts GitHub's invitation.
+    pub fn accept(&self, login: &str) {
+        let mut s = self.lock();
+        if let Some(level) = s.invited.remove(login) {
+            s.members.insert(login.to_owned(), level);
+        }
     }
 
     /// An organisation (GitHub) or a group (GitLab) the account can make repositories in.
@@ -361,10 +393,14 @@ impl Fake {
 
 /// A commit of `files` on `parent`, on no branch.
 fn make_commit(s: &mut State, parent: Option<String>, files: BTreeMap<String, Entry>) -> String {
+    make_commit_saying(s, parent, files, "")
+}
+
+fn make_commit_saying(s: &mut State, parent: Option<String>, files: BTreeMap<String, Entry>, message: &str) -> String {
     s.counter += 1;
     let id = id_of(&format!("commit {}", s.counter));
     let tree = make_tree(s, files.clone());
-    s.commits.insert(id.clone(), Commit { parent, files, tree });
+    s.commits.insert(id.clone(), Commit { parent, message: message.to_owned(), files, tree });
     id
 }
 
@@ -454,12 +490,27 @@ impl State {
         if request.method == "POST" && request.url == format!("{api}/projects") {
             return self.gitlab_create(request);
         }
+        if request.method == "GET" && request.url.starts_with(&format!("{api}/users?")) {
+            let q = query(&request.url);
+            let found: Vec<Value> = self
+                .users
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| q.get("username").is_some_and(|n| n == *u) || q.get("search").is_some_and(|n| u.contains(n.as_str())))
+                .map(|(i, u)| json!({"id": i as u64 + 100, "username": u, "name": u}))
+                .collect();
+            return json_response(200, &Value::Array(found));
+        }
         if request.url.starts_with(&format!("{}/api/v4/projects?", self.instance)) {
             return self.gitlab_projects(request);
         }
         // A repository that exists already, looked up by its path.
         if request.method == "GET" && self.taken.iter().any(|p| request.url == format!("{api}/projects/{}", crate::encode(p))) {
-            return json_response(200, &json!({"id": 43, "path_with_namespace": decode(&request.url[api.len() + "/projects/".len()..])}));
+            let level = if self.can_push { 40 } else { 20 };
+            return json_response(
+                200,
+                &json!({"id": 43, "path_with_namespace": decode(&request.url[api.len() + "/projects/".len()..]), "permissions": {"project_access": {"access_level": level}}}),
+            );
         }
         let prefix = format!("{}/api/v4/projects/{}", self.instance, crate::encode(&self.path));
         let Some(rest) = request.url.strip_prefix(&prefix) else { return message(404, "404 Project Not Found") };
@@ -467,8 +518,37 @@ impl State {
         match (request.method, route) {
             ("GET", "") => json_response(
                 200,
-                &json!({"id": 42, "path_with_namespace": self.path, "default_branch": self.default_branch, "web_url": format!("{}/{}", self.instance, self.path)}),
+                &json!({
+                    "id": 42,
+                    "path_with_namespace": self.path,
+                    "default_branch": self.default_branch,
+                    "web_url": format!("{}/{}", self.instance, self.path),
+                    "permissions": {"project_access": {"access_level": if self.can_push { 40 } else { 20 }}, "group_access": null},
+                }),
             ),
+            ("GET", "/members/all") => {
+                let mut all = vec![json!({"id": 7, "username": self.user, "access_level": 50})];
+                all.extend(self.members.iter().map(|(u, l)| json!({"username": u, "access_level": l})));
+                json_response(200, &Value::Array(all))
+            }
+            ("POST", "/members") => {
+                let body = serde_json::from_slice::<Value>(request.body.as_deref().unwrap_or_default()).unwrap_or(Value::Null);
+                let Some(login) = body["user_id"].as_u64().and_then(|id| self.users.get((id as usize).wrapping_sub(100))).cloned() else {
+                    return message(404, "404 User Not Found");
+                };
+                if self.members.contains_key(&login) {
+                    return message(409, "Member already exists");
+                }
+                self.members.insert(login.clone(), body["access_level"].as_u64().unwrap_or_default());
+                json_response(201, &json!({"username": login}))
+            }
+            ("DELETE", r) if r.starts_with("/members/") => {
+                let id = r["/members/".len()..].parse::<usize>().unwrap_or_default();
+                match self.users.get(id.wrapping_sub(100)).cloned() {
+                    Some(login) if self.members.remove(&login).is_some() => Response { status: 204, ..Default::default() },
+                    _ => message(404, "404 Not Found"),
+                }
+            }
             ("GET", r) if r.starts_with("/repository/branches/") => {
                 let name = decode(&r["/repository/branches/".len()..]);
                 match self.branches.get(&name) {
@@ -496,6 +576,13 @@ impl State {
                 }
             }
             ("POST", "/repository/commits") => self.commit(request),
+            ("GET", r) if r.starts_with("/repository/commits/") => match self.commits.get(&r["/repository/commits/".len()..]) {
+                Some(c) => json_response(
+                    200,
+                    &json!({"id": &r["/repository/commits/".len()..], "message": c.message, "parent_ids": c.parent.iter().collect::<Vec<_>>()}),
+                ),
+                None => message(404, "404 Commit Not Found"),
+            },
             ("POST", "/merge_requests") => self.merge_request(request),
             _ => message(404, "404 Not Found"),
         }
@@ -538,7 +625,8 @@ impl State {
     fn commit(&mut self, request: &Request) -> Response {
         run_race(self);
         let Ok(body) = serde_json::from_slice::<Value>(request.body.as_deref().unwrap_or_default()) else { return message(400, "bad JSON") };
-        let (Some(branch), Some(_message), Some(actions)) = (body["branch"].as_str(), body["commit_message"].as_str(), body["actions"].as_array())
+        let (Some(branch), Some(commit_message), Some(actions)) =
+            (body["branch"].as_str(), body["commit_message"].as_str(), body["actions"].as_array())
         else {
             return message(400, "branch, commit_message and actions are required");
         };
@@ -604,7 +692,8 @@ impl State {
             }
         }
         let parent = Some(parent).filter(|p| !p.is_empty());
-        let id = new_commit(self, branch, parent.clone(), files);
+        let id = make_commit_saying(self, parent.clone(), files, commit_message);
+        self.branches.insert(branch.to_owned(), id.clone());
         json_response(201, &json!({"id": id, "parent_ids": parent.into_iter().collect::<Vec<_>>()}))
     }
 }
@@ -641,6 +730,11 @@ impl State {
         if request.method == "GET" && request.url == "https://api.github.com/user" {
             return json_response(200, &json!({"login": self.user, "name": self.user}));
         }
+        if request.method == "GET" && request.url.starts_with("https://api.github.com/search/users?") {
+            let q = query(&request.url).get("q").cloned().unwrap_or_default();
+            let items: Vec<Value> = self.users.iter().filter(|u| u.contains(q.as_str())).map(|u| json!({"login": u})).collect();
+            return json_response(200, &json!({"total_count": items.len(), "items": items}));
+        }
         if request.method == "GET" && request.url.starts_with("https://api.github.com/user/orgs") {
             let orgs: Vec<Value> = self.groups.iter().map(|(id, path)| json!({"id": id, "login": path})).collect();
             return json_response(200, &Value::Array(orgs));
@@ -650,7 +744,10 @@ impl State {
             return self.github_create(request);
         }
         if request.method == "GET" && self.taken.iter().any(|p| request.url.eq_ignore_ascii_case(&format!("https://api.github.com/repos/{p}"))) {
-            return json_response(200, &json!({"id": 4343, "full_name": &request.url["https://api.github.com/repos/".len()..]}));
+            return json_response(
+                200,
+                &json!({"id": 4343, "full_name": &request.url["https://api.github.com/repos/".len()..], "permissions": {"push": self.can_push, "pull": true}}),
+            );
         }
         let prefix = format!("https://api.github.com/repos/{}", self.path);
         let Some(rest) = request.url.strip_prefix(&prefix) else { return message(404, "Not Found") };
@@ -671,6 +768,29 @@ impl State {
                     "permissions": {"admin": false, "push": self.can_push, "pull": true},
                 }),
             ),
+            ("GET", "/collaborators") => {
+                let mut all = vec![json!({"login": self.user, "permissions": {"push": true}})];
+                all.extend(self.members.iter().map(|(u, l)| json!({"login": u, "permissions": {"push": *l >= 30, "pull": true}})));
+                json_response(200, &Value::Array(all))
+            }
+            ("PUT", r) if r.starts_with("/collaborators/") => {
+                let login = decode(&r["/collaborators/".len()..]);
+                if !self.users.contains(&login) {
+                    return message(404, "Not Found");
+                }
+                if self.members.contains_key(&login) {
+                    return Response { status: 204, ..Default::default() };
+                }
+                let body: Value = serde_json::from_slice(request.body.as_deref().unwrap_or_default()).unwrap_or_default();
+                let (level, said) = if body["permission"] == "pull" { (20, "read") } else { (30, "write") };
+                self.invited.insert(login.clone(), level);
+                json_response(201, &json!({"invitee": {"login": login}, "permissions": said}))
+            }
+            ("DELETE", r) if r.starts_with("/collaborators/") => {
+                let login = decode(&r["/collaborators/".len()..]);
+                self.members.remove(&login);
+                Response { status: 204, ..Default::default() }
+            }
             ("GET", "/branches") => {
                 let all = self.branch_list(|name, commit, protected| json!({"name": name, "commit": {"sha": commit}, "protected": protected}));
                 self.page(request, all)
@@ -703,7 +823,7 @@ impl State {
             ("GET", r) if r.starts_with("/git/commits/") => match self.commits.get(&r["/git/commits/".len()..]) {
                 Some(c) => json_response(
                     200,
-                    &json!({"sha": &r["/git/commits/".len()..], "tree": {"sha": c.tree}, "parents": c.parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}),
+                    &json!({"sha": &r["/git/commits/".len()..], "message": c.message, "tree": {"sha": c.tree}, "parents": c.parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}),
                 ),
                 None => message(404, "Not Found"),
             },
@@ -725,7 +845,7 @@ impl State {
                 if parent.as_ref().is_some_and(|p| !self.commits.contains_key(p)) {
                     return message(422, "Parent SHA does not exist or is not a commit object");
                 }
-                let id = make_commit(self, parent.clone(), files);
+                let id = make_commit_saying(self, parent.clone(), files, body["message"].as_str().unwrap_or_default());
                 json_response(201, &json!({"sha": id, "parents": parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}))
             }
             ("PATCH", r) if r.starts_with("/git/refs/heads/") => {

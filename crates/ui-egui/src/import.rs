@@ -884,7 +884,7 @@ pub(crate) struct Importing {
 }
 
 /// The import started: the dialog closes, and its card appears at once on the start page.
-fn begin(app: &mut App, name: String, browser: bool) {
+pub(crate) fn begin(app: &mut App, name: String, browser: bool) {
     let form = match app.view.dialog.take() {
         Some(Dialog::Import(mut form)) => {
             form.error = None;

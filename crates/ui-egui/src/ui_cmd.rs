@@ -152,6 +152,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.side.search", "Search", "View", None),
     ui("view.side.history", "History", "View", None),
     ui("view.side.ask", "AI Chat", "View", None),
+    ui("view.side.live", "Live Session", "View", None),
+    ui("project.share", "Share the Project…", "File", None),
     ui("view.side.hide", "Hide Side Panel", "View", None),
     // The outline's sections, folded to their first level or unfolded, in the outline shown;
     // the folds are kept per document for the session.
@@ -341,6 +343,9 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("forge.pull"),
             Sub(tn!("Save Project to GitLab or GitHub"), &[C("forge.save_to_gitlab"), C("forge.save_to_github")]),
             C("git.add_remote"),
+            S,
+            C("project.share"),
+            Sub(tn!("Live Session"), &[C("session.start"), C("session.join"), C("session.leave"), C("view.side.live")]),
         ],
     ),
     (
@@ -500,6 +505,10 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.ai_reference" => crate::ai_make::can_make(app, crate::ai::Kind::Reference),
         "edit.ai_review" => crate::ai_ask::can_review(app),
         "edit.ai_grammar" => crate::grammar::can_check_with_ai(app),
+        "edit.comment" | "edit.suggest_mode" | "edit.accept_all" | "edit.reject_all" if app.session.live_watching() => {
+            Err(tl!("You may read this live project's review but not add to it: ask its owner for write access on its forge.").to_owned())
+        }
+        "project.share" if app.session.project().is_empty() => Err(tl!("Open a project to share first.").to_owned()),
         "edit.accept_all" | "edit.reject_all" if crate::review::open_suggestions_in_current(app) == 0 => {
             Err(tl!("There are no open suggestions in this file.").to_owned())
         }
@@ -615,21 +624,9 @@ fn present(app: &mut App, id: &str) {
     }
 }
 
-fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+/// The window's layout, and the pane shown in a narrow one.
+fn layout(app: &mut App, id: &str) {
     match id {
-        "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
-            Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
-            _ => app.view.status = Some((tl!("Give the zoom as a percentage from 25 to 400.").to_owned(), true)),
-        },
-        "view.layout.split" | "view.layout.editor" | "view.layout.preview" => {
-            app.view.layout = match id {
-                "view.layout.split" => Layout::Split,
-                "view.layout.editor" => Layout::EditorOnly,
-                _ => Layout::PreviewOnly,
-            };
-            // A layout is the main window's: the PDF comes back into it.
-            app.set_pdf_window(false);
-        }
         "view.pane.source" => {
             app.view.pane = crate::Pane::Source;
             if !app.view.narrow && app.view.layout == Layout::PreviewOnly {
@@ -642,6 +639,25 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
                 app.view.layout = Layout::Split;
             }
         }
+        _ => {
+            app.view.layout = match id {
+                "view.layout.split" => Layout::Split,
+                "view.layout.editor" => Layout::EditorOnly,
+                _ => Layout::PreviewOnly,
+            };
+            // A layout is the main window's: the PDF comes back into it.
+            app.set_pdf_window(false);
+        }
+    }
+}
+
+fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+    match id {
+        "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
+            Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
+            _ => app.view.status = Some((tl!("Give the zoom as a percentage from 25 to 400.").to_owned(), true)),
+        },
+        "view.layout.split" | "view.layout.editor" | "view.layout.preview" | "view.pane.source" | "view.pane.pdf" => layout(app, id),
         "view.pdf_window" => match enabled(app, id) {
             Err(reason) => app.view.status = Some((reason, true)),
             Ok(()) => {
@@ -657,6 +673,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.files" => app.view.side = Some(Side::Files),
         "view.side.outline" => app.view.side = Some(Side::Outline),
         "view.side.review" => app.view.side = Some(Side::Review),
+        "view.side.live" => app.view.side = Some(Side::Live),
+        "project.share" => crate::live::share_project(app),
+        // From a menu, the panel's forms; with parameters (automation), at once.
+        "session.start" | "session.join" if params.as_object().is_none_or(serde_json::Map::is_empty) => crate::live::open(app),
         "view.side.search" => app.view.side = Some(Side::Search),
         "view.side.history" => app.view.side = Some(Side::History),
         "view.find_in_project" => crate::search::open(app),

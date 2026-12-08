@@ -30,6 +30,7 @@ texcraft-compile = { workspace = true, default-features = false }
 texcraft-templates = { workspace = true }
 texcraft-buffer = { workspace = true }
 texcraft-review = { workspace = true }
+texcraft-collab = { workspace = true }
 texcraft-history = { workspace = true }
 texcraft-forge = { workspace = true }
 chrono = { workspace = true }
@@ -59,6 +60,8 @@ craft-zip = { workspace = true }
 # Files a save removes from the project's folder and its history does not hold go to the
 # system's trash (issue #2).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The live project's git backend (docs/collaboration.md §5.5), on the desktop.
+texcraft-collab = { workspace = true, features = ["git"] }
 trash = "5"
 # Push and pull for project folders: git's smart HTTP protocol (docs/forges.md, step 5).
 texcraft-gitwire = { workspace = true }

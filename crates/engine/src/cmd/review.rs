@@ -9,7 +9,10 @@ use super::{CommandSpec, always, path_param, string};
 use crate::{Result, Session};
 
 pub(super) fn specs() -> Vec<CommandSpec> {
-    let spec = |id, label, params, run, changes| CommandSpec { id, label, menu: &[], shortcut: None, params, enabled: always, run, changes };
+    let spec = |id, label, params, run, changes| {
+        let enabled: fn(&Session) -> Result<()> = if changes { may_review } else { always };
+        CommandSpec { id, label, menu: &[], shortcut: None, params, enabled, run, changes }
+    };
     vec![
         spec("review.list", "List Comments", list_schema, list, false),
         spec("review.comment", "Comment", comment_schema, comment, true),
@@ -24,6 +27,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         spec("review.accept_all", "Accept All Suggestions", all_schema, accept_all, true),
         spec("review.reject_all", "Reject All Suggestions", all_schema, reject_all, true),
     ]
+}
+
+/// Whether this copy may change the review: in a live project, only those who may edit.
+fn may_review(s: &Session) -> Result<()> {
+    if s.live_watching() {
+        Err("You may read this live project's review but not add to it: ask its owner for write access on its forge.".to_owned())
+    } else {
+        Ok(())
+    }
 }
 
 fn list_schema() -> Value {

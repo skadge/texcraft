@@ -434,6 +434,14 @@ fn run(
     let tip = fetched.tip.ok_or_else(|| Run::Other(ImportProblem::Other, format!("The repository has no branch {branch}.")))?;
     set(ClonePhase::Writing);
     history.set_ref(&format!("refs/remotes/origin/{branch}"), &tip, "clone").map_err(local)?;
+    // A live project's branch comes too (docs/collaboration.md §5.5), so the project opens live.
+    let live = format!("refs/heads/{}", texcraft_collab::git::LIVE_BRANCH);
+    if advertised.refs.iter().any(|(n, _)| *n == live)
+        && let Ok(f) = texcraft_gitwire::fetch(&limited, remote, history.git_dir(), &live, &[])
+        && let Some(id) = f.tip
+    {
+        history.set_ref(&format!("refs/remotes/origin/{}", texcraft_collab::git::LIVE_BRANCH), &id, "clone").map_err(local)?;
+    }
     history.fast_forward(&tip).map_err(local)?;
     history.set_remote("origin", origin).map_err(local)?;
     history.set_upstream("origin", &branch).map_err(local)?;

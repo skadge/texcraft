@@ -46,6 +46,7 @@ mod grammar;
 pub mod icons;
 mod insert_pick;
 mod keys;
+mod live;
 pub use keys::CommandKeys;
 mod missing_packages;
 mod outside;
@@ -128,6 +129,8 @@ pub enum Side {
     Symbols,
     /// Questions to the connected model about the file or the project (`view.side.ask`).
     Ask,
+    /// The live session: starting and joining, who is here, the chat (`view.side.live`).
+    Live,
 }
 
 /// How the editor and the preview share the window.
@@ -332,6 +335,7 @@ pub struct App {
     fields: fields::Fields,
     /// Settings › AI's form, and the AI settings last kept in the preferences.
     ai: ai::AiView,
+    live: live::State,
     /// The symbol palette's search.
     symbols: symbols::Palette,
     /// The Tabular view of `.bib` files.
@@ -347,6 +351,8 @@ pub struct App {
     /// The system's documents folder, where Import a Project puts new folders until another is
     /// chosen (the shell says where it is).
     documents: Option<std::path::PathBuf>,
+    /// A project's link the page was given while signing in to its forge: opened once signed in.
+    waiting_link: Option<String>,
     /// Import a Project's Zip File: the folder to unzip the new project into (the desktop).
     zip_into: Option<std::path::PathBuf>,
     /// The git servers' credentials last put in the preferences, by revision.
@@ -494,6 +500,7 @@ impl App {
             system_menu: None,
             fields: fields::Fields::default(),
             ai: ai::AiView::default(),
+            live: live::State::default(),
             symbols: symbols::Palette::default(),
             bib: bib_view::State::default(),
             autosave: autosave::Autosave::default(),
@@ -501,6 +508,7 @@ impl App {
             conflict_view: conflicts::ConflictView::default(),
             sync: sync::SyncView::default(),
             documents: None,
+            waiting_link: None,
             zip_into: None,
             git_hosts_kept: 0,
             importing: None,
@@ -806,6 +814,14 @@ impl App {
 
     /// Opens what the command line or the desktop names: a project folder, or a file of one (its
     /// folder is opened and the file shown).
+    /// A project's link given to the program (texcraft://join#…): the Live panel shows it,
+    /// ready to open into a new folder.
+    pub fn open_live_link(&mut self, link: &str) {
+        self.live.link = link.to_owned();
+        self.start = true;
+        ui_cmd::run(self, "view.side.live");
+    }
+
     pub fn open_path(&mut self, path: &str) {
         let p = std::path::Path::new(path);
         if p.is_file()
@@ -863,6 +879,11 @@ impl App {
     /// store.
     pub fn take_library_changes(&mut self) -> Vec<texcraft_engine::library::Change> {
         self.session.take_library_changes()
+    }
+
+    /// The live projects' documents that changed, for a shell that keeps them (the browser).
+    pub fn take_live_kept(&mut self) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+        self.session.take_live_kept()
     }
 
     /// Shows `message` on the status line, as an error or not: for the shell's own work, such
@@ -1084,6 +1105,16 @@ impl App {
         forge_server::propose(self, query)
     }
 
+    /// Opens a project's link the page was given (`#repo=…&branch=…`, docs/collaboration.md
+    /// §5.3); whether it is being opened (else Import a Project asks to sign in first).
+    pub fn open_project_link(&mut self, link: &str) -> bool {
+        if self.session.forge_signing_in().is_some() {
+            self.waiting_link = Some(link.to_owned());
+            return true;
+        }
+        live::open_given_link(self, link)
+    }
+
     /// Runs an engine command and puts its error, if any, on the status line. A command that
     /// changed the sources (typing's `file.edit`, but also a slide added or moved, a figure or a
     /// table edited) is an edit: the automatic build counts its delay from it.
@@ -1200,6 +1231,7 @@ impl App {
         outside::tick(self, ctx);
         autosave::tick(self, ctx);
         ai::poll(self, ctx);
+        live::tick(self, ctx);
         updates::tick(self, ctx);
         if self.session.exporting() {
             // Look again until it ends.

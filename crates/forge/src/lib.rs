@@ -22,6 +22,7 @@ mod github;
 mod gitlab;
 mod http;
 pub mod listing;
+pub mod members;
 pub mod merge;
 pub mod oauth;
 pub mod servers;
@@ -29,7 +30,7 @@ mod sync;
 pub mod task;
 
 pub use address::{Address, GITHUB_COM, GITLAB_COM, Service, encode, encode_path};
-pub use forge::{Client, Forge, Made, Target};
+pub use forge::{Client, CommitInfo, Forge, Made, Target};
 pub use github::GitHub;
 pub use gitlab::{Branch, GitLab, ProjectInfo, TreeEntry};
 pub use http::{Request, Response, Sending, Transport, transport};
@@ -37,6 +38,11 @@ pub use sync::{
     ChangeKind, Choice, Choices, Committed, Conflict, ConflictKind, FileChange, Link, Loaded, MergeRequest, Pulled, REVIEW_DIR, Sides, Skipped,
     Update, changes, check_branch_name, commit, commit_to_new_branch, is_review, open, pull,
 };
+
+/// The git blob id of a file's contents (40 hexadecimal digits).
+pub fn blob_id(bytes: &[u8]) -> Result<String> {
+    texcraft_history::store::blob_id(bytes).map_err(Error::Invalid)
+}
 
 /// Files larger than this are not loaded (datasets, videos): the project opens without them. The
 /// same as a project file's limit (`texcraft_project::MAX_FILE_BYTES`, checked by the engine), so

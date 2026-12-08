@@ -372,6 +372,21 @@ fn can_transfer(s: &Session) -> Result<()> {
     idle(s)
 }
 
+impl Session {
+    /// Whether the project has a repository elsewhere to share it through: the forge branch it
+    /// is linked to, or its folder's remote (Share the Project saves it to a forge first when
+    /// not).
+    pub fn has_repository_elsewhere(&self) -> bool {
+        if self.forge.is_some() {
+            return true;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        return desktop::has_remote(self);
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+}
+
 /// Sync needs somewhere to sync with: the forge branch the project is linked to, or its folder's
 /// remote; and nothing else running.
 fn can_sync(s: &Session) -> Result<()> {
@@ -922,6 +937,8 @@ enum Ended {
 pub(crate) mod desktop;
 #[cfg(not(target_arch = "wasm32"))]
 pub use desktop::{GitHttp, default_http};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use desktop::{live_backend, live_link};
 
 #[cfg(test)]
 mod tests {

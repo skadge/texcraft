@@ -22,7 +22,7 @@ use crate::{App, icons, widgets};
 /// The text being edited and where it came from.
 #[derive(Default)]
 pub(crate) struct Editor {
-    path: Option<ProjectPath>,
+    pub(crate) path: Option<ProjectPath>,
     /// The session revision the shown text matches.
     revision: u64,
     pub source: SourceEditor,
@@ -142,6 +142,14 @@ pub(crate) fn send_edits(app: &mut App) -> bool {
     }
     let Some(path) = app.editor.path.clone() else { return false };
     let edits = app.editor.source.doc.buffer.take_edits();
+    // Watching a live project: what was typed is taken back, and why said.
+    if app.session.live_watching() {
+        if edits.iter().any(|(_, o)| !o.is_foreign()) {
+            catch_up_now(app);
+            app.view.status = Some((tl!("You may watch this project, not edit it: ask its owner for write access.").to_owned(), true));
+        }
+        return false;
+    }
     let mut sent = false;
     for (tx, origin) in edits.into_iter().filter(|(_, o)| !o.is_foreign()) {
         let list: Vec<serde_json::Value> = tx.changes().iter().map(|c| json!({"start": c.start, "end": c.end, "text": c.text})).collect();
@@ -276,6 +284,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         if let Some(path) = &current {
             crate::suggest::refresh(app, path);
         }
+        app.editor.source.peers = crate::live::marks(app, current.as_ref());
         let is_text = current.as_ref().is_some_and(|p| matches!(app.session.project().get(p), Some(Contents::Text(_))));
         let as_image = current.as_ref().is_some_and(|p| crate::figure_view::is_svg(p) && !app.figure.as_text.contains(p));
         let formatted = current.as_ref().is_some_and(|p| app.editor.formatted.shows(p));

@@ -38,6 +38,8 @@ pub(crate) struct SaveForm {
     pub running: bool,
     /// Why the last try did not work: the dialog stays open with it.
     pub error: Option<String>,
+    /// Share the Project: once the repository is made, the project is shared live.
+    pub share: bool,
     /// The repository made.
     pub done: Option<Saved>,
     pub focus: bool,
@@ -70,9 +72,19 @@ pub(crate) fn ask(app: &mut App, service: Service) {
         use_token,
         running: false,
         error: None,
+        share: false,
         done: None,
         focus: true,
     })));
+}
+
+/// Share the Project for a project on no forge: the dialog for `service`, after which the
+/// project is shared live.
+pub(crate) fn ask_to_share(app: &mut App, service: Service) {
+    ask(app, service);
+    if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
+        form.share = true;
+    }
 }
 
 /// The connections of `service` the dialog offers, which can all create repositories: the
@@ -150,6 +162,18 @@ pub(crate) fn saved(app: &mut App, done: &Value) {
         None => (said, false),
     });
     app.remember_project();
+    // Share the Project: shared live at once, and the Live panel shows its people and link.
+    if push_error.is_none()
+        && let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_ref()
+        && form.share
+    {
+        app.view.dialog = None;
+        if app.run("live.share", json!({})).is_some() {
+            app.view.status = Some((tl!("Saved. Sharing the project live through its repository…").to_owned(), false));
+        }
+        crate::live::open(app);
+        return;
+    }
     match app.view.dialog.as_mut() {
         Some(Dialog::ForgeSave(form)) => {
             form.running = false;
@@ -298,6 +322,14 @@ fn save_form(
         )
     };
     ui.label(RichText::new(what).font(t.small()).color(t.text_muted));
+    if form.share {
+        let accounts = say(
+            form.service,
+            tl!("Everyone who works on this project needs an account on GitLab: you add them by their user name there once it is shared."),
+            tl!("Everyone who works on this project needs an account on GitHub: you add them by their user name there once it is shared."),
+        );
+        ui.label(RichText::new(accounts).font(t.small()).color(t.text));
+    }
     if servers.len() > 1 {
         ui.add_space(t.unit * 2.0);
         let label = ui.label(RichText::new(tl!("Connection")).color(t.text_muted));

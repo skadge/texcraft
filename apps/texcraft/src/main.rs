@@ -320,6 +320,10 @@ fn run() -> eframe::Result {
     session.enable_updates(texcraft_engine::update::Install::detect());
     if let Some(data) = dirs::data_dir() {
         session.set_template_store(data.join("TeXCraft").join("templates"));
+        // Live projects' shared documents (docs/collaboration.md §5.4): the user's, not the project's.
+        session.set_live_store(data.join("TeXCraft").join("live"));
+        // Copies of a live project find each other's sessions on the local network.
+        session.set_live_discovery(texcraft_engine::live::mdns());
     }
     // The formats built while the window opens (retex's prepare), so the first build is quick;
     // the status bar says so while it runs.
@@ -338,6 +342,8 @@ fn run() -> eframe::Result {
             app.show_start_page();
             app.forge_propose_server(query);
         }
+        // A project's link (texcraft://join#…): the Live panel, ready to open it.
+        (Some(link), None) if link.starts_with("texcraft://") => app.open_live_link(link),
         (Some(path), None) => app.open_path(path),
         (None, None) => app.show_start_page(),
     }

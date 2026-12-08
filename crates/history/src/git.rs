@@ -27,6 +27,9 @@ macro_rules! git {
 // Remotes, refs, and moving the branch with the work tree (push and pull).
 #[path = "remote.rs"]
 mod remote;
+// The live branch's commits, and merge commits.
+#[path = "side.rs"]
+mod side;
 pub use remote::{Choose, Compared, MergeSides, Merged, Remote, Side};
 
 /// A folder of the tree being built: names to files (mode, blob) or folders.
@@ -415,6 +418,14 @@ impl History {
         let object = git!("A commit cannot be read", self.repo.find_object(self.parse(commit)?))?;
         let commit = git!("A commit cannot be read", object.try_into_commit())?;
         Ok(commit.parent_ids().next().map(|id| id.detach().to_string()))
+    }
+
+    /// The message of commit `commit` (a full id).
+    pub fn message_of(&self, commit: &str) -> Result<String> {
+        let object = git!("A commit cannot be read", self.repo.find_object(self.parse(commit)?))?;
+        let commit = git!("A commit cannot be read", object.try_into_commit())?;
+        let message = git!("A commit cannot be read", commit.message_raw())?;
+        Ok(String::from_utf8_lossy(message).into_owned())
     }
 
     fn full_path(&self, path: &str) -> String {
