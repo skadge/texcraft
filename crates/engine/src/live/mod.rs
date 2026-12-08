@@ -338,7 +338,6 @@ impl Session {
         self.live_waker = Some(waker);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn live_waker(&self) -> texcraft_collab::Waker {
         self.live_waker.clone().unwrap_or_else(|| std::sync::Arc::new(|| {}))
     }
