@@ -1038,16 +1038,58 @@ fn explanation_in_popup(app: &mut App, path: &ProjectPath) {
     let offered = crate::ai::offered(app);
     let blocked = crate::ai::explain_blocked(app);
     let Some(popup) = app.editor.source.popup.as_mut() else { return };
-    popup.ai = None;
-    if !(offered && popup.problem.build) {
-        return;
+    for item in &mut popup.items {
+        item.ai = None;
     }
-    let line = u32::try_from(popup.problem.line + 1).ok();
+    // The first build message's: Explain asks about the message's line.
+    let Some(item) = popup.items.iter_mut().find(|i| i.problem.build).filter(|_| offered) else { return };
+    let line = u32::try_from(item.problem.line + 1).ok();
     let message = app.session.last_outcome().and_then(|o| {
-        o.diagnostics.iter().find(|d| d.file.as_deref() == Some(path.as_str()) && d.line == line && d.message == popup.problem.message).cloned()
+        o.diagnostics.iter().find(|d| d.file.as_deref() == Some(path.as_str()) && d.line == line && d.message == item.problem.message).cloned()
     });
     if let Some(d) = message {
-        popup.ai = Some((app.session.ai_explanation(&d).cloned(), blocked));
+        item.ai = Some((app.session.ai_explanation(&d).cloned(), blocked));
+    }
+}
+
+/// Fills in the fixes of the open popup's problems on `line` (from 0) that have none yet: a
+/// grammar problem's replacements, a misspelled word's spellings, the language server's fixes of
+/// the others. Each of the server's fixes goes to the problem it was made for: the one with its
+/// message whose text it edits, or else the first with its message.
+fn popup_fixes(app: &mut App, path: &ProjectPath, line: usize) {
+    let Some(popup) = app.editor.source.popup.as_ref() else { return };
+    let wanted: Vec<crate::source::Problem> =
+        popup.items.iter().filter(|i| i.fixes.is_none() && i.problem.line == line).map(|i| i.problem.clone()).collect();
+    let mut found: Vec<Vec<texcraft_engine::Fix>> = vec![Vec::new(); wanted.len()];
+    if wanted.iter().any(|p| !p.spelling && p.grammar.is_none()) {
+        let b = &app.editor.source.doc.buffer;
+        let last = b.len_lines().saturating_sub(1);
+        let at = |e: &texcraft_engine::TextEdit| {
+            let l = e.line.min(last);
+            (b.line_to_char(l) + e.column).min(b.line_end(l))
+        };
+        // The problems' own fixes, and each fix applied to every hint of its kind in the file.
+        for fix in app.session.fixes(path, line) {
+            let same = |p: &crate::source::Problem| fix.problem.as_deref() == Some(p.message.as_str()) && !p.spelling && p.grammar.is_none();
+            let place = fix.edits.first().map(at);
+            let own = wanted.iter().position(|p| same(p) && place.is_some_and(|c| p.start <= c && c <= p.end));
+            if let Some(i) = own.or_else(|| wanted.iter().position(same)) {
+                found[i].push(fix);
+            }
+        }
+    }
+    for (problem, fixes) in wanted.iter().zip(found.iter_mut()) {
+        if problem.grammar.is_some() {
+            *fixes = problem.fixes.clone();
+        } else if problem.spelling {
+            *fixes = crate::spell::fixes(app, problem);
+        }
+    }
+    let Some(popup) = app.editor.source.popup.as_mut() else { return };
+    for (problem, fixes) in wanted.into_iter().zip(found) {
+        if let Some(item) = popup.items.iter_mut().find(|i| i.fixes.is_none() && i.problem == problem) {
+            item.fixes = Some(fixes);
+        }
     }
 }
 
@@ -1427,23 +1469,8 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
             None => crate::preview::show_in_pdf(app, path, line as u32 + 1),
         }
     }
-    let grammar_fixes = out.fixes_for.and(app.editor.source.popup.as_ref()).filter(|p| p.problem.grammar.is_some()).map(|p| p.problem.fixes.clone());
-    if let Some(fixes) = grammar_fixes {
-        if let Some(popup) = app.editor.source.popup.as_mut() {
-            popup.fixes = Some(fixes);
-        }
-    } else if let Some(problem) = out.fixes_for.and(app.editor.source.popup.as_ref()).map(|p| p.problem.clone()).filter(|p| p.spelling) {
-        let fixes = crate::spell::fixes(app, &problem);
-        if let Some(popup) = app.editor.source.popup.as_mut() {
-            popup.fixes = Some(fixes);
-        }
-    } else if let Some(line) = out.fixes_for {
-        let message = app.editor.source.popup.as_ref().map(|p| p.problem.message.clone());
-        // The problem's own fixes, and its fix applied to every hint of its kind in the file.
-        let fixes: Vec<texcraft_engine::Fix> = app.session.fixes(path, line).into_iter().filter(|f| f.problem == message).collect();
-        if let Some(popup) = app.editor.source.popup.as_mut() {
-            popup.fixes = Some(fixes);
-        }
+    if let Some(line) = out.fixes_for {
+        popup_fixes(app, path, line);
     }
     if let Some(at) = out.dropped_at
         && let Some(image) = egui::DragAndDrop::take_payload::<crate::side::ImageDrag>(ui.ctx())
