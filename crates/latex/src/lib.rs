@@ -12,10 +12,13 @@
 
 use std::ops::Range;
 
+pub use bib_lex::{BibLexer, lex_bib};
+
 pub mod auxfile;
 pub mod bib;
 pub mod bib_edit;
 pub mod bib_keys;
+mod bib_lex;
 pub mod document;
 pub mod edit;
 pub mod figure;

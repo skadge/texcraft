@@ -1,6 +1,7 @@
 //! Integration tests for texcraft-latex.
 
 mod auxfile;
+mod bib_lex;
 mod edit;
 mod figure;
 mod fold;
