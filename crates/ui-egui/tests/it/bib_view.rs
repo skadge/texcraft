@@ -1,6 +1,6 @@
 //! The Tabular view of a `.bib` file (docs/design/bibliography-view.md, #98): the references as
 //! rows, sorted by a header and filtered by the search, the selected one's citations, a key cited
-//! in no `.bib` file, and back to the source at the entry.
+//! in no `.bib` file, and back to the source at the entry; the form below the table (#102).
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -16,12 +16,17 @@ const TEX: &str =
     "\\documentclass{article}\n\\begin{document}\nAs \\cite{lamport1978} and \\cite{ghost} say.\n\\bibliography{refs}\n\\end{document}\n";
 
 fn tabular() -> Result<Harness<'static, App>, String> {
+    tabular_with(BIB, egui::vec2(1400.0, 800.0))
+}
+
+/// `bib` as refs.bib in its Tabular view, in a window of `size`.
+fn tabular_with(bib: &str, size: egui::Vec2) -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": TEX}))?;
-    s.execute("file.new", &json!({"path": "refs.bib", "text": BIB}))?;
+    s.execute("file.new", &json!({"path": "refs.bib", "text": bib}))?;
     s.execute("file.open", &json!({"path": "refs.bib"}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Tabular").click();
     h.run();
@@ -138,14 +143,15 @@ fn a_new_key_in_the_form_renames_its_citations() -> Result<(), String> {
 
 #[test]
 fn new_delete_and_pasted_text_add_and_remove_references() -> Result<(), String> {
-    let mut h = tabular()?;
+    // A window too short for the table and the form at once.
+    let mut h = tabular_with(BIB, egui::vec2(1400.0, 420.0))?;
     h.get_by_label("New Reference").click();
     h.run();
     h.get_by_label("Misc").click();
     h.run();
     h.run();
     assert!(bib(&h).contains("@misc{ref,"), "{}", bib(&h));
-    // In a narrow pane its details show in the table's place.
+    // In a pane too short for both, its details show in the table's place.
     h.get_by_label("Back to the references").click();
     h.run();
     assert!(keys(&h).contains(&"ref".to_owned()), "the new reference is not a row: {:?}", keys(&h));
@@ -186,5 +192,71 @@ fn regenerate_keys_shows_the_new_keys_and_renames_only_the_ticked_ones() -> Resu
     let now = bib(&h);
     assert!(now.contains("@book{knuth84,") && now.contains("@article{lamport1978,"), "{now}");
     assert!(h.state().session().settings.key_patterns.first().is_some_and(|p| p == "{author:lower}{yy}"), "the pattern is kept for new references");
+    Ok(())
+}
+
+/// The splitter between the table and the form.
+const DIVIDER: &str = "Resize the references and the details";
+
+/// The form's key box.
+fn key_box(h: &Harness<'_, App>) -> Result<egui::Rect, String> {
+    Ok(h.query_all_by_label("Key").find(|n| n.accesskit_node().role() == Role::TextInput).ok_or("no key box")?.rect())
+}
+
+fn drag(h: &mut Harness<'_, App>, from: egui::Pos2, by: f32) {
+    h.hover_at(from);
+    h.run();
+    h.drag_at(from);
+    h.run();
+    for step in 1..=4 {
+        h.hover_at(from + egui::vec2(0.0, by * step as f32 / 4.0));
+        h.run();
+    }
+    h.drop_at(from + egui::vec2(0.0, by));
+    h.run();
+    h.run();
+}
+
+#[test]
+fn the_form_is_below_the_table_and_the_divider_sets_their_heights() -> Result<(), String> {
+    let mut h = tabular()?;
+    select(&mut h, "lamport1978")?;
+    let header = h.get_by_label("Sort by Key").rect();
+    let divider = h.get_by_label(DIVIDER).rect();
+    let key = key_box(&h)?;
+    assert!(
+        header.bottom() < divider.center().y && divider.center().y < key.top(),
+        "the form is not below the table: {header:?} {divider:?} {key:?}"
+    );
+    assert!(key.width() > header.width() * 0.5, "the form does not have the pane's width");
+    drag(&mut h, divider.center(), 120.0);
+    let moved = key_box(&h)?;
+    assert!(moved.top() > key.top() + 60.0, "dragging the divider down did not give the table more height: {key:?} → {moved:?}");
+    Ok(())
+}
+
+#[test]
+fn the_selected_row_stays_in_view_when_the_table_gets_shorter() -> Result<(), String> {
+    let many: String = (0..40).map(|i| format!("@misc{{ref{i:02},\n  title = {{Reference {i}}},\n  year = 2000\n}}\n\n")).collect();
+    let mut h = tabular_with(&many, egui::vec2(1400.0, 800.0))?;
+    // A row near the bottom of the table as it is, then the table made shorter.
+    let divider = h.get_by_label(DIVIDER).rect();
+    let near_end = h
+        .query_all_by_role(Role::Row)
+        .filter(|n| n.rect().bottom() < divider.top())
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .and_then(|n| n.accesskit_node().label().map(|l| l.split(',').next().unwrap_or_default().to_owned()))
+        .ok_or("no row in view")?;
+    select(&mut h, &near_end)?;
+    drag(&mut h, divider.center(), -200.0);
+    let before = divider;
+    let divider = h.get_by_label(DIVIDER).rect();
+    let header = h.get_by_label("Sort by Key").rect();
+    let row = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(&near_end))).ok_or("no row")?.rect();
+    assert!(divider.center().y < before.center().y - 100.0, "the divider did not move up: {before:?} → {divider:?}");
+    assert!(
+        row.top() >= header.bottom() - 1.0 && row.bottom() <= divider.center().y,
+        "the selected row is hidden: {row:?} between {header:?} and {divider:?}"
+    );
     Ok(())
 }

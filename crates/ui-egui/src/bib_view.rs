@@ -1,7 +1,8 @@
 //! The Tabular view of a `.bib` file (docs/design/bibliography-view.md, #98): its references as a
 //! table (Key, Authors, Title, Year, Type, Cited), sorted by a column's header and filtered by the
-//! search, and the selected one's details beside it, with where the project cites it. The keys the
-//! project cites that no `.bib` file has end the table.
+//! search, and the selected one's details below it, with where the project cites it (a divider
+//! between them sets their heights). The keys the project cites that no `.bib` file has end the
+//! table.
 //!
 //! The details are a form: the type, the key (renamed with its citations) and the fields, each as
 //! written, a change written when its box loses the keyboard; New Reference, Duplicate, Delete and
@@ -17,9 +18,15 @@ use texcraft_engine::project::ProjectPath;
 use crate::theme::Tokens;
 use crate::{App, widgets};
 
-/// Below this width the details take the table's place.
-const SIDE_BY_SIDE: f32 = 760.0;
-const DETAILS_WIDTH: f32 = 320.0;
+/// The least height the table keeps above the form: its header and three rows.
+fn min_table(t: &Tokens) -> f32 {
+    4.0 * (t.row_height + t.unit)
+}
+
+/// The least height the form keeps below the table.
+fn min_form(t: &Tokens) -> f32 {
+    45.0 * t.unit
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Column {
@@ -69,8 +76,11 @@ pub(crate) struct State {
     selected: Option<(String, u64)>,
     /// The row to give the keyboard next frame.
     focus: Option<(String, u64)>,
-    /// When narrow: the details shown instead of the table.
+    /// When too short for both: the details shown instead of the table.
     details: bool,
+    /// The table's height and selection last drawn: when either changes, the selected row is
+    /// scrolled into view.
+    table_seen: Option<(f32, Option<(String, u64)>)>,
     /// `bib.entries` for (file, revision, query).
     cache: Option<(ProjectPath, u64, String, Value)>,
     /// What is typed in the box that has the keyboard, until it is written.
@@ -308,30 +318,38 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, path: &ProjectPath) {
     }
     search_row(app, ui, &t, &v, &list, &mut act);
     widgets::hairline(ui, &t);
-    let wide = ui.available_width() >= SIDE_BY_SIDE;
+    // The table above the form (#102), a divider between them, when the pane has the height for
+    // both; else one at a time, the form with Back.
+    let height = ui.available_height();
+    let stacked = height >= min_table(&t) + min_form(&t);
     let selected = app.bib.selected.clone().and_then(|(k, l)| list.iter().position(|r| r.key == k && r.line == l));
-    if !wide
+    if !stacked
         && app.bib.details
         && let Some(i) = selected
     {
         details(app, ui, &t, path, &list[i], true, &mut act);
-    } else if wide {
-        let height = ui.available_height();
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let table_width = ui.available_width() - DETAILS_WIDTH;
-            ui.allocate_ui_with_layout(vec2(table_width, height), Layout::top_down(Align::Min), |ui| {
-                table(app, ui, &t, &list, &missing, table_width, &mut act);
+    } else if stacked {
+        // egui keeps the divider's place, as it does the other panes' (and across sessions).
+        egui::Panel::top("bib-table")
+            .resizable(true)
+            .default_size(height * 0.45)
+            .min_size(min_table(&t))
+            .max_size(height - min_form(&t))
+            .frame(egui::Frame::new())
+            .show(ui, |ui| {
+                let width = ui.available_width();
+                table(app, ui, &t, &list, &missing, width, &mut act);
             });
-            let (line, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
-            ui.painter().rect_filled(line, 0.0, t.separator);
-            ui.allocate_ui_with_layout(vec2(DETAILS_WIDTH - 1.0, height), Layout::top_down(Align::Min), |ui| match selected {
+        widgets::name_splitter(ui, "bib-table", tl!("Resize the references and the details"));
+        egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
+            widgets::hairline(ui, &t);
+            match selected {
                 Some(i) => details(app, ui, &t, path, &list[i], false, &mut act),
                 None => {
                     ui.add_space(4.0 * t.unit);
                     widgets::panel_empty(ui, &t, tl!("No reference selected"), Some(tl!("Choose a reference to see its details.")));
                 }
-            });
+            }
         });
     } else {
         let width = ui.available_width();
@@ -675,6 +693,11 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
         return;
     }
     let focus = app.bib.focus.take();
+    // A new selection, or a table made shorter or taller (the divider moved): the selected row is
+    // brought into view, so the form never hides it.
+    let seen = (ui.available_height(), app.bib.selected.clone());
+    let reveal = app.bib.table_seen.as_ref().is_none_or(|(h, s)| (h - seen.0).abs() > 0.5 || *s != seen.1);
+    app.bib.table_seen = Some(seen);
     let row_height = t.row_height + t.unit;
     egui::ScrollArea::vertical().id_salt("bib-table").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -691,6 +714,8 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, selected, &name));
             if focus.as_ref().is_some_and(|(k, l)| *k == row.key && *l == row.line) {
                 r.request_focus();
+                r.scroll_to_me(None);
+            } else if selected && reveal {
                 r.scroll_to_me(None);
             }
             let fill = if selected {
@@ -881,6 +906,23 @@ fn details(app: &mut App, ui: &mut Ui, t: &Tokens, path: &ProjectPath, row: &Row
                 );
             }
             ui.add_space(t.unit);
+            // What is done with the reference as a whole, first: the form under the table is
+            // short, and these are seen without scrolling.
+            ui.horizontal_wrapped(|ui| {
+                if widgets::framed_button(ui, t, Some("code"), tl!("Show in Source"), tl!("Show in Source"), true).clicked() {
+                    act.push(Act::ToSource(row.line));
+                }
+                if widgets::framed_button(ui, t, Some("copy"), tl!("Copy Citation"), tl!("Copy Citation"), true).clicked() {
+                    act.push(Act::Copy(row.key.clone()));
+                }
+                if widgets::framed_button(ui, t, Some("copy-plus"), tl!("Duplicate"), tl!("Duplicate"), row.editable).clicked() {
+                    act.push(Act::Duplicate(row.key.clone(), row.line));
+                }
+                if widgets::framed_button(ui, t, Some("trash"), tl!("Delete Reference"), tl!("Delete Reference"), row.editable).clicked() {
+                    act.push(Act::Delete(row.key.clone(), row.line));
+                }
+            });
+            ui.add_space(2.0 * t.unit);
             // The type.
             let label = ui.label(RichText::new(tl!("Type")).color(t.text_muted));
             let mut chosen = None;
@@ -948,21 +990,6 @@ fn details(app: &mut App, ui: &mut Ui, t: &Tokens, path: &ProjectPath, row: &Row
                 ui.add_space(2.0 * t.unit);
                 add_field(app, ui, t, row, act);
             }
-            ui.add_space(2.0 * t.unit);
-            ui.horizontal_wrapped(|ui| {
-                if widgets::framed_button(ui, t, Some("code"), tl!("Show in Source"), tl!("Show in Source"), true).clicked() {
-                    act.push(Act::ToSource(row.line));
-                }
-                if widgets::framed_button(ui, t, Some("copy"), tl!("Copy Citation"), tl!("Copy Citation"), true).clicked() {
-                    act.push(Act::Copy(row.key.clone()));
-                }
-                if widgets::framed_button(ui, t, Some("copy-plus"), tl!("Duplicate"), tl!("Duplicate"), row.editable).clicked() {
-                    act.push(Act::Duplicate(row.key.clone(), row.line));
-                }
-                if widgets::framed_button(ui, t, Some("trash"), tl!("Delete Reference"), tl!("Delete Reference"), row.editable).clicked() {
-                    act.push(Act::Delete(row.key.clone(), row.line));
-                }
-            });
             ui.add_space(3.0 * t.unit);
             ui.label(RichText::new(tl!("Cited in")).font(t.strong()));
             if row.places.is_empty() {

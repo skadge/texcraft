@@ -4,7 +4,7 @@
 
 A `.bib` file opens, like a `.tex` file, with the toolbar's switch between two views; for a
 `.bib` file they are **Source** and **Tabular**. Tabular shows the file's references as a table, one row per entry, and the
-selected entry's fields beside it as a form. It edits the file, nothing else: TeXCraft is not a
+selected entry's fields below it as a form. It edits the file, nothing else: TeXCraft is not a
 reference manager (no library of its own, no PDFs, no notes, no folders), and the `.bib` text stays
 the one truth. Every change from the view is an edit of that text, of the few characters it needs,
 so undo, saving, history, collaboration and git diffs work as they do for typing in the source. The
@@ -27,7 +27,9 @@ design is our own.
 └──────────────────────────────────────────────────────────────┴───────────────────────────┘
 ```
 
-When the pane is narrow, the form replaces the table, with Back; on a phone the same, full width.
+The sketch above is the first layout (0.35.0). Since #102 the form is below the table, with the
+pane's width, and a divider between them that egui remembers as it does the other panes'; the
+table keeps the selected row in view when it gets shorter. When the pane is too short for both, the form replaces the table, with Back.
 
 ## The table
 
