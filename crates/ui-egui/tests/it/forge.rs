@@ -230,7 +230,7 @@ fn a_github_repository_is_opened_and_its_pull_request_link_shown() {
         h.run();
     }
     type_into(&mut h, "Personal access token", GH_TOKEN);
-    assert!(h.query_by_label_contains("Contents read and write").is_some(), "the dialog does not say what a GitHub token needs");
+    assert!(h.query_by_label_contains("You make this token once").is_some(), "the dialog does not say what a GitHub token needs");
     h.get_by_role_and_label(Role::Button, "Import").click();
     assert!(settle(&mut h), "the GitHub operation did not end");
     assert!(h.query_by_label_contains("Opened owner/paper from GitHub").is_some(), "the status line does not say it opened");
