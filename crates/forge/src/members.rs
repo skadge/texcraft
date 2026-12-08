@@ -2,9 +2,10 @@
 //! users found by name, and members added and removed. A live project's permissions are its
 //! repository's: write access is the right to edit live, read access the right to watch.
 //!
-//! GitLab: project members, added with the Developer role (30); access as `permissions` says,
-//! the higher of the project's and its group's. GitHub: collaborators with the `push`
-//! permission, who accept GitHub's invitation first; access as the repository's `permissions`.
+//! GitLab: project members, added with the Developer role (30) to edit or the Reporter role (20)
+//! to read; access as `permissions` says, the higher of the project's and its group's. GitHub:
+//! collaborators with the `push` or the `pull` permission, who accept GitHub's invitation first;
+//! access as the repository's `permissions`.
 
 use serde_json::{Value, json};
 
@@ -36,6 +37,8 @@ pub struct User {
     pub login: String,
     /// Their display name, when the forge gives it.
     pub name: Option<String>,
+    /// What they may do with the repository, when listed as one of its people.
+    pub access: Option<Access>,
 }
 
 /// What adding someone did.
@@ -169,26 +172,46 @@ impl Members {
     }
 
     /// The repository's members (GitLab, with those inherited from its groups) or collaborators
-    /// (GitHub) who may write.
+    /// (GitHub), each with what they may do.
     pub async fn list(&self) -> Result<Vec<User>> {
         let all = match self.service() {
             Service::GitHub => self.json("GET", format!("{}/collaborators?per_page=100", self.repo()), None, "the collaborators").await?,
             Service::GitLab => self.json("GET", format!("{}/members/all?per_page=100", self.repo()), None, "the members").await?,
         };
-        let writes = |u: &Value| match self.service() {
-            Service::GitHub => u["permissions"]["push"] == json!(true) || u["permissions"].is_null(),
-            Service::GitLab => u["access_level"].as_u64().is_some_and(|l| l >= GITLAB_WRITE),
+        let access = |u: &Value| match self.service() {
+            Service::GitHub if u["permissions"]["push"] == json!(true) || u["permissions"].is_null() => Access::Write,
+            Service::GitHub if u["permissions"]["pull"] == json!(true) => Access::Read,
+            Service::GitHub => Access::None,
+            Service::GitLab => match u["access_level"].as_u64().unwrap_or(0) {
+                l if l >= GITLAB_WRITE => Access::Write,
+                l if l >= GITLAB_READ => Access::Read,
+                _ => Access::None,
+            },
         };
-        Ok(all.as_array().into_iter().flatten().filter(|u| writes(u)).filter_map(|u| user_of(self.service(), u)).collect())
+        Ok(all
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|u| {
+                let access = access(u);
+                let user = user_of(self.service(), u)?;
+                (access > Access::None).then_some(User { access: Some(access), ..user })
+            })
+            .collect())
     }
 
-    /// Gives `login` write access: a GitLab Developer, a GitHub collaborator with push (invited).
-    pub async fn add(&self, login: &str) -> Result<Added> {
+    /// Gives `login` `access` (write or read): a GitLab Developer or Reporter, a GitHub
+    /// collaborator with push or pull (invited).
+    pub async fn add(&self, login: &str, access: Access) -> Result<Added> {
         let login = login.trim().trim_start_matches('@');
+        if access == Access::None {
+            return Err(Error::Invalid("Give them read or write access.".to_owned()));
+        }
         match self.service() {
             Service::GitHub => {
                 let url = format!("{}/collaborators/{}", self.repo(), encode(login));
-                let response = self.send("PUT", url, Some(json!({"permission": "push"}))).await?;
+                let permission = if access == Access::Write { "push" } else { "pull" };
+                let response = self.send("PUT", url, Some(json!({"permission": permission}))).await?;
                 if response.status == 404 {
                     return Err(Error::Invalid(format!("GitHub has no user {login}.")));
                 }
@@ -198,7 +221,8 @@ impl Members {
             Service::GitLab => {
                 let id = self.user_id(login).await?;
                 let url = format!("{}/members", self.repo());
-                let response = self.send("POST", url, Some(json!({"user_id": id, "access_level": GITLAB_WRITE}))).await?;
+                let level = if access == Access::Write { GITLAB_WRITE } else { GITLAB_READ };
+                let response = self.send("POST", url, Some(json!({"user_id": id, "access_level": level}))).await?;
                 if response.status == 409 {
                     return Ok(Added::Already);
                 }
@@ -237,5 +261,5 @@ fn user_of(service: Service, u: &Value) -> Option<User> {
         Service::GitLab => u["username"].as_str(),
     }?;
     let name = u["name"].as_str().filter(|n| !n.is_empty() && *n != login).map(str::to_owned);
-    Some(User { login: login.to_owned(), name })
+    Some(User { login: login.to_owned(), name, access: None })
 }

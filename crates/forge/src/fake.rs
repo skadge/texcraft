@@ -77,7 +77,7 @@ struct State {
     /// writes; GitHub's collaborators are 30 once they accept).
     members: BTreeMap<String, u64>,
     /// GitHub's invitations not accepted yet.
-    invited: std::collections::BTreeSet<String>,
+    invited: BTreeMap<String, u64>,
 }
 
 /// A project the fake lists or finds.
@@ -176,14 +176,14 @@ impl Fake {
 
     /// The GitHub invitations not accepted yet.
     pub fn invited(&self) -> Vec<String> {
-        self.lock().invited.iter().cloned().collect()
+        self.lock().invited.keys().cloned().collect()
     }
 
     /// `login` accepts GitHub's invitation.
     pub fn accept(&self, login: &str) {
         let mut s = self.lock();
-        if s.invited.remove(login) {
-            s.members.insert(login.to_owned(), 30);
+        if let Some(level) = s.invited.remove(login) {
+            s.members.insert(login.to_owned(), level);
         }
     }
 
@@ -770,7 +770,7 @@ impl State {
             ),
             ("GET", "/collaborators") => {
                 let mut all = vec![json!({"login": self.user, "permissions": {"push": true}})];
-                all.extend(self.members.keys().map(|u| json!({"login": u, "permissions": {"push": true}})));
+                all.extend(self.members.iter().map(|(u, l)| json!({"login": u, "permissions": {"push": *l >= 30, "pull": true}})));
                 json_response(200, &Value::Array(all))
             }
             ("PUT", r) if r.starts_with("/collaborators/") => {
@@ -781,8 +781,10 @@ impl State {
                 if self.members.contains_key(&login) {
                     return Response { status: 204, ..Default::default() };
                 }
-                self.invited.insert(login.clone());
-                json_response(201, &json!({"invitee": {"login": login}, "permissions": "write"}))
+                let body: Value = serde_json::from_slice(request.body.as_deref().unwrap_or_default()).unwrap_or_default();
+                let (level, said) = if body["permission"] == "pull" { (20, "read") } else { (30, "write") };
+                self.invited.insert(login.clone(), level);
+                json_response(201, &json!({"invitee": {"login": login}, "permissions": said}))
             }
             ("DELETE", r) if r.starts_with("/collaborators/") => {
                 let login = decode(&r["/collaborators/".len()..]);
