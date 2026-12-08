@@ -65,6 +65,15 @@ impl Reach {
     }
 }
 
+fn collab_access(a: texcraft_forge::members::Access) -> Access {
+    use texcraft_forge::members::Access as A;
+    match a {
+        A::Write => Access::Write,
+        A::Read => Access::Read,
+        A::None => Access::None,
+    }
+}
+
 /// Who may take part in a live project: its repository's members on the forge
 /// (docs/collaboration.md §5.3), through its API.
 pub(crate) struct ForgeDirectory(pub Reach);
@@ -75,34 +84,28 @@ impl Directory for ForgeDirectory {
     }
 
     fn access(&mut self) -> Fut<'_, Access> {
-        Box::pin(async move {
-            use texcraft_forge::members::Access as A;
-            Ok(match self.0.members().await?.access().await.map_err(text)? {
-                A::Write => Access::Write,
-                A::Read => Access::Read,
-                A::None => Access::None,
-            })
-        })
+        Box::pin(async move { Ok(collab_access(self.0.members().await?.access().await.map_err(text)?)) })
     }
 
     fn search<'a>(&'a mut self, query: &'a str) -> Fut<'a, Vec<texcraft_collab::Person>> {
         Box::pin(async move {
             let found = self.0.members().await?.search(query).await.map_err(text)?;
-            Ok(found.into_iter().map(|u| texcraft_collab::Person { login: u.login, name: u.name }).collect())
+            Ok(found.into_iter().map(|u| texcraft_collab::Person { login: u.login, name: u.name, access: None }).collect())
         })
     }
 
     fn people(&mut self) -> Fut<'_, Vec<texcraft_collab::Person>> {
         Box::pin(async move {
             let found = self.0.members().await?.list().await.map_err(text)?;
-            Ok(found.into_iter().map(|u| texcraft_collab::Person { login: u.login, name: u.name }).collect())
+            Ok(found.into_iter().map(|u| texcraft_collab::Person { login: u.login, name: u.name, access: u.access.map(collab_access) }).collect())
         })
     }
 
-    fn admit<'a>(&'a mut self, login: &'a str) -> Fut<'a, texcraft_collab::Admitted> {
+    fn admit<'a>(&'a mut self, login: &'a str, access: Access) -> Fut<'a, texcraft_collab::Admitted> {
         Box::pin(async move {
-            use texcraft_forge::members::Added;
-            Ok(match self.0.members().await?.add(login).await.map_err(text)? {
+            use texcraft_forge::members::{Access as A, Added};
+            let access = if access == Access::Write { A::Write } else { A::Read };
+            Ok(match self.0.members().await?.add(login, access).await.map_err(text)? {
                 Added::Member => texcraft_collab::Admitted::Member,
                 Added::Invited => texcraft_collab::Admitted::Invited,
                 Added::Already => texcraft_collab::Admitted::Already,

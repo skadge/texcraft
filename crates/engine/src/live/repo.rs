@@ -122,7 +122,7 @@ enum Job {
     Access,
     People,
     Search(String),
-    Admit(String),
+    Admit(String, Access),
     /// Takes someone's access away, then moves the room to a new key.
     Dismiss(String),
 }
@@ -135,7 +135,7 @@ enum Done {
     Access(std::result::Result<(Option<String>, Access), String>),
     People(std::result::Result<Vec<Person>, String>),
     Found(String, std::result::Result<Vec<Person>, String>),
-    Admitted(String, std::result::Result<Admitted, String>),
+    Admitted(String, Access, std::result::Result<Admitted, String>),
     Dismissed(String, std::result::Result<Room, String>),
 }
 
@@ -233,12 +233,12 @@ async fn run(backend: &mut dyn Backend, job: Job) -> Done {
             };
             Done::Found(q, found)
         }
-        Job::Admit(login) => {
+        Job::Admit(login, access) => {
             let done = match backend.directory() {
-                Some(d) => d.admit(&login).await,
+                Some(d) => d.admit(&login, access).await,
                 None => Err(no_directory()),
             };
-            Done::Admitted(login, done)
+            Done::Admitted(login, access, done)
         }
         Job::Dismiss(login) => {
             let dismissed = match backend.directory() {
@@ -446,14 +446,17 @@ impl Session {
     }
 
     /// Lets `login` (a forge user name) edit the project: added on the forge.
-    pub fn live_invite(&mut self, login: &str) -> Result<()> {
+    pub fn live_invite(&mut self, login: &str, access: Access) -> Result<()> {
         let repo = self.repo.as_mut().ok_or("The project is not live: share it live first.")?;
         let login = login.trim().trim_start_matches('@');
         if login.is_empty() {
             return Err("Give the person's user name on the forge.".to_owned());
         }
         repo.status.invited = None;
-        repo.queue.push_back(Job::Admit(login.to_owned()));
+        if access == Access::None {
+            return Err("Give them access to edit or to view.".to_owned());
+        }
+        repo.queue.push_back(Job::Admit(login.to_owned(), access));
         Ok(())
     }
 
@@ -482,7 +485,10 @@ impl Session {
     /// Those who may edit, as the forge last said; the last search and what it found.
     pub(crate) fn live_people_json(&self) -> Value {
         let Some(repo) = &self.repo else { return json!({}) };
-        let person = |p: &Person| json!({"login": p.login, "name": p.name});
+        let person = |p: &Person| {
+            let access = p.access.map(|a| if a == Access::Write { "edit" } else { "view" });
+            json!({"login": p.login, "name": p.name, "access": access})
+        };
         json!({
             "me": repo.login,
             "people": repo.people.iter().map(person).collect::<Vec<_>>(),
@@ -565,7 +571,7 @@ impl Session {
                 Job::Join(_) => "join",
                 Job::Access => "access",
                 Job::People | Job::Search(_) => "people",
-                Job::Admit(_) => "invite",
+                Job::Admit(..) => "invite",
                 Job::Dismiss(_) => "remove",
                 Job::Fetch => "fetch",
                 Job::Publish(_) => "publish",
@@ -653,10 +659,11 @@ impl Session {
                     repo.found = Some((q, r.unwrap_or_default()));
                 }
             }
-            Done::Admitted(login, r) => {
+            Done::Admitted(login, access, r) => {
                 if let Some(repo) = &mut self.repo {
                     repo.status.invited = Some(match r {
-                        Ok(Admitted::Member) => Ok(format!("{login} may now edit the project.")),
+                        Ok(Admitted::Member) if access == Access::Write => Ok(format!("{login} may now edit the project.")),
+                        Ok(Admitted::Member) => Ok(format!("{login} may now view the project.")),
                         Ok(Admitted::Invited) => Ok(format!("{login} is invited: they accept the invitation on the forge, then open the link.")),
                         Ok(Admitted::Already) => Ok(format!("{login} could already edit the project.")),
                         Err(e) => Err(format!("{login} could not be added: {e}")),

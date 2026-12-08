@@ -580,5 +580,14 @@ fn a_projects_link_opens_it_from_the_forge_and_joins_it_live() -> Result<(), Box
     assert!(bob.live_project(), "Bob's copy is not live: {}", bob.execute("live.status", &json!({}))?);
     assert_eq!(text(&mut bob), text(&mut ada));
     assert_eq!(fake.files("texcraft-live").keys().filter(|p| p.starts_with("members/")).count(), 2, "Bob is not a member");
+
+    // Carol may only view: the forge gives her read access, and the people say so.
+    fake.add_user("carol");
+    let invited = ada.execute("live.invite", &json!({"user": "carol", "access": "view", "wait": 10}))?;
+    let people = ada.execute("live.people", &json!({"wait": 10}))?;
+    let carol = people["people"].as_array().and_then(|all| all.iter().find(|p| p["login"] == "carol")).cloned().unwrap_or_default();
+    assert_eq!(carol["access"], "view", "{invited} {people}");
+    // Below GitLab's Developer (30), who may push.
+    assert!(fake.members().get("carol").is_some_and(|level| *level < 30), "{:?}", fake.members());
     Ok(())
 }

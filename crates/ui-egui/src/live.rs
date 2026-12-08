@@ -40,6 +40,8 @@ pub(crate) struct State {
     repo_said: Option<(Option<String>, Vec<String>)>,
     /// The forge user name to invite.
     invite: String,
+    /// The person invited may only view (read access on the forge).
+    invite_view: bool,
     /// The project whose people were asked for (once per project shown).
     people_asked: Option<String>,
     /// Someone to remove, once confirmed.
@@ -427,11 +429,12 @@ fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Va
         .filter_map(|p| {
             let login = p["login"].as_str()?.to_owned();
             let shown = p["name"].as_str().map_or_else(|| login.clone(), |n| format!("{n} ({login})"));
+            let shown = if p["access"] == "view" { tl!("{name}, can view").replace("{name}", &shown) } else { shown };
             Some((login, shown))
         })
         .collect();
     if people.is_empty() {
-        note(ui, tl!("Asking the forge who may edit…"), t.text_muted);
+        note(ui, tl!("Asking the forge who takes part…"), t.text_muted);
     }
     for (login, shown) in &people {
         ui.horizontal(|ui| {
@@ -473,9 +476,14 @@ fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Va
     ui.add_space(t.unit * 2.0);
     crate::forge::field(ui, t, tl!("Invite by their user name on the forge"), &mut app.live.invite, "user-name", false);
     ui.horizontal_wrapped(|ui| {
+        ui.radio_value(&mut app.live.invite_view, false, RichText::new(tl!("Can Edit")).font(t.small()).color(t.text));
+        ui.radio_value(&mut app.live.invite_view, true, RichText::new(tl!("Can View")).font(t.small()).color(t.text));
+    });
+    ui.horizontal_wrapped(|ui| {
         let ready = !app.live.invite.trim().is_empty();
+        let access = if app.live.invite_view { "view" } else { "edit" };
         if widgets::framed_button(ui, t, Some("people"), tl!("Invite"), tl!("Invite to the Project"), ready).clicked()
-            && app.run("live.invite", json!({"user": app.live.invite.trim()})).is_some()
+            && app.run("live.invite", json!({"user": app.live.invite.trim(), "access": access})).is_some()
         {
             app.live.invite.clear();
         }

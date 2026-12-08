@@ -243,6 +243,9 @@ pub struct Person {
     pub login: String,
     /// Their display name, when the service gives it.
     pub name: Option<String>,
+    /// What they may do, when listed as one of the project's people (not when found by name).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<Access>,
 }
 
 /// What admitting someone did.
@@ -265,10 +268,10 @@ pub trait Directory: Send {
     fn access(&mut self) -> Fut<'_, Access>;
     /// People found by name, to admit.
     fn search<'a>(&'a mut self, query: &'a str) -> Fut<'a, Vec<Person>>;
-    /// Those who may write.
+    /// Those who may take part: edit, or watch.
     fn people(&mut self) -> Fut<'_, Vec<Person>>;
-    /// Lets `login` write.
-    fn admit<'a>(&'a mut self, login: &'a str) -> Fut<'a, Admitted>;
+    /// Lets `login` edit ([`Access::Write`]) or watch ([`Access::Read`]).
+    fn admit<'a>(&'a mut self, login: &'a str, access: Access) -> Fut<'a, Admitted>;
     /// Takes `login`'s access away.
     fn dismiss<'a>(&'a mut self, login: &'a str) -> Fut<'a, ()>;
 }
