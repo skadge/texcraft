@@ -408,6 +408,8 @@ The browser already opens, commits, creates and links repositories through the f
 
 ## L6: With the browser
 
+**Status (2026-12-08):** in part, on `feat/live-repository`. Done: `texcraft_collab::relay` split into the protocol both builds share (keys, signing, packing, the inbox) and two transports, the desktop's threads and the page's WebSocket; Go Online in the browser; the Live panel shows the browser only what works there. To do: both tests (a wasm test against the test relay; desktop with web through it) and a run in a real browser.
+
 **Deliverables:**
 - **TeXCraft's web build in sessions, through the relays:** the Nostr client of L5 over the browser's WebSocket (web-sys), its signatures and sealing unchanged (pure Rust), over W1's backend.
 

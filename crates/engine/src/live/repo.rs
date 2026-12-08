@@ -527,12 +527,10 @@ impl Session {
             if idle || repo.status.error.is_some() && repo.running.is_none() {
                 return idle;
             }
-            if now() >= until {
+            // A browser cannot wait: its calls end on the page's event loop, between frames.
+            if cfg!(target_arch = "wasm32") || now() >= until {
                 return false;
             }
-            // A browser cannot wait: its calls end on the page's event loop, between frames.
-            #[cfg(target_arch = "wasm32")]
-            return false;
             #[cfg(not(target_arch = "wasm32"))]
             if self.repo.as_ref().is_some_and(|r| r.running.is_some()) {
                 std::thread::sleep(std::time::Duration::from_millis(20));

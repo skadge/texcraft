@@ -578,6 +578,13 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 "Write together from anywhere: go online with this project, and everyone who goes online with it joins you. On a local network, one of you can also start a session that the others join by its address."
             ),
         );
+    } else if cfg!(target_arch = "wasm32") {
+        note(
+            ui,
+            tl!(
+                "Write together from anywhere: share the project live through its repository on GitLab or GitHub, then go online with it; or open the link someone sent you."
+            ),
+        );
     } else {
         note(
             ui,
@@ -597,6 +604,10 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if !live_project {
         open_link(app, ui, t);
         ui.add_space(t.unit * 4.0);
+    }
+    // A page opens no port and reaches no address on the network: sessions go through relays.
+    if cfg!(target_arch = "wasm32") {
+        return;
     }
     ui.label(RichText::new(if live_project { tl!("On this network") } else { tl!("Start a session") }).strong().color(t.text));
     crate::forge::field(ui, t, tl!("Port"), &mut app.live.port, "7860", false);
