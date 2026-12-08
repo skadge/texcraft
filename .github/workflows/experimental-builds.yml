@@ -116,7 +116,9 @@ jobs:
           TAG="$GITHUB_REF_NAME"
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             # GitLab's github-release job replaces these notes when it runs.
-            gh release create "$TAG" --verify-tag --title "TeXCraft ${TAG#v}" \
+            # A beta (vX.Y.Z-beta.N) is a pre-release, which "latest release" leaves out.
+            case "$TAG" in *-beta.*) pre=--prerelease ;; *) pre= ;; esac
+            gh release create "$TAG" --verify-tag --title "TeXCraft ${TAG#v}" $pre \
               --notes "Release notes on GitLab: https://gitlab.com/severin-lemaignan/texcraft/-/releases/$TAG" || true
           fi
           gh release upload "$TAG" --clobber out/*

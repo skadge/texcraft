@@ -241,6 +241,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Opens What's New and checks at once (the daily check runs by itself when Settings allow).
     ui("help.check_updates", "Check for Updates…", "Help", None),
     ui("help.desktop_app", "Get the Desktop App", "Help", None),
+    // A new issue on GitLab, with this copy's version and system filled in (and nothing else).
+    ui("help.report_problem", "Report a Problem…", "Help", None),
     // Once an update is in place (the AppImage): quit, unsaved changes asked about first, and
     // start the new version; in the browser, reload the page.
     ui("app.restart_to_update", "Restart to Update", "Help", None),
@@ -258,6 +260,31 @@ pub fn guide_page(page: &str) -> String {
     let (file, anchor) = page.split_once('#').map_or((page, None), |(f, a)| (f, Some(a)));
     let ok = file.strip_suffix(".html").is_some_and(plain) && anchor.is_none_or(plain);
     if ok { format!("{USER_GUIDE}{page}") } else { USER_GUIDE.to_owned() }
+}
+
+/// A new issue on TeXCraft's GitLab project, its description holding this copy's version and
+/// system: what a report needs first, and nothing about the user. A beta's says it is one.
+pub fn problem_report() -> String {
+    let system = if cfg!(target_arch = "wasm32") { "the browser" } else { std::env::consts::OS };
+    let version = env!("CARGO_PKG_VERSION");
+    let description = format!("TeXCraft {version}, {system}.\n\nWhat I did:\n\nWhat happened:\n\nWhat I expected:\n");
+    let title = if texcraft_engine::update::beta_build() { format!("[{version}] ") } else { String::new() };
+    let encode = |s: &str| {
+        s.bytes().fold(String::new(), |mut out, b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                out.push(char::from(b));
+            } else {
+                out.push_str(&format!("%{b:02X}"));
+            }
+            out
+        })
+    };
+    format!(
+        "https://gitlab.com/{}/-/issues/new?issue%5Btitle%5D={}&issue%5Bdescription%5D={}",
+        texcraft_engine::update::GITLAB_PROJECT,
+        encode(&title),
+        encode(&description)
+    )
 }
 
 /// retex's user manual: the engine's options, its packages and fonts, and its messages.
@@ -413,6 +440,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("help.check_updates"),
             C("help.desktop_app"),
+            C("help.report_problem"),
             C("help.about"),
         ],
     ),
@@ -727,6 +755,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "help.about" => app.view.dialog = Some(Dialog::About),
         "help.check_updates" => crate::updates::check_now(app),
         "help.desktop_app" => desktop_app(app),
+        "help.report_problem" => {
+            app.ctx.open_url(egui::OpenUrl::new_tab(problem_report()));
+            app.view.status = Some((tl!("Opening a new issue on GitLab in your browser.").to_owned(), false));
+        }
         "app.restart_to_update" => crate::updates::restart(app),
         "app.settings" => crate::settings::open(app, params),
         "help.example" => app.open_example(),

@@ -635,6 +635,21 @@ mod web {
         Tab,
     }
 
+    /// What a beta puts before its keys in the site's storages, which it shares with the release's
+    /// page (docs/releasing.md, Betas): its sign-ins and settings stay its own, and a beta's
+    /// format of them never reaches the release.
+    const BETA_KEYS: &str = "texcraft-beta:";
+
+    /// `key` as this build keeps it in the site's storages.
+    fn stored_key(key: &str) -> std::borrow::Cow<'_, str> {
+        if texcraft_engine::update::beta_build() { format!("{BETA_KEYS}{key}").into() } else { key.into() }
+    }
+
+    /// The key of this build's that `stored` is, if it is one of this build's.
+    fn own_key(stored: &str) -> Option<&str> {
+        if texcraft_engine::update::beta_build() { stored.strip_prefix(BETA_KEYS) } else { (!stored.starts_with(BETA_KEYS)).then_some(stored) }
+    }
+
     impl WebStorage {
         fn storage(self) -> Result<web_sys::Storage, String> {
             let window = web_sys::window().ok_or("no window")?;
@@ -648,18 +663,18 @@ mod web {
 
     impl texcraft_engine::browser_secrets::KeyValue for WebStorage {
         fn get(&self, key: &str) -> Result<Option<String>, String> {
-            self.storage()?.get_item(key).map_err(|e| format!("{e:?}"))
+            self.storage()?.get_item(&stored_key(key)).map_err(|e| format!("{e:?}"))
         }
         fn set(&self, key: &str, value: &str) -> Result<(), String> {
-            self.storage()?.set_item(key, value).map_err(|e| format!("{e:?}"))
+            self.storage()?.set_item(&stored_key(key), value).map_err(|e| format!("{e:?}"))
         }
         fn remove(&self, key: &str) -> Result<(), String> {
-            self.storage()?.remove_item(key).map_err(|e| format!("{e:?}"))
+            self.storage()?.remove_item(&stored_key(key)).map_err(|e| format!("{e:?}"))
         }
         fn keys(&self) -> Result<Vec<String>, String> {
             let storage = self.storage()?;
             let n = storage.length().map_err(|e| format!("{e:?}"))?;
-            Ok((0..n).filter_map(|i| storage.key(i).ok().flatten()).collect())
+            Ok((0..n).filter_map(|i| storage.key(i).ok().flatten()).filter_map(|k| own_key(&k).map(str::to_owned)).collect())
         }
     }
 
@@ -680,7 +695,13 @@ mod web {
     fn watch_other_tabs(changed: Changed, repaint: Repaint) {
         let Some(window) = web_sys::window() else { return };
         let listener = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |event: web_sys::StorageEvent| {
-            if texcraft_engine::browser_secrets::concerns(event.key().as_deref()) {
+            // Another build's key (the release's, or a beta's) is not this one's concern.
+            let key = event.key();
+            let concerns = match key.as_deref() {
+                None => true,
+                Some(stored) => own_key(stored).is_some_and(|k| texcraft_engine::browser_secrets::concerns(Some(k))),
+            };
+            if concerns {
                 changed.set(true);
                 if let Some(ctx) = repaint.borrow().as_ref() {
                     ctx.request_repaint();

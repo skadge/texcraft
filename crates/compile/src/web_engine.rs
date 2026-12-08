@@ -242,6 +242,11 @@ const ENGINE_FILES: &str = "retex-cache";
 /// the tree's files with those its format and indexes were made from. Caches with other names are
 /// from earlier versions (or years), and are deleted. Keeping is best effort: where the browser
 /// has no Cache Storage (or refuses it), each visit downloads again.
+///
+/// A beta, served on the same site as the release (docs/releasing.md, Betas), names its engine's
+/// cache `beta-texcraft-engine-<module>` and deletes only its own older ones: the release's page
+/// deletes every `texcraft-` cache but its own, so the two would otherwise delete each other's on
+/// every visit. They share the TeX Live tree of a year.
 #[derive(Default)]
 struct Kept {
     engine: Option<Cache>,
@@ -263,11 +268,13 @@ impl Kept {
     /// Opens the caches for this module and TeX Live year, and deletes the others.
     async fn open(module: u64, year: u16) -> Kept {
         let Ok(storage) = scope().caches() else { return Kept::default() };
-        let engine = format!("texcraft-engine-{module:016x}");
+        let beta = env!("CARGO_PKG_VERSION").split_once('-').is_some_and(|(_, pre)| pre.starts_with("beta"));
+        let engine = format!("{}texcraft-engine-{module:016x}", if beta { "beta-" } else { "" });
         let tree = tree_cache(year);
         if let Ok(names) = promise(Ok(storage.keys())).await {
             for name in Array::from(&names).iter().filter_map(|n| n.as_string()) {
-                let ours = name.starts_with("texcraft-") || name.starts_with("retex-texlive-");
+                let ours =
+                    if beta { name.starts_with("beta-texcraft-") } else { name.starts_with("texcraft-") || name.starts_with("retex-texlive-") };
                 if ours && name != engine && name != tree {
                     log::info!("deleting the old cache {name}");
                     let _ = promise(Ok(storage.delete(&name))).await;

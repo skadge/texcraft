@@ -27,8 +27,15 @@ struct Feeds {
 }
 
 impl Feeds {
+    /// GitLab's list of releases, holding the fixture's.
     fn gitlab() -> Self {
-        Self { gitlab: Some(Ok((200, GITLAB.to_vec()))), ..Self::default() }
+        Self::gitlab_list(&[GITLAB])
+    }
+
+    /// GitLab's list of releases, holding these.
+    fn gitlab_list(releases: &[&[u8]]) -> Self {
+        let list: Vec<Value> = releases.iter().filter_map(|r| serde_json::from_slice(r).ok()).collect();
+        Self { gitlab: Some(Ok((200, json!(list).to_string().into_bytes()))), ..Self::default() }
     }
 
     fn calls(&self) -> usize {
@@ -96,6 +103,30 @@ fn a_release_is_newer_only_by_its_version() {
     // A build from source between releases already has the release it follows.
     assert!(!update::is_newer("0.20.0", "0.20.0-dev"));
     assert!(update::is_newer("0.21.0", "0.20.0-dev"));
+}
+
+/// The fixture's release as another version.
+fn gitlab_release(version: &str) -> Vec<u8> {
+    String::from_utf8_lossy(GITLAB).replace("0.20.0", version).into_bytes()
+}
+
+#[test]
+fn a_release_copy_is_never_offered_a_beta_and_a_beta_is_offered_what_follows_it() {
+    let clock = Arc::new(AtomicI64::new(NOW));
+    let latest = |releases: &[&[u8]], running: &str| {
+        let feeds = Feeds::gitlab_list(releases);
+        let mut s = session(&feeds, Install::Source, running, &clock);
+        assert!(s.execute("app.check_updates", &json!({})).is_ok());
+        assert_eq!(settle(&mut s), Some(UpdateEvent::Checked { manual: true }));
+        status(&mut s)["latest"]["version"].as_str().map(str::to_owned)
+    };
+    // Newest first, as GitLab lists them: the beta came out after the release.
+    let (beta, release) = (gitlab_release("0.21.0-beta.1"), gitlab_release("0.20.0"));
+    assert_eq!(latest(&[&beta, &release], "0.20.0").as_deref(), Some("0.20.0"), "a release copy sees the release");
+    assert_eq!(latest(&[&beta], "0.20.0"), None, "and nothing when only a beta is out");
+    assert_eq!(latest(&[&beta, &release], "0.21.0-beta.0").as_deref(), Some("0.21.0-beta.1"), "a beta sees the next beta");
+    let final_release = gitlab_release("0.21.0");
+    assert_eq!(latest(&[&final_release, &beta], "0.21.0-beta.1").as_deref(), Some("0.21.0"), "and the release that ends it");
 }
 
 #[test]

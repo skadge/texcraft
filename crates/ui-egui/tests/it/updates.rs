@@ -40,7 +40,8 @@ impl Feed {
 impl Transport for Feed {
     fn send(&self, request: Request) -> Sending<'_> {
         // The browser build asks its site for `version.txt`; the desktop asks GitLab.
-        let body = if request.url.starts_with("version.txt") { b"0.20.0\n".to_vec() } else { RELEASE.as_bytes().to_vec() };
+        // GitLab lists its latest releases.
+        let body = if request.url.starts_with("version.txt") { b"0.20.0\n".to_vec() } else { format!("[{RELEASE}]").into_bytes() };
         if let Ok(mut asked) = self.0.lock() {
             asked.push(request.url);
         }

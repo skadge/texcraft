@@ -25,7 +25,11 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{IdbDatabase, IdbKeyRange, IdbObjectStore, IdbOpenDbRequest, IdbRequest, IdbTransaction, IdbTransactionMode};
 
-const NAME: &str = "texcraft";
+/// The database's name: a beta's is its own, so that a beta's newer version of the database never
+/// stops the release's page on the same site from opening its own (docs/releasing.md, Betas).
+fn name() -> &'static str {
+    if texcraft_engine::update::beta_build() { "texcraft-beta" } else { "texcraft" }
+}
 const VERSION: u32 = 3;
 const PROJECTS: &str = "projects";
 const REVIEWS: &str = "reviews";
@@ -112,7 +116,7 @@ impl Store {
     pub async fn open() -> Result<Store, String> {
         let factory =
             web_sys::window().ok_or("no window")?.indexed_db().map_err(why)?.ok_or("this browser keeps no data for web pages (IndexedDB is off)")?;
-        let open: IdbOpenDbRequest = factory.open_with_u32(NAME, VERSION).map_err(why)?;
+        let open: IdbOpenDbRequest = factory.open_with_u32(name(), VERSION).map_err(why)?;
         let upgrading = open.clone();
         let upgrade = Closure::<dyn FnMut()>::new(move || {
             let Ok(db) = upgrading.result().and_then(|r| r.dyn_into::<IdbDatabase>()) else { return };

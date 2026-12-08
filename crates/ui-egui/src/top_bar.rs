@@ -27,6 +27,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             if mark(ui, &t) {
                 ui_cmd::run(app, "app.start");
             }
+            if texcraft_engine::update::beta_build() && beta_badge(ui, &t) {
+                ui_cmd::run(app, "help.report_problem");
+            }
             ui.add_space(t.unit * 2.0);
             // On macOS the menus are in the system's menu bar, when the shell installed it.
             if app.has_system_menu() {
@@ -292,6 +295,25 @@ fn mark(ui: &mut egui::Ui, t: &Tokens) -> bool {
     widgets::focus_ring(ui, t, &response, rect, t.corner());
     let clicked = response.clicked();
     let _ = response.on_hover_text(tl!("TeXCraft: back to the start page")).on_hover_cursor(egui::CursorIcon::PointingHand);
+    clicked
+}
+
+/// A beta's mark beside TeXCraft's: "Beta", which opens a problem report.
+fn beta_badge(ui: &mut egui::Ui, t: &Tokens) -> bool {
+    let text = tl!("Beta");
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), t.small(), t.text);
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 14.0, 20.0), Sense::click());
+    let name = tl!("Beta: report a problem");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let fill = if response.hovered() { t.tint(t.warning).gamma_multiply(1.4) } else { t.tint(t.warning) };
+    ui.painter().rect_filled(rect, egui::CornerRadius::same(10), fill);
+    ui.painter().rect_stroke(rect, egui::CornerRadius::same(10), egui::Stroke::new(1.0, t.warning), egui::StrokeKind::Inside);
+    ui.painter().galley(egui::pos2(rect.left() + 7.0, rect.center().y - galley.size().y / 2.0), galley, t.text);
+    widgets::focus_ring(ui, t, &response, rect, 10.0);
+    let clicked = response.clicked();
+    let _ = response
+        .on_hover_text(tl!("This is a beta of TeXCraft, for trying what comes next. Click to report a problem."))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
     clicked
 }
 
