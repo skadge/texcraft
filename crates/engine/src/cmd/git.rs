@@ -257,7 +257,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 }
 
 const BACKGROUND: &str = "Return at once; the outcome arrives later, in the window's status line. Default: wait for it (not in the browser).";
-const TOKEN: &str = "A personal access token for the server (GitLab: the api scope to push, read_api or read_repository to pull; GitHub: Contents read and write); may be left out when one was given, kept (git.credentials) or a sign-in made for the server. Kept for this session only.";
+const TOKEN: &str = "A personal access token for the server (GitLab: the api scope to push, read_api or read_repository to pull; GitHub: a classic token with the repo scope, which reaches every repository one can; a fine-grained one reaches only one owner's); may be left out when one was given, kept (git.credentials) or a sign-in made for the server. Kept for this session only.";
 
 fn set_remote_schema() -> Value {
     json!({"type": "object", "properties": {
@@ -314,7 +314,7 @@ pub(super) fn repository_properties() -> Value {
         "visibility": {"enum": ["private", "internal", "public"], "description": "Who sees it: only those given access (private, the default), everyone signed in to the server (internal, GitLab), or anyone (public)."},
         "private": {"type": "boolean", "description": "Only those given access see it (the default); visibility says more."},
         "description": {"type": "string"},
-        "token": {"type": "string", "description": "A personal access token that can make repositories (GitLab: api; GitHub: a classic token with repo, or a fine-grained one with Administration read and write)."}
+        "token": {"type": "string", "description": "A personal access token that can make repositories (GitLab: api; GitHub: a classic token with the repo scope)."}
     })
 }
 

@@ -157,10 +157,15 @@ What it does — everything steps 1 and 2 do, on GitHub:
   (`service: "github"`); another host chosen as GitHub is a GitHub Enterprise Server (its API at
   `/api/v3`). gitlab.com's and github.com's addresses are refused for the other service. The
   link remembers its service (`Address::service`); a link saved before is GitLab's.
-- **The token**: a fine-grained personal access token given access to the repository, with
-  Contents read-only to open it, read and write to commit, and Pull requests read and write to
-  open a pull request (a classic token: the repo scope). The dialog says so, per service; it is
-  kept as GitLab's is, per instance, for the session only.
+- **The token**: a classic personal access token with the `repo` scope, made once: it reaches
+  every repository one can, one's own and those one was added to, where a fine-grained token
+  reaches only one owner's (GitHub's documentation lists contributing to another's repository as
+  a collaborator among what fine-grained tokens cannot do; checked 2026-12-07). Under the token's
+  box the dialogs show Make the Token on GitHub, which opens
+  `https://github.com/settings/tokens/new?scopes=repo&description=TeXCraft`, and the three steps
+  there (Expiration, Generate token, copy and paste); a fine-grained token still works for its
+  owner's repositories. It is kept as GitLab's is, per instance (docs/collaboration.md,
+  decision 16).
 - **Reading**: `GET /repos/{owner}/{repo}` (its default branch, and `permissions.push`),
   `GET …/branches/{branch}` (its head, and `protected`), `GET …/git/trees/{commit}?recursive=1`
   (the whole tree in one answer; a tree GitHub says is `truncated`, over 100 000 entries or 7 MB,

@@ -605,22 +605,55 @@ fn committing(service: Service) -> &'static str {
     say(service, tl!("Committing to GitLab…"), tl!("Committing to GitHub…"))
 }
 
-/// What a token of `service` looks like.
+/// What a token of `service` looks like: GitHub's classic token, the kind that reaches every
+/// repository one can (docs/collaboration.md, decision 16).
 pub(crate) fn token_hint(service: Service) -> &'static str {
-    say(service, "glpat-…", "github_pat_…")
+    say(service, "glpat-…", "ghp_…")
 }
 
-/// What the token is for and which permissions it needs on `service`; `kept`, where it is kept.
+/// GitHub's page for a new classic token, with the repo scope and its name filled in.
+pub(crate) const GITHUB_NEW_TOKEN: &str = "https://github.com/settings/tokens/new?scopes=repo&description=TeXCraft";
+
+/// What the token is for and how to make it on `service`; `kept`, where it is kept. Shown under
+/// the token's box.
 pub(crate) fn token_note(ui: &mut egui::Ui, t: &Tokens, kept: &str, service: Service) {
-    let how = say(
-        service,
-        tl!("Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope."),
-        tl!(
-            "Make a fine-grained one on GitHub under Settings › Developer settings › Personal access tokens, for this repository. Contents read-only opens it; committing needs Contents read and write, and opening a pull request Pull requests read and write. A classic token needs the repo scope."
-        ),
-    );
+    if service == Service::GitHub {
+        github_token_steps(ui, t, kept);
+        return;
+    }
+    let how = tl!("Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope.");
     let text = format!("{how} {kept}");
     ui.label(RichText::new(text.trim_end()).font(t.small()).color(t.text_muted));
+}
+
+/// GitHub's token, made once: a classic token with the repo scope reaches every repository one
+/// can, one's own and those one is added to, where a fine-grained one reaches a single owner's.
+/// One button opens GitHub's page with it filled in; three steps say what to do there.
+fn github_token_steps(ui: &mut egui::Ui, t: &Tokens, kept: &str) {
+    let small = |text: &str| RichText::new(text).font(t.small()).color(t.text_muted);
+    ui.add_space(t.unit);
+    ui.label(RichText::new(tl!("You make this token once")).font(t.small()).strong());
+    ui.label(small(tl!(
+        "TeXCraft needs a classic token with the repo scope: it works for every project on GitHub, yours and those you are added to. A fine-grained token would only reach one owner's repositories."
+    )));
+    ui.add_space(t.unit);
+    if crate::dialogs::secondary(ui, tl!("Make the Token on GitHub"), true).clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(GITHUB_NEW_TOKEN));
+    }
+    ui.add_space(t.unit);
+    for step in [
+        tl!("1. On that page, choose how long the token lasts (Expiration)."),
+        tl!("2. Click Generate token, at the bottom of the page."),
+        tl!("3. Copy the token, which starts with ghp_, and paste it above."),
+    ] {
+        ui.label(small(step));
+    }
+    ui.add_space(t.unit);
+    let after = tl!(
+        "The token lets TeXCraft read and write your repositories. You can revoke it on GitHub at any time (Settings › Developer settings › Personal access tokens); when it expires, make a new one the same way."
+    );
+    let text = format!("{after} {kept}");
+    ui.label(small(text.trim_end()));
 }
 
 /// The sign-in part and its fallback ("Use a personal access token instead"); whether the session
