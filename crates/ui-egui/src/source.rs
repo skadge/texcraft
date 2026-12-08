@@ -20,6 +20,9 @@
 //!   selection, one text run per line. Escape leaves the editor in the standard bindings, and F6
 //!   moves between regions in both, so the keyboard is never trapped.
 //!
+//! - **Highlighting:** LaTeX by [`texcraft_latex::lex`]; a `.bib` file's entries by
+//!   [`texcraft_latex::lex_bib`], with the LaTeX of its values coloured too ([`Syntax`]).
+//!
 //! The widget knows nothing of projects or sessions: the editor pane hands it a document and reads
 //! back whether the text changed and what Vim asked the window to do.
 
@@ -44,12 +47,23 @@ pub(crate) struct Doc {
     /// The folded regions: a mark at the start of each one's first line, which follows edits, and
     /// what the region is. A fold whose region is no longer there (its structure broke) unfolds.
     folds: Vec<(MarkId, FoldKind)>,
+    /// How its text is coloured.
+    pub syntax: Syntax,
 }
 
 impl Doc {
     pub fn new(text: &str) -> Self {
-        Self { buffer: Buffer::new(text), selection: Selection::point(0), folds: Vec::new() }
+        Self { buffer: Buffer::new(text), selection: Selection::point(0), folds: Vec::new(), syntax: Syntax::default() }
     }
+}
+
+/// The language a document's text is coloured as.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Syntax {
+    #[default]
+    Latex,
+    /// A `.bib` file (#100).
+    Bib,
 }
 
 /// Whether a fold of `kind` still stands for `region`: the same environment, or a heading of the
@@ -284,6 +298,8 @@ pub(crate) struct SourceEditor {
     pub auto_close: bool,
     composer: Composer,
     layout: Layout,
+    /// Reads a `.bib` file's text again only where it changed.
+    bib: texcraft_latex::BibLexer,
     /// Where a mouse drag started.
     drag: Option<usize>,
     /// The last click's time and position, and how many clicks it made (word, line).
@@ -366,6 +382,7 @@ impl Default for SourceEditor {
             vim: None,
             composer: Composer::new(),
             layout: Layout::default(),
+            bib: texcraft_latex::BibLexer::default(),
             drag: None,
             clicks: (0.0, 0, 0),
             want_x: None,
@@ -833,7 +850,12 @@ impl SourceEditor {
         let theme = (t.text, t.code_font());
         let l = &self.layout;
         if l.version != version || (l.width - width).abs() >= 0.5 || l.theme != theme || l.jobs.is_empty() {
-            self.layout.jobs = self.jobs(t, width);
+            let text = self.doc.buffer.text();
+            let tokens = match self.doc.syntax {
+                Syntax::Latex => texcraft_latex::lex(&text),
+                Syntax::Bib => self.bib.lex(&text),
+            };
+            self.layout.jobs = Self::jobs(&text, &tokens, t, width);
             self.layout.version = version;
             self.layout.width = width;
             self.layout.theme = theme;
@@ -857,13 +879,12 @@ impl SourceEditor {
         self.layout.tops = tops;
     }
 
-    /// One layout job per line, coloured by the LaTeX lexer.
-    fn jobs(&self, t: &Tokens, width: f32) -> Vec<LayoutJob> {
-        let text = self.doc.buffer.text();
+    /// One layout job per line of `text`, coloured by its highlighting `tokens`.
+    fn jobs(text: &str, tokens: &[texcraft_latex::Token], t: &Tokens, width: f32) -> Vec<LayoutJob> {
         let font = t.code_font();
         let format = |kind| TextFormat { font_id: font.clone(), color: t.syntax(kind), line_height: Some(t.code_line_height), ..Default::default() };
         let mut jobs = vec![LayoutJob::default()];
-        for token in texcraft_latex::lex(&text) {
+        for token in tokens {
             let Some(run) = text.get(token.range.clone()) else { continue };
             for (i, piece) in run.split('\n').enumerate() {
                 if i > 0 {

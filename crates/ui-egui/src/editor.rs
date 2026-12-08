@@ -15,7 +15,7 @@ use texcraft_engine::Severity;
 use texcraft_engine::project::{Contents, ProjectPath};
 use texcraft_vim::Effect;
 
-use crate::source::{Doc, Markers, SourceEditor};
+use crate::source::{Doc, Markers, SourceEditor, Syntax};
 use crate::theme::{Tokens, blend};
 use crate::{App, icons, widgets};
 
@@ -104,6 +104,7 @@ impl Editor {
             None => Doc::new(&session_text(project, path).unwrap_or_default()),
         };
         doc.buffer.take_edits();
+        doc.syntax = if path.is_some_and(|p| p.extension() == "bib") { Syntax::Bib } else { Syntax::Latex };
         self.source.set_doc(doc);
         self.path = path.cloned();
     }
