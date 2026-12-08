@@ -393,6 +393,8 @@ The browser already opens, commits, creates and links repositories through the f
 
 ## W2: Share the Project
 
+**Status (2026-12-08):** in part, on `feat/live-repository`. Done: File › Share the Project… (the project shared live at once when on a forge; else GitLab or GitHub offered, with the accounts note, a private repository made and the project shared); Can Edit and Can View (`live.invite` with `access`); people listed with their access. To do: `session.share` and `session.invite` as the commands' names, New Link (with L7's lobby), a test of the whole flow over the fakes.
+
 **Deliverables:**
 - **One button, Share the Project,** in the browser and on the desktop.
 - **The wizard** for a project with no forge: GitLab or GitHub (or one's own GitLab); "Everyone who works on this project needs an account there"; sign in; a private repository created and the project synced to it.
