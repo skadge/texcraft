@@ -32,6 +32,7 @@ use crate::{Error, GITHUB_COM, GITLAB_COM, Request, Response, Result, Service, T
 /// TeXCraft's application on gitlab.com: its client id (public; a non-confidential application
 /// with PKCE has no secret). Its redirect URIs: `https://texcraft-893d51.gitlab.io/edit/` (the
 /// web editor's folder on the project's site; `https://texcraft-893d51.gitlab.io/` before 0.32),
+/// `https://texcraft-893d51.gitlab.io/beta/` (the beta's, docs/releasing.md),
 /// `http://127.0.0.1:8768/` (the web build served locally) and `http://127.0.0.1:47321/callback`
 /// (the desktop); its scopes `api`, `read_api` and `read_user`. A build without an application
 /// uses an id ending in `_PENDING`, which turns signing in off.

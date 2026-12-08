@@ -32,8 +32,41 @@ the commits only (AGENTS.md rule 4).
 9. **Tag** `git tag -a vX.Y.Z -m "TeXCraft X.Y.Z"` and push the tag to `origin` (GitLab). Push it to
    the `github` mirror too if the mirror carries tags.
 10. **Watch the tag's pipeline**, then check the release page and its four links.
-11. **Pages** (optional): start the `pages` job of the tag's pipeline by hand to put the browser
-    build at the project's Pages address.
+11. **Pages:** the tag's `pages` job puts the browser build at `/edit/` by itself once `web`
+    succeeds. Check that `/edit/` opens the new version, and `/beta/` the beta it should keep, if any.
+
+## Betas
+
+A beta lets testers try a large feature before it reaches everyone (live collaboration first).
+It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature will be released in.
+
+- **The `beta` branch** is `main` with the feature's branch merged in. Merge `main` into it often, so
+  the beta also has every fix. It goes to `main` when the feature is ready, and the release follows.
+- **Cutting a beta** follows the checklist on `beta`, with the version `X.Y.Z-beta.N` in
+  `Cargo.toml`. It needs a `## X.Y.Z-beta.N (date)` changelog section saying what to try and what is
+  known not to work, and `<release version="X.Y.Z-beta.N" type="development" date="...">` in the
+  metainfo. `release-notes.sh` checks them as for a release. Tagging and pushing are the operator's
+  decision.
+- **What CI does:** the same jobs as for a release (`check`, the packages, `publish`, the GitLab
+  release, the GitHub pre-release, `mirror`). `pages` runs by itself and puts the beta's browser
+  build at `/beta/` (https://severin-lemaignan.gitlab.io/texcraft/beta/, served at
+  https://texcraft-893d51.gitlab.io/beta/). `/edit/` keeps the latest release's build, taken from
+  the package registry (`packaging/ci/pages.sh`). A release's deploy keeps the latest beta at
+  `/beta/` while that beta is of a version not yet released. Once the release is out, `/beta/` says
+  there is no beta and links `/edit/`.
+- **Updates:** a release copy is never offered a beta. A beta is offered the next beta, and the
+  release that ends it (`update::offered`).
+- **Kept apart in the browser:** `/edit/` and `/beta/` are on the same site, so the beta keeps its
+  own IndexedDB database (`texcraft-beta`), its own keys in local and session storage (prefixed
+  `texcraft-beta:`), and its own engine cache (`beta-texcraft-engine-…`). Testers sign in once more
+  in the beta, and their browser projects there are separate from the release's.
+- **Not kept apart on the desktop:** the beta AppImage and Flatpak use the release's settings and
+  data, and the Flatpak bundle has the same app id, so installing it replaces the release.
+- **Signing in to GitLab from `/beta/`** needs `https://texcraft-893d51.gitlab.io/beta/` among the
+  redirect URIs of TeXCraft's application on gitlab.com (`texcraft_forge::oauth::GITLAB_CLIENT_ID`).
+  The operator adds it once.
+- **Problems:** the Beta badge beside TeXCraft's mark, and Help › Report a Problem…, open a new
+  GitLab issue with the version filled in.
 
 ## Windows and macOS (experimental)
 
@@ -50,7 +83,7 @@ GitHub Actions on the mirror (`.github/workflows/experimental-builds.yml`) build
 | package | `web` | `trunk build --release` in `apps/texcraft-web` (the `web` profile), packed as `texcraft-web-X.Y.Z.tar.gz`. |
 | publish | `publish` | Uploads the three files and `SHA256SUMS` to the generic package registry, package `texcraft`, version `X.Y.Z`. |
 | release | `release` | The GitLab release `TeXCraft X.Y.Z` with the changelog section and links to the uploaded files. |
-| release | `pages` | By hand: the browser build on GitLab Pages. |
+| release | `pages` | The site on GitLab Pages: the release's browser build at `/edit/`, a beta's at `/beta/` (see Betas). |
 
 On `main`, `appimage`, `flatpak` and `web` can be started by hand; their files stay job artifacts
 for 30 days and nothing is uploaded or released. Branches and merge requests run `check` only.
@@ -86,13 +119,15 @@ generator and the linter); the job prints the Builder's version and commit.
 TeXCraft's update check (`crates/engine/src/update.rs`, docs/ROADMAP.md A8) reads releases in
 the shape this pipeline makes them, so keep that shape:
 
-- GitLab's `GET /projects/severin-lemaignan%2Ftexcraft/releases/permalink/latest` (the latest
-  release, not an upcoming one): `tag_name` `vX.Y.Z`, the changelog section as `description` (the
+- GitLab's `GET /projects/severin-lemaignan%2Ftexcraft/releases` (the latest 20, betas among
+  them; a release copy takes the newest release, a beta the newest beta or release): `tag_name`
+  `vX.Y.Z` or `vX.Y.Z-beta.N`, the changelog section as `description` (the
   What's New dialog shows it as text), `_links.self`, and the asset links named
   `TeXCraft-X.Y.Z-x86_64.AppImage`, `TeXCraft-X.Y.Z-x86_64.flatpak` and `SHA256SUMS` (with a
   line for the AppImage), their URLs on gitlab.com.
 - When gitlab.com cannot be reached, the mirror's `GET /repos/skadge/texcraft/releases/latest`:
-  the same tag, and the same files attached (GitHub's checksums are used there).
+  the same tag, and the same files attached (GitHub's checksums are used there). GitHub leaves
+  pre-releases out of it, so a beta copy is offered only releases then.
 - Windows and macOS copies link `https://github.com/skadge/texcraft/releases/download/vX.Y.Z/`
   `TeXCraft-X.Y.Z-x86_64-windows.zip` and `TeXCraft-X.Y.Z-aarch64-macos.zip`.
 - The browser build compares its version with `version.txt` beside its page, which

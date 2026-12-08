@@ -12,10 +12,11 @@
 # GITHUB_RELEASE_TOKEN, a fine-grained token with Contents read and write on skadge/texcraft,
 # kept in a masked and protected CI variable (so on protected refs only: main and v*).
 #
-# Tags vX.Y.Z (docs/releasing.md): `check`, then the packages (AppImage, Flatpak bundle, browser
-# build), then `publish` uploads them to the project's generic package registry and `release`
-# makes the GitLab release from the version's CHANGELOG.md section. `pages` puts the website
-# (site/) on GitLab Pages once `web` succeeds, with the browser build at /edit/ and the user guide
+# Tags vX.Y.Z and betas vX.Y.Z-beta.N (docs/releasing.md): `check`, then the packages (AppImage,
+# Flatpak bundle, browser build), then `publish` uploads them to the project's generic package
+# registry and `release` makes the GitLab release from the version's CHANGELOG.md section (a beta is
+# a pre-release on GitHub). `pages` puts the website (site/) on GitLab Pages once `web` succeeds,
+# with the latest release's browser build at /edit/, the latest beta's at /beta/ and the user guide
 # (docs/guide/) at /guide/. Nothing publishes from a branch: on the default branch the package
 # jobs can be started by hand, and their files stay job artifacts.
 
@@ -93,7 +94,7 @@ variables:
 # branch (without blocking it). They wait for `check` (stage order).
 .package-rules:
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/
       when: manual
       allow_failure: true
@@ -125,7 +126,7 @@ check:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE !~ /^(web|api)$/
       when: never
     - if: $CI_COMMIT_BRANCH
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
 # The default branch and release tags, pushed to the GitHub mirror as they are pushed here. A full
 # clone: GitHub refuses pushes from a shallow one. Not forced: a push GitHub does not have the
@@ -147,7 +148,7 @@ mirror:
         git push "$REMOTE" "$CI_COMMIT_SHA:refs/heads/$CI_COMMIT_BRANCH"
       fi
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
 
 # A release tag must match Cargo.toml's version, the changelog and the metainfo; the release's
@@ -164,7 +165,7 @@ release-notes:
     reports:
       dotenv: release.env
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
 # The AppImage, built on Debian 12 so that it runs on glibc 2.36 and newer (the job prints the
 # oldest glibc the binaries need). The faces are embedded; translations are not (English only).
@@ -355,7 +356,7 @@ publish:
           --upload-file "$file" "$PACKAGE_REGISTRY_URL/$VERSION/$(basename "$file")"
       done
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
 # The GitLab release of the tag: the changelog's section as its description, and links to the
 # uploaded files. VERSION comes from release-notes' dotenv report.
@@ -386,7 +387,7 @@ release:
           url: "$PACKAGE_REGISTRY_URL/$VERSION/SHA256SUMS"
           link_type: other
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
 # The same release on GitHub (skadge/texcraft): the changelog's section with links to this
 # release and its files here, and the files themselves attached. Run again, it replaces the files.
@@ -415,19 +416,24 @@ github-release:
         echo "Built and published on GitLab: ${CI_PROJECT_URL}/-/releases/${CI_COMMIT_TAG}"
       } > github-notes.md
     - |
+      # A beta is a pre-release there, which GitHub's "latest release" (the update check's
+      # fallback) leaves out.
+      case "$CI_COMMIT_TAG" in *-beta.*) pre="--prerelease=true" ;; *) pre="--prerelease=false" ;; esac
       if gh release view "$CI_COMMIT_TAG" > /dev/null 2>&1; then
-        gh release edit "$CI_COMMIT_TAG" --title "TeXCraft $VERSION" --notes-file github-notes.md
+        gh release edit "$CI_COMMIT_TAG" --title "TeXCraft $VERSION" --notes-file github-notes.md "$pre"
         gh release upload "$CI_COMMIT_TAG" --clobber out/*.AppImage out/*.flatpak out/*.tar.gz SHA256SUMS
       else
-        gh release create "$CI_COMMIT_TAG" --verify-tag --title "TeXCraft $VERSION" --notes-file github-notes.md \
+        gh release create "$CI_COMMIT_TAG" --verify-tag --title "TeXCraft $VERSION" --notes-file github-notes.md "$pre" \
           out/*.AppImage out/*.flatpak out/*.tar.gz SHA256SUMS
       fi
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
-# GitLab Pages: the project's website (site/, plain HTML and CSS) at the root, the browser build at
-# /edit/, the user guide at /guide/; put up whenever `web` succeeds (on a release tag, or in a
-# pipeline started by hand on the default branch).
+# GitLab Pages: the project's website (site/, plain HTML and CSS) at the root, the latest
+# release's browser build at /edit/, the latest beta's at /beta/, the user guide at /guide/
+# (packaging/ci/pages.sh, which takes the other channel's build from the package registry). Put up
+# whenever `web` succeeds on a release or beta tag, or in a pipeline started by hand on the default
+# branch (as the release's).
 pages:
   stage: release
   image: alpine:3.22
@@ -437,32 +443,12 @@ pages:
       artifacts: false
       optional: true
   script:
-    - rm -rf public
-    - cp -r site public
-    - cp -r dist/web public/edit
-    # The user guide (static HTML and CSS) at /guide/, next to the editor; its pictures are the
-    # README's, referenced as ../images/ from the guide, so they go to /images/.
-    - cp -r docs/guide public/guide
-    - cp -r docs/images public/images
-    # The engine's files of the version being replaced, so that a page opened before this deploy
-    # (or the browser's cached copy of it) still finds its engine; they are named after their
-    # contents, so they never clash with the new ones. Only the version just before is kept. Until
-    # 0.31 the editor was at the root: when /edit/ has none yet, the root's are kept at the root,
-    # where a page opened there before this deploy looks for them.
-    - apk add --no-cache curl
-    - |
-      engine_of() { curl -fsS "$1/" | sed -n 's/.*name="texcraft-engine" content="engine-worker-\([0-9a-f]\{16\}\)_loader\.js".*/\1/p' | head -n 1; }
-      from="$CI_PAGES_URL/edit"; to="public/edit"
-      old=$(engine_of "$from") || old=""
-      if [ -z "$old" ]; then from="$CI_PAGES_URL"; to="public"; old=$(engine_of "$from") || old=""; fi
-      if [ -n "$old" ] && [ ! -e "public/edit/retex-$old.wasm" ]; then
-        for f in "engine-worker-${old}_loader.js" "engine-worker-${old}.js" "engine-worker-${old}_bg.wasm" "retex-${old}.wasm"; do
-          curl -fsS -o "$to/$f" "$from/$f" || { echo "could not keep $f"; rm -f "$to/$f"; }
-        done
-      fi
+    - apk add --no-cache -q curl jq tar
+    - case "$CI_COMMIT_TAG" in *-beta.*) channel=beta ;; *) channel=stable ;; esac
+    - packaging/ci/pages.sh "$channel" dist/web
   artifacts:
     paths:
       - public
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/
