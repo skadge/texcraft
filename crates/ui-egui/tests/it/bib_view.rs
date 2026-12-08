@@ -1,7 +1,7 @@
 //! The Tabular view of a `.bib` file (docs/design/bibliography-view.md, #98): the references as
 //! rows, sorted by a header and filtered by the search, the selected one's citations, a key cited
 //! in no `.bib` file, and back to the source at the entry; the form below the table (#102), its
-//! sections (#103).
+//! sections (#103) and its type picker (#104).
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -280,5 +280,52 @@ fn the_fields_its_type_needs_are_under_their_own_heading_before_the_others() -> 
     assert!(needed.bottom() <= year.top() && needed.bottom() <= journal.top(), "a needed field is above its heading");
     assert!(year.bottom() <= others.top() && journal.bottom() <= others.top(), "a needed field is under Other fields");
     assert!(others.bottom() <= doi.top(), "doi is not under Other fields");
+    Ok(())
+}
+
+/// The type picker's entries, top to bottom.
+fn type_entries(h: &mut Harness<'_, App>) -> Vec<String> {
+    if let Some(picker) = h.query_all_by_label("Type").find(|n| n.accesskit_node().role() == Role::ComboBox) {
+        picker.click();
+    }
+    h.run();
+    h.run();
+    fn walk(n: &egui_kittest::Node<'_>, out: &mut Vec<(f32, String)>) {
+        for c in n.children() {
+            if let Some(l) = c.accesskit_node().label() {
+                out.push((c.rect().top(), l.to_owned()));
+            }
+            walk(&c, out);
+        }
+    }
+    let mut entries = Vec::new();
+    for list in h.query_all_by_role(Role::ListBox) {
+        walk(&list, &mut entries);
+    }
+    entries.sort_by(|a, b| a.0.total_cmp(&b.0));
+    entries.into_iter().map(|(_, l)| l).collect()
+}
+
+#[test]
+fn the_type_picker_lists_the_common_types_first_and_still_sets_a_rare_one() -> Result<(), String> {
+    // Tall enough for the whole list below the picker: the harness clicks where an entry is.
+    let mut h = tabular_with(BIB, egui::vec2(1400.0, 1300.0))?;
+    select(&mut h, "lamport1978")?;
+    let entries = type_entries(&mut h);
+    let first = ["Article", "In Proceedings (inproceedings)", "Book", "In Collection"];
+    assert!(entries.len() > first.len() && entries[..first.len()] == first, "the common types are not first: {entries:?}");
+    let booklet = entries.iter().position(|e| e == "Booklet").ok_or("no Booklet")?;
+    let misc = entries.iter().position(|e| e == "Misc").ok_or("no Misc")?;
+    assert!(misc < booklet, "a rare type is before a common one: {entries:?}");
+    assert_eq!(entries.iter().filter(|e| *e == "Article").count(), 1, "a type is listed twice: {entries:?}");
+    // Chosen from the keyboard.
+    h.get_by_label("Booklet").focus();
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert!(bib(&h).contains("@booklet{lamport1978,"), "{}", bib(&h));
+    let value = h.query_all_by_label("Type").find(|n| n.accesskit_node().role() == Role::ComboBox).and_then(|n| n.accesskit_node().value());
+    assert_eq!(value.as_deref(), Some("Booklet"), "the rare type is not shown as the reference's");
     Ok(())
 }

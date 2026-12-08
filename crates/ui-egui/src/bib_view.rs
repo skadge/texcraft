@@ -598,6 +598,28 @@ fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row], a
     });
 }
 
+/// The types most references have, most used first: the type picker lists those its dialect has
+/// before the others (#104).
+const COMMON_TYPES: [&str; 10] =
+    ["article", "inproceedings", "book", "incollection", "phdthesis", "mastersthesis", "techreport", "misc", "online", "unpublished"];
+
+/// An entry of the type picker: a type and its name as shown.
+type TypeChoice = (&'static str, String);
+
+/// The type picker's entries: the dialect's common types, then its other types by name. A name two types share (In Proceedings: `inproceedings` and
+/// `conference`) says which type it is.
+fn type_choices(dialect: texcraft_latex::bib::types::Dialect) -> (Vec<TypeChoice>, Vec<TypeChoice>) {
+    let all = texcraft_latex::bib::types::entry_types(dialect);
+    let shown = |name: &str| {
+        let words = kind_name(name);
+        if all.iter().filter(|t| kind_name(t.name) == words).count() > 1 { format!("{words} ({name})") } else { words }
+    };
+    let common = COMMON_TYPES.iter().filter(|c| all.iter().any(|t| t.name == **c)).map(|c| (*c, shown(c))).collect();
+    let mut others: Vec<TypeChoice> = all.iter().filter(|t| !COMMON_TYPES.contains(&t.name)).map(|t| (t.name, shown(t.name))).collect();
+    others.sort_by_key(|(_, words)| words.to_lowercase());
+    (common, others)
+}
+
 /// The types New Reference offers; the form's type picker has them all.
 fn new_types(biblatex: bool) -> &'static [&'static str] {
     if biblatex {
@@ -1049,9 +1071,17 @@ fn form(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, (narrow, wide, biblat
                 .width(ui.available_width())
                 .selected_text(kind_name(&row.kind))
                 .show_ui(ui, |ui| {
-                    for ty in texcraft_latex::bib::types::entry_types(dialect) {
-                        if ui.selectable_label(ty.name == row.kind, kind_name(ty.name)).clicked() {
-                            chosen = Some(ty.name.to_owned());
+                    // The common types, then the others (#104); the separator is not an entry, so
+                    // the keyboard and a screen reader pass over it.
+                    let (common, others) = type_choices(dialect);
+                    for (i, group) in [common, others].iter().enumerate() {
+                        if i > 0 {
+                            ui.separator();
+                        }
+                        for (ty, shown) in group {
+                            if ui.selectable_label(ty.eq_ignore_ascii_case(&row.kind), shown).clicked() {
+                                chosen = Some((*ty).to_owned());
+                            }
                         }
                     }
                 });
