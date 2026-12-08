@@ -5,6 +5,53 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.35.1 (2026-12-08)
+
+The Tabular view of `.bib` files reworked from the first feedback (GitHub #100, #101, #102–#104).
+
+### Bibliographies
+
+- **The Source view colours a `.bib` file as BibTeX** (#100): entry types, keys, field names,
+  values and the text between entries each in their colour, and the LaTeX in a value
+  (`{\sc Jigsaw}`, `{\"o}`) coloured as LaTeX. A half-typed entry keeps its colours, and an
+  unclosed brace colours no further than the next entry.
+- **The Tabular view's form is below the table** (#102), at the pane's full width, with a divider
+  between them. The selected row stays in view when the table gets shorter. The buttons for the
+  whole reference (Show in Source, Copy Citation, Duplicate, Delete Reference) are at the top of
+  the form.
+- **The form reads more easily** (#103):
+  - Its text boxes stand out from its background.
+  - The Type and Add a Field pickers look like buttons.
+  - In a wide pane, the labels form a column beside their boxes.
+  - The fields the type needs are under "Needed fields", the others under "Other fields". A needed
+    field that is missing says so in its empty box.
+- **The type picker lists the common types first** (#104): Article, In Proceedings, Book, In
+  Collection, PhD Thesis, Master's Thesis, Report, Misc, Online (biblatex) and Unpublished, then the
+  others by name. Two types with the same name say which is which.
+
+### Problems in the text
+
+- **A click on a problem's marker in the gutter opens its line's problems** (#101). The popup is
+  the one Quick Fix opens, listing every problem on the line, errors first, then warnings, then
+  hints, each with its fixes. Each marker is a button for the keyboard and screen readers.
+- **A right-click on a problem** no longer opens its popup over the context menu.
+- **retex 2.10.2:** the hint that hyperref is loaded too early underlines the package's whole name,
+  and has a quick fix that moves `\usepackage{hyperref}` after the packages that must come first.
+
+### Also
+
+- **Signing in to GitHub with a token** asks for one classic token with the `repo` scope, made once
+  for every project, and says how to make it.
+- **Help › Report a Problem…** opens a new issue with the version and system filled in.
+- **Updates** read GitLab's list of releases, ready for the beta channel. A release copy is only
+  ever offered releases.
+
+### Known limits
+
+- The Tabular form's background and its text boxes differ only slightly in the light theme.
+- In a narrow pane, the Tabular view's summary ("12 references · 4 cited") can overlap the search
+  box.
+
 ## 0.35.0 (2026-12-07)
 
 A first look at bibliographies: a `.bib` file can be read and edited as a table (GitHub #98).

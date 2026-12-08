@@ -1,1 +1,0 @@
-- retex 2.10.2 (#101, retex #79 and #80). The hint "hyperref is loaded before N other packages" now underlines the package's whole name instead of its last letter, as does "cleveref is loaded before hyperref". It also has a quick fix, which moves `\usepackage{hyperref}` after the packages that should come first. The fix shows in the Quick Fix popup.
