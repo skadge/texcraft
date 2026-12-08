@@ -1,7 +1,8 @@
 //! The Tabular view of a `.bib` file (docs/design/bibliography-view.md, #98): its references as a
 //! table (Key, Authors, Title, Year, Type, Cited), sorted by a column's header and filtered by the
-//! search, and the selected one's details beside it, with where the project cites it. The keys the
-//! project cites that no `.bib` file has end the table.
+//! search, and the selected one's details below it, with where the project cites it (a divider
+//! between them sets their heights). The keys the project cites that no `.bib` file has end the
+//! table.
 //!
 //! The details are a form: the type, the key (renamed with its citations) and the fields, each as
 //! written, a change written when its box loses the keyboard; New Reference, Duplicate, Delete and
@@ -17,9 +18,15 @@ use texcraft_engine::project::ProjectPath;
 use crate::theme::Tokens;
 use crate::{App, widgets};
 
-/// Below this width the details take the table's place.
-const SIDE_BY_SIDE: f32 = 760.0;
-const DETAILS_WIDTH: f32 = 320.0;
+/// The least height the table keeps above the form: its header and three rows.
+fn min_table(t: &Tokens) -> f32 {
+    4.0 * (t.row_height + t.unit)
+}
+
+/// The least height the form keeps below the table.
+fn min_form(t: &Tokens) -> f32 {
+    45.0 * t.unit
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Column {
@@ -69,8 +76,11 @@ pub(crate) struct State {
     selected: Option<(String, u64)>,
     /// The row to give the keyboard next frame.
     focus: Option<(String, u64)>,
-    /// When narrow: the details shown instead of the table.
+    /// When too short for both: the details shown instead of the table.
     details: bool,
+    /// The table's height and selection last drawn: when either changes, the selected row is
+    /// scrolled into view.
+    table_seen: Option<(f32, Option<(String, u64)>)>,
     /// `bib.entries` for (file, revision, query).
     cache: Option<(ProjectPath, u64, String, Value)>,
     /// What is typed in the box that has the keyboard, until it is written.
@@ -308,30 +318,38 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, path: &ProjectPath) {
     }
     search_row(app, ui, &t, &v, &list, &mut act);
     widgets::hairline(ui, &t);
-    let wide = ui.available_width() >= SIDE_BY_SIDE;
+    // The table above the form (#102), a divider between them, when the pane has the height for
+    // both; else one at a time, the form with Back.
+    let height = ui.available_height();
+    let stacked = height >= min_table(&t) + min_form(&t);
     let selected = app.bib.selected.clone().and_then(|(k, l)| list.iter().position(|r| r.key == k && r.line == l));
-    if !wide
+    if !stacked
         && app.bib.details
         && let Some(i) = selected
     {
         details(app, ui, &t, path, &list[i], true, &mut act);
-    } else if wide {
-        let height = ui.available_height();
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let table_width = ui.available_width() - DETAILS_WIDTH;
-            ui.allocate_ui_with_layout(vec2(table_width, height), Layout::top_down(Align::Min), |ui| {
-                table(app, ui, &t, &list, &missing, table_width, &mut act);
+    } else if stacked {
+        // egui keeps the divider's place, as it does the other panes' (and across sessions).
+        egui::Panel::top("bib-table")
+            .resizable(true)
+            .default_size(height * 0.45)
+            .min_size(min_table(&t))
+            .max_size(height - min_form(&t))
+            .frame(egui::Frame::new())
+            .show(ui, |ui| {
+                let width = ui.available_width();
+                table(app, ui, &t, &list, &missing, width, &mut act);
             });
-            let (line, _) = ui.allocate_exact_size(vec2(1.0, height), Sense::hover());
-            ui.painter().rect_filled(line, 0.0, t.separator);
-            ui.allocate_ui_with_layout(vec2(DETAILS_WIDTH - 1.0, height), Layout::top_down(Align::Min), |ui| match selected {
+        widgets::name_splitter(ui, "bib-table", tl!("Resize the references and the details"));
+        egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
+            widgets::hairline(ui, &t);
+            match selected {
                 Some(i) => details(app, ui, &t, path, &list[i], false, &mut act),
                 None => {
                     ui.add_space(4.0 * t.unit);
                     widgets::panel_empty(ui, &t, tl!("No reference selected"), Some(tl!("Choose a reference to see its details.")));
                 }
-            });
+            }
         });
     } else {
         let width = ui.available_width();
@@ -580,6 +598,28 @@ fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row], a
     });
 }
 
+/// The types most references have, most used first: the type picker lists those its dialect has
+/// before the others (#104).
+const COMMON_TYPES: [&str; 10] =
+    ["article", "inproceedings", "book", "incollection", "phdthesis", "mastersthesis", "techreport", "misc", "online", "unpublished"];
+
+/// An entry of the type picker: a type and its name as shown.
+type TypeChoice = (&'static str, String);
+
+/// The type picker's entries: the dialect's common types, then its other types by name. A name two types share (In Proceedings: `inproceedings` and
+/// `conference`) says which type it is.
+fn type_choices(dialect: texcraft_latex::bib::types::Dialect) -> (Vec<TypeChoice>, Vec<TypeChoice>) {
+    let all = texcraft_latex::bib::types::entry_types(dialect);
+    let shown = |name: &str| {
+        let words = kind_name(name);
+        if all.iter().filter(|t| kind_name(t.name) == words).count() > 1 { format!("{words} ({name})") } else { words }
+    };
+    let common = COMMON_TYPES.iter().filter(|c| all.iter().any(|t| t.name == **c)).map(|c| (*c, shown(c))).collect();
+    let mut others: Vec<TypeChoice> = all.iter().filter(|t| !COMMON_TYPES.contains(&t.name)).map(|t| (t.name, shown(t.name))).collect();
+    others.sort_by_key(|(_, words)| words.to_lowercase());
+    (common, others)
+}
+
 /// The types New Reference offers; the form's type picker has them all.
 fn new_types(biblatex: bool) -> &'static [&'static str] {
     if biblatex {
@@ -675,6 +715,11 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
         return;
     }
     let focus = app.bib.focus.take();
+    // A new selection, or a table made shorter or taller (the divider moved): the selected row is
+    // brought into view, so the form never hides it.
+    let seen = (ui.available_height(), app.bib.selected.clone());
+    let reveal = app.bib.table_seen.as_ref().is_none_or(|(h, s)| (h - seen.0).abs() > 0.5 || *s != seen.1);
+    app.bib.table_seen = Some(seen);
     let row_height = t.row_height + t.unit;
     egui::ScrollArea::vertical().id_salt("bib-table").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -691,6 +736,8 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Row, true, selected, &name));
             if focus.as_ref().is_some_and(|(k, l)| *k == row.key && *l == row.line) {
                 r.request_focus();
+                r.scroll_to_me(None);
+            } else if selected && reveal {
                 r.scroll_to_me(None);
             }
             let fill = if selected {
@@ -792,7 +839,7 @@ fn edit_box(
     ui: &mut Ui,
     t: &Tokens,
     row: &Row,
-    (target, current, label): (Target, &str, egui::Id),
+    (target, current, label, hint): (Target, &str, egui::Id, Option<&str>),
     act: &mut Vec<Act>,
 ) -> egui::Response {
     let id = box_id(&row.key, row.line, &target);
@@ -811,6 +858,10 @@ fn edit_box(
         egui::TextEdit::multiline(&mut text).desired_rows(lines)
     } else {
         egui::TextEdit::singleline(&mut text)
+    };
+    let edit = match hint {
+        Some(hint) => edit.hint_text(hint),
+        None => edit,
     };
     let r = ui.add(edit.id(id).font(font).desired_width(f32::INFINITY).interactive(row.editable)).labelled_by(label);
     if app.bib.focus_box == Some(id) {
@@ -862,150 +913,282 @@ fn shown_fields(row: &Row) -> Vec<(String, bool)> {
     out
 }
 
+/// From this width the form's labels make a column beside their boxes; narrower, each is above
+/// its box.
+fn wide_form(t: &Tokens) -> f32 {
+    120.0 * t.unit
+}
+
+/// The widest the form gets.
+fn max_form(t: &Tokens) -> f32 {
+    200.0 * t.unit
+}
+
+/// The width of the form's column of labels.
+fn label_column(t: &Tokens) -> f32 {
+    32.0 * t.unit
+}
+
+/// The label of a row of the form: its text, its colour, and its accessible name when that says
+/// more than the text (which it starts with).
+struct FieldLabel<'a> {
+    text: &'a str,
+    color: egui::Color32,
+    name: Option<&'a str>,
+}
+
+impl FieldLabel<'_> {
+    fn show(&self, ui: &mut Ui) -> egui::Id {
+        let r = ui.add(egui::Label::new(RichText::new(self.text).color(self.color)).wrap());
+        if let Some(name) = self.name {
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+        }
+        r.id
+    }
+}
+
+/// One row of the form: its label beside its control when `wide` (a column of labels), above it
+/// when not. With `remove`, a button so named after the control (or at the label's end), which
+/// returns whether it was clicked. `control` gets the label's id, to be named by it.
+fn form_row(ui: &mut Ui, t: &Tokens, wide: bool, label: &FieldLabel<'_>, remove: Option<&str>, control: impl FnOnce(&mut Ui, egui::Id)) -> bool {
+    // The side of `widgets::icon_button`, kept free when there is no button so the controls line up.
+    let side = t.toolbar_height - 2.0 * t.unit;
+    let mut removed = false;
+    if wide {
+        ui.horizontal_top(|ui| {
+            let column = label_column(t);
+            // The label on the line of the control's first line of text.
+            let pad = ((ui.spacing().interact_size.y - ui.text_style_height(&egui::TextStyle::Body)) / 2.0).max(0.0);
+            let id = ui
+                .allocate_ui_with_layout(vec2(column, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(column);
+                    ui.add_space(pad);
+                    label.show(ui)
+                })
+                .inner;
+            let width = (ui.available_width() - side - ui.spacing().item_spacing.x).max(0.0);
+            ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(width);
+                control(ui, id);
+            });
+            if let Some(tip) = remove {
+                removed = widgets::icon_button_tip(ui, t, "x", (tip, tip), true).clicked();
+            }
+        });
+    } else {
+        let id = ui
+            .horizontal(|ui| {
+                let id = label.show(ui);
+                if let Some(tip) = remove {
+                    widgets::right_aligned(ui, &format!("bib-remove-{}", label.text), |ui| {
+                        removed = widgets::icon_button_tip(ui, t, "x", (tip, tip), true).clicked();
+                    });
+                }
+                id
+            })
+            .inner;
+        control(ui, id);
+    }
+    removed
+}
+
+/// A heading of the form's sections, said as one.
+fn heading(ui: &mut Ui, t: &Tokens, title: &str) {
+    ui.add_space(3.0 * t.unit);
+    let r = widgets::section_title(ui, t, title);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, title));
+    ui.add_space(t.unit);
+}
+
+/// A picker drawn as a button with its arrow (the frame's fill), unlike a box to type in, which
+/// is the surface's (#103).
+fn picker_look(ui: &mut Ui, t: &Tokens) {
+    let w = &mut ui.visuals_mut().widgets;
+    w.inactive.weak_bg_fill = t.frame;
+    w.hovered.weak_bg_fill = crate::theme::blend(t.frame, t.hover);
+    w.active.weak_bg_fill = crate::theme::blend(t.frame, t.pressed);
+    w.open.weak_bg_fill = w.active.weak_bg_fill;
+}
+
 fn details(app: &mut App, ui: &mut Ui, t: &Tokens, path: &ProjectPath, row: &Row, narrow: bool, act: &mut Vec<Act>) {
     let biblatex = app.bib.cache.as_ref().is_some_and(|(_, _, _, v)| v["dialect"] == "biblatex");
-    egui::ScrollArea::vertical().id_salt("bib-details").auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::new().inner_margin(egui::Margin::same((3.0 * t.unit) as i8)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            if narrow && widgets::framed_button(ui, t, Some("arrow-left"), tl!("Back"), tl!("Back to the references"), true).clicked() {
-                act.push(Act::Back);
-            }
-            let title =
-                row.field("title").map(|f| texcraft_latex::bib::readable(&f.value)).filter(|s| !s.is_empty()).unwrap_or_else(|| row.key.clone());
-            ui.add(egui::Label::new(RichText::new(title).font(t.title())).wrap());
-            if !row.editable {
-                ui.label(
-                    RichText::new(tl!("This reference cannot be read to its end, so it is not edited here: correct it in Source."))
-                        .font(t.small())
-                        .color(t.warning),
-                );
-            }
-            ui.add_space(t.unit);
-            // The type.
-            let label = ui.label(RichText::new(tl!("Type")).color(t.text_muted));
-            let mut chosen = None;
-            let dialect = if biblatex { texcraft_latex::bib::types::Dialect::Biblatex } else { texcraft_latex::bib::types::Dialect::Bibtex };
-            let combo = craft_ui::ComboBox::from_id_salt(("bib-type", &row.key, row.line))
-                .width(ui.available_width())
-                .selected_text(kind_name(&row.kind))
-                .show_ui(ui, |ui| {
-                    for ty in texcraft_latex::bib::types::entry_types(dialect) {
-                        if ui.selectable_label(ty.name == row.kind, kind_name(ty.name)).clicked() {
-                            chosen = Some(ty.name.to_owned());
-                        }
-                    }
-                });
-            let _ = combo.response.labelled_by(label.id);
-            if let Some(ty) = chosen.filter(|ty| *ty != row.kind && row.editable) {
-                act.push(Act::SetType(row.key.clone(), row.line, ty));
-            }
-            ui.add_space(t.unit);
-            // The key.
-            let label = ui.label(RichText::new(tl!("Key")).color(t.text_muted));
-            edit_box(app, ui, t, row, (Target::Key, &row.key.clone(), label.id), act);
-            ui.label(RichText::new(tl!("A new key changes the citations of the old one too.")).font(t.small()).color(t.text_muted));
-            // The fields.
-            for (name, needed) in shown_fields(row) {
-                ui.add_space(t.unit);
-                let field = row.field(&name);
-                let lower = name.to_lowercase();
-                let names = matches!(lower.as_str(), "author" | "editor");
-                let label = ui
-                    .horizontal(|ui| {
-                        let shown = if needed { tl!("{field} (needed)").replace("{field}", &name) } else { name.clone() };
-                        let label = ui.label(RichText::new(shown).color(if needed && field.is_none() { t.warning } else { t.text_muted }));
-                        if field.is_some() && row.editable {
-                            widgets::right_aligned(ui, &format!("bib-remove-{lower}"), |ui| {
-                                let tip = tl!("Remove the field {field}").replace("{field}", &name);
-                                if widgets::icon_button_tip(ui, t, "x", (&tip, &tip), true).clicked() {
-                                    act.push(Act::RemoveField(row.key.clone(), row.line, name.clone()));
-                                }
-                            });
-                        }
-                        label
-                    })
-                    .inner;
-                let written = field.map(|f| f.value.clone()).unwrap_or_default();
-                let (target, current) = if names {
-                    (Target::Names(lower.clone()), texcraft_latex::bib::split_names(&written).join("\n"))
-                } else {
-                    (Target::Field(lower.clone()), written.clone())
-                };
-                let r = edit_box(app, ui, t, row, (target, &current, label.id), act);
-                if needed && field.is_none() {
-                    let _ = r.on_hover_text(tl!("Its type needs this field."));
-                }
-                // How it reads, when that differs from how it is written.
-                if let Some(f) = field {
-                    let reads = texcraft_latex::bib::readable(&f.read);
-                    let plain = written.split_whitespace().collect::<Vec<_>>().join(" ");
-                    if !names && !reads.is_empty() && reads != plain {
-                        ui.label(RichText::new(reads).font(t.small()).color(t.text_muted));
-                    }
-                }
-            }
-            if row.editable {
-                ui.add_space(2.0 * t.unit);
-                add_field(app, ui, t, row, act);
-            }
-            ui.add_space(2.0 * t.unit);
-            ui.horizontal_wrapped(|ui| {
-                if widgets::framed_button(ui, t, Some("code"), tl!("Show in Source"), tl!("Show in Source"), true).clicked() {
-                    act.push(Act::ToSource(row.line));
-                }
-                if widgets::framed_button(ui, t, Some("copy"), tl!("Copy Citation"), tl!("Copy Citation"), true).clicked() {
-                    act.push(Act::Copy(row.key.clone()));
-                }
-                if widgets::framed_button(ui, t, Some("copy-plus"), tl!("Duplicate"), tl!("Duplicate"), row.editable).clicked() {
-                    act.push(Act::Duplicate(row.key.clone(), row.line));
-                }
-                if widgets::framed_button(ui, t, Some("trash"), tl!("Delete Reference"), tl!("Delete Reference"), row.editable).clicked() {
-                    act.push(Act::Delete(row.key.clone(), row.line));
-                }
+    // On the frame's fill, the boxes to type in (the surface's) stand out from it (#103).
+    egui::Frame::new().fill(t.frame).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("bib-details").auto_shrink([false, false]).show(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::same((3.0 * t.unit) as i8)).show(ui, |ui| {
+                // Not wider than a line is read at ease, on a wide screen.
+                ui.set_width(ui.available_width().min(max_form(t)));
+                // The theme's spacing: the editor's pane lays its own parts out without any.
+                ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 1.5 * t.unit);
+                let wide = ui.available_width() >= wide_form(t);
+                form(app, ui, t, row, (narrow, wide, biblatex), act);
             });
-            ui.add_space(3.0 * t.unit);
-            ui.label(RichText::new(tl!("Cited in")).font(t.strong()));
-            if row.places.is_empty() {
-                ui.label(RichText::new(tl!("Nothing in the project cites it.")).color(t.text_muted));
-            }
-            for (file, line) in &row.places {
-                let shown = format!("{file}:{line}");
-                if ui.link(&shown).on_hover_text(tl!("Open there")).clicked() {
-                    act.push(Act::Open(file.clone(), *line));
-                }
-            }
         });
     });
     let _ = path;
 }
 
-/// Add a Field: the type's usual fields it lacks, or any name typed.
-fn add_field(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, act: &mut Vec<Act>) {
-    let label = ui.label(RichText::new(tl!("Add a Field")).color(t.text_muted));
+fn form(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, (narrow, wide, biblatex): (bool, bool, bool), act: &mut Vec<Act>) {
+    if narrow && widgets::framed_button(ui, t, Some("arrow-left"), tl!("Back"), tl!("Back to the references"), true).clicked() {
+        act.push(Act::Back);
+    }
+    let title = row.field("title").map(|f| texcraft_latex::bib::readable(&f.value)).filter(|s| !s.is_empty()).unwrap_or_else(|| row.key.clone());
+    ui.add(egui::Label::new(RichText::new(title).font(t.title())).wrap());
+    if !row.editable {
+        ui.label(
+            RichText::new(tl!("This reference cannot be read to its end, so it is not edited here: correct it in Source."))
+                .font(t.small())
+                .color(t.warning),
+        );
+    }
+    ui.add_space(t.unit);
+    // What is done with the reference as a whole: buttons of their own, before its fields.
+    ui.horizontal_wrapped(|ui| {
+        if widgets::framed_button(ui, t, Some("code"), tl!("Show in Source"), tl!("Show in Source"), true).clicked() {
+            act.push(Act::ToSource(row.line));
+        }
+        if widgets::framed_button(ui, t, Some("copy"), tl!("Copy Citation"), tl!("Copy Citation"), true).clicked() {
+            act.push(Act::Copy(row.key.clone()));
+        }
+        if widgets::framed_button(ui, t, Some("copy-plus"), tl!("Duplicate"), tl!("Duplicate"), row.editable).clicked() {
+            act.push(Act::Duplicate(row.key.clone(), row.line));
+        }
+        if widgets::framed_button(ui, t, Some("trash"), tl!("Delete Reference"), tl!("Delete Reference"), row.editable).clicked() {
+            act.push(Act::Delete(row.key.clone(), row.line));
+        }
+    });
+    ui.add_space(2.0 * t.unit);
+    widgets::hairline(ui, t);
+    ui.add_space(2.0 * t.unit);
+    let muted = |text: &'static str| FieldLabel { text, color: t.text_muted, name: None };
+    // The type.
+    let mut chosen = None;
+    form_row(ui, t, wide, &muted(tl!("Type")), None, |ui, label| {
+        let dialect = if biblatex { texcraft_latex::bib::types::Dialect::Biblatex } else { texcraft_latex::bib::types::Dialect::Bibtex };
+        ui.scope(|ui| {
+            picker_look(ui, t);
+            let combo = craft_ui::ComboBox::from_id_salt(("bib-type", &row.key, row.line))
+                .width(ui.available_width())
+                .selected_text(kind_name(&row.kind))
+                .show_ui(ui, |ui| {
+                    // The common types, then the others (#104); the separator is not an entry, so
+                    // the keyboard and a screen reader pass over it.
+                    let (common, others) = type_choices(dialect);
+                    for (i, group) in [common, others].iter().enumerate() {
+                        if i > 0 {
+                            ui.separator();
+                        }
+                        for (ty, shown) in group {
+                            if ui.selectable_label(ty.eq_ignore_ascii_case(&row.kind), shown).clicked() {
+                                chosen = Some((*ty).to_owned());
+                            }
+                        }
+                    }
+                });
+            let _ = combo.response.labelled_by(label);
+        });
+    });
+    if let Some(ty) = chosen.filter(|ty| *ty != row.kind && row.editable) {
+        act.push(Act::SetType(row.key.clone(), row.line, ty));
+    }
+    ui.add_space(t.unit);
+    // The key.
+    form_row(ui, t, wide, &muted(tl!("Key")), None, |ui, label| {
+        edit_box(app, ui, t, row, (Target::Key, &row.key.clone(), label, None), act);
+        ui.label(RichText::new(tl!("A new key changes the citations of the old one too.")).font(t.small()).color(t.text_muted));
+    });
+    // The fields: those its type needs under their heading, then the others.
+    let fields = shown_fields(row);
+    for (needed, title) in [(true, tl!("Needed fields")), (false, tl!("Other fields"))] {
+        let group: Vec<&String> = fields.iter().filter(|(_, n)| *n == needed).map(|(name, _)| name).collect();
+        if group.is_empty() && (needed || !row.editable) {
+            continue;
+        }
+        heading(ui, t, title);
+        for name in group {
+            field_row(app, ui, t, row, (name, needed, wide), act);
+            ui.add_space(t.unit);
+        }
+        if !needed && row.editable {
+            form_row(ui, t, wide, &muted(tl!("Add a Field")), None, |ui, label| add_field(app, ui, t, row, label, act));
+        }
+    }
+    heading(ui, t, tl!("Cited in"));
+    if row.places.is_empty() {
+        ui.label(RichText::new(tl!("Nothing in the project cites it.")).color(t.text_muted));
+    }
+    for (file, line) in &row.places {
+        let shown = format!("{file}:{line}");
+        if ui.link(&shown).on_hover_text(tl!("Open there")).clicked() {
+            act.push(Act::Open(file.clone(), *line));
+        }
+    }
+}
+
+/// A field's row of the form: its name, its box (authors and editors one per line), how it reads
+/// when that differs from how it is written, and a button that removes it.
+fn field_row(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, (name, needed, wide): (&str, bool, bool), act: &mut Vec<Act>) {
+    let field = row.field(name);
+    let lower = name.to_lowercase();
+    let names = matches!(lower.as_str(), "author" | "editor");
+    let missing = needed && field.is_none();
+    // Under its heading a needed field is said as one too, its name first.
+    let said = needed.then(|| tl!("{field} (needed)").replace("{field}", name));
+    let label = FieldLabel { text: name, color: if missing { t.warning } else { t.text_muted }, name: said.as_deref() };
+    let tip = tl!("Remove the field {field}").replace("{field}", name);
+    let remove = (field.is_some() && row.editable).then_some(tip.as_str());
+    let removed = form_row(ui, t, wide, &label, remove, |ui, label| {
+        let written = field.map(|f| f.value.clone()).unwrap_or_default();
+        let (target, current) = if names {
+            (Target::Names(lower.clone()), texcraft_latex::bib::split_names(&written).join("\n"))
+        } else {
+            (Target::Field(lower.clone()), written.clone())
+        };
+        // A needed field not there says so in its empty box, not by its colour alone.
+        let hint = missing.then_some(tl!("Its type needs this field."));
+        edit_box(app, ui, t, row, (target, &current, label, hint), act);
+        // How it reads, when that differs from how it is written.
+        if let Some(f) = field {
+            let reads = texcraft_latex::bib::readable(&f.read);
+            let plain = written.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !names && !reads.is_empty() && reads != plain {
+                ui.label(RichText::new(reads).font(t.small()).color(t.text_muted));
+            }
+        }
+    });
+    if removed {
+        act.push(Act::RemoveField(row.key.clone(), row.line, name.to_owned()));
+    }
+}
+
+/// Add a Field: the type's usual fields it lacks, or any name typed; named by `label`.
+fn add_field(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, label: egui::Id, act: &mut Vec<Act>) {
     let usual: Vec<&String> = row.optional.iter().filter(|f| row.field(f).is_none()).collect();
     if !usual.is_empty() {
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt(("bib-add-field", &row.key, row.line))
-            .width(ui.available_width())
-            .selected_text(tl!("Usual fields"))
-            .show_ui(ui, |ui| {
-                for f in &usual {
-                    if ui.selectable_label(false, f.as_str()).clicked() {
-                        chosen = Some((*f).clone());
+        ui.scope(|ui| {
+            picker_look(ui, t);
+            let combo = craft_ui::ComboBox::from_id_salt(("bib-add-field", &row.key, row.line))
+                .width(ui.available_width())
+                .selected_text(tl!("Usual fields"))
+                .show_ui(ui, |ui| {
+                    for f in &usual {
+                        if ui.selectable_label(false, f.as_str()).clicked() {
+                            chosen = Some((*f).clone());
+                        }
                     }
-                }
-            });
-        let _ = combo.response.labelled_by(label.id);
+                });
+            let _ = combo.response.labelled_by(label);
+        });
         if let Some(f) = chosen {
             act.push(Act::AddField(row.key.clone(), row.line, f));
         }
-        ui.add_space(t.unit);
     }
     ui.horizontal(|ui| {
         let button = widgets::framed_button_width(t, ui.fonts_mut(|f| f.layout_no_wrap(tl!("Add").to_owned(), t.body(), t.text)).size().x, true);
         let width = (ui.available_width() - button - ui.spacing().item_spacing.x).max(80.0);
         let field = egui::TextEdit::singleline(&mut app.bib.new_field).hint_text(tl!("Other field")).desired_width(width);
-        let r = ui.add(field).labelled_by(label.id);
+        let r = ui.add(field).labelled_by(label);
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let name = app.bib.new_field.trim().to_owned();
         if (widgets::framed_button(ui, t, Some("plus"), tl!("Add"), tl!("Add the field"), !name.is_empty()).clicked() || enter) && !name.is_empty() {

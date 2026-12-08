@@ -616,9 +616,9 @@ pub fn panel_empty(ui: &mut Ui, t: &Tokens, title: &str, detail: Option<&str>) {
 }
 
 /// A small uppercase heading for a panel section, with room on its right for actions.
-pub fn section_title(ui: &mut Ui, t: &Tokens, title: &str) {
+pub fn section_title(ui: &mut Ui, t: &Tokens, title: &str) -> Response {
     let font = egui::FontId::new(t.small_size - 0.5, crate::fonts::semibold());
-    ui.label(egui::RichText::new(title.to_uppercase()).font(font).color(t.text_muted).extra_letter_spacing(0.6));
+    ui.label(egui::RichText::new(title.to_uppercase()).font(font).color(t.text_muted).extra_letter_spacing(0.6))
 }
 
 /// One row of a tree or list: indent, an optional disclosure chevron, an icon, the label, and an
