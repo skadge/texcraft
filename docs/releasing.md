@@ -47,8 +47,9 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
   known not to work, and `<release version="X.Y.Z-beta.N" type="development" date="...">` in the
   metainfo. `release-notes.sh` checks them as for a release. Tagging and pushing are the operator's
   decision.
-- **What CI does:** the same jobs as for a release (`check`, the packages, `publish`, the GitLab
-  release, the GitHub pre-release, `mirror`). `pages` runs by itself and puts the beta's browser
+- **What CI does:** the same jobs as for a release (`check`, the AppImage and the browser build,
+  `publish`, the GitLab release, the GitHub pre-release, `mirror`), except the Flatpak, which
+  betas skip to save the runner its long build. `pages` runs by itself and puts the beta's browser
   build at `/beta/` (https://severin-lemaignan.gitlab.io/texcraft/beta/, served at
   https://texcraft-893d51.gitlab.io/beta/). `/edit/` keeps the latest release's build, taken from
   the package registry (`packaging/ci/pages.sh`). A release's deploy keeps the latest beta at
@@ -60,8 +61,7 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
   own IndexedDB database (`texcraft-beta`), its own keys in local and session storage (prefixed
   `texcraft-beta:`), and its own engine cache (`beta-texcraft-engine-…`). Testers sign in once more
   in the beta, and their browser projects there are separate from the release's.
-- **Not kept apart on the desktop:** the beta AppImage and Flatpak use the release's settings and
-  data, and the Flatpak bundle has the same app id, so installing it replaces the release.
+- **Not kept apart on the desktop:** the beta AppImage uses the release's settings and data.
 - **Signing in to GitLab from `/beta/`** needs `https://texcraft-893d51.gitlab.io/beta/` among the
   redirect URIs of TeXCraft's application on gitlab.com (`texcraft_forge::oauth::GITLAB_CLIENT_ID`).
   The operator adds it once.
