@@ -20,6 +20,7 @@ mod language;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+mod search_folders;
 pub mod snippets;
 pub mod spelling;
 pub mod update;
@@ -59,6 +60,7 @@ pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
+pub use texcraft_compile::search;
 pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
     Diagnostic, Draft, Engine, Export, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, Status,
@@ -283,6 +285,8 @@ pub struct Session {
     spelling: spelling::State,
     /// The build messages hidden by kind for this project.
     hidden: hidden::State,
+    /// The project's search folders in its builds (`build.search_folders`).
+    search: search_folders::State,
     grammar: grammar::State,
     /// Where each kind of build output was last saved (`build.save_output`).
     saved_outputs: std::collections::BTreeMap<&'static str, PathBuf>,
@@ -379,6 +383,7 @@ impl Session {
             ai: ai::State::default(),
             spelling: spelling::State::default(),
             hidden: hidden::State::default(),
+            search: search_folders::State::default(),
             grammar: grammar::State::default(),
             saved_outputs: std::collections::BTreeMap::new(),
             update: cmd::update::State::default(),
@@ -724,6 +729,19 @@ impl Session {
             Builder::Inline(..) => None,
             #[cfg(target_arch = "wasm32")]
             Builder::Web(w) => w.draft(),
+        }
+    }
+
+    /// Whether builds search the project's search folders: the browser's do (retex takes a search
+    /// path per run there); the desktop's not yet (retex's embedding API takes none).
+    pub fn builds_search_folders(&self) -> bool {
+        match &self.builder {
+            #[cfg(not(target_arch = "wasm32"))]
+            Builder::Thread(w) => w.searches_folders(),
+            #[cfg(target_arch = "wasm32")]
+            Builder::Inline(b, _) => b.searches_folders(),
+            #[cfg(target_arch = "wasm32")]
+            Builder::Web(_) => true,
         }
     }
 
@@ -1217,7 +1235,8 @@ impl Session {
         self.language().lint(path).to_vec()
     }
 
-    fn accept(&mut self, outcome: Outcome) -> &Outcome {
+    fn accept(&mut self, mut outcome: Outcome) -> &Outcome {
+        self.search_folder_messages(&mut outcome);
         let main = self.project.main().cloned();
         // The language server learns the document's commands, environments, labels and
         // citations from the build.

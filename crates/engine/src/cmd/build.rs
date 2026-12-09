@@ -580,6 +580,7 @@ fn result(s: &mut Session, _: &Value) -> Result<Value> {
         "engine": engine_of(s),
         "accessibility": o.accessibility().collect::<Vec<_>>(),
         "missingPackages": missing_of(s, o),
+        "searchFolderFixes": s.search_folder_offers(),
         "print": o.preflight.as_ref().map(|p| json!({
             "standard": p.standard.name(),
             "pdfxBytes": p.pdfx.as_ref().map(|x| x.len()),

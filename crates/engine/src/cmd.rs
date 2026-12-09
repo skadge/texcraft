@@ -34,6 +34,7 @@ mod pdf;
 mod project;
 mod review;
 mod search;
+mod search_folders;
 mod slides;
 mod snippet;
 mod template;
@@ -98,6 +99,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(snippet::specs());
         v.extend(bib::specs());
         v.extend(build::specs());
+        v.extend(search_folders::specs());
         v.extend(template::specs());
         v.extend(language::specs());
         v.extend(grammar::specs());

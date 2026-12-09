@@ -40,6 +40,7 @@ mod preflight;
 mod rename;
 mod review;
 mod search;
+mod search_folders;
 mod slides;
 mod snippets;
 mod spelling;
