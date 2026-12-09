@@ -464,11 +464,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     texcraft_latex::view::within(declared, || show_file(app, ui, path));
 }
 
-fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
-    // An editor left open on another file: its edit goes in now.
-    if app.editor.formatted.in_place.as_ref().is_some_and(|ip| &ip.path != path) {
-        in_place::close(app);
-    }
+/// The view's parse of `path` (its blocks, slides and page), made again when the text changed.
+fn refresh(app: &mut App, path: &ProjectPath) {
     // The view is made from the editor's buffer, which it edits: its text is the file's.
     let version = app.editor.source.doc.buffer.version();
     let numbered = app.session.numbered();
@@ -489,6 +486,36 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         let page = texcraft_latex::slides::page(main.unwrap_or(&text)).or_else(|| texcraft_latex::slides::page(&text)).unwrap_or_default();
         app.editor.formatted.cache = Some(Cache { path: path.clone(), revision: version, text, blocks, summary, declared, units, page });
     }
+}
+
+/// The slide overview drawn from the source view (#114): when it is on and the file shown has
+/// slides, in place of the source; `false`, with nothing drawn, otherwise.
+pub(crate) fn show_overview(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) -> bool {
+    if !app.editor.formatted.overview {
+        return false;
+    }
+    let declared = Arc::clone(&app.session.numbered().declared);
+    texcraft_latex::view::within(declared, || {
+        refresh(app, path);
+        let Some(cache) = app.editor.formatted.cache.as_ref().filter(|c| &c.path == path) else { return false };
+        let (text, blocks, units, page) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), Arc::clone(&cache.units), cache.page);
+        if !overview::shows(app, &units) {
+            return false;
+        }
+        slide::follow_caret(app, path, &text, &units);
+        overview::show(app, ui, path, (&text, &blocks), (&units, page));
+        true
+    })
+}
+
+fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
+    // An editor left open on another file: its edit goes in now.
+    if app.editor.formatted.in_place.as_ref().is_some_and(|ip| &ip.path != path) {
+        in_place::close(app);
+    }
+    refresh(app, path);
+    let version = app.editor.source.doc.buffer.version();
+    let numbered = app.session.numbered();
     let Some(cache) = app.editor.formatted.cache.as_ref() else { return };
     let (text, blocks, summary) = (Arc::clone(&cache.text), Arc::clone(&cache.blocks), cache.summary.clone());
     let (units, page) = (Arc::clone(&cache.units), cache.page);
