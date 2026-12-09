@@ -137,7 +137,7 @@ fn add_schema() -> Value {
     json!({"type": "object", "properties": {
         "kind": {"enum": ["gitlab", "github", "server", "overleaf", "git"], "description": "gitlab.com, github.com, a server added with forge.add_server (give its host), Overleaf's git server, or another git server over HTTPS (give its host)."},
         "host": {"type": "string", "description": "The server's host (git.example.org): for server and git."},
-        "token": {"type": "string", "description": "A personal access token (GitLab, GitHub, a server) or a git token (Overleaf, another git server). A forge's is checked first (who it is for); then it is kept in the system's keychain (the browser: its storage for this site, or this tab's when accounts.remember_in_browser is off). Never in a result, a log or the preferences."},
+        "token": {"type": "string", "description": "A personal access token (GitLab, GitHub, a server) or a git token (Overleaf, another git server). A forge's is checked first (who it is for); a git server's (Overleaf's too) is kept unchecked, since only a repository can check it: git.check_address with a project's url and the token does. Then it is kept in the system's keychain (the browser: its storage for this site, or this tab's when accounts.remember_in_browser is off). Never in a result, a log or the preferences."},
         "background": {"type": "boolean", "description": "Return at once; the outcome comes as the forge operation's (add_token). The browser always works so."}
     }, "required": ["kind", "token"], "additionalProperties": false})
 }
