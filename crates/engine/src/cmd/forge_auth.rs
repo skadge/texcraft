@@ -6,7 +6,7 @@
 //!   the code that comes back is exchanged in the background. In the browser it gives the page to
 //!   go to (the whole page goes, and comes back): the state and the verifier wait in the store
 //!   meanwhile, and the shell hands the code back with `forge.sign_in_return`. It asks once for
-//!   what opening and committing need (`api read_user`).
+//!   what opening, committing and sharing live need (`api read_user`).
 //! - **GitHub** (github.com, the desktop only): the device flow. The code to enter on GitHub's page
 //!   comes from [`Session::forge_signing_in`]; GitHub is asked in the background until it is
 //!   entered.

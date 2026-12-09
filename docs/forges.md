@@ -228,7 +228,7 @@ What it does:
     state (used once) and exchanges the code at `/oauth/token` (gitlab.com answers web pages there).
     Projects in the library are kept in IndexedDB already; a project with unsaved changes makes the
     browser ask before the page leaves.
-  - **Scopes**: signing in asks once for `api read_user`: TeXCraft opens and commits,
+  - **Scopes**: signing in asks once for `api read_user`: TeXCraft opens, commits and shares live,
     so a sign-in to read only meant a second authorization at the first commit (issue #106).
     A sign-in an earlier version made to read only (`read_api`) is kept and still opens; a commit
     with it is refused before anything is sent (`forge.status`'s problem `NeedsWrite`), and the

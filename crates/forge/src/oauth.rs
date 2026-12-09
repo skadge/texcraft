@@ -4,8 +4,8 @@
 //!   application (no client secret): the user is sent to [`authorize_url`], GitLab sends them back
 //!   to the redirect URI with a code, and [`exchange`] trades it for an access token and a refresh
 //!   token. The access token lasts two hours; [`fresh`] renews it with the refresh token when it
-//!   has expired. Signing in asks once for [`GITLAB_SCOPES`] (`api read_user`): TeXCraft opens
-//!   and commits, so reading only would mean a second authorization at the first
+//!   has expired. Signing in asks once for [`GITLAB_SCOPES`] (`api read_user`): TeXCraft opens,
+//!   commits and shares live, so reading only would mean a second authorization at the first
 //!   commit. A grant from a build that asked to read only (`read_api`) cannot commit
 //!   ([`Grant::can_commit`]); signing in again replaces it. [`revoke`] ends the grant.
 //! - **GitHub**: the device flow (RFC 8628), desktop only: [`device_code`] gives a code the user
