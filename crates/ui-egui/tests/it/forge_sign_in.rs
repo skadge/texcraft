@@ -192,6 +192,8 @@ fn in_the_browser_the_share_dialog_comes_back_from_gitlab_with_what_was_typed() 
         _ => None,
     });
     let mut h = page(s, &local, &tab, &script);
+    // Sharing waits for a name (#107).
+    ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
     ui_cmd::run(h.state_mut(), "project.share");
     h.run();
     h.get_by_label("Save to GitLab and Share the Project").click();
