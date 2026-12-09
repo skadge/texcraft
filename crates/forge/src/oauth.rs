@@ -4,9 +4,10 @@
 //!   application (no client secret): the user is sent to [`authorize_url`], GitLab sends them back
 //!   to the redirect URI with a code, and [`exchange`] trades it for an access token and a refresh
 //!   token. The access token lasts two hours; [`fresh`] renews it with the refresh token when it
-//!   has expired. Signing in asks for [`GITLAB_READ`] (`read_api read_user`); the first commit asks
-//!   again for [`GITLAB_WRITE`] (`api`), which is broad, so it is asked for only when needed.
-//!   [`revoke`] ends the grant.
+//!   has expired. Signing in asks once for [`GITLAB_SCOPES`] (`api read_user`): TeXCraft opens
+//!   and commits, so reading only would mean a second authorization at the first
+//!   commit. A grant from a build that asked to read only (`read_api`) cannot commit
+//!   ([`Grant::can_commit`]); signing in again replaces it. [`revoke`] ends the grant.
 //! - **GitHub**: the device flow (RFC 8628), desktop only: [`device_code`] gives a code the user
 //!   enters on github.com, and [`device_flow`] polls until they have. GitHub's token endpoint does
 //!   not answer web pages (no CORS), so the browser keeps the personal access token.
@@ -52,11 +53,10 @@ pub const GITHUB_REVOKE: &str = "GitHub lets only the application's server revok
 /// `http://127.0.0.1:47321/callback`, as registered.
 pub const LOOPBACK: &str = "127.0.0.1:47321";
 
-/// The scopes signing in to GitLab asks for: reading projects, and who the user is.
-pub const GITLAB_READ: &[&str] = &["read_api", "read_user"];
-/// The scopes asked for at the first commit: `api` (GitLab's `write_repository` is for git over
-/// HTTP only), and who the user is.
-pub const GITLAB_WRITE: &[&str] = &["api", "read_user"];
+/// The scopes signing in to GitLab asks for, once: `api`, which reads and commits through the API
+/// (GitLab's `write_repository` is for git over HTTP only, and `read_api` cannot commit), and who
+/// the user is.
+pub const GITLAB_SCOPES: &[&str] = &["api", "read_user"];
 /// The scope the GitHub device flow asks for: repositories, to read and commit.
 pub const GITHUB_SCOPE: &str = "repo";
 
@@ -648,9 +648,9 @@ where
 }
 
 /// The JSON of a pending GitLab sign-in (the browser keeps it across the round trip): its state,
-/// verifier, redirect URI, whether it asks to commit, and the instance it signs in to.
-pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, write: bool, instance: &str) -> String {
-    json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "write": write, "instance": instance}).to_string()
+/// verifier, redirect URI, and the instance it signs in to.
+pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str) -> String {
+    json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "instance": instance}).to_string()
 }
 
 #[cfg(not(target_arch = "wasm32"))]

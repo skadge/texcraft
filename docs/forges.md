@@ -228,10 +228,12 @@ What it does:
     state (used once) and exchanges the code at `/oauth/token` (gitlab.com answers web pages there).
     Projects in the library are kept in IndexedDB already; a project with unsaved changes makes the
     browser ask before the page leaves.
-  - **Scopes**: signing in asks for `read_api read_user`. A commit with a sign-in that can only read
-    is refused before anything is sent (`forge.status`'s problem `NeedsWrite`), and the Commit dialog
-    offers "Allow Commits on GitLab", which signs in again with `api read_user`; the message is kept
-    and the dialog comes back once signed in (on the desktop).
+  - **Scopes**: signing in asks once for `api read_user`: TeXCraft opens and commits,
+    so a sign-in to read only meant a second authorization at the first commit (issue #106).
+    A sign-in an earlier version made to read only (`read_api`) is kept and still opens; a commit
+    with it is refused before anything is sent (`forge.status`'s problem `NeedsWrite`), and the
+    Commit and Save dialogs offer "Sign In Again", which asks for `api read_user`; the message is
+    kept and the dialog comes back once signed in.
   - **Renewal**: access tokens last two hours. Before an operation an expired one (or one within a
     minute of it) is renewed with the refresh token (`grant_type=refresh_token`, with the redirect URI
     and the PKCE verifier GitLab's documentation lists); GitLab rotates the refresh token, so the
@@ -316,7 +318,7 @@ One list of every place TeXCraft reaches for the user (docs/design/connections.m
 (Overleaf's, any host) with its token, read from the stores above; nothing new is stored but the
 default connection's address (`default_connection` in the preferences). Each row says who is
 signed in, its state (signed in, token, signed out, expired, signing in), where it is kept, and
-has Sign In, Sign In Again, Allow Commits, Set as Default, Replace…, Disconnect… and Remove
+has Sign In, Sign In Again (also for a read-only sign-in of an earlier version), Set as Default, Replace…, Disconnect… and Remove
 Server…. Add a Connection… offers GitLab, GitHub, a GitLab server, a GitHub Enterprise Server,
 Overleaf and another git server, then the sign-in, the server's registration or a token; a
 forge's token is checked (`/user`, who it is for) before it is kept. Import a Project opens on
@@ -482,9 +484,9 @@ What it does:
     and `_`, starting with a letter, a digit or `_`, not ending in `.git` or `.atom`, at most 100
     long), checked as it is typed, with why in words;
   - who can see it: Private (the default) or Public; a description;
-  - the sign-in, or a token. Making a repository needs a sign-in that can write: GitLab's read-only
-    sign-in offers "Allow Commits on GitLab" (the `api` scope), as the Commit dialog does; GitHub's
-    sign-in (`repo`) can. A fine-grained GitHub token needs Administration read and write to make
+  - the sign-in, or a token. Making a repository needs a sign-in that can write, which signing in
+    gives (GitLab's `api`, GitHub's `repo`); a read-only GitLab sign-in of an earlier version offers
+    "Sign In Again", as the Commit dialog does. A fine-grained GitHub token needs Administration read and write to make
     repositories, a classic one the repo scope; a GitLab token the api scope.
 
   Then, on the desktop:

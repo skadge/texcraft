@@ -463,7 +463,7 @@ fn write_key(s: &mut Session, p: &Value, instance: &str, service: Service) -> Re
     {
         s.forge_problem = Some(super::forge::Problem::NeedsWrite);
         return Err(format!(
-            "TeXCraft is signed in to {} to read only: this needs permission to write. Sign in again allowing commits (forge.sign_in with write), then try again.",
+            "TeXCraft's sign-in to {}, made by an earlier version, can only read: this needs permission to write. Sign in again (forge.sign_in), which asks for it, then try again.",
             grant.service.name()
         ));
     }

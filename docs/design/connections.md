@@ -31,7 +31,8 @@ row exists when a token is kept or given for it.
 
 **State** of a row, in words and a badge (never colour alone): Signed in · Token · Signed out ·
 Expired (the access token ran out and cannot be renewed: sign in again) · Signing in…. A GitLab
-sign-in that can only read says "Read only until the first commit" (committing asks for `api`).
+sign-in an earlier version made to read only says "Read only: sign in again to commit" (signing
+in asks for `api` at once since issue #106).
 
 **The default** is one forge connection (gitlab.com, github.com or a server added), the one that
 can create repositories and host projects. It is kept in the preferences as its address
@@ -52,12 +53,12 @@ Settings › Accounts keeps its name (the operator's choice: "accounts" is what 
   (GitLab, GitHub, the server's host) and its address under it; at the right the badges (Default,
   then the state). A second line: the account's initial in a circle (the forges' APIs give an
   avatar URL, but fetching it would be one more request per Settings open; the initial is enough)
-  and "Ada Lovelace (@ada)", then "· Opens and commits" or "· Read only until the first commit",
+  and "Ada Lovelace (@ada)", then "· Opens and commits" or "· Read only: sign in again to commit",
   then where it is kept ("In the keychain", "In this browser", "In this tab", "This session only";
   `kept`: `keychain`, `browser`, `tab`, `session`).
   Then the row's actions, right-aligned, as buttons whose names end with the row's host:
   - **Set as Default** (forges that are not the default), **Sign In**, **Sign In Again** (expired,
-    or read only: "Allow Commits"), **Replace Token…** (a token row), **Disconnect…**,
+    or read only), **Replace Token…** (a token row), **Disconnect…**,
     **Remove Server…** (servers the user added; a server the organisation provides says so).
 - **Disconnect…** asks first, in a dialog naming what goes: "Disconnect from gitlab.com? TeXCraft
   signs out (GitLab revokes the sign-in; on GitHub, remove TeXCraft under Settings › Applications)

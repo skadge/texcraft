@@ -5,8 +5,8 @@
 //!   loopback address for GitLab's redirect and gives the page to open in the system's browser;
 //!   the code that comes back is exchanged in the background. In the browser it gives the page to
 //!   go to (the whole page goes, and comes back): the state and the verifier wait in the store
-//!   meanwhile, and the shell hands the code back with `forge.sign_in_return`. It asks to read
-//!   (`read_api read_user`); `forge.sign_in {write: true}` asks again to commit (`api`).
+//!   meanwhile, and the shell hands the code back with `forge.sign_in_return`. It asks once for
+//!   what opening and committing need (`api read_user`).
 //! - **GitHub** (github.com, the desktop only): the device flow. The code to enter on GitHub's page
 //!   comes from [`Session::forge_signing_in`]; GitHub is asked in the background until it is
 //!   entered.
@@ -271,8 +271,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 fn sign_in_schema() -> Value {
     json!({"type": "object", "properties": {
         "service": {"enum": ["gitlab", "github"], "description": "Where to sign in: gitlab.com (OAuth in the browser) or github.com (a code to enter on GitHub's page; the desktop only). Default: gitlab."},
-        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com."},
-        "write": {"type": "boolean", "description": "GitLab: ask for the api scope, which committing needs, instead of read_api. Default: false."}
+        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com."}
     }, "additionalProperties": false})
 }
 
@@ -383,19 +382,19 @@ fn sign_in(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let client_id = s.forge_client_id(&instance, service).ok_or_else(|| unavailable(service, Unavailable::UnknownServer))?;
     match service {
-        Service::GitLab => gitlab(s, instance, client_id, p.get("write").and_then(Value::as_bool).unwrap_or(false)),
+        Service::GitLab => gitlab(s, instance, client_id),
         Service::GitHub => github(s, instance, client_id),
     }
 }
 
 /// GitLab: the page to let TeXCraft in, and the redirect waited for (the desktop) or the page left
 /// for it (the browser).
-fn gitlab(s: &mut Session, instance: String, client_id: String, write: bool) -> Result<Value> {
+fn gitlab(s: &mut Session, instance: String, client_id: String) -> Result<Value> {
     let pkce = Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::new_state().map_err(|e| e.to_string())?;
-    let scopes = if write { oauth::GITLAB_WRITE } else { oauth::GITLAB_READ };
+    let scopes = oauth::GITLAB_SCOPES;
     if let Some(page) = s.forge_auth.redirect.clone() {
-        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, write, &instance));
+        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance));
         s.forge_auth.secrets.put(PENDING, &pending).map_err(|e| format!("This page cannot keep the sign-in while it goes to GitLab: {e}"))?;
         let url = oauth::authorize_url(&instance, &client_id, &page, scopes, &state, &pkce);
         return Ok(json!({"operation": "sign_in", "service": "gitlab", "instance": instance, "navigate": url}));

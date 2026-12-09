@@ -234,7 +234,7 @@ fn read_branch(s: &mut Session, p: &Value, add: Option<texcraft_forge::Choices>)
     {
         s.forge_problem = Some(super::forge::Problem::NeedsWrite);
         return Err(format!(
-            "TeXCraft is signed in to {} to read only: linking sends the project's files, which needs permission to write. Sign in again allowing commits (forge.sign_in with write), then link.",
+            "TeXCraft's sign-in to {}, made by an earlier version, can only read: linking sends the project's files, which needs permission to write. Sign in again (forge.sign_in), which asks for it, then link.",
             grant.service.name()
         ));
     }

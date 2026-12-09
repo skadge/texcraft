@@ -118,7 +118,7 @@ pub(crate) fn sign_in_gitlab(s: &mut Session, script: &Script, scope: &str) -> R
     let started = s.execute("forge.sign_in", &json!({"service": "gitlab"}))?;
     let url = started["open"].as_str().ok_or("no page to open")?.to_owned();
     assert!(url.starts_with("https://gitlab.com/oauth/authorize?"), "{url}");
-    assert_eq!(get(&query_of(&url), "scope"), "read_api read_user");
+    assert!(get(&query_of(&url), "scope").split(' ').any(|s| s == "api"), "signing in asks to commit at once: {url}");
     assert!(matches!(s.forge_signing_in(), Some((Service::GitLab, texcraft_engine::SignInProgress::Browser { .. }))));
     let page = come_back(&url, "code-1");
     assert!(page.contains("You can close this tab"), "{page}");
@@ -131,7 +131,7 @@ pub(crate) fn sign_in_gitlab(s: &mut Session, script: &Script, scope: &str) -> R
 fn signing_in_on_the_desktop_opens_and_reads_with_no_token_and_lasts_a_restart() -> Result<(), String> {
     let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
     let mut s = session(&script, &fake, &keychain);
-    let mut seen = sign_in_gitlab(&mut s, &script, "read_api read_user")?;
+    let mut seen = sign_in_gitlab(&mut s, &script, "api read_user")?;
     let form = script.form(0);
     assert_eq!(get(&form, "grant_type"), "authorization_code");
     assert_eq!(get(&form, "code"), "code-1");
@@ -141,13 +141,6 @@ fn signing_in_on_the_desktop_opens_and_reads_with_no_token_and_lasts_a_restart()
     seen += &opened.to_string();
     seen += &s.execute("forge.status", &json!({}))?.to_string();
     seen += &s.execute("forge.accounts", &json!({}))?.to_string();
-
-    // Read only: the commit asks to sign in again, allowing commits.
-    s.execute("file.write", &json!({"path": "main.tex", "text": "x\n"}))?;
-    assert!(s.forge_needs_write());
-    let refused = s.execute("forge.commit", &json!({"message": "x"})).err().unwrap_or_default();
-    assert!(refused.contains("write"), "{refused}");
-    assert_eq!(s.forge_problem(), Some(&texcraft_engine::ForgeProblem::NeedsWrite));
 
     // A restart: the keychain still has it.
     let mut again = session(&script, &fake, &keychain);
@@ -162,25 +155,51 @@ fn signing_in_on_the_desktop_opens_and_reads_with_no_token_and_lasts_a_restart()
     Ok(())
 }
 
+/// Signs in to GitLab on the desktop, GitLab granting exactly the scopes TeXCraft asked for.
+fn sign_in_as_asked(s: &mut Session, script: &Script, code: &str) -> Result<Value, String> {
+    let started = s.execute("forge.sign_in", &json!({"service": "gitlab"}))?;
+    let url = started["open"].as_str().ok_or("no page to open")?.to_owned();
+    script.answer(200, tokens(get(&query_of(&url), "scope")));
+    script.answer(200, json!({"name": "Ada Lovelace", "username": "ada"}));
+    come_back(&url, code);
+    outcome(s)
+}
+
+/// Issue #106: one sign-in, and the first commit goes through with no second authorization.
 #[test]
-fn committing_asks_for_the_api_scope_and_then_commits() -> Result<(), String> {
+fn one_sign_in_lets_the_first_commit_through() -> Result<(), String> {
     let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
     let mut s = session(&script, &fake, &keychain);
-    sign_in_gitlab(&mut s, &script, "read_api read_user")?;
+    assert_eq!(sign_in_as_asked(&mut s, &script, "code-1")?["can_commit"], true);
     s.execute("forge.open", &json!({"url": "https://gitlab.com/group/paper"}))?;
     s.execute("file.write", &json!({"path": "main.tex", "text": "x\n"}))?;
-
-    script.answer(200, tokens("api read_user"));
-    script.answer(200, json!({"name": "Ada Lovelace", "username": "ada"}));
-    let started = s.execute("forge.sign_in", &json!({"service": "gitlab", "write": true}))?;
-    let url = started["open"].as_str().unwrap_or_default().to_owned();
-    assert_eq!(get(&query_of(&url), "scope"), "api read_user");
-    come_back(&url, "code-2");
-    assert_eq!(outcome(&mut s)?["can_commit"], true);
     assert!(!s.forge_needs_write());
     let done = s.execute("forge.commit", &json!({"message": "x"}))?;
     assert!(done["commit"].is_string(), "{done}");
     assert_eq!(fake.files("main")["main.tex"], b"x\n");
+    Ok(())
+}
+
+/// A sign-in an earlier version made to read only (`read_api`): the commit says to sign in again,
+/// and the one sign-in that follows can commit.
+#[test]
+fn a_read_only_sign_in_of_an_earlier_version_is_replaced_by_signing_in_again() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let old = json!({"service": "gitlab", "instance": "https://gitlab.com", "access": ACCESS, "refresh": REFRESH,
+        "expires_at": 4_000_000_000_i64, "scopes": ["read_api", "read_user"], "user": {"name": "Ada", "username": "ada"}, "redirect": "http://127.0.0.1:47321/callback"});
+    keychain.put("texcraft.forge.gitlab.com", &SecretString::new(old.to_string()))?;
+    let mut s = session(&script, &fake, &keychain);
+    s.execute("forge.open", &json!({"url": "https://gitlab.com/group/paper"}))?;
+    s.execute("file.write", &json!({"path": "main.tex", "text": "x\n"}))?;
+    assert!(s.forge_needs_write());
+    let refused = s.execute("forge.commit", &json!({"message": "x"})).err().unwrap_or_default();
+    assert!(refused.contains("write"), "{refused}");
+    assert_eq!(s.forge_problem(), Some(&texcraft_engine::ForgeProblem::NeedsWrite));
+
+    assert_eq!(sign_in_as_asked(&mut s, &script, "code-2")?["can_commit"], true);
+    assert!(!s.forge_needs_write());
+    let done = s.execute("forge.commit", &json!({"message": "x"}))?;
+    assert!(done["commit"].is_string(), "{done}");
     Ok(())
 }
 
@@ -276,7 +295,7 @@ fn the_device_code_is_shown_while_github_waits_and_cancel_stops_it() -> Result<(
 fn signing_out_of_gitlab_revokes_and_forgets() -> Result<(), String> {
     let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
     let mut s = session(&script, &fake, &keychain);
-    sign_in_gitlab(&mut s, &script, "read_api read_user")?;
+    sign_in_gitlab(&mut s, &script, "api read_user")?;
     script.answer(200, json!({}));
     s.execute("forge.sign_out", &json!({"service": "gitlab"}))?;
     assert!(s.forge_signed_in(Service::GitLab).is_none());
