@@ -6,7 +6,9 @@
 //!   the code that comes back is exchanged in the background. In the browser it gives the page to
 //!   go to (the whole page goes, and comes back): the state and the verifier wait in the store
 //!   meanwhile, and the shell hands the code back with `forge.sign_in_return`. It asks once for
-//!   what opening, committing and sharing live need (`api read_user`).
+//!   what opening, committing and sharing live need (`api read_user`). A dialog the page was left
+//!   from waits with them (`forge.sign_in {resume}`, never a secret), so that the page comes back
+//!   to it ([`Session::take_forge_resume`]).
 //! - **GitHub** (github.com, the desktop only): the device flow. The code to enter on GitHub's page
 //!   comes from [`Session::forge_signing_in`]; GitHub is asked in the background until it is
 //!   entered.
@@ -45,6 +47,9 @@ const WAIT: Duration = Duration::from_secs(10 * 60);
 
 /// The store's entry of the GitLab sign-in waiting for the browser to come back.
 pub(crate) const PENDING: &str = "texcraft.forge.pending";
+
+/// Largest `resume` a sign-in keeps for the page's return, as JSON.
+const MAX_RESUME: usize = 64 * 1024;
 
 /// Where a sign-in stands, for the interface.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +134,9 @@ pub(crate) struct State {
     remember_revision: u64,
     /// A token being checked before it is kept (`accounts.add`).
     pub(super) adding: Option<super::accounts::Adding>,
+    /// What the page asked to have back when it came back from GitLab (`forge.sign_in {resume}`),
+    /// until the interface takes it.
+    resume: Option<Value>,
 }
 
 impl Default for State {
@@ -156,6 +164,7 @@ impl Default for State {
             adding: None,
             remembered: None,
             remember_revision: 0,
+            resume: None,
         }
     }
 }
@@ -271,7 +280,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 fn sign_in_schema() -> Value {
     json!({"type": "object", "properties": {
         "service": {"enum": ["gitlab", "github"], "description": "Where to sign in: gitlab.com (OAuth in the browser) or github.com (a code to enter on GitHub's page; the desktop only). Default: gitlab."},
-        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com."}
+        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com."},
+        "resume": {"type": "object", "description": "The browser, GitLab: what to have back when the page comes back from GitLab's page (the dialog it was left from, and what was typed in it; never a secret), kept in this tab meanwhile. Ignored on the desktop, which does not leave."}
     }, "additionalProperties": false})
 }
 
@@ -382,19 +392,31 @@ fn sign_in(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let client_id = s.forge_client_id(&instance, service).ok_or_else(|| unavailable(service, Unavailable::UnknownServer))?;
     match service {
-        Service::GitLab => gitlab(s, instance, client_id),
+        Service::GitLab => gitlab(s, instance, client_id, p.get("resume")),
         Service::GitHub => github(s, instance, client_id),
     }
 }
 
 /// GitLab: the page to let TeXCraft in, and the redirect waited for (the desktop) or the page left
-/// for it (the browser).
-fn gitlab(s: &mut Session, instance: String, client_id: String) -> Result<Value> {
+/// for it (the browser), with `resume` kept for its return.
+fn gitlab(s: &mut Session, instance: String, client_id: String, resume: Option<&Value>) -> Result<Value> {
     let pkce = Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::new_state().map_err(|e| e.to_string())?;
     let scopes = oauth::GITLAB_SCOPES;
     if let Some(page) = s.forge_auth.redirect.clone() {
-        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance));
+        let resume = resume.filter(|r| !r.is_null());
+        if let Some(r) = resume {
+            if !r.is_object() {
+                return Err("forge.sign_in's resume must be an object.".to_owned());
+            }
+            if r.to_string().len() > MAX_RESUME {
+                return Err(
+                    "What the dialog holds is too long to keep while the page goes to GitLab: shorten it, or sign in from Settings › Accounts first."
+                        .to_owned(),
+                );
+            }
+        }
+        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance, resume));
         s.forge_auth.secrets.put(PENDING, &pending).map_err(|e| format!("This page cannot keep the sign-in while it goes to GitLab: {e}"))?;
         let url = oauth::authorize_url(&instance, &client_id, &page, scopes, &state, &pkce);
         return Ok(json!({"operation": "sign_in", "service": "gitlab", "instance": instance, "navigate": url}));
@@ -466,12 +488,14 @@ fn pause(time: Duration, stop: &AtomicBool) {
 }
 
 /// The browser came back from GitLab: the code it brought is exchanged in the background, if its
-/// state is the one this page sent.
+/// state is the one this page sent. What the page kept to come back to waits for the interface
+/// ([`Session::take_forge_resume`]), whether or not GitLab let TeXCraft in.
 fn sign_in_return(s: &mut Session, p: &Value) -> Result<Value> {
     let kept = s.forge_auth.secrets.get(PENDING).map_err(|e| format!("The sign-in this page kept cannot be read: {e}"))?;
     let _ = s.forge_auth.secrets.remove(PENDING);
     let Some(kept) = kept else { return Err("No sign-in was waiting on this page: sign in again.".to_owned()) };
     let kept: Value = serde_json::from_str(kept.expose()).map_err(|_| "The sign-in this page kept is damaged: sign in again.".to_owned())?;
+    s.forge_auth.resume = kept.get("resume").filter(|r| r.is_object()).cloned();
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     if let Some(error) = p.get("error").and_then(Value::as_str) {
         let why = p.get("error_description").and_then(Value::as_str).filter(|d| !d.is_empty()).unwrap_or(error);
@@ -1119,5 +1143,11 @@ impl Session {
             || self.forge_auth.signing_out.is_some()
             || self.forge_auth.checking.is_some()
             || self.forge_auth.adding.is_some()
+    }
+
+    /// What the page asked to have back when it came back from signing in to GitLab (the
+    /// dialog it was left from, `forge.sign_in {resume}`), once: taking it forgets it.
+    pub fn take_forge_resume(&mut self) -> Option<Value> {
+        self.forge_auth.resume.take()
     }
 }

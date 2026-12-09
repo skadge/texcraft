@@ -184,10 +184,10 @@ fn the_page_and_its_dialog_fit_a_phone() {
 
 /// A storage in memory, standing for the browser's local or session storage.
 #[derive(Clone, Default)]
-struct Memory(std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, String>>>);
+pub(crate) struct Memory(std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, String>>>);
 
 impl Memory {
-    fn map(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
+    pub(crate) fn map(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }

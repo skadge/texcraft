@@ -65,6 +65,7 @@ mod picks;
 mod preflight;
 mod preview;
 mod rail;
+mod resume;
 mod review;
 mod search;
 mod settings;
