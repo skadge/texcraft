@@ -450,7 +450,9 @@ github-release:
       # A beta is a pre-release there, which GitHub's "latest release" (the update check's
       # fallback) leaves out.
       # The files this tag built (a beta has no Flatpak).
-      files=$(ls out/*.AppImage out/*.flatpak out/*.tar.gz SHA256SUMS 2>/dev/null)
+      # (`ls` fails on the missing one, and the job runs with errexit: the files are listed instead.)
+      files=""
+      for f in out/*.AppImage out/*.flatpak out/*.tar.gz SHA256SUMS; do [ -e "$f" ] && files="$files $f"; done
       case "$CI_COMMIT_TAG" in *-beta.*) pre="--prerelease=true" ;; *) pre="--prerelease=false" ;; esac
       if gh release view "$CI_COMMIT_TAG" > /dev/null 2>&1; then
         gh release edit "$CI_COMMIT_TAG" --title "TeXCraft $VERSION" --notes-file github-notes.md "$pre"
