@@ -401,6 +401,7 @@ fn an_overleaf_project_is_cloned_with_its_git_token() {
     let url = "https://git.overleaf.com/6f2c1a9e4b7d";
     let server = published(&dir, url, Some(("git", TOKEN))).unwrap();
     let mut h = window(over(&server), &dir, WIDE);
+    h.state_mut().control("engine.execute", &json!({"command": "accounts.add", "params": {"kind": "overleaf", "token": TOKEN}}));
     open(&mut h, Some("overleaf"));
     type_into(&mut h, "Project address", "https://example.org/x");
     assert!(said(
@@ -410,15 +411,17 @@ fn an_overleaf_project_is_cloned_with_its_git_token() {
     // The project's page, as the browser's address bar shows it, is read as its git address.
     let mut h = window(over(&server), &dir, WIDE);
     open(&mut h, Some("overleaf"));
-    type_into(&mut h, "Project address", "https://www.overleaf.com/project/6f2c1a9e4b7d");
     type_into(&mut h, "Git token", TOKEN);
-    settle(&mut h);
-    assert!(said(&h, "Project found"), "the address and token are not checked");
     assert!(
         h.get_by_role_and_label(Role::CheckBox, "Remember on this computer").accesskit_node().data().toggled()
             == Some(egui::accesskit::Toggled::True),
         "Remember is not ticked by default"
     );
+    h.get_by_role_and_label(Role::Button, "Continue").click();
+    h.run();
+    type_into(&mut h, "Project address", "https://www.overleaf.com/project/6f2c1a9e4b7d");
+    settle(&mut h);
+    assert!(said(&h, "Project found"), "the address and token are not checked");
     h.get_by_role_and_label(Role::Button, "Import").click();
     settle(&mut h);
     assert!(said(&h, "Imported 6f2c1a9e4b7d (main) into"), "not imported");
@@ -438,6 +441,63 @@ fn an_overleaf_project_is_cloned_with_its_git_token() {
     h.run();
     assert!(said(&h, "Disconnected from git.overleaf.com."));
     assert!(h.state_mut().take_changed_prefs().is_some_and(|p| p.git_hosts.is_empty()), "the host is still in the preferences");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Overleaf's project page at `id`, as the browser's address bar shows it.
+fn overleaf_page(id: &str) -> String {
+    format!("https://www.overleaf.com/project/{id}")
+}
+
+#[test]
+fn without_a_kept_token_overleaf_asks_for_it_first_and_enter_goes_on_to_the_project() {
+    let dir = temp("overleaf-first");
+    let mut h = window(session(|| Box::new(Answer(Some(404)))), &dir, WIDE);
+    open(&mut h, Some("overleaf"));
+    // The token's step first, the keyboard in its box; the project's address waits.
+    assert!(h.query_by_label("Project address").is_none(), "the project is asked for before the token");
+    assert!(h.query_by_role_and_label(Role::Button, "Make the Token on Overleaf").is_some(), "no way to the page where the token is made");
+    assert!(h.get_by_label("Git token").is_focused(), "the token's box does not have the keyboard");
+    assert!(h.get_by_role_and_label(Role::Button, "Continue").accesskit_node().is_disabled(), "Continue without a token");
+    h.get_by_label("Git token").type_text("olp_some0token");
+    h.run();
+    key(&mut h, egui::Key::Enter);
+    h.run();
+    assert!(h.query_by_label("Project address").is_some_and(|n| n.is_focused()), "Enter did not go on to the project with the keyboard");
+    // With a token kept, the project comes first.
+    h.state_mut().control("engine.execute", &json!({"command": "accounts.add", "params": {"kind": "overleaf", "token": "olp_kept0token"}}));
+    open(&mut h, Some("overleaf"));
+    assert!(h.query_by_label("Project address").is_some(), "a kept token is asked for again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_token_overleaf_refuses_brings_its_step_back_with_why_and_the_right_one_goes_on() {
+    const TOKEN: &str = "olp_right0token";
+    let id = "7a3d2b8c5e1f";
+    let dir = temp("overleaf-refused");
+    let server = published(&dir, &format!("https://git.overleaf.com/{id}"), Some(("git", TOKEN))).unwrap();
+    let mut h = window(over(&server), &dir, WIDE);
+    open(&mut h, Some("overleaf"));
+    type_into(&mut h, "Git token", "olp_wrong0token");
+    key(&mut h, egui::Key::Enter);
+    type_into(&mut h, "Project address", &overleaf_page(id));
+    settle(&mut h);
+    // Refused: the token's step again, why said in the dialog, the keyboard in the box.
+    assert!(said(&h, "did not accept the token"), "the refusal is not said in the dialog");
+    assert!(h.query_by_label("Project address").is_none(), "the dialog stays on the project after a refused token");
+    assert!(h.query_by_role_and_label(Role::Button, "Import").is_none());
+    assert!(h.get_by_label("Git token").is_focused(), "the token's box does not get the keyboard back");
+    assert!(h.state_mut().take_changed_prefs().is_none_or(|p| p.git_hosts.is_empty()), "a refused token is kept");
+    // The right one: the address typed is checked again, the token confirmed and kept.
+    h.get_by_label("Git token").type_text(TOKEN);
+    h.run();
+    key(&mut h, egui::Key::Enter);
+    settle(&mut h);
+    assert!(said(&h, "All set"), "the token that works is not confirmed");
+    assert!(!h.get_by_role_and_label(Role::Button, "Import").accesskit_node().is_disabled(), "Import waits after the token worked");
+    let prefs = h.state_mut().take_changed_prefs().expect("the preferences changed");
+    assert_eq!(prefs.git_hosts, ["git.overleaf.com"], "the token that works is not kept");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

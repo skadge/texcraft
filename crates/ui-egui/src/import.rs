@@ -42,6 +42,10 @@ const GAP: f32 = 12.0;
 const CARD_HEIGHT: f32 = 76.0;
 /// Overleaf's git addresses start so.
 const OVERLEAF: &str = "https://git.overleaf.com/";
+/// Overleaf's git server, whose token is kept by its host.
+const OVERLEAF_HOST: &str = "git.overleaf.com";
+/// Overleaf's account settings, where its git tokens are made.
+const OVERLEAF_TOKENS: &str = "https://www.overleaf.com/user/settings";
 
 /// A place a project can come from, in the grid's order (the reading and the keyboard order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,13 +162,28 @@ impl Check {
     }
 }
 
-/// The Overleaf page.
+/// The Overleaf page: first its token, when none is kept on this computer, then the project.
 #[derive(Default)]
 struct OverleafPage {
     address: String,
     token: String,
     show: bool,
     check: Check,
+    step: OverleafStep,
+    /// The token step was shown: the first project found confirms the token given there.
+    asked: bool,
+    /// Why Overleaf refused the last token, said on the token step.
+    refused: Option<String>,
+}
+
+/// Where the Overleaf page stands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum OverleafStep {
+    /// No token kept or given yet (or Overleaf refused it): how to make one, and its box.
+    Token,
+    /// The project's address (and on the desktop, Into).
+    #[default]
+    Project,
 }
 
 /// The Git Address page.
@@ -377,6 +396,10 @@ fn choose(app: &mut App, mut form: ImportForm, source: Source, address: &str) {
         Source::Overleaf | Source::Git if browser => form.page = Page::Unavailable(source),
         Source::Overleaf => {
             let mut page = OverleafPage { address: address.to_owned(), ..OverleafPage::default() };
+            if !app.session.has_git_credential(OVERLEAF_HOST) {
+                page.step = OverleafStep::Token;
+                page.asked = true;
+            }
             if !address.is_empty() {
                 page.check.due = Some(f64::NEG_INFINITY);
             }
@@ -518,7 +541,7 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
                     app.session.forge_sign_in_unavailable_at(f.service, &instance) == Some(texcraft_engine::SignInUnavailable::UnknownServer);
                 (Some(crate::forge::sign_in_view(app, f.service, &instance)), unknown, false)
             }
-            Page::Overleaf(_) => (None, false, app.session.has_git_credential("git.overleaf.com")),
+            Page::Overleaf(_) => (None, false, app.session.has_git_credential(OVERLEAF_HOST)),
             Page::Git(p) => {
                 let typed = texcraft_engine::typed_address(&p.address);
                 let host =
@@ -706,7 +729,9 @@ fn send_checks(app: &mut App, ctx: &egui::Context) {
                 params["token"] = json!(p.token.trim());
             }
             // Overleaf always wants its token: without one, nothing to check yet.
-            let ready = overleaf_address(&typed) && (!p.token.trim().is_empty() || app.session.has_git_credential("git.overleaf.com"));
+            let ready = p.step == OverleafStep::Project
+                && overleaf_address(&typed)
+                && (!p.token.trim().is_empty() || app.session.has_git_credential(OVERLEAF_HOST));
             if !ready {
                 p.check.due = None;
                 return;
@@ -763,6 +788,7 @@ pub(crate) fn checked(app: &mut App, outcome: Result<Value, String>) {
     if check.due.is_some() || !matches!(check.state, Checked::Running(_)) {
         return;
     }
+    let refused = outcome.is_err() && app.session.import_problem() == Some(ImportProblem::Unauthorized);
     check.state = match outcome {
         Ok(v) if v["ssh"] == true => Checked::Ssh(v["https_url"].as_str().unwrap_or_default().to_owned()),
         Ok(v) if v["needs_sign_in"] == true => Checked::NeedsSignIn,
@@ -774,6 +800,28 @@ pub(crate) fn checked(app: &mut App, outcome: Result<Value, String>) {
         },
         Err(e) => Checked::Failed(e),
     };
+    if let Page::Overleaf(p) = &mut form.page {
+        let mut keep = None;
+        match &p.check.state {
+            // Overleaf refused the token: back to its step, the reason said there, the box empty
+            // for the next one and given the keyboard.
+            Checked::Failed(e) if refused => {
+                p.refused = Some(e.clone());
+                p.step = OverleafStep::Token;
+                p.token.clear();
+                form.focus_field = true;
+            }
+            // The token given on its step reached the project: it works, and is kept as asked.
+            Checked::Found { signed_in: true, .. } if p.asked && form.remember && !p.token.trim().is_empty() => {
+                keep = Some(p.token.trim().to_owned());
+            }
+            _ => {}
+        }
+        if let Some(token) = keep {
+            app.run("accounts.add", json!({"kind": "overleaf", "token": token}));
+        }
+        return;
+    }
     // The default branch chosen, unless one of the list was.
     if let Page::Git(p) = &mut form.page
         && let Checked::Found { branches, default, .. } = &p.check.state
@@ -1386,6 +1434,15 @@ fn page(ui: &mut egui::Ui, t: &Tokens, form: &mut ImportForm, info: &Info, acts:
     let mut needs_folder = !info.browser && !info.link;
     let mut token_typed = false;
     let mut enter = false;
+    if let Page::Overleaf(p) = &mut form.page
+        && p.step == OverleafStep::Token
+    {
+        if overleaf_token_step(ui, t, p, &mut form.remember, info, focus, acts) {
+            form.focus_field = true;
+        }
+        return;
+    }
+    let mut refocus = false;
     ui.add_enabled_ui(!running, |ui| match &mut form.page {
         Page::Forge(f, source) => {
             let (r, e) = forge_fields(ui, t, f, *source, info, focus, acts);
@@ -1395,10 +1452,10 @@ fn page(ui: &mut egui::Ui, t: &Tokens, form: &mut ImportForm, info: &Info, acts:
             needs_folder = !info.browser && !info.link;
         }
         Page::Overleaf(p) => {
-            let (r, e) = overleaf_fields(ui, t, p, info, focus);
+            let (r, e, another) = overleaf_fields(ui, t, p, info, focus);
             ready = r;
             enter = e;
-            token_typed = !p.token.trim().is_empty();
+            refocus = another;
         }
         Page::Git(p) => {
             let (r, e) = git_fields(ui, t, p, info, focus, acts);
@@ -1408,6 +1465,9 @@ fn page(ui: &mut egui::Ui, t: &Tokens, form: &mut ImportForm, info: &Info, acts:
         }
         _ => {}
     });
+    if refocus {
+        form.focus_field = true;
+    }
     if token_typed {
         ui.add_enabled_ui(!running, |ui| remember_row(ui, t, &mut form.remember, info));
     }
@@ -1715,8 +1775,109 @@ fn secret(ui: &mut egui::Ui, value: &mut String, show: &mut bool, label: egui::I
     .inner
 }
 
-fn overleaf_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut OverleafPage, info: &Info, focus: bool) -> (bool, bool) {
+/// What the Overleaf page says first, on both its steps: Overleaf's mark, and that its projects
+/// come through Overleaf's Git integration, which needs a plan of Overleaf's that includes it.
+fn overleaf_intro(ui: &mut egui::Ui, t: &Tokens) {
+    ui.horizontal_top(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+        icons::paint(ui, rect, "brand-overleaf", 28.0, t.text);
+        ui.add_space(t.unit * 2.0);
+        ui.vertical(|ui| {
+            ui.label(RichText::new(tl!("Through Overleaf's Git integration")).font(t.strong()));
+            ui.label(RichText::new(tl!(
+                "TeXCraft opens and syncs your Overleaf projects with git. Overleaf offers this only with a paid plan that includes Git integration."
+            ))
+            .font(t.small())
+            .color(t.text_muted));
+        });
+    });
+    ui.add_space(t.unit * 3.0);
+}
+
+/// Overleaf's token step, when no token for Overleaf is kept on this computer (or Overleaf refused
+/// it): why TeXCraft needs one, Make the Token on Overleaf and the steps there, the token's box
+/// (given the keyboard; Enter goes on), Remember, Continue and Cancel. No request checks a token
+/// alone: the project step's check does, with the first project (`git.check_address`), and a
+/// refusal comes back here. Whether the step was left for the project's (its field then gets the
+/// keyboard).
+fn overleaf_token_step(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    p: &mut OverleafPage,
+    remember: &mut bool,
+    info: &Info,
+    focus: bool,
+    acts: &mut Vec<Act>,
+) -> bool {
+    let small = |text: &str| RichText::new(text).font(t.small()).color(t.text_muted);
+    overleaf_intro(ui, t);
+    match &p.refused {
+        Some(e) => hint(ui, t, &crate::i18n::msg(e), Tone::Bad),
+        None => {
+            let title = if info.known { tl!("Another token for Overleaf") } else { tl!("No Overleaf token on this computer yet") };
+            ui.label(RichText::new(title).font(t.strong()));
+        }
+    }
+    ui.add_space(t.unit);
+    ui.label(small(tl!(
+        "TeXCraft needs a git token from your Overleaf account to open your Overleaf projects and sync them. You make this token once."
+    )));
+    ui.add_space(t.unit * 2.0);
+    if crate::dialogs::secondary(ui, tl!("Make the Token on Overleaf"), true).clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(OVERLEAF_TOKENS));
+    }
+    ui.add_space(t.unit);
+    for step in [
+        tl!("1. Sign in to Overleaf if it asks, then find Git integration in your account settings."),
+        tl!("2. Make a new git token there."),
+        tl!("3. Copy the token, and paste it below."),
+    ] {
+        ui.label(small(step));
+    }
+    ui.add_space(t.unit * 3.0);
+    let token = row(ui, t, info.narrow, tl!("Git token"), |ui, label| {
+        let r = secret(ui, &mut p.token, &mut p.show, label);
+        hint(ui, t, tl!("Your Overleaf password does not work here: only a git token does."), Tone::Plain);
+        r
+    });
+    if focus {
+        token.request_focus();
+    }
+    let ready = !p.token.trim().is_empty();
+    if ready {
+        remember_row(ui, t, remember, info);
+    }
+    ui.label(small(tl!("TeXCraft checks the token when it first reaches one of your projects, on the next step.")));
+    let enter = token.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+    ui.add_space(t.unit * 3.0);
+    if !info.narrow {
+        widgets::hairline(ui, t);
+        ui.add_space(t.unit * 2.0);
+    }
+    let mut go_on = false;
+    actions(ui, |ui| {
+        go_on = crate::dialogs::primary(ui, t, tl!("Continue"), ready, false).clicked() || (enter && ready);
+        if crate::dialogs::secondary(ui, tl!("Cancel"), true).clicked() {
+            acts.push(Act::Close);
+        }
+    });
+    if go_on {
+        p.step = OverleafStep::Project;
+        p.refused = None;
+        p.asked = true;
+        p.check.state = Checked::Idle;
+        if !p.address.trim().is_empty() {
+            p.check.due = Some(f64::NEG_INFINITY);
+        }
+    }
+    go_on
+}
+
+/// The Overleaf page's project step. Whether Import can run, whether Enter was pressed in its
+/// field, and whether Use Another Token went back to the token step.
+fn overleaf_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut OverleafPage, info: &Info, focus: bool) -> (bool, bool, bool) {
     let (narrow, now) = (info.narrow, info.now);
+    overleaf_intro(ui, t);
     let typed = texcraft_engine::typed_address(&p.address);
     let address = row(ui, t, narrow, tl!("Project address"), |ui, label| {
         let edit = egui::TextEdit::singleline(&mut p.address)
@@ -1736,6 +1897,10 @@ fn overleaf_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut OverleafPage, info: &I
             );
         } else {
             check_line(ui, t, &p.check.state, tl!("Project found"));
+            // The token given on the token step reached a project: it works.
+            if p.asked && matches!(p.check.state, Checked::Found { signed_in: true, .. }) {
+                hint(ui, t, tl!("All set: Overleaf accepted the token. You can now open and sync your Overleaf projects."), Tone::Good);
+            }
         }
         r
     });
@@ -1745,22 +1910,28 @@ fn overleaf_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut OverleafPage, info: &I
     if focus {
         address.request_focus();
     }
-    let token = row(ui, t, narrow, tl!("Git token"), |ui, label| {
-        let r = secret(ui, &mut p.token, &mut p.show, label);
-        let line = if info.known && p.token.trim().is_empty() {
-            tl!("A token is kept on this computer: leave this empty to use it.")
+    let mut another = false;
+    row(ui, t, narrow, tl!("Overleaf token"), |ui, _| {
+        let with = if p.token.trim().is_empty() {
+            tl!("TeXCraft uses the Overleaf token kept on this computer.")
         } else {
-            tl!("Made in your Overleaf account settings, under git. Your password does not work here.")
+            tl!("TeXCraft uses the token you gave.")
         };
-        hint(ui, t, line, Tone::Plain);
-        r
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(with).font(t.small()).color(t.text_muted));
+            if ui.small_button(tl!("Use Another Token")).clicked() {
+                another = true;
+            }
+        });
     });
-    if token.changed() {
-        p.check.typed(now);
+    if another {
+        p.step = OverleafStep::Token;
+        p.token.clear();
+        p.check.due = None;
     }
-    let enter = (address.lost_focus() || token.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
+    let enter = address.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let failed = matches!(p.check.state, Checked::Failed(_));
-    (overleaf_address(&typed) && (!p.token.trim().is_empty() || info.known) && !failed, enter)
+    (overleaf_address(&typed) && (!p.token.trim().is_empty() || info.known) && !failed, enter, another)
 }
 
 /// The line under an address: the check's state.
