@@ -61,7 +61,8 @@ pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
 pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
-    Diagnostic, Draft, Engine, Export, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, Status,
+    Diagnostic, Draft, Engine, Export, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, SilentFailure,
+    Status,
 };
 pub use texcraft_forge as forge;
 #[cfg(not(target_arch = "wasm32"))]

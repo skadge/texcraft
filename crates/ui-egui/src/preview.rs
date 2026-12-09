@@ -493,6 +493,18 @@ pub(crate) fn engine_said(setting: Engine, chosen: Option<&Chosen>) -> String {
     }
 }
 
+/// What failed in a build that failed without an error message, for the Build Log.
+fn silent_failure_said(step: texcraft_engine::SilentFailure) -> &'static str {
+    use texcraft_engine::SilentFailure::{NoLog, NoPdf, PdfNotReceived};
+    match step {
+        NoLog => tl!("The engine stopped before it wrote its log: while it started, or while it built its format."),
+        PdfNotReceived => {
+            tl!("The engine's log says it wrote the PDF, but TeXCraft did not receive it: the hand-over from the engine failed.")
+        }
+        NoPdf => tl!("The engine wrote no PDF and reported no error; the end of its log may say why."),
+    }
+}
+
 fn compile_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     ui.set_min_width(260.0);
@@ -826,7 +838,25 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     copied = Some((reason.clone(), tl!("The message is copied.")));
                 }
             }
-            if shown.is_empty() && !matches!(outcome.status, Status::Unavailable(_)) {
+            // A failed build without an error: which step failed, and the end of the engine's log.
+            if let Some(step) = outcome.silent_failure() {
+                let message = silent_failure_said(step);
+                let tail = outcome.log_tail(texcraft_engine::LOG_TAIL).join("\n");
+                let help = if tail.is_empty() { String::new() } else { tf!("The end of the engine's log:\n{tail}", tail = tail) };
+                let c = Card {
+                    icon: "circle-exclamation-point",
+                    color: t.error,
+                    title: tl!("The build failed without an error message"),
+                    message,
+                    help: &help,
+                    ai: None,
+                    noticed: None,
+                    hide: None,
+                };
+                if let CardAction::Copy = card(ui, &t, c, None, None) {
+                    copied = Some((format!("{message}\n{help}"), tl!("The message is copied.")));
+                }
+            } else if shown.is_empty() && !matches!(outcome.status, Status::Unavailable(_)) {
                 let message = tl!("The last build reported no messages of this kind.");
                 card(
                     ui,
