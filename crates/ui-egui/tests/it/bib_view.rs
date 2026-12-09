@@ -1,7 +1,7 @@
 //! The Tabular view of a `.bib` file (docs/design/bibliography-view.md, #98): the references as
 //! rows, sorted by a header and filtered by the search, the selected one's citations, a key cited
 //! in no `.bib` file, and back to the source at the entry; the form below the table (#102), its
-//! sections (#103) and its type picker (#104).
+//! sections (#103) and its type picker (#104); the tools and the search in the toolbar (#113).
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -55,6 +55,28 @@ fn the_references_are_rows_in_the_files_order_until_a_header_sorts_them() -> Res
     h.get_by_label_contains("Sort by Year").click();
     h.run();
     assert_eq!(keys(&h), ["knuth1984", "lamport1978"], "a second click did not reverse the order");
+    Ok(())
+}
+
+#[test]
+fn the_tools_and_the_search_are_in_the_toolbar_beside_the_views_switch() -> Result<(), String> {
+    let mut h = tabular()?;
+    let switch = h.get_by_label("Tabular").rect();
+    let header = h.get_by_label("Sort by Key").rect();
+    for tool in ["New Reference", "Add from DOI or arXiv…", "Regenerate Keys…", "Search references"] {
+        let r = h.query_all_by_label(tool).next().ok_or(format!("no {tool}"))?.rect();
+        assert!(
+            r.top() < switch.center().y && switch.center().y < r.bottom() && r.left() > switch.right(),
+            "{tool} is not in the toolbar after the switch: {r:?}, the switch {switch:?}"
+        );
+        assert!(r.bottom() < header.top(), "{tool} is not above the table");
+    }
+    assert!(h.query_by_label("Tools").is_none(), "the tools are still in a menu");
+    // Find in the table is its search.
+    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "edit.find");
+    h.run();
+    h.run();
+    assert!(h.get_by_label("Search references").is_focused(), "Find did not give the search the keyboard");
     Ok(())
 }
 
@@ -170,8 +192,6 @@ fn new_delete_and_pasted_text_add_and_remove_references() -> Result<(), String> 
 #[test]
 fn regenerate_keys_shows_the_new_keys_and_renames_only_the_ticked_ones() -> Result<(), String> {
     let mut h = tabular()?;
-    h.get_by_label("Tools").click();
-    h.run();
     h.get_by_label("Regenerate Keys…").click();
     h.run();
     h.run();

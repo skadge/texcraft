@@ -1,5 +1,6 @@
 //! A `.bib` file's Source view colours its entries (#100), the LaTeX of its values as a `.tex`
-//! file's, while a `.tex` file keeps the LaTeX colours.
+//! file's, while a `.tex` file keeps the LaTeX colours; its toolbar has the `.bib` tools, not the
+//! LaTeX ones, and they act at the caret (#113).
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -62,5 +63,38 @@ fn a_tex_file_keeps_its_latex_colours() -> Result<(), String> {
     let t = h.state().tokens();
     assert_eq!(colour_of(&h, "\\documentclass"), Some(t.syntax_command));
     assert_eq!(colour_of(&h, "book"), Some(t.text));
+    Ok(())
+}
+
+#[test]
+fn a_bib_files_source_has_the_bib_tools_and_a_new_reference_goes_after_the_carets() -> Result<(), String> {
+    let two = format!("{BIB}\n@misc{{last,\n  title = {{Last}},\n}}\n");
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.new", &json!({"path": "refs.bib", "text": two}))?;
+    s.execute("file.open", &json!({"path": "refs.bib"}))?;
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.run();
+    for latex in ["Heading", "Bold", "Formula", "Figure"] {
+        assert!(h.query_by_label(latex).is_none(), "the LaTeX tool {latex} is in a .bib file's toolbar");
+    }
+    assert!(h.query_by_label("Regenerate Keys…").is_some() && h.query_by_label("Add from DOI or arXiv…").is_some(), "the .bib tools are missing");
+    // The caret in the first reference.
+    h.get_by_label("refs.bib source").focus();
+    h.run();
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    h.get_by_label("New Reference").click();
+    h.run();
+    h.get_by_label("Article").click();
+    h.run_steps(10);
+    let text = texcraft_engine::project::ProjectPath::new("refs.bib")
+        .ok()
+        .and_then(|p| h.state().session().project().text(&p).ok().map(str::to_owned))
+        .unwrap_or_default();
+    let (new, last) = (text.find("@article{").ok_or(format!("no new reference: {text}"))?, text.find("@misc{last").ok_or("no last")?);
+    assert!(text.find("@book{knuth1984").is_some_and(|k| k < new) && new < last, "not added after the caret's reference: {text}");
+    assert!(h.query_by_label("refs.bib source").is_some(), "the source is no longer shown");
     Ok(())
 }
