@@ -324,6 +324,8 @@ pub struct Session {
     discovery_room: Option<String>,
     /// What wakes the window when something arrives from the session.
     live_waker: Option<texcraft_collab::Waker>,
+    /// The people invited to, or met in, live projects (issue #109).
+    collaborators: live::collaborators::Remembered,
 }
 
 /// The question of what to do about missing packages, while the setting is Ask: only a window
@@ -427,6 +429,7 @@ impl Session {
             discovery: None,
             discovery_room: None,
             live_waker: None,
+            collaborators: Default::default(),
         }
     }
 

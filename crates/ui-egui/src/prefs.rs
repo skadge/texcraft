@@ -152,6 +152,9 @@ pub struct Prefs {
     pub new_project_place: Option<String>,
     /// The daily update check, and when it last answered.
     pub updates: texcraft_engine::update::Saved,
+    /// The people invited to, or met in, live projects, the latest first: offered when inviting
+    /// to another project (#109).
+    pub collaborators: Vec<texcraft_engine::live::Collaborator>,
 }
 
 /// How the PDF's pages are laid out: the thumbnails beside them, and two pages side by side.
@@ -266,6 +269,7 @@ impl Default for Prefs {
             default_connection: None,
             new_project_place: None,
             updates: texcraft_engine::update::Saved::default(),
+            collaborators: Vec::new(),
         }
     }
 }

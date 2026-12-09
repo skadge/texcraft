@@ -388,6 +388,7 @@ impl App {
         session.restore_ai(prefs.ai.clone());
         session.restore_forge_servers(prefs.forge_servers.clone());
         session.restore_git_hosts(prefs.git_hosts.clone());
+        session.restore_collaborators(prefs.collaborators.clone());
         session.restore_remember_in_browser(prefs.remember_in_browser);
         session.restore_default_connection(prefs.default_connection.clone());
         session.settings.spelling = prefs.spelling.clone();
