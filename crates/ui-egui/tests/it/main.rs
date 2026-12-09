@@ -75,6 +75,7 @@ mod regions;
 mod rename;
 mod review;
 mod search;
+mod search_folders;
 mod settings;
 mod shortcuts;
 mod slide_insert;

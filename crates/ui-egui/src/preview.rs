@@ -732,7 +732,7 @@ fn print_summary(ui: &mut egui::Ui, t: &Tokens, outcome: &Outcome) -> CardAction
         };
         ("triangle-exclamation-point", t.warning, title, message)
     };
-    card(ui, t, Card { icon, color, title: &title, message: &message, help: "", ai: None, noticed: None, hide: None }, None, None)
+    card(ui, t, Card { icon, color, title: &title, message: &message, help: "", ai: None, noticed: None, hide: None, search: None }, None, None)
 }
 
 fn logs(app: &mut App, ui: &mut egui::Ui) {
@@ -771,6 +771,8 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     // Hide the messages of this one's kind (its index in the build's messages), or show them again.
     let mut hide_kind: Option<(usize, &str)> = None;
     let mut show_again: Option<String> = None;
+    // A folder to add to the project's search folders (a missing file's fix).
+    let mut add_search: Option<String> = None;
     let mut toggle_hidden = false;
     let checks = crate::preflight::short(app);
     let mut open_checks = false;
@@ -821,6 +823,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     ai: None,
                     noticed: None,
                     hide: None,
+                    search: None,
                 };
                 if let CardAction::Copy = card(ui, &t, c, None, None) {
                     copied = Some((reason.clone(), tl!("The message is copied.")));
@@ -840,6 +843,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                         ai: None,
                         noticed: None,
                         hide: None,
+                        search: None,
                     },
                     None,
                     None,
@@ -864,10 +868,11 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                 let noticed = d.noticed.as_ref().map(|p| (p.file.clone(), p.line));
                 // Errors are never hidden.
                 let hide = (d.severity < Severity::Error).then(|| app.session.is_hidden(d));
+                let search = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)).and_then(|i| app.session.search_folder_offered(i));
                 match card(
                     ui,
                     &t,
-                    Card { icon, color, title: &title, message: &d.message, help: &help, ai, noticed: noticed.as_ref(), hide },
+                    Card { icon, color, title: &title, message: &d.message, help: &help, ai, noticed: noticed.as_ref(), hide, search },
                     place.as_ref(),
                     page,
                 ) {
@@ -878,6 +883,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     CardAction::Open(target) => goto = Some(target),
                     CardAction::ShowOnPage(rect) => on_page = Some(rect),
                     CardAction::Copy => copied = Some((diagnostic_text(d), tl!("The message is copied."))),
+                    CardAction::AddSearchFolder(folder) => add_search = Some(folder),
                     CardAction::None => {}
                 }
             }
@@ -895,6 +901,9 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     });
     if toggle_hidden {
         app.view.log_hidden = !app.view.log_hidden;
+    }
+    if let Some(folder) = add_search {
+        add_search_folder(app, &folder);
     }
     if open_checks {
         ui_cmd::run(app, "view.checks");
@@ -1135,6 +1144,9 @@ struct Card<'a> {
     /// For a message that can be hidden (not an error): whether its kind is hidden now. It offers
     /// to hide its kind, or to show it again.
     hide: Option<bool>,
+    /// For a file the build did not find that the project has elsewhere: the folder to add to the
+    /// project's search folders.
+    search: Option<&'a str>,
 }
 
 /// What was done with a log card.
@@ -1154,12 +1166,14 @@ enum CardAction {
     ShowAgain,
     /// Its explanation's Cancel was clicked.
     CancelAi,
+    /// Add this folder to the project's search folders.
+    AddSearchFolder(String),
 }
 
 /// One message as a card: its text can be selected, and its button copies it.
 /// `page`: the area on the PDF's page it is about, for a print check.
 fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Option<u32>)>, page: Option<PageRect>) -> CardAction {
-    let Card { icon, color, title, message, help, ai, noticed, hide } = c;
+    let Card { icon, color, title, message, help, ai, noticed, hide, search } = c;
     let mut action = CardAction::None;
     egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner_large()).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1214,6 +1228,16 @@ fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Opti
                 ui.add(egui::Label::new(RichText::new(message).color(t.text)).selectable(true));
                 if !help.is_empty() {
                     ui.add(egui::Label::new(RichText::new(help).font(t.small()).color(t.text_muted)).selectable(true));
+                }
+                if let Some(folder) = search {
+                    let text = tf!("Add {folder}/ to Search Folders", folder = folder);
+                    let name = tf!(
+                        "Add {folder}/ to Search Folders: this project's builds also look there, and in its subfolders (kept in its latexmkrc)",
+                        folder = folder
+                    );
+                    if widgets::framed_button(ui, t, Some("folder"), &text, &name, true).clicked() {
+                        action = CardAction::AddSearchFolder(folder.to_owned());
+                    }
                 }
                 // Where TeX noticed it, when that is not where it starts: both are places to look.
                 if let Some((file, line)) = noticed {
@@ -1332,4 +1356,15 @@ pub(crate) fn show_in_pdf(app: &mut App, path: &texcraft_engine::project::Projec
     app.view.logs = false;
     let now = app.ctx.input(|i| i.time);
     app.pdf.show_place(rects, now);
+}
+
+/// Adds `folder` to the project's search folders (a missing file's fix) and builds again.
+pub(crate) fn add_search_folder(app: &mut App, folder: &str) {
+    let Some(done) = app.run("build.add_search_folder", json!({"folder": folder})) else { return };
+    let file = done["file"].as_str().unwrap_or("latexmkrc").to_owned();
+    let said = tf!("Builds of this project now also search {folder}/ (kept in {file}).", folder = folder, file = file);
+    app.view.status = Some((said, false));
+    if ui_cmd::enabled(app, "build.compile").is_ok() {
+        ui_cmd::run(app, "build.compile");
+    }
 }

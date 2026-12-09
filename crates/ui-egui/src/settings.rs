@@ -873,7 +873,100 @@ fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     } else {
         missing_packages(app, ui, t);
     }
+    search_folders(app, ui, t);
     hidden_messages(app, ui, t);
+}
+
+/// The project's search folders (`build.search_folders`): each with Remove, then a folder of the
+/// project to add. They are kept in the project's latexmkrc, so they go wherever the project goes.
+fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    use texcraft_engine::search::FolderProblem;
+    let searching = searching(ui);
+    if !searching {
+        ui.add_space(t.unit * 3.0);
+        ui.label(RichText::new(tl!("Search folders")).font(t.strong()));
+    }
+    let Some(folders) = app.session.search_folders() else {
+        if !searching {
+            let none = tl!("Open a project with a main document to choose the folders its builds search.");
+            ui.label(RichText::new(none).font(t.small()).color(t.text_muted));
+        }
+        return;
+    };
+    if !searching {
+        let about = tf!(
+            "Builds look for packages, classes, themes and other files next to the main document and in TeX Live. Folders added here are searched too, with their subfolders. They are kept in the project's {file}, which latexmk and Overleaf also read.",
+            file = folders.file
+        );
+        ui.label(RichText::new(about).font(t.small()).color(t.text_muted));
+        if !app.session.builds_search_folders() {
+            let not_yet = tl!(
+                "Builds on this computer do not search these folders yet: move the files next to the main document. Builds in the browser, latexmk and Overleaf search them."
+            );
+            ui.label(RichText::new(not_yet).font(t.small()).color(t.text));
+        }
+    }
+    let mut remove = None;
+    for f in &folders.folders {
+        let shown = match &f.folder {
+            Some(d) if d.is_empty() => tl!("The main document's folder").to_owned(),
+            Some(d) => format!("{d}/"),
+            None => f.written.clone(),
+        };
+        let help = match (f.problem, f.subfolders) {
+            (Some(FolderProblem::OutsideProject), _) => {
+                tf!("Not searched: {written} is outside the project, and builds use a copy of the project.", written = f.written)
+            }
+            (Some(FolderProblem::NoSuchFolder), _) => tf!("Not searched: the project has no folder {written}.", written = f.written),
+            (None, true) => tf!("Searched with its subfolders (line {line} of {file}).", line = f.line, file = folders.file),
+            (None, false) => tf!("Searched without its subfolders (line {line} of {file}).", line = f.line, file = folders.file),
+        };
+        setting(ui, t, &shown, &help, |ui| {
+            let folder = f.folder.clone();
+            let r = ui.add_enabled(folder.is_some(), egui::Button::new(tl!("Remove")));
+            if r.clicked() {
+                remove = folder;
+            }
+            let _ = r.accessible_name(format!("{}: {shown}", tl!("Remove")));
+            None
+        });
+    }
+    if !folders.unread.is_empty() && !searching {
+        let lines = folders.unread.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+        let said = tf!(
+            "Lines {lines} of {file} set TEXINPUTS in a way TeXCraft does not read: write ensure_path('TEXINPUTS', './folder//'); instead.",
+            lines = lines,
+            file = folders.file
+        );
+        ui.label(RichText::new(said).font(t.small()).color(t.text_muted));
+    }
+    let main_dir = app.session.project().main().map(|m| texcraft_engine::search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
+    let offered: Vec<String> = app.session.project_folders().into_iter().filter(|d| *d != main_dir && !folders.covers(d)).collect();
+    let mut add = None;
+    let label = tl!("Add a search folder");
+    let help = if offered.is_empty() {
+        tl!("Every folder of the project is searched already, or it has none.")
+    } else {
+        tl!("A folder of the project whose files builds should find, as if they were next to the main document.")
+    };
+    setting(ui, t, label, help, |ui| {
+        let combo =
+            craft_ui::ComboBox::from_id_salt("settings-search-folder").width(200.0).selected_text(tl!("Choose a folder…")).show_ui(ui, |ui| {
+                for d in &offered {
+                    if ui.selectable_label(false, format!("{d}/")).clicked() {
+                        add = Some(d.clone());
+                    }
+                }
+            });
+        let _ = combo.response.accessible_name(label);
+        None
+    });
+    if let Some(d) = add {
+        app.run("build.add_search_folder", json!({"folder": d}));
+    }
+    if let Some(d) = remove {
+        app.run("build.remove_search_folder", json!({"folder": d}));
+    }
 }
 
 /// What the desktop build does when a document needs a TeX Live package the installed TeX Live
