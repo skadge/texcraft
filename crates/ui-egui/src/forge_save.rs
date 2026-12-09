@@ -87,6 +87,39 @@ pub(crate) fn ask_to_share(app: &mut App, service: Service) {
     }
 }
 
+/// What the dialog keeps while the browser's page goes to GitLab to sign in ([`crate::resume`]):
+/// where and what to make, as typed; never the token. Nothing once it is making or has made one.
+pub(crate) fn kept(form: &SaveForm) -> Option<Value> {
+    (!form.running && form.done.is_none()).then(|| {
+        json!({"dialog": "forge_save", "service": form.service.id(), "instance": form.instance, "owner": form.owner,
+            "name": form.name, "private": form.private, "description": form.description, "share": form.share})
+    })
+}
+
+/// The dialog again, as [`kept`] kept it, once the page is back from GitLab.
+pub(crate) fn restore(app: &mut App, kept: &Value) {
+    let Some(service) = kept["service"].as_str().and_then(Service::parse) else { return };
+    let id = match service {
+        Service::GitLab => "forge.save_to_gitlab",
+        Service::GitHub => "forge.save_to_github",
+    };
+    crate::ui_cmd::run_with(app, id, &json!({}));
+    let instance = kept["instance"].as_str().filter(|i| servers(app, service).iter().any(|s| s == i)).map(str::to_owned);
+    let use_token = instance.as_ref().map(|i| app.session.forge_sign_in_unavailable_at(service, i).is_some());
+    let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() else { return };
+    if let (Some(instance), Some(use_token)) = (instance, use_token) {
+        form.instance = instance;
+        form.use_token = use_token;
+    }
+    form.owner = kept["owner"].as_str().map(str::to_owned);
+    if let Some(name) = kept["name"].as_str() {
+        name.clone_into(&mut form.name);
+    }
+    form.private = kept["private"].as_bool().unwrap_or(form.private);
+    kept["description"].as_str().unwrap_or_default().clone_into(&mut form.description);
+    form.share = kept["share"] == true;
+}
+
 /// The connections of `service` the dialog offers, which can all create repositories: the
 /// default first, then its public server and those added.
 fn servers(app: &App, service: Service) -> Vec<String> {

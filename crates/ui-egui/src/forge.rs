@@ -292,10 +292,17 @@ pub(crate) fn act(app: &mut App, action: SignInAction) {
 }
 
 /// Signs in to `service` on `instance`, asking at once for what opening and committing need:
-/// GitLab's page opened in the browser, or the page left for it (the browser build); GitHub's
-/// code shown once it comes.
+/// GitLab's page opened in the browser, or the page left for it (the browser build), the dialog
+/// shown kept for the page's return ([`crate::resume`]); GitHub's code shown once it comes.
 pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str) {
-    let Some(done) = app.run("forge.sign_in", json!({"service": service.id(), "instance": instance})) else { return };
+    let mut params = json!({"service": service.id(), "instance": instance});
+    if service == Service::GitLab
+        && app.session.library().is_some()
+        && let Some(kept) = crate::resume::kept(app)
+    {
+        params["resume"] = kept;
+    }
+    let Some(done) = app.run("forge.sign_in", params) else { return };
     if let Some(url) = done["navigate"].as_str() {
         app.view.status = Some((tl!("Going to GitLab to sign in…").to_owned(), false));
         app.ctx.open_url(egui::OpenUrl::same_tab(url));
@@ -310,6 +317,15 @@ pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str) {
 pub(crate) fn returned(app: &mut App, params: Value) {
     if app.run("forge.sign_in_return", params).is_some() {
         app.view.status = Some((tl!("Signing in to GitLab…").to_owned(), false));
+    }
+    // What the page was left from: the project and the dialog again, whether or not GitLab let
+    // TeXCraft in. What the return said stays on the status line, unless reopening went wrong.
+    if let Some(kept) = app.session.take_forge_resume() {
+        let said = app.view.status.take();
+        crate::resume::restore(app, &kept);
+        if app.view.status.as_ref().is_none_or(|(_, error)| !error) && said.is_some() {
+            app.view.status = said;
+        }
     }
 }
 
@@ -436,6 +452,13 @@ pub(crate) fn instance_of_form(form: &OpenForm) -> String {
 }
 
 /// Opens the Commit dialog, with the files changed since the base.
+/// The Commit dialog again with `message`, once the browser's page is back from GitLab
+/// ([`crate::resume`]).
+pub(crate) fn restore_commit(app: &mut App, message: String) {
+    app.forge_check.message = message;
+    crate::ui_cmd::run_with(app, "forge.commit", &json!({}));
+}
+
 pub(crate) fn ask_commit(app: &mut App) {
     let Some(link) = app.session.forge().cloned() else {
         let why = tl!("This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.");

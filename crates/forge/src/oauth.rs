@@ -648,9 +648,14 @@ where
 }
 
 /// The JSON of a pending GitLab sign-in (the browser keeps it across the round trip): its state,
-/// verifier, redirect URI, and the instance it signs in to.
-pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str) -> String {
-    json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "instance": instance}).to_string()
+/// verifier, redirect URI, the instance it signs in to, and what the page asked to have back on
+/// its return (`resume`: the dialog it was left from, never a secret), if anything.
+pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str, resume: Option<&Value>) -> String {
+    let mut pending = json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "instance": instance});
+    if let Some(resume) = resume {
+        pending["resume"] = resume.clone();
+    }
+    pending.to_string()
 }
 
 #[cfg(not(target_arch = "wasm32"))]

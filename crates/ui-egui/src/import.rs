@@ -76,6 +76,19 @@ impl Source {
         })
     }
 
+    /// Its id, as [`Source::parse`] reads it.
+    fn id(self) -> &'static str {
+        match self {
+            Source::GitLab => "gitlab",
+            Source::GitHub => "github",
+            Source::Overleaf => "overleaf",
+            Source::GitLabServer => "gitlab_server",
+            Source::Git => "git",
+            Source::Folder => "folder",
+            Source::Zip => "zip",
+        }
+    }
+
     fn online(self) -> bool {
         !matches!(self, Source::Folder | Source::Zip)
     }
@@ -278,6 +291,31 @@ pub(crate) fn run(app: &mut App, params: &Value) {
     let source = params.get("source").and_then(Value::as_str).and_then(Source::parse);
     let address = params.get("address").and_then(Value::as_str).unwrap_or_default().to_owned();
     app.guard(crate::dialogs::Next::Import(source, address));
+}
+
+/// What Import a Project keeps while the browser's page goes to GitLab to sign in
+/// ([`crate::resume`]): the forge's card, its server, and the project and branch typed; never the
+/// token.
+pub(crate) fn kept(form: &ImportForm) -> Option<Value> {
+    let Page::Forge(f, source) = &form.page else { return None };
+    Some(json!({"dialog": "import", "source": source.id(), "instance": f.instance, "address": f.address, "branch": f.branch}))
+}
+
+/// Import a Project again at the card [`kept`] kept, filled in as it was.
+pub(crate) fn restore(app: &mut App, kept: &Value) {
+    let text = |k: &str| kept[k].as_str().unwrap_or_default().to_owned();
+    crate::ui_cmd::run_with(app, "project.import_dialog", &json!({"source": text("source"), "address": text("address")}));
+    let instance = text("instance");
+    let known = gitlab_servers(app).iter().any(|(i, ..)| *i == instance);
+    let Some(Dialog::Import(mut form)) = app.view.dialog.take() else { return };
+    if let Page::Forge(f, source) = &mut form.page {
+        if *source == Source::GitLabServer && known && f.instance != instance {
+            f.instance = instance;
+            crate::forge::refresh_use_token(app, f);
+        }
+        f.branch = text("branch");
+    }
+    app.view.dialog = Some(Dialog::Import(form));
 }
 
 /// `forge.open {url?, service?}` from the window: Import a Project at the GitLab or GitHub card,

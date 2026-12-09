@@ -21,6 +21,11 @@ const TABS: &[(&str, &str)] = &[
     (tn!("Accounts"), "link"),
 ];
 
+/// The section shown, by its English name (`app.settings {tab}`).
+pub(crate) fn tab_name(app: &App) -> &'static str {
+    TABS.get(app.view.settings_tab).map_or("", |(label, _)| label)
+}
+
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
     let narrow = crate::sheet::narrow(ctx, &t);
