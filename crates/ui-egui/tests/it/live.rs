@@ -173,3 +173,63 @@ fn sharing_a_project_on_no_forge_offers_the_forges_and_says_everyone_needs_an_ac
     let note = w.query_by_label_contains("needs an account on GitHub");
     assert!(note.is_some(), "the dialog does not say that everyone needs a GitHub account");
 }
+
+/// Ada's project, opened from a GitLab (the forge's test double) and shared live through its web
+/// API, as the browser does: the Live panel then has its people, its link and the forge's users.
+#[cfg(test)]
+fn shared_on_gitlab(name: &str) -> (Session, texcraft_engine::forge::fake::Fake) {
+    use texcraft_engine::forge::fake::Fake;
+    let fake = Fake::new("https://gitlab.example", "ada/paper", "tok", &[("main.tex", b"\\documentclass{article}\n".as_slice())]);
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.set_author(Some(texcraft_engine::review::Author::new("Ada", "a1".repeat(32))));
+    let store = std::env::temp_dir().join(format!("texcraft-live-panel-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&store);
+    s.set_live_store(store);
+    let served = fake.clone();
+    s.set_forge_transport(move || served.transport());
+    s.execute("forge.open", &json!({"url": fake.address().web_url(), "token": "tok"})).unwrap();
+    // Opening asks the forge whether the project is live; sharing waits for the answer.
+    s.live_repo_wait(10.0);
+    s.execute("live.share", &json!({})).unwrap();
+    assert!(s.live_repo_wait(10.0), "sharing did not settle");
+    (s, fake)
+}
+
+/// Frames until the live project's backend has nothing left to do.
+fn idle(w: &mut Window) {
+    for _ in 0..500 {
+        w.run_steps(1);
+        if !w.state().session().live_repo_busy() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    w.run_steps(2);
+}
+
+/// The field people are invited by (by their user name on the forge).
+fn invite_field(w: &Window) -> egui_kittest::Node<'_> {
+    w.get_by(|n| n.role() == egui::accesskit::Role::TextInput && n.label().is_some_and(|l| l.contains("user name")))
+}
+
+/// Inviting a name the forge does not know (issue #110): the panel says so in a few words, next
+/// to the field, and nobody is added.
+#[test]
+fn inviting_a_name_the_forge_does_not_know_says_so_by_the_field() {
+    let (s, fake) = shared_on_gitlab("no-user");
+    let mut w = window(s);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    invite_field(&w).focus();
+    w.run();
+    invite_field(&w).type_text("zed");
+    w.run();
+    w.get_by_label_contains("Invite to the Project").scroll_to_me();
+    w.run();
+    w.get_by_label_contains("Invite to the Project").click();
+    idle(&mut w);
+    let said = w.query_by_label_contains("No user zed on GitLab");
+    assert!(said.is_some(), "the panel does not say that GitLab has no user zed");
+    assert!(w.query_by_label_contains("could not be read").is_none(), "said as a failed request");
+    assert!(fake.members().is_empty(), "someone was added: {:?}", fake.members());
+}

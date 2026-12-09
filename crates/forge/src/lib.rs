@@ -104,6 +104,8 @@ pub enum Error {
     Forbidden { forge: Service, what: String },
     /// 404: the forge has no `what`, or the token cannot see it.
     NotFound { forge: Service, what: String },
+    /// The forge has no user named `login` (adding someone to a repository).
+    NoUser { forge: Service, login: String },
     /// 429, or GitHub's 403 with no requests left: too many requests; try again after so many
     /// seconds, when the forge says.
     RateLimited { forge: Service, retry_after: Option<u64> },
@@ -169,6 +171,7 @@ impl std::fmt::Display for Error {
                     forge = forge.name()
                 )
             }
+            Error::NoUser { forge, login } => write!(f, "No user {login} on {}.", forge.name()),
             Error::RateLimited { forge, retry_after: Some(s) } if *s >= 120 => {
                 write!(
                     f,

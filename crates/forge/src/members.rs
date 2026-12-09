@@ -213,7 +213,7 @@ impl Members {
                 let permission = if access == Access::Write { "push" } else { "pull" };
                 let response = self.send("PUT", url, Some(json!({"permission": permission}))).await?;
                 if response.status == 404 {
-                    return Err(Error::Invalid(format!("GitHub has no user {login}.")));
+                    return Err(Error::NoUser { forge: Service::GitHub, login: login.to_owned() });
                 }
                 let status = check(self.service(), response, "the invitation")?.status;
                 Ok(if status == 201 { Added::Invited } else { Added::Already })
@@ -251,7 +251,10 @@ impl Members {
     async fn user_id(&self, login: &str) -> Result<u64> {
         let url = format!("{}/users?username={}", self.address.api(), encode(login));
         let v = self.json("GET", url, None, "the user").await?;
-        v.as_array().and_then(|a| a.first()).and_then(|u| u["id"].as_u64()).ok_or_else(|| Error::Invalid(format!("GitLab has no user {login}.")))
+        v.as_array()
+            .and_then(|a| a.first())
+            .and_then(|u| u["id"].as_u64())
+            .ok_or_else(|| Error::NoUser { forge: Service::GitLab, login: login.to_owned() })
     }
 }
 

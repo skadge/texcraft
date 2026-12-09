@@ -506,14 +506,9 @@ fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Va
             });
         }
     }
-    if let Some(done) = v["invited"]["done"].as_str() {
-        note(ui, &crate::i18n::msg(done), t.text_muted);
-    }
-    if let Some(e) = v["invited"]["error"].as_str() {
-        note(ui, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
-    }
     ui.add_space(t.unit * 2.0);
     crate::forge::field(ui, t, tl!("Invite by their user name on the forge"), &mut app.live.invite, "user-name", false);
+    invited(ui, t, &v["invited"]);
     ui.horizontal_wrapped(|ui| {
         ui.radio_value(&mut app.live.invite_view, false, RichText::new(tl!("Can Edit")).font(t.small()).color(t.text));
         ui.radio_value(&mut app.live.invite_view, true, RichText::new(tl!("Can View")).font(t.small()).color(t.text));
@@ -537,6 +532,18 @@ fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Va
     note(ui, tl!("The link holds no secret: only those the forge lets in can open the project."), t.text_muted);
 }
 
+/// How the last invitation went, next to the field it was typed in, and said as it changes: a
+/// name the forge does not know is said as such ("No user zed on GitLab."), not as a failure.
+fn invited(ui: &mut egui::Ui, t: &Tokens, invited: &serde_json::Value) {
+    let (text, color) = match (invited["done"].as_str(), invited["error"].as_str()) {
+        (Some(done), _) => (crate::i18n::msg(done), t.text_muted),
+        (None, Some(e)) if invited["noUser"].is_string() => (crate::i18n::msg(e), t.error),
+        (None, Some(e)) => (tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error),
+        _ => return,
+    };
+    let said = ui.add(egui::Label::new(RichText::new(&text).font(t.small()).color(color)).wrap());
+    crate::status::announce(ui, &said, &text);
+}
 /// Opens a project's link given to the page (the web build's address): from its forge when
 /// signed in to it, else Import a Project at its forge's card, the address filled in, where one
 /// signs in or gives a token (the project joins its live session once open). Whether it started.

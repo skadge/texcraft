@@ -12,6 +12,7 @@
 pub(crate) mod doc;
 pub mod forge;
 pub(crate) mod repo;
+pub use repo::Invited;
 pub(crate) mod threads;
 
 use std::collections::BTreeMap;
