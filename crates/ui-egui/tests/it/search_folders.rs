@@ -10,16 +10,13 @@ use texcraft_compile::{Backend, Diagnostic, Job, Outcome, Severity, Status, sear
 use texcraft_engine::Session;
 use texcraft_ui_egui::{App, ui_cmd};
 
-/// A build that, as TeX does, finds `lab.sty` next to the main document or in a search folder of
-/// its job's latexmkrc (as the browser's engine, which searches them).
+/// A build that, as retex does, finds `lab.sty` next to the main document or in a search folder of
+/// its job's latexmkrc.
 struct LooksNextToMain;
 
 impl Backend for LooksNextToMain {
     fn name(&self) -> String {
         "test".into()
-    }
-    fn searches_folders(&self) -> bool {
-        true
     }
     fn compile(&mut self, job: &Job) -> Outcome {
         let mut outcome = Outcome::unavailable(job.id, "");

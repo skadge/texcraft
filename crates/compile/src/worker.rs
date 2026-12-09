@@ -21,7 +21,6 @@ pub struct Worker {
     waiting: Option<Job>,
     name: String,
     can_cancel: bool,
-    searches_folders: bool,
     canceller: Option<crate::Canceller>,
     cleaner: Option<crate::Cleaner>,
     exporter: Option<crate::Exporter>,
@@ -34,7 +33,6 @@ impl Worker {
         let (event_tx, events) = channel();
         let name = backend.name();
         let can_cancel = backend.can_cancel();
-        let searches_folders = backend.searches_folders();
         let canceller = backend.canceller();
         let cleaner = backend.cleaner();
         let exporter = backend.exporter();
@@ -86,7 +84,6 @@ impl Worker {
             waiting: None,
             name,
             can_cancel,
-            searches_folders,
             canceller,
             cleaner,
             exporter,
@@ -99,11 +96,6 @@ impl Worker {
 
     pub fn can_cancel(&self) -> bool {
         self.can_cancel
-    }
-
-    /// Whether its backend's builds search the project's search folders.
-    pub fn searches_folders(&self) -> bool {
-        self.searches_folders
     }
 
     /// Starts `job` now, or after the running one (replacing any job already waiting).

@@ -93,7 +93,8 @@ enum Second {
     Done,
 }
 
-/// The `TEXINPUTS` of `job`'s run: its search folders, from its `latexmkrc`.
+/// `job`'s search folders, from its `latexmkrc`: retex reads them itself; the engine keys its
+/// preamble snapshot by them, as one taken with other folders may have loaded other files.
 fn search_path(job: &Job) -> Option<String> {
     let file = crate::search::file_for(&job.main);
     let (_, text) = job.files.iter().find(|(p, _)| p.as_str() == file)?;
@@ -458,7 +459,7 @@ fn message(kind: &str, id: f64, job: &Job) -> Object {
         ("args", args.into()),
         ("project", job.project.as_deref().map_or(JsValue::UNDEFINED, JsValue::from)),
         ("packages", String::from(job.packages.clone()).into()),
-        // The project's search folders (its latexmkrc), for retex to search (#111).
+        // The project's search folders (its latexmkrc), which retex reads (#111).
         ("texinputs", search_path(job).map_or(JsValue::UNDEFINED, JsValue::from)),
     ] {
         let _ = Reflect::set(&msg, &k.into(), &v);

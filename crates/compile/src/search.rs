@@ -6,12 +6,10 @@
 //! the setting travels with it (its folder, git, a zip, the browser's library, Overleaf), and the
 //! project builds the same with latexmk.
 //!
-//! Finding files on the search path is retex's: TeXCraft only tells it the folders, as the
-//! `TEXINPUTS` of the run ([`SearchFolders::texinputs`]). The browser's engine takes an
-//! environment per run, so its builds search them. retex's embedding API (`retex::Retex`, the
-//! worker's `BuildRequest` and `WorkerConfig`) takes no search path, and its in-process builds
-//! read `TEXINPUTS` from the process's environment, which every build of the process shares: the
-//! desktop's builds do not search them yet (docs/retex-changes.md), and say so.
+//! Reading the file for a build, and finding files on the search path, is retex's (2.10.4): every
+//! build reads the `latexmkrc` beside its main document, in process, in the worker and in the
+//! browser. TeXCraft reads and writes the file only for Settings and the commands, and to tell
+//! a build's message about a file in a folder of the project that is not searched.
 //!
 //! Only `ensure_path('TEXINPUTS', …)` lines are read; another line that sets `TEXINPUTS` is listed
 //! as not read ([`SearchFolders::unread`]), and a folder outside the project is listed with why

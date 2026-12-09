@@ -642,10 +642,6 @@ pub trait Backend: Send {
     fn cleaner(&self) -> Option<Cleaner> {
         None
     }
-    /// Whether its builds search the project's search folders (its `latexmkrc`, [`search`]).
-    fn searches_folders(&self) -> bool {
-        false
-    }
     /// Exports a job to other formats, for a backend that can.
     fn exporter(&self) -> Option<Exporter> {
         None

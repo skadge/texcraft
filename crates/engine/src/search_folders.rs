@@ -94,23 +94,16 @@ impl Session {
                 f.file
             )
         });
-        let searched = self.builds_search_folders();
-        let builds = (!searched).then_some(
-            "This engine's builds do not search these folders yet (retex's desktop embedding takes no search path): move the files next to the main document. Builds in the browser, latexmk and Overleaf search them.",
-        );
-        Ok(
-            json!({"file": f.file, "exists": f.exists, "folders": f.folders, "unread": f.unread, "note": unread, "searchedByBuilds": searched, "builds": builds}),
-        )
+        Ok(json!({"file": f.file, "exists": f.exists, "folders": f.folders, "unread": f.unread, "note": unread}))
     }
 
     /// A finished build's messages about a file the project has in a folder builds do not
-    /// search: said in TeXCraft's words instead of retex's shell advice (`TEXINPUTS=… retex …`),
-    /// with the folder offered when builds would search it. The TeX Live packages the build
+    /// search: said in TeXCraft's words instead of retex's advice for its command line, with the
+    /// folder offered. The TeX Live packages the build
     /// lacked leave out those files.
     pub(crate) fn search_folder_messages(&mut self, outcome: &mut Outcome) {
         self.search.offered.clear();
         let Some(folders) = self.search_folders() else { return };
-        let searches = self.builds_search_folders();
         let main_dir = self.project.main().map(|m| search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
         let mut found_names = Vec::new();
         for (i, d) in outcome.diagnostics.iter_mut().enumerate() {
@@ -121,16 +114,14 @@ impl Session {
             let files = search::files_named(&name, self.project.paths());
             let Some(file) = files.into_iter().find(|f| {
                 let dir = search::folder_of(f.as_str());
-                dir != main_dir && !(searches && folders.covers(dir))
+                dir != main_dir && !folders.covers(dir)
             }) else {
                 continue;
             };
             let folder = search::folder_of(file.as_str()).to_owned();
-            d.help = advice(file, &folder, searches);
+            d.help = advice(file, &folder);
             found_names.push(name);
-            if searches {
-                self.search.offered.push((i, folder));
-            }
+            self.search.offered.push((i, folder));
         }
         outcome.missing.retain(|l| match l {
             texcraft_compile::missing::Lack::File { file, .. } => !found_names.iter().any(|n| n == file),
@@ -155,22 +146,13 @@ impl Session {
     }
 }
 
-/// What to do about project file `file`, in `folder`, that a build did not find; `searches`: whether
-/// builds search the project's search folders.
-fn advice(file: &ProjectPath, folder: &str, searches: bool) -> Vec<String> {
+/// What to do about project file `file`, in `folder`, that a build did not find.
+fn advice(file: &ProjectPath, folder: &str) -> Vec<String> {
     let name = file.file_name();
-    if searches {
-        return vec![
-            format!("{name} is in the project, in {folder}/, but builds look next to the main document and in TeX Live only"),
-            format!(
-                "add {folder}/ to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document"
-            ),
-        ];
-    }
     vec![
         format!("{name} is in the project, in {folder}/, but builds look next to the main document and in TeX Live only"),
         format!(
-            "move {name} next to the main document: desktop builds cannot search other folders of the project yet (the project's search folders are used by builds in the browser, latexmk and Overleaf)"
+            "add {folder}/ to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document"
         ),
     ]
 }

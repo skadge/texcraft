@@ -899,12 +899,6 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             file = folders.file
         );
         ui.label(RichText::new(about).font(t.small()).color(t.text_muted));
-        if !app.session.builds_search_folders() {
-            let not_yet = tl!(
-                "Builds on this computer do not search these folders yet: move the files next to the main document. Builds in the browser, latexmk and Overleaf search them."
-            );
-            ui.label(RichText::new(not_yet).font(t.small()).color(t.text));
-        }
     }
     let mut remove = None;
     for f in &folders.folders {

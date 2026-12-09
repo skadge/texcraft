@@ -56,9 +56,13 @@ The editor pane's image preview decodes with `retex_image::decode_rgba8` (PNG, J
 
 ## Open points for retex
 
-### From the project's search folders (#111, asked 2026-12-09)
+### From the project's search folders (#111, asked 2026-12-09, answered by 2.10.4)
 
-- **R21. A search path per build.** A project's search folders (`ensure_path('TEXINPUTS', './style//');` in its `latexmkrc`, `texcraft_compile::search`) should be searched by its builds, as `TEXINPUTS=./style//:` searches them for `retex` on the command line. The browser's builds do: the module takes an environment per run, and TeXCraft sets `TEXINPUTS` there. The desktop's cannot: `retex::Retex`, the worker's `BuildRequest` and `WorkerConfig` take no search path, in-process builds read `TEXINPUTS` from the process environment, which every build and window of the process shares, and the worker's children inherit the worker's environment (with only the overlay put first). So desktop builds do not search them yet, and the build's message and Settings say so. Could retex take extra search folders per build: `Retex::search_path(Vec<PathBuf>)` (or `texinputs(&str)` in kpathsea's syntax, `//` and the empty entry included), carried by `BuildRequest`'s options to the worker's child (an option such as `--texinputs=` or a `--cnf-line`-like per-request environment), put before the default path and after the overlay, applied to `TEXINPUTS` lookups only (not to the formats' builds, as `InstalledTreeEnv` does now), and part of the worker's session key so a change starts a new snapshot? A `latexmkrc`'s `ensure_path('TEXINPUTS', …)` read by retex itself (it already reads `$makeindex`, `$bibtex` and `$biber` there) would serve the command line too; TeXCraft would then pass nothing, or the same folders.
+- **R21 (in 2.10.4, in use). A search path per build.** A project's search folders (`ensure_path('TEXINPUTS', './style//');` in its `latexmkrc`) should be searched by its builds; the desktop's could not be (retex's embedding API took no search path), the browser's got them as the run's `TEXINPUTS`. retex 2.10.4 (retex #84) reads the `latexmkrc` itself, in process, in the worker and in the browser's module: TeXCraft passes nothing and only edits the file.
+
+### From the worker and engines named (#112, asked 2026-12-09)
+
+- **R22 (in 2.10.4, in use). An engine named, through the worker.** retex 2.10.3's worker ran an engine named for the build as `--compat`: its child reported no end of the build and stopped at TeX's prompt on an error (retex #85), and an explicit LuaLaTeX was run again as pdfTeX (retex #86). TeXCraft built such documents in process. 2.10.4 keeps the engine and the default mode through the worker: they go to the worker again.
 
 ### From the accessible and print builds (asked with 2.5.0, 2026-11-25)
 

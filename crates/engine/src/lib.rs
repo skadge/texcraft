@@ -733,19 +733,6 @@ impl Session {
         }
     }
 
-    /// Whether builds search the project's search folders: the browser's do (retex takes a search
-    /// path per run there); the desktop's not yet (retex's embedding API takes none).
-    pub fn builds_search_folders(&self) -> bool {
-        match &self.builder {
-            #[cfg(not(target_arch = "wasm32"))]
-            Builder::Thread(w) => w.searches_folders(),
-            #[cfg(target_arch = "wasm32")]
-            Builder::Inline(b, _) => b.searches_folders(),
-            #[cfg(target_arch = "wasm32")]
-            Builder::Web(_) => true,
-        }
-    }
-
     pub fn backend_name(&self) -> String {
         match &self.builder {
             #[cfg(not(target_arch = "wasm32"))]

@@ -1,5 +1,6 @@
-//! Builds through the worker, as the window runs them (#112): a document that chooses pdfLaTeX
-//! itself, and TeX errors under an engine named for the build.
+//! Builds through the worker, as the window runs them: a document that chooses pdfLaTeX itself,
+//! and TeX errors under an engine named for the build (#112); a package in one of the project's
+//! search folders (#111).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,11 +26,18 @@ const NEVER: Duration = Duration::from_secs(300);
 /// Builds `text` as `main.tex` with `engine` through a worker running this program, choosing the
 /// engine from the document as the window does; `None` when the build has not ended by [`NEVER`].
 fn build(name: &str, text: &str, engine: Engine) -> Option<Outcome> {
+    build_with(name, text, &[], engine)
+}
+
+/// [`build`], with the project's other `files` (path, text).
+fn build_with(name: &str, text: &str, files: &[(&str, &str)], engine: Engine) -> Option<Outcome> {
     let dir = std::env::temp_dir().join(format!("texcraft-worker-{name}-{}", std::process::id()));
     let program = PathBuf::from(env!("CARGO_BIN_EXE_texcraft"));
     let main = ProjectPath::new("main.tex").ok()?;
     let mut job = Job {
-        files: vec![(main.clone(), Arc::from(text.as_bytes()))],
+        files: std::iter::once(Some((main.clone(), Arc::from(text.as_bytes()))))
+            .chain(files.iter().map(|(p, t)| Some((ProjectPath::new(p).ok()?, Arc::from(t.as_bytes())))))
+            .collect::<Option<Vec<_>>>()?,
         main,
         id: 1,
         options: Options { engine, ..Options::default() },
@@ -78,4 +86,15 @@ fn a_tex_error_under_a_named_engine_ends_the_build_and_is_reported() {
     assert!(build("pdftex-only", PDFTEX_ONLY, Engine::LuaLatex).is_some(), "the build ends instead of waiting for an answer to TeX");
     let o = build("lua-only", LUA_ONLY, Engine::PdfLatex).expect("the build ends instead of waiting for an answer to TeX");
     assert!(o.diagnostics.iter().any(|d| d.severity == Severity::Error), "the error is reported: {:?} {:?}", o.status, o.diagnostics);
+}
+
+#[test]
+fn a_package_in_a_search_folder_of_the_project_is_found() {
+    let main = "\\documentclass{article}\n\\usepackage{lab}\n\\begin{document}\n\\labword\n\\end{document}\n";
+    let lab = ("style/lab.sty", "\\ProvidesPackage{lab}\n\\newcommand\\labword{Found.}\n");
+    let rc = ("latexmkrc", "ensure_path('TEXINPUTS', './style//');\n");
+    let found = build_with("search", main, &[lab, rc], Engine::Auto).expect("the build ends");
+    assert_eq!(found.status, Status::Built, "the latexmkrc's folder is not searched: {:?}", found.diagnostics);
+    let missed = build_with("no-search", main, &[lab], Engine::Auto).expect("the build ends");
+    assert_ne!(missed.status, Status::Built, "a folder no latexmkrc names is searched");
 }
