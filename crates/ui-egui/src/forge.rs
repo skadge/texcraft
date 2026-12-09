@@ -50,7 +50,7 @@ pub(crate) struct CommitForm {
     pub token: Option<String>,
     /// The token field instead of signing in (when there is neither).
     pub use_token: bool,
-    /// Signed in to read only: committing asks to sign in again, allowing commits.
+    /// Signed in to read only (a sign-in an earlier version made): committing asks to sign in again.
     pub needs_write: bool,
     /// Commit to a new branch and open a merge request, instead of committing to the branch.
     pub to_new_branch: bool,
@@ -136,7 +136,6 @@ pub(crate) enum SignInAction {
     SignIn {
         service: Service,
         instance: String,
-        write: bool,
     },
     Cancel,
     SignOut {
@@ -230,7 +229,11 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
             let who = say(service, tl!("Signed in to GitLab as {name} (@{username})."), tl!("Signed in to GitHub as {name} (@{username})."))
                 .replace("{name}", name)
                 .replace("{username}", username);
-            let can = if *can_commit { tl!("TeXCraft can open and commit.") } else { tl!("TeXCraft can open; committing asks again.") };
+            let can = if *can_commit {
+                tl!("TeXCraft can open and commit.")
+            } else {
+                tl!("This sign-in, made by an earlier version, can only read: sign in again to commit.")
+            };
             ui.label(format!("{who} {can}"));
             if settings && ui.button(tl!("Sign Out")).on_hover_text(say(service, tl!("Sign out of GitLab"), tl!("Sign out of GitHub"))).clicked() {
                 action = Some(SignInAction::SignOut { service, instance: view.instance.clone() });
@@ -245,7 +248,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
                 ui.label(RichText::new(why).font(t.small()).color(t.text_muted));
             }
             if r.clicked() {
-                action = Some(SignInAction::SignIn { service, instance: view.instance.clone(), write: false });
+                action = Some(SignInAction::SignIn { service, instance: view.instance.clone() });
             }
             // The browser: where the sign-in will be kept, the same setting as Settings › Accounts'
             // (which shows it on its own page).
@@ -264,7 +267,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
 /// Does what the sign-in part asked for.
 pub(crate) fn act(app: &mut App, action: SignInAction) {
     match action {
-        SignInAction::SignIn { service, instance, write } => sign_in(app, service, &instance, write),
+        SignInAction::SignIn { service, instance } => sign_in(app, service, &instance),
         SignInAction::Cancel => {
             app.run("forge.cancel_sign_in", json!({}));
         }
@@ -288,10 +291,11 @@ pub(crate) fn act(app: &mut App, action: SignInAction) {
     }
 }
 
-/// Signs in to `service` on `instance` (`write`: allowing commits): GitLab's page opened in the
-/// browser, or the page left for it (the browser build); GitHub's code shown once it comes.
-pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str, write: bool) {
-    let Some(done) = app.run("forge.sign_in", json!({"service": service.id(), "instance": instance, "write": write})) else { return };
+/// Signs in to `service` on `instance`, asking at once for what opening and committing need:
+/// GitLab's page opened in the browser, or the page left for it (the browser build); GitHub's
+/// code shown once it comes.
+pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str) {
+    let Some(done) = app.run("forge.sign_in", json!({"service": service.id(), "instance": instance})) else { return };
     if let Some(url) = done["navigate"].as_str() {
         app.view.status = Some((tl!("Going to GitLab to sign in…").to_owned(), false));
         app.ctx.open_url(egui::OpenUrl::same_tab(url));
@@ -549,7 +553,7 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
         outcome = Outcome::Cancel;
     }
     if let Some(action) = action {
-        if let (SignInAction::SignIn { write: true, .. }, Some(Dialog::ForgeCommit(form))) = (&action, &app.view.dialog) {
+        if let (SignInAction::SignIn { .. }, Some(Dialog::ForgeCommit(form))) = (&action, &app.view.dialog) {
             app.forge_check.message = form.message.trim().to_owned();
         }
         act(app, action);
@@ -745,14 +749,14 @@ fn commit_form(ui: &mut egui::Ui, t: &Tokens, form: &mut CommitForm, browser: bo
     if needs_write {
         ui.add_space(t.unit * 2.0);
         ui.label(RichText::new(tl!(
-            "You signed in to GitLab to read only. To commit, GitLab asks you to let TeXCraft write too (the api scope); your message is kept."
+            "Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To commit, sign in again: GitLab asks once to let TeXCraft read and write. Your message is kept."
         )));
         if view.progress.is_some() {
             if let Some(a) = sign_in_part(ui, t, view, false) {
                 *action = Some(a);
             }
-        } else if ui.button(RichText::new(tl!("Allow Commits on GitLab")).font(t.strong())).clicked() {
-            *action = Some(SignInAction::SignIn { service: form.service, instance: form.instance.clone(), write: true });
+        } else if ui.button(RichText::new(tl!("Sign In Again")).font(t.strong())).clicked() {
+            *action = Some(SignInAction::SignIn { service: form.service, instance: form.instance.clone() });
         }
         if ui.checkbox(&mut form.use_token, tl!("Use a personal access token instead")).changed() && form.use_token {
             form.token = Some(String::new());

@@ -20,8 +20,9 @@ use crate::{Address, Error, GITHUB_COM, GITLAB_COM, Request, Result, Service, Tr
 /// The name to register the application under.
 pub const APPLICATION_NAME: &str = "TeXCraft";
 
-/// The scopes a GitLab application must allow: `api` to commit, `read_api` to read, `read_user`
-/// for who is signed in.
+/// The scopes a GitLab application must allow: `api` to open and commit and `read_user` for who
+/// is signed in (what signing in asks for, [`crate::oauth::GITLAB_SCOPES`]), and `read_api`, which
+/// sign-ins made by earlier builds hold until they are made again.
 pub const GITLAB_SCOPES: &str = "api read_api read_user";
 
 /// The name of the file a managed machine lists its servers in.

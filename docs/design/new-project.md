@@ -72,7 +72,7 @@ default; a name taken says so.
   server), Public, as radio buttons, with one line saying what the choice means.
 - **Folder** (desktop): as This Computer's, its name following the repository's until edited.
 - Not signed in to a server added: "Not signed in to git.example.org." and **Sign In**; read-only
-  GitLab sign-in: **Allow Commits on GitLab** (as Save Project to GitLab…).
+  GitLab sign-in of an earlier version: **Sign In Again** (as Save Project to GitLab…).
 
 **Footer:** Cancel and **Create Project** (accent), off until the fields are complete (each
 field says why under itself). Enter in a field is Create Project.

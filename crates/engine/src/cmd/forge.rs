@@ -103,8 +103,8 @@ pub enum Problem {
     Conflicts(Vec<texcraft_forge::Conflict>),
     /// The branch does not take commits from this user: a new branch with a merge request.
     CannotPush,
-    /// Signed in to GitLab to read only: committing needs signing in again with the api scope
-    /// (`forge.sign_in {write: true}`).
+    /// Signed in to GitLab to read only (a sign-in made by an earlier version, which asked for
+    /// `read_api` first): committing needs signing in again, which asks for the api scope.
     NeedsWrite,
     /// A push, a pull or a Sync found no token for the remote's server (`instance`), or the one
     /// given was refused: one is asked for (`token`). `hosting`: the service recognised there.
@@ -407,7 +407,7 @@ fn commit(s: &mut Session, p: &Value) -> Result<Value> {
     {
         s.forge_problem = Some(Problem::NeedsWrite);
         return Err(format!(
-            "TeXCraft is signed in to {} to read only: committing needs permission to write. Sign in again allowing commits (forge.sign_in with write), then commit.",
+            "TeXCraft's sign-in to {}, made by an earlier version, can only read: committing needs permission to write. Sign in again (forge.sign_in), which asks for it, then commit.",
             grant.service.name()
         ));
     }
@@ -740,7 +740,7 @@ impl Session {
     }
 
     /// Whether the session reaches the linked project with a sign-in that can only read (GitLab's
-    /// read_api): committing then asks to sign in again, allowing commits.
+    /// read_api, which earlier versions asked for): committing then asks to sign in again.
     pub fn forge_needs_write(&self) -> bool {
         self.forge.as_ref().is_some_and(|l| {
             !self.forge_tokens.contains_key(&l.address.instance)
