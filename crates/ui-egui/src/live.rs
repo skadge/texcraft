@@ -25,7 +25,8 @@ pub(crate) struct State {
     follow_edit: Option<f64>,
     /// The chat's message being written.
     draft: String,
-    /// The forms of the panel when there is no session.
+    /// The forms of the panel when there is no session; `name` is typed only while this person
+    /// has none yet (it is Settings › General's, #108).
     name: String,
     port: String,
     address: String,
@@ -615,9 +616,6 @@ fn open_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 
 /// Starting a session, or joining one.
 fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    if app.live.name.is_empty() {
-        app.live.name = app.session.author().map(|a| a.name.clone()).unwrap_or_default();
-    }
     if app.live.port.is_empty() {
         app.live.port = "7860".to_owned();
     }
@@ -647,7 +645,7 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             ),
         );
     }
-    crate::forge::field(ui, t, tl!("Your name"), &mut app.live.name, tl!("Shown to the others"), false);
+    your_name(app, ui, t);
     ui.add_space(t.unit * 3.0);
     if live_project {
         online(app, ui, t);
@@ -669,7 +667,8 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let can_start = app.session.project().is_empty().then(|| tl!("Open a project to share first.").to_owned());
     if widgets::framed_button(ui, t, Some("people"), tl!("Start a Live Session"), tl!("Start a Live Session"), can_start.is_none()).clicked() {
         let port: Option<u16> = app.live.port.trim().parse().ok();
-        let r = app.run("session.start", json!({"port": port.unwrap_or(7860), "name": app.live.name.trim()}));
+        commit_name(app);
+        let r = app.run("session.start", json!({"port": port.unwrap_or(7860)}));
         if let Some(r) = r {
             let address = r["addresses"].get(0).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
             app.view.status = Some((tl!("Live session started: others join at {address}.").replace("{address}", &address), false));
@@ -691,10 +690,11 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                     RichText::new(tl!("{name} has a session of this project open nearby.").replace("{name}", name)).font(t.small()).color(t.text),
                 );
                 let tip = tl!("Join {name}'s Session").replace("{name}", name);
-                if widgets::framed_button(ui, t, Some("people"), tl!("Join"), &tip, true).clicked()
-                    && app.run("session.join", json!({"address": address, "name": app.live.name.trim()})).is_some()
-                {
-                    app.view.status = Some((tl!("Joining {name}'s session…").replace("{name}", name), false));
+                if widgets::framed_button(ui, t, Some("people"), tl!("Join"), &tip, true).clicked() {
+                    commit_name(app);
+                    if app.run("session.join", json!({"address": address})).is_some() {
+                        app.view.status = Some((tl!("Joining {name}'s session…").replace("{name}", name), false));
+                    }
                 }
             });
         }
@@ -710,7 +710,8 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit * 2.0);
     let ready = !app.live.address.trim().is_empty() && (live || !app.live.folder.trim().is_empty());
     if widgets::framed_button(ui, t, Some("people"), tl!("Join"), tl!("Join a Live Session"), ready).clicked() {
-        let mut params = json!({"address": app.live.address.trim(), "name": app.live.name.trim()});
+        commit_name(app);
+        let mut params = json!({"address": app.live.address.trim()});
         if !live {
             params["folder"] = json!(app.live.folder.trim());
         }
@@ -718,6 +719,42 @@ fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             app.view.status = Some((tl!("Joining the live session…").to_owned(), false));
         }
     }
+}
+
+/// This person's name, the one comments carry too (#108): typed here while there is none (set
+/// when the field is left, or by the action that needs it), else shown with a way to Settings ›
+/// General, where it changes.
+fn your_name(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    match app.prefs.identity.as_ref().map(|i| i.name.clone()) {
+        Some(name) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(tl!("You: {name}").replace("{name}", &name)).font(t.small()).color(t.text_muted));
+                let tip = tl!("Change your name in Settings › General");
+                if widgets::text_button(ui, t, tl!("Change…"), true).on_hover_text(tip).clicked() {
+                    crate::ui_cmd::run(app, "app.name");
+                }
+            });
+        }
+        None => {
+            let r = crate::forge::field(ui, t, tl!("Your name"), &mut app.live.name, tl!("Shown to the others"), false);
+            if r.lost_focus() {
+                commit_name(app);
+            }
+        }
+    }
+}
+
+/// The name typed in the panel made this person's, if one was typed and there is none yet.
+/// Whether there is a name now.
+fn commit_name(app: &mut App) -> bool {
+    if app.prefs.identity.is_none() && !app.live.name.trim().is_empty() {
+        let name = std::mem::take(&mut app.live.name);
+        if let Err(e) = crate::prefs::set_name(app, &name) {
+            app.view.status = Some((e, true));
+            app.live.name = name;
+        }
+    }
+    app.prefs.identity.is_some()
 }
 
 /// Going online with a live project: through its relays, to whoever else is online with it.
@@ -737,10 +774,11 @@ fn online(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         .wrap(),
     );
     ui.add_space(t.unit * 2.0);
-    if widgets::framed_button(ui, t, Some("people"), tl!("Go Online"), tl!("Go Online with the Live Project"), true).clicked()
-        && app.run("session.online", json!({"name": app.live.name.trim()})).is_some()
-    {
-        app.view.status = Some((tl!("Online with the project: the others who go online with it join you.").to_owned(), false));
+    if widgets::framed_button(ui, t, Some("people"), tl!("Go Online"), tl!("Go Online with the Live Project"), true).clicked() {
+        commit_name(app);
+        if app.run("session.online", json!({})).is_some() {
+            app.view.status = Some((tl!("Online with the project: the others who go online with it join you.").to_owned(), false));
+        }
     }
 }
 

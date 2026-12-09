@@ -12,11 +12,11 @@ use crate::theme::Tokens;
 use crate::{App, widgets};
 
 const TABS: &[(&str, &str)] = &[
+    (tn!("General"), "people"),
     (tn!("Appearance"), "settings"),
     (tn!("Editor"), "file-code"),
     (tn!("Building"), "play"),
     (tn!("Keyboard"), "text-cursor-input"),
-    (tn!("Review"), "message-square-text"),
     (tn!("AI"), crate::ai::ICON),
     (tn!("Accounts"), "link"),
 ];
@@ -324,7 +324,9 @@ pub(crate) fn menu_link(app: &mut App, ui: &mut egui::Ui, label: &str, tab: &str
 }
 
 /// Chooses the tab named `name` (its English name in lower case: `editor`, `ai`), if there is one.
+/// `review`, the name's tab before it moved to General (#108), is General.
 fn choose_tab(app: &mut App, name: &str) {
+    let name = if name.eq_ignore_ascii_case("review") { "general" } else { name };
     if let Some(i) = TABS.iter().position(|(label, _)| label.eq_ignore_ascii_case(name)) {
         app.view.settings_tab = i;
         app.view.settings_page = true;
@@ -369,11 +371,11 @@ fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 /// The section `tab`.
 fn section_at(app: &mut App, ui: &mut egui::Ui, t: &Tokens, tab: usize) {
     match tab {
-        0 => appearance(app, ui, t),
-        1 => editor(app, ui, t),
-        2 => building(app, ui, t),
-        3 => keyboard(app, ui, t),
-        4 => review(app, ui, t),
+        0 => general(app, ui, t),
+        1 => appearance(app, ui, t),
+        2 => editor(app, ui, t),
+        3 => building(app, ui, t),
+        4 => keyboard(app, ui, t),
         5 => crate::ai::settings(app, ui, t),
         _ => crate::accounts::settings(app, ui, t),
     }
@@ -1167,52 +1169,36 @@ fn key_bindings(app: &mut App, ui: &mut egui::Ui, t: &Tokens, salt: &str) {
     });
 }
 
-/// The name comments carry, and the key that tells this person's from others of the same name.
-fn review(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+/// General: the one name that reviews and live sessions carry (#108), and the key that tells
+/// this person's comments from others of the same name.
+fn general(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    group(ui, t, tl!("You"));
     let current = app.prefs.identity.clone();
-    let mut name = current.as_ref().map_or_else(|| app.view.identity_draft.clone(), |i| i.name.clone());
-    setting(ui, t, tl!("Your name"), tl!("Shown with your comments and replies."), |ui| {
+    let mut name = current.as_ref().map(|i| i.name.clone()).unwrap_or_default();
+    setting(ui, t, tl!("Your name"), tl!("Shown with your comments, and to those you work with live."), |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(200.0));
         Some(r)
     });
-    match current {
-        Some(mut identity) => {
-            if name.trim() != identity.name && !name.trim().is_empty() {
-                identity.name = name.trim().to_owned();
-                app.session.set_author(Some(identity.author()));
-                app.prefs.identity = Some(identity.clone());
-                app.prefs_changed = true;
-            }
-            let fingerprint = identity.author().fingerprint();
-            setting(ui, t, tl!("Your key"), tl!("Made on this computer for your comments; others see this short form of it."), |ui| {
-                Some(ui.label(RichText::new(fingerprint).font(t.code_font()).color(t.text)))
-            });
-            if !searching(ui) {
-                ui.label(
-                    RichText::new(tl!(
-                        "The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries."
-                    ))
-                    .font(t.small())
-                    .color(t.text_muted),
-                );
-            }
-        }
-        None => {
-            app.view.identity_draft = name.clone();
-            setting(ui, t, tl!("Your key"), tl!("None yet: it is made with your first comment, or now."), |ui| {
-                let r = ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Make Key")));
-                if r.clicked() {
-                    match crate::prefs::Identity::new(&name) {
-                        Ok(identity) => {
-                            app.session.set_author(Some(identity.author()));
-                            app.prefs.identity = Some(identity);
-                            app.prefs_changed = true;
-                        }
-                        Err(e) => app.view.status = Some((e, true)),
-                    }
-                }
-                Some(r)
-            });
+    // Typed is set: there is no second step (the key is made with the name).
+    if !name.trim().is_empty()
+        && current.as_ref().is_none_or(|i| i.name != name.trim())
+        && let Err(e) = crate::prefs::set_name(app, &name)
+    {
+        app.view.status = Some((e, true));
+    }
+    if let Some(identity) = &app.prefs.identity {
+        let fingerprint = identity.author().fingerprint();
+        setting(ui, t, tl!("Your key"), tl!("Made on this computer with your name; others see this short form of it."), |ui| {
+            Some(ui.label(RichText::new(fingerprint).font(t.code_font()).color(t.text)))
+        });
+        if !searching(ui) {
+            ui.label(
+                RichText::new(tl!(
+                    "The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries."
+                ))
+                .font(t.small())
+                .color(t.text_muted),
+            );
         }
     }
 }

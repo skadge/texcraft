@@ -77,6 +77,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("conflict.take_all_theirs", "Take All Theirs", "Edit", Some("Cmd+Alt+Shift+T")),
     ui("conflict.close", "Back to the Text", "Edit", None),
     ui("app.settings", "Settings…", "Edit", Some("Cmd+,")),
+    // The one name comments and live sessions carry (#108): `{"name": "Ada"}` sets it; without
+    // one, Settings › General, where it is typed. `ui.inspect` says it (`name`).
+    ui("app.name", "Your Name…", "Edit", None),
     // Settings › Accounts' Add a Connection… (`{"kind": "gitlab"}` at that card's page).
     ui("app.add_connection", "Add a Connection…", "Edit", None),
     // Every command in a searchable list (`commands.rs`): what the menus leave out is there.
@@ -781,6 +784,14 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "app.restart_to_update" => crate::updates::restart(app),
         "app.settings" => crate::settings::open(app, params),
+        "app.name" => match params.get("name").and_then(serde_json::Value::as_str) {
+            Some(name) => {
+                if let Err(e) = crate::prefs::set_name(app, name) {
+                    app.view.status = Some((e, true));
+                }
+            }
+            None => crate::settings::open(app, &json!({"tab": "general"})),
+        },
         "help.example" => app.open_example(),
         "help.first_steps" => crate::first_steps::open(app),
         "app.start" => app.start = true,
