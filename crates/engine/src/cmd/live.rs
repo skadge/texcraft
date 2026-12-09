@@ -179,7 +179,7 @@ fn none_schema() -> Value {
 fn start_schema() -> Value {
     json!({"type": "object", "properties": {
         "port": {"type": "integer", "minimum": 0, "maximum": 65535, "description": "The port to listen on; default 7860, 0 for any free one."},
-        "name": {"type": "string", "description": "The name the others see; default the name comments carry."}
+        "name": {"type": "string", "description": "The name the others see, for this session only; default your name, the one comments carry (Settings › General, or the interface command `app.name`)."}
     }, "additionalProperties": false})
 }
 
@@ -187,13 +187,13 @@ fn join_schema() -> Value {
     json!({"type": "object", "properties": {
         "address": {"type": "string", "description": "The host's address, `host:port`."},
         "folder": {"type": "string", "description": "An empty or new folder to keep the shared project in. Without one, a live project joins with this copy: what was done here while apart goes to the others."},
-        "name": {"type": "string", "description": "The name the others see; default the name comments carry."}
+        "name": {"type": "string", "description": "The name the others see, for this session only; default your name, the one comments carry (Settings › General, or the interface command `app.name`)."}
     }, "required": ["address"], "additionalProperties": false})
 }
 
 fn online_schema() -> Value {
     json!({"type": "object", "properties": {
-        "name": {"type": "string", "description": "The name the others see; default the name comments carry."},
+        "name": {"type": "string", "description": "The name the others see, for this session only; default your name, the one comments carry (Settings › General, or the interface command `app.name`)."},
         "relays": {"type": "array", "items": {"type": "string"}, "description": "The relays to meet on (`wss://…`), instead of the project's."}
     }, "additionalProperties": false})
 }

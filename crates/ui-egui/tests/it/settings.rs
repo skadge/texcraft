@@ -29,7 +29,7 @@ fn another_section_starts_at_its_top() {
     h.run();
     h.get_by_role_and_label(Role::CheckBox, "Check comments").scroll_to_me();
     h.run();
-    let tabs = top(&h, "Appearance");
+    let tabs = top(&h, "General");
     assert!(top(&h, "Font size") < tabs, "the Editor section did not scroll");
     h.get_by_role_and_label(Role::Tab, "Building").click();
     h.run();
@@ -96,7 +96,7 @@ fn the_search_finds_settings_across_sections_and_they_work_there() {
     h.run();
     assert!(h.query_by_label("Search settings").is_some(), "the first Escape closed Settings");
     assert!(h.query_by_label("No setting matches the search.").is_none(), "Escape did not clear the search");
-    assert!(h.query_all_by_label("Theme").next().is_some(), "the sections are not back");
+    assert!(h.query_all_by_label("Your name").next().is_some(), "the sections are not back");
     h.key_press(egui::Key::Escape);
     h.run();
     assert!(h.query_by_label("Search settings").is_none(), "the second Escape did not close Settings");
