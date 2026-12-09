@@ -105,7 +105,7 @@ struct Connection {
     server: bool,
     /// Signed in, or a token: it can be used.
     connected: bool,
-    /// Signed in to GitLab to read only.
+    /// Signed in to GitLab to read only (a sign-in an earlier version made).
     read_only: bool,
     default: bool,
     line: String,
@@ -739,7 +739,7 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connect
         row(ui, t, info.narrow, tl!("Account"), |ui, _| {
             hint(ui, t, &tl!("Not signed in to {host}.").replace("{host}", &c.host), Tone::Plain);
             if ui.button(RichText::new(tl!("Sign In")).font(t.strong())).clicked() {
-                acts.push(Act::Sign(SignInAction::SignIn { service: c.service, instance: c.instance.clone(), write: true }));
+                acts.push(Act::Sign(SignInAction::SignIn { service: c.service, instance: c.instance.clone() }));
             }
         });
         return (false, false);
@@ -749,11 +749,13 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connect
             hint(
                 ui,
                 t,
-                tl!("You signed in to GitLab to read only. To make a project, GitLab asks you to let TeXCraft write too (the api scope)."),
+                tl!(
+                    "Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write."
+                ),
                 Tone::Plain,
             );
-            if ui.button(RichText::new(tl!("Allow Commits on GitLab")).font(t.strong())).clicked() {
-                acts.push(Act::Sign(SignInAction::SignIn { service: c.service, instance: c.instance.clone(), write: true }));
+            if ui.button(RichText::new(tl!("Sign In Again")).font(t.strong())).clicked() {
+                acts.push(Act::Sign(SignInAction::SignIn { service: c.service, instance: c.instance.clone() }));
             }
         });
         return (false, false);

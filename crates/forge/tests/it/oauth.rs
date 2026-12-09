@@ -51,9 +51,9 @@ fn new_verifiers_and_states_are_random_and_long_enough() -> Result<(), Error> {
 }
 
 #[test]
-fn the_authorize_url_carries_the_request() {
+fn the_authorize_url_carries_the_request() -> Result<(), Error> {
     let pkce = Pkce::from_bytes(&[1; 32]);
-    let url = oauth::authorize_url(GITLAB_COM, "client-1", REDIRECT, oauth::GITLAB_READ, "st&te", &pkce);
+    let url = oauth::authorize_url(GITLAB_COM, "client-1", REDIRECT, oauth::GITLAB_SCOPES, "st&te", &pkce);
     let (page, query) = url.split_once('?').unwrap_or_default();
     assert_eq!(page, "https://gitlab.com/oauth/authorize");
     let q = oauth::parse_query(query);
@@ -61,10 +61,15 @@ fn the_authorize_url_carries_the_request() {
     assert_eq!(field(&q, "redirect_uri"), Some(REDIRECT), "decoded back as it was");
     assert_eq!(field(&q, "response_type"), Some("code"));
     assert_eq!(field(&q, "state"), Some("st&te"));
-    assert_eq!(field(&q, "scope"), Some("read_api read_user"), "reading only, at first");
     assert_eq!(field(&q, "code_challenge"), Some(pkce.challenge().as_str()));
     assert_eq!(field(&q, "code_challenge_method"), Some("S256"));
     assert!(!url.contains(pkce.verifier()), "the verifier stays here");
+    // One authorization is enough: a grant of the scopes it asks for can commit (issue #106).
+    let asked = field(&q, "scope").unwrap_or_default();
+    let script = Script::new(&[(200, tokens("gl-access-1", "gl-refresh-1", asked))]);
+    let grant = block_on(oauth::exchange(&script, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
+    assert!(grant.can_commit(), "signing in asks for {asked}, which cannot commit");
+    Ok(())
 }
 
 #[test]

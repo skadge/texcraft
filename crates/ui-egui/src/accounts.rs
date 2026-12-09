@@ -137,7 +137,7 @@ impl Row {
         match (self.state.as_str(), self.can_commit) {
             ("expired", _) => Some(tl!("The sign-in expired: sign in again")),
             ("signed_in", Some(true)) => Some(tl!("Opens and commits")),
-            ("signed_in", Some(false)) => Some(tl!("Read only until the first commit")),
+            ("signed_in", Some(false)) => Some(tl!("Read only: sign in again to commit")),
             _ => None,
         }
     }
@@ -157,7 +157,7 @@ impl Row {
 enum Act {
     Add,
     SetDefault(String),
-    SignIn(Service, String, bool),
+    SignIn(Service, String),
     UseToken(Service),
     Replace(String),
     Disconnect(String, String),
@@ -468,13 +468,13 @@ fn actions(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, acts: &mut V
             let sign_in = say(service, tl!("Sign In with GitLab"), tl!("Sign In with GitHub"));
             // The one way forward the row's state offers, if any: its label, icon, accent and act.
             let next = match row.state.as_str() {
-                "signed_out" if row.no_sign_in.is_none() => Some((sign_in, None, true, Act::SignIn(service, row.instance.clone(), false))),
+                "signed_out" if row.no_sign_in.is_none() => Some((sign_in, None, true, Act::SignIn(service, row.instance.clone()))),
                 "signed_out" => Some((tl!("Use a Token…"), None, true, Act::UseToken(service))),
                 "expired" if row.no_sign_in.is_none() => {
-                    Some((tl!("Sign In Again"), Some("refresh-cw"), true, Act::SignIn(service, row.instance.clone(), row.can_commit == Some(true))))
+                    Some((tl!("Sign In Again"), Some("refresh-cw"), true, Act::SignIn(service, row.instance.clone())))
                 }
                 "signed_in" if row.can_commit == Some(false) && row.no_sign_in.is_none() => {
-                    Some((tl!("Allow Commits"), None, false, Act::SignIn(service, row.instance.clone(), true)))
+                    Some((tl!("Sign In Again"), Some("refresh-cw"), false, Act::SignIn(service, row.instance.clone())))
                 }
                 _ => None,
             };
@@ -526,7 +526,7 @@ fn perform(app: &mut App, act: Act) {
                 app.view.status = Some((tl!("{host} is the default connection.").replace("{host}", host), false));
             }
         }
-        Act::SignIn(service, instance, write) => crate::forge::sign_in(app, service, &instance, write),
+        Act::SignIn(service, instance) => crate::forge::sign_in(app, service, &instance),
         Act::UseToken(service) => open_add(app, Some(if service == Service::GitLab { Kind::GitLab } else { Kind::GitHub })),
         Act::Replace(host) => app.token_replace = Some(crate::TokenReplace { host, token: String::new(), focus: true }),
         Act::CancelReplace => app.token_replace = None,

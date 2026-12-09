@@ -84,7 +84,7 @@ fn the_registration_lists_both_redirects_in_the_browser_and_the_scopes() {
     assert_eq!(desktop.redirect_uris, ["http://127.0.0.1:47321/callback"]);
     assert!(desktop.page.starts_with(SERVER) && desktop.admin_page.as_deref().is_some_and(|p| p.starts_with(SERVER)));
     let scopes: Vec<&str> = desktop.scopes.unwrap_or_default().split(' ').collect();
-    for needed in oauth::GITLAB_READ.iter().chain(oauth::GITLAB_WRITE) {
+    for needed in oauth::GITLAB_SCOPES {
         assert!(scopes.contains(needed), "signing in asks for {needed}, which the registration does not allow");
     }
     let browser = servers::registration(Service::GitLab, SERVER, Some("https://texcraft.example/"));

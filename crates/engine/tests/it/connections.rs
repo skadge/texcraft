@@ -29,7 +29,7 @@ fn the_list_follows_sign_ins_tokens_and_servers_and_never_holds_a_token() -> Res
     let mut s = session(&script, &fake, &keychain);
     assert_eq!(list(&mut s)?["connections"].as_array().map(Vec::len), Some(0), "nothing is connected yet");
 
-    // Signed in to gitlab.com, to read only.
+    // Signed in to gitlab.com, GitLab granting reading only (as an earlier version asked).
     sign_in_gitlab(&mut s, &script, "read_api read_user")?;
     let gitlab = row(&mut s, "https://gitlab.com")?.ok_or("gitlab.com is not listed once signed in")?;
     assert_eq!((gitlab["state"].as_str(), gitlab["user"]["username"].as_str()), (Some("signed_in"), Some("ada")));

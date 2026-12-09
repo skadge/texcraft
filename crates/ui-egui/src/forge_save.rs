@@ -379,14 +379,15 @@ fn save_form(
     ui.label(RichText::new(note).font(t.small()).color(t.text_muted));
     responses.push(field(ui, t, tl!("Description (optional)"), &mut form.description, "", false));
     let signed_in = sign_in_or_token(ui, t, view, &mut form.use_token, true, action);
-    // Signed in to GitLab to read only: making a project needs permission to write.
+    // Signed in to GitLab to read only (an earlier version's sign-in): making a project needs
+    // permission to write.
     let mut needs_write = signed_in && view.user.as_ref().is_some_and(|u| !u.2);
     if needs_write {
         ui.label(RichText::new(tl!(
-            "You signed in to GitLab to read only. To make a project, GitLab asks you to let TeXCraft write too (the api scope)."
+            "Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write."
         )));
-        if ui.button(RichText::new(tl!("Allow Commits on GitLab")).font(t.strong())).clicked() {
-            *action = Some(SignInAction::SignIn { service: form.service, instance: form.instance.clone(), write: true });
+        if ui.button(RichText::new(tl!("Sign In Again")).font(t.strong())).clicked() {
+            *action = Some(SignInAction::SignIn { service: form.service, instance: form.instance.clone() });
         }
         needs_write = !form.use_token;
     }
