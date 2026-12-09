@@ -1,7 +1,7 @@
-//! The Tabular view's Tools (docs/design/bibliography-view.md, #98): Regenerate Keys, which shows
-//! the keys a pattern gives before renaming them with their citations, and Add from DOI or arXiv,
-//! which looks references up and shows them before adding them. Each change is one `bib.*`
-//! command.
+//! The tools of a `.bib` file's toolbar, in Source and Tabular (docs/design/bibliography-view.md,
+//! #98, #113): Regenerate Keys, which shows the keys a pattern gives before renaming them with
+//! their citations, and Add from DOI or arXiv, which looks references up and shows them before
+//! adding them. Each change is one `bib.*` command.
 
 use std::collections::HashSet;
 
@@ -324,7 +324,7 @@ pub(crate) fn add_dialog(app: &mut App, ctx: &egui::Context) {
         }
     }
     if let Some((key, line)) = show {
-        crate::bib_view::select(app, key, line);
+        crate::bib_view::select(app, &f.path, key, line);
         return;
     }
     if add {
@@ -335,7 +335,7 @@ pub(crate) fn add_dialog(app: &mut App, ctx: &egui::Context) {
             if let Some(first) = added.first()
                 && let (Some(k), Some(l)) = (first["key"].as_str(), first["line"].as_u64())
             {
-                crate::bib_view::select(app, k.to_owned(), l);
+                crate::bib_view::select(app, &f.path, k.to_owned(), l);
             }
             app.view.status = Some((crate::i18n::trn(added.len(), "Added {n} reference.", "Added {n} references."), false));
         }

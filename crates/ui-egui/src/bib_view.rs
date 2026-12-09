@@ -89,6 +89,8 @@ pub(crate) struct State {
     focus_box: Option<egui::Id>,
     /// The name typed in Add a Field.
     new_field: String,
+    /// Give the search the keyboard next frame (Find in the table).
+    focus_search: bool,
 }
 
 /// What a box of the form edits.
@@ -316,8 +318,6 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui, path: &ProjectPath) {
             act.push(Act::Paste(text));
         }
     }
-    search_row(app, ui, &t, &v, &list, &mut act);
-    widgets::hairline(ui, &t);
     // The table above the form (#102), a divider between them, when the pane has the height for
     // both; else one at a time, the form with Back.
     let height = ui.available_height();
@@ -390,9 +390,9 @@ enum Act {
     Duplicate(String, u64),
     Delete(String, u64),
     Paste(String),
-    /// Tools › Regenerate Keys.
+    /// The toolbar's Regenerate Keys.
     Regenerate,
-    /// Tools › Add from DOI or arXiv, and New Reference's.
+    /// The toolbar's Add from DOI or arXiv, and New Reference's.
     AddFrom,
 }
 
@@ -411,10 +411,37 @@ fn select_result(app: &mut App, v: &Value) -> Option<(String, u64)> {
     Some((key, line))
 }
 
-/// Selects a reference with its details shown, as a tool asked.
-pub(crate) fn select(app: &mut App, key: String, line: u64) {
-    app.bib.selected = Some((key, line));
-    app.bib.details = true;
+/// Shows a reference a tool asked for: selected with its details in the table, the caret on it
+/// in Source.
+pub(crate) fn select(app: &mut App, path: &ProjectPath, key: String, line: u64) {
+    if app.bib.shows(path) {
+        app.bib.selected = Some((key, line));
+        app.bib.details = true;
+    } else {
+        app.view.goto = Some((path.clone(), u32::try_from(line).unwrap_or(1)));
+        app.editor.focus = true;
+    }
+}
+
+/// In Source, the reference the caret is in (or after): its key and line. The tools act on it as
+/// the table's on its selected one.
+fn at_caret(app: &mut App, path: &ProjectPath) -> Option<(String, u64)> {
+    let caret = crate::suggest::to_source(app, path, app.editor.source.caret());
+    let text = app.session.project().text(path).ok()?;
+    let line = text.chars().take(caret).filter(|c| *c == '\n').count() as u64 + 1;
+    let v = app.session.execute("bib.entries", &json!({"path": path.as_str()})).ok()?;
+    v["references"]
+        .as_array()?
+        .iter()
+        .filter_map(|r| Some((r["key"].as_str()?.to_owned(), r["line"].as_u64()?)))
+        .filter(|(_, l)| *l <= line)
+        .max_by_key(|(_, l)| *l)
+}
+
+/// The reference a tool acts on, or adds after: the selected one in the table, the caret's in
+/// Source.
+fn current(app: &mut App, path: &ProjectPath) -> Option<(String, u64)> {
+    if app.bib.shows(path) { app.bib.selected.clone() } else { at_caret(app, path) }
 }
 
 fn say(app: &mut App, text: String) {
@@ -460,13 +487,16 @@ fn apply(app: &mut App, path: &ProjectPath, act: Act) {
             }
         }
         Act::New(ty) => {
-            let after = app.bib.selected.clone().map(|(k, l)| json!({"key": k, "line": l}));
-            if let Some(v) = run(app, path, "bib.add", json!({"type": ty, "after": after}))
-                && let Some((key, line)) = select_result(app, &v)
-            {
+            let after = current(app, path).map(|(k, l)| json!({"key": k, "line": l}));
+            let Some(v) = run(app, path, "bib.add", json!({"type": ty, "after": after})) else { return };
+            let (Some(key), Some(line)) = (v["key"].as_str().map(str::to_owned), v["line"].as_u64()) else { return };
+            if app.bib.shows(path) {
+                select_result(app, &v);
                 app.bib.focus_box = Some(box_id(&key, line, &Target::Key));
-                say(app, tl!("Added {key}: give it its key and fields.").replace("{key}", &key));
+            } else {
+                select(app, path, key.clone(), line);
             }
+            say(app, tl!("Added {key}: give it its key and fields.").replace("{key}", &key));
         }
         Act::Duplicate(key, line) => {
             if let Some(v) = run(app, path, "bib.duplicate", json!({"key": key, "line": line}))
@@ -524,11 +554,11 @@ fn apply(app: &mut App, path: &ProjectPath, act: Act) {
             app.bib.focus = app.bib.selected.clone();
         }
         Act::Regenerate => {
-            let selected = app.bib.selected.clone().map(|(k, _)| k);
+            let selected = current(app, path).map(|(k, _)| k);
             crate::bib_tools::open_regenerate(app, path, selected);
         }
         Act::AddFrom => {
-            let after = app.bib.selected.clone();
+            let after = current(app, path);
             crate::bib_tools::open_add(app, path, after);
         }
         Act::Copy(key) => {
@@ -538,63 +568,105 @@ fn apply(app: &mut App, path: &ProjectPath, act: Act) {
     }
 }
 
-/// The search field, and what the file holds in words.
-fn search_row(app: &mut App, ui: &mut Ui, t: &Tokens, v: &Value, list: &[Row], act: &mut Vec<Act>) {
-    let biblatex = v["dialect"] == "biblatex";
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height + t.unit), Layout::left_to_right(Align::Center), |ui| {
-        ui.add_space(2.0 * t.unit);
-        let r = widgets::framed_button(ui, t, Some("plus"), tl!("New Reference"), tl!("New Reference"), true);
-        widgets::keyboard_menu(ui, &r);
-        egui::Popup::menu(&r).show(|ui| {
-            ui.set_min_width(180.0);
-            for ty in new_types(biblatex) {
-                if ui.button(kind_name(ty)).clicked() {
-                    act.push(Act::New((*ty).to_owned()));
-                    ui.close();
-                }
-            }
-            ui.separator();
-            if ui.button(tl!("From DOI or arXiv…")).clicked() {
-                act.push(Act::AddFrom);
+/// The width the tools take in the toolbar, with the narrowest search after them.
+pub(crate) fn tools_width(t: &Tokens) -> f32 {
+    let button = t.toolbar_height - 2.0 * t.unit + 2.0;
+    2.0 * t.unit + 3.0 + 3.0 * button + MIN_SEARCH + 2.0 * t.unit
+}
+
+/// The search's narrowest and widest.
+const MIN_SEARCH: f32 = 120.0;
+const MAX_SEARCH: f32 = 260.0;
+
+/// The toolbar of a `.bib` file after its views' switch (#113), in Source as in Tabular: New
+/// Reference (a menu of types), Add from DOI or arXiv and Regenerate Keys, which act on the
+/// selected reference in the table and on the caret's in Source; at the end, the table's search
+/// and what the file holds, or in Source Find and Replace. Returns an editor command to run.
+pub(crate) fn tools(app: &mut App, ui: &mut Ui, path: &ProjectPath, tabular: bool) -> Option<&'static str> {
+    let t = app.tokens;
+    let mut act = None;
+    let mut chosen = None;
+    crate::editor::divider(ui, &t);
+    let r = widgets::icon_button(ui, &t, "plus", tl!("New Reference"), true);
+    widgets::keyboard_menu(ui, &r);
+    egui::Popup::menu(&r).show(|ui| {
+        ui.set_min_width(180.0);
+        let biblatex = entries(app, path)["dialect"] == "biblatex";
+        for ty in new_types(biblatex) {
+            if ui.button(kind_name(ty)).clicked() {
+                act = Some(Act::New((*ty).to_owned()));
                 ui.close();
             }
+        }
+        ui.separator();
+        if ui.button(tl!("From DOI or arXiv…")).clicked() {
+            act = Some(Act::AddFrom);
+            ui.close();
+        }
+    });
+    if widgets::icon_button(ui, &t, "download", tl!("Add from DOI or arXiv…"), true).clicked() {
+        act = Some(Act::AddFrom);
+    }
+    if widgets::icon_button(ui, &t, "refresh-cw", tl!("Regenerate Keys…"), true).clicked() {
+        act = Some(Act::Regenerate);
+    }
+    if tabular {
+        search(app, ui, &t, path);
+    } else {
+        widgets::right_aligned(ui, "bib-tools-end", |ui| {
+            if widgets::icon_button(ui, &t, "search", tl!("Find and replace"), true).clicked() {
+                chosen = Some("edit.replace");
+            }
+            ui.add_space(2.0 * t.unit);
         });
-        ui.add_space(t.unit);
-        let r = widgets::framed_button(ui, t, None, tl!("Tools"), tl!("Tools"), true);
-        widgets::keyboard_menu(ui, &r);
-        egui::Popup::menu(&r).show(|ui| {
-            ui.set_min_width(200.0);
-            if ui.button(tl!("Regenerate Keys…")).clicked() {
-                act.push(Act::Regenerate);
-                ui.close();
-            }
-            if ui.button(tl!("Add from DOI or arXiv…")).clicked() {
-                act.push(Act::AddFrom);
-                ui.close();
-            }
-        });
-        ui.add_space(t.unit);
-        let field = egui::TextEdit::singleline(&mut app.bib.query).id(egui::Id::unique("texcraft-bib-search")).hint_text(tl!("Search references"));
-        let r = ui.add(field.desired_width(260.0));
-        let _ = r.accessible_name(tl!("Search references"));
-        let total = v["total"].as_u64().unwrap_or(0);
-        let cited = v["cited"].as_u64().unwrap_or(0);
-        let problems = list.iter().filter(|r| !r.problems.is_empty()).count() + v["missing"].as_array().map_or(0, Vec::len);
-        let mut words = crate::i18n::trn(total as usize, "{n} reference", "{n} references");
+    }
+    if let Some(a) = act {
+        apply(app, path, a);
+    }
+    chosen
+}
+
+/// At the toolbar's end in the table: what the file holds in words, and the search, as wide as
+/// the row has room for. When it has not, the words go first, to the search's tooltip, and the
+/// search narrows.
+fn search(app: &mut App, ui: &mut Ui, t: &Tokens, path: &ProjectPath) {
+    let v = entries(app, path);
+    let list = rows(&v);
+    let total = v["total"].as_u64().unwrap_or(0);
+    let cited = v["cited"].as_u64().unwrap_or(0);
+    let problems = list.iter().filter(|r| !r.problems.is_empty()).count() + v["missing"].as_array().map_or(0, Vec::len);
+    let mut words = crate::i18n::trn(total as usize, "{n} reference", "{n} references");
+    words.push_str(" · ");
+    words.push_str(&crate::i18n::trn(cited as usize, "{n} cited", "{n} cited"));
+    if problems > 0 {
         words.push_str(" · ");
-        words.push_str(&crate::i18n::trn(cited as usize, "{n} cited", "{n} cited"));
-        if problems > 0 {
-            words.push_str(" · ");
-            words.push_str(&crate::i18n::trn(problems, "{n} problem", "{n} problems"));
-        }
-        if !app.bib.query.trim().is_empty() {
-            words = crate::i18n::trn(list.len(), "{n} found", "{n} found") + " · " + &words;
-        }
-        widgets::right_aligned(ui, "bib-summary", |ui| {
+        words.push_str(&crate::i18n::trn(problems, "{n} problem", "{n} problems"));
+    }
+    if !app.bib.query.trim().is_empty() {
+        words = crate::i18n::trn(list.len(), "{n} found", "{n} found") + " · " + &words;
+    }
+    // The field's frame is drawn around its text's width.
+    let frame = 2.0 * ui.spacing().button_padding.x + 2.0 * t.unit;
+    let room = ui.max_rect().right() - ui.cursor().left() - 4.0 * t.unit - frame;
+    let words_width = ui.painter().layout_no_wrap(words.clone(), t.small(), t.text_muted).size().x + 3.0 * t.unit;
+    let with_words = room - words_width >= MIN_SEARCH;
+    let width = if with_words { room - words_width } else { room }.clamp(MIN_SEARCH.min(room).max(4.0 * t.unit), MAX_SEARCH);
+    widgets::right_aligned(ui, "bib-search", |ui| {
+        if with_words {
             let said = ui.label(RichText::new(&words).font(t.small()).color(t.text_muted));
             crate::status::announce(ui, &said, &words);
             ui.add_space(3.0 * t.unit);
-        });
+        }
+        let field = egui::TextEdit::singleline(&mut app.bib.query).id(egui::Id::unique("texcraft-bib-search")).hint_text(tl!("Search references"));
+        let mut r = ui.add(field.desired_width(width));
+        if !with_words {
+            r = r.on_hover_text(&words);
+        }
+        if std::mem::take(&mut app.bib.focus_search) {
+            r.request_focus();
+        }
+        let _ = r.accessible_name(tl!("Search references"));
+        ui.add_space(2.0 * t.unit);
     });
 }
 
@@ -1215,6 +1287,8 @@ pub(crate) fn command(app: &mut App, id: &str) -> bool {
                 app.ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
             }
         }
+        // The table's Find is its search.
+        "edit.find" | "edit.replace" => app.bib.focus_search = true,
         "edit.copy" => {
             if let Some((key, _)) = app.bib.selected.clone() {
                 app.ctx.copy_text(format!("\\cite{{{key}}}"));

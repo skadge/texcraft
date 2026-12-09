@@ -888,9 +888,16 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let room = ui.max_rect().right() - ui.cursor().left() - right_end - t.unit;
         let labels = [options[0].0, options[1].0];
         let suggest_small = crate::suggest::switch_width(ui, &t, true);
-        let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < groups_width(&t, WITH_MODE_LABELS);
+        // A .bib file's tools (#113) keep the labels when there is room for them and a search.
+        let (for_mode, for_suggest) = if bib {
+            let tools = crate::bib_view::tools_width(&t);
+            (tools, tools)
+        } else {
+            (groups_width(&t, WITH_MODE_LABELS), groups_width(&t, WITH_SUGGEST_LABEL))
+        };
+        let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < for_mode;
         let mode_width = widgets::segmented_width(ui, &t, &labels, mode_compact);
-        let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < groups_width(&t, WITH_SUGGEST_LABEL);
+        let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < for_suggest;
         let mode_icons = mode_compact.then_some(if bib { &["code", "table"][..] } else { &["code", "type"][..] });
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
             if bib {
@@ -902,8 +909,18 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
                 app.editor.focus = true;
             }
         }
-        // The table has its own search and nothing to format.
-        if bib && on {
+        // A .bib file has its own tools, in Source as in Tabular (#113): nothing to format.
+        if bib && let Some(path) = path.as_ref() {
+            let tabular = app.bib.shows(path);
+            if !tabular {
+                ui.add_space(t.unit);
+                if crate::suggest::switch(app, ui, suggest_compact) {
+                    chosen = Some("edit.suggest_mode");
+                }
+            }
+            if let Some(id) = crate::bib_view::tools(app, ui, path, tabular) {
+                chosen = Some(id);
+            }
             return;
         }
         if !on {
@@ -973,7 +990,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-fn divider(ui: &mut egui::Ui, t: &Tokens) {
+pub(crate) fn divider(ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit);
     let (rect, _) = ui.allocate_exact_size(vec2(1.0, t.toolbar_height - 4.0 * t.unit), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, t.separator);
