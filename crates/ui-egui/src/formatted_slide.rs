@@ -822,11 +822,11 @@ fn slide_of_page(
 /// A page of the PDF clicked once, or chosen with the keyboard (`point` is then `None`): in a
 /// presentation shown formatted, the view goes to the page's slide (issue #66), the caret in its
 /// title, its card (or its tile in the overview) brought into view; the keyboard stays in the
-/// PDF. Elsewhere (an article, the source view) nothing happens: a double click or Ctrl+click
-/// goes to the source line.
+/// PDF; the overview shown from the source view (#114) does the same. Elsewhere (an article,
+/// the source view) nothing happens: a double click or Ctrl+click goes to the source line.
 pub(crate) fn from_pdf_page(app: &mut crate::App, page: usize, point: Option<(f32, f32)>) {
     let Some(path) = app.session.current().cloned() else { return };
-    if !app.editor.formatted.shows(&path) {
+    if !app.editor.formatted.shows(&path) && !app.editor.formatted.overview {
         return;
     }
     let text = app.editor.source.doc.buffer.text();

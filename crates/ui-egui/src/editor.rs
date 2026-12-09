@@ -314,7 +314,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     crate::bib_view::show(app, ui, &path);
                 } else if formatted {
                     crate::formatted::show(app, ui, &path);
-                } else {
+                } else if !crate::formatted::show_overview(app, ui, &path) {
                     source(app, ui, &path);
                 }
                 text_zoom(app, ui, area);
@@ -902,6 +902,16 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
             if bib {
                 crate::bib_view::switch(app, path, choice == 1);
+            } else if overview_shown(app) {
+                // Out of the slide overview, into the view chosen at the slide chosen (#114).
+                app.editor.formatted.overview = false;
+                app.editor.formatted.set(path, choice == 1);
+                if choice == 1 {
+                    app.editor.formatted.editing.focus = true;
+                    app.editor.formatted.editing.reveal = true;
+                } else {
+                    app.editor.source.reveal = true;
+                }
             } else {
                 crate::formatted::switch(app, path, choice == 1);
             }
@@ -929,23 +939,24 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
                 chosen = Some("edit.suggest_mode");
             }
         }
+        // A presentation's slide overview, and back, in either view (#114).
+        if crate::formatted::slides_shown(app) {
+            ui.add_space(t.unit);
+            let label = tl!("Slide Overview");
+            let tip = match app.keys.shortcut_text("view.slide_overview") {
+                Some(keys) => format!("{label} ({keys})"),
+                None => label.to_owned(),
+            };
+            if widgets::icon_toggle_tip(ui, &t, "layout-grid", (label, &tip), app.editor.formatted.overview).clicked() {
+                chosen = Some("view.slide_overview");
+            }
+        }
+        // The overview has no text to format nor to find.
+        if overview_shown(app) {
+            return;
+        }
         if on {
-            // A presentation's slide overview, and back.
-            if crate::formatted::slides_shown(app) {
-                ui.add_space(t.unit);
-                let label = tl!("Slide Overview");
-                let tip = match app.keys.shortcut_text("view.slide_overview") {
-                    Some(keys) => format!("{label} ({keys})"),
-                    None => label.to_owned(),
-                };
-                if widgets::icon_toggle_tip(ui, &t, "layout-grid", (label, &tip), app.editor.formatted.overview).clicked() {
-                    chosen = Some("view.slide_overview");
-                }
-            }
-            // The overview has no text to format.
-            if !(app.editor.formatted.overview && crate::formatted::slides_shown(app)) {
-                crate::formatted_bar::show(app, ui, &mut chosen);
-            }
+            crate::formatted_bar::show(app, ui, &mut chosen);
             return;
         }
         // Room for Find and the More menu on the right.
@@ -988,6 +999,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     if let Some(id) = chosen {
         crate::ui_cmd::run(app, id);
     }
+}
+
+/// Whether the slide overview is shown in place of the file's view.
+fn overview_shown(app: &App) -> bool {
+    app.editor.formatted.overview && crate::formatted::slides_shown(app)
 }
 
 pub(crate) fn divider(ui: &mut egui::Ui, t: &Tokens) {

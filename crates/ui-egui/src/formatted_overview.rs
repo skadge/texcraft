@@ -1,5 +1,5 @@
 //! The slide overview (docs/ROADMAP.md, F6): a beamer presentation's slides as a grid of small
-//! frames in the formatted view, to see the whole talk at once and put it in order.
+//! frames in place of the formatted view or the source, to see the whole talk at once and put it in order.
 //!
 //! - **Tiles:** each slide at the slides' shape, its page of the last build when the PDF is up to
 //!   date with the text (found by SyncTeX), else its title and the start of its text drawn small.
@@ -12,7 +12,8 @@
 //!   Alt with an arrow moves the selected slide one place; Escape while dragging cancels. The
 //!   edits are the slides' own (`slide.move`), one undo each.
 //! - **Opening:** Enter or a double-click goes back to the slides as cards, the caret in the
-//!   slide's title. Escape leaves the overview where it is.
+//!   slide's title; from the source view (#114), back to the source, the caret there and its line
+//!   in view. Escape leaves the overview where it is.
 //! - **Menu** (right-click, Shift+F10 or the Menu key on a tile): open, new slide, move, hide or
 //!   show.
 //!
@@ -277,6 +278,10 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
             select(app, text, start);
             app.editor.formatted.overview_focus = had_keyboard;
         }
+        Ask::Open(start) if !app.editor.formatted.shows(path) => {
+            select(app, text, start);
+            to_source(app);
+        }
         Ask::Open(start) => {
             app.editor.formatted.overview = false;
             slide::enter(app, text, start);
@@ -300,12 +305,28 @@ pub(super) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, (text, 
             app.editor.formatted.overview_focus = true;
         }
         Ask::Leave => {
-            app.editor.formatted.overview = false;
-            app.editor.formatted.editing.focus = true;
-            app.editor.focus = true;
+            if app.editor.formatted.shows(path) {
+                app.editor.formatted.overview = false;
+                app.editor.formatted.editing.focus = true;
+                app.editor.focus = true;
+            } else {
+                to_source(app);
+            }
             app.view.status = Some((tl!("Slide overview closed.").to_owned(), false));
         }
     }
+}
+
+/// Out of the overview opened from the source view, back to the source: the caret's line (in the
+/// slide chosen) brought into view and marked, the keyboard in the text.
+fn to_source(app: &mut App) {
+    app.editor.formatted.overview = false;
+    let now = app.ctx.input(|i| i.time);
+    let source = &mut app.editor.source;
+    let line = source.doc.buffer.char_to_line(source.doc.selection.primary().head.min(source.doc.buffer.len_chars()));
+    source.flash_line(line, now);
+    source.reveal = true;
+    app.editor.focus = true;
 }
 
 /// The caret to the title of the slide starting at `start`, the keyboard staying where it is.
@@ -668,21 +689,22 @@ pub(super) fn shows(app: &App, units: &[Unit]) -> bool {
     app.editor.formatted.overview && units.iter().any(|u| u.frame)
 }
 
-/// `view.slide_overview` (`{on}`, or toggled): the slide overview of the presentation shown, the
-/// formatted view turned on for it.
+/// `view.slide_overview` (`{on}`, or toggled): the slide overview of the presentation shown, in
+/// the view it is shown in (source or formatted, #114); off, back to that view at the slide
+/// chosen.
 pub(crate) fn command(app: &mut App, params: &serde_json::Value) {
     if let Err(why) = enabled(app) {
         app.view.status = Some((why, true));
         return;
     }
     let Some(path) = app.session.current().cloned() else { return };
-    let on = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!(app.editor.formatted.overview && app.editor.formatted.shows(&path)));
-    if on && !app.editor.formatted.shows(&path) {
-        app.editor.formatted.set(&path, true);
+    let on = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!app.editor.formatted.overview);
+    if !on && app.editor.formatted.overview && !app.editor.formatted.shows(&path) {
+        to_source(app);
     }
     app.editor.formatted.overview = on;
     app.editor.formatted.overview_focus = on;
-    if !on {
+    if !on && app.editor.formatted.shows(&path) {
         app.editor.formatted.editing.focus = true;
         app.editor.formatted.editing.reveal = true;
     }

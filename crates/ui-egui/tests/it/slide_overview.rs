@@ -1,5 +1,5 @@
-//! The slide overview of the formatted view (issue #59): a presentation's slides as a grid of
-//! small frames, chosen, moved and opened with the keyboard and the pointer.
+//! The slide overview of the formatted view (issue #59) and of the source (#114): a presentation's
+//! slides as a grid of small frames, chosen, moved and opened with the keyboard and the pointer.
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -27,12 +27,20 @@ fn order(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The overview of `TALK`, by its command.
-fn overview() -> Harness<'static, App> {
+/// `TALK` open in the editor.
+fn talk() -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": TALK})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     let mut h = Harness::builder().with_size(egui::vec2(1200.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h
+}
+
+/// The overview of `TALK`, by its command, in the formatted view.
+fn overview() -> Harness<'static, App> {
+    let mut h = talk();
+    h.get_by_label("Formatted").click();
     h.run();
     texcraft_ui_egui::ui_cmd::run(h.state_mut(), "view.slide_overview");
     h.run();
@@ -191,4 +199,51 @@ fn the_overview_is_left_by_escape_and_its_command_and_only_a_presentation_has_on
     a.run();
     assert!(a.query_by_role(Role::ListBox).is_none());
     assert!(a.query_by_label_contains("no slides").is_some(), "the refusal is not said");
+}
+
+#[test]
+fn the_source_view_has_the_overview_and_a_slide_chosen_there_opens_in_the_source() {
+    // The source's line marked on the way back fades over a few frames: steps, not `run`.
+    let mut h = talk();
+    assert!(h.query_by_label("main.tex source").is_some(), "the file is not shown as source");
+    // The toolbar's button is there in the source view too, and opens the overview there.
+    h.get_by_label("Slide Overview").click();
+    h.run_steps(10);
+    assert!(h.query_by_role_and_label(Role::ListBox, "Slides").is_some(), "the button did not show the overview");
+    assert!(h.query_by_label("main.tex source").is_none(), "the source is still shown under the overview");
+    assert_eq!(tiles(&h).0, ["Slide 1: Alpha", "Slide 2: Beta", "Hidden slide: Gamma", "Slide 3: Delta"]);
+    // A slide chosen and opened: back to the source (not the formatted view), the caret in its title.
+    h.get_by_label("Slide 3: Delta").click();
+    h.run_steps(10);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(10);
+    assert!(h.query_by_role(Role::ListBox).is_none(), "Enter did not leave the overview");
+    assert!(h.get_by_label("main.tex source").is_focused(), "the keyboard is not in the source");
+    h.get_by_label("main.tex source").type_text("X");
+    h.run_steps(10);
+    assert!(text(&mut h).contains("{XDelta}") || text(&mut h).contains("{DeltaX}"), "the caret is not in the slide's title");
+}
+
+#[test]
+fn the_overview_command_toggles_it_in_the_source_view_and_escape_goes_back_to_the_source() {
+    let mut h = talk();
+    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "view.slide_overview");
+    h.run_steps(10);
+    assert!(h.query_by_role_and_label(Role::ListBox, "Slides").is_some());
+    // The overview has no text to format: the source's formatting tools give way to it.
+    assert!(h.query_by_label("Find and replace").is_none(), "the source's tools are still shown");
+    h.get_by_label("Slide 2: Beta").click();
+    h.run_steps(10);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(10);
+    assert!(h.query_by_role(Role::ListBox).is_none(), "Escape did not leave the overview");
+    assert!(h.query_by_label("main.tex source").is_some(), "Escape did not go back to the source");
+    // The command again, and off again.
+    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "view.slide_overview");
+    h.run_steps(10);
+    assert!(h.query_by_role_and_label(Role::ListBox, "Slides").is_some());
+    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "view.slide_overview");
+    h.run_steps(10);
+    assert!(h.query_by_role(Role::ListBox).is_none());
+    assert!(h.query_by_label("main.tex source").is_some(), "the command did not go back to the source");
 }

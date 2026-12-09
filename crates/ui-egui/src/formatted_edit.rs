@@ -145,11 +145,8 @@ pub(crate) fn begin(app: &mut App, ctx: &egui::Context, id: egui::Id, focused: b
 /// link's address) ask for it, then run again with it.
 pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Option<bool> {
     let path = app.session.current()?.clone();
-    if !app.editor.formatted.shows(&path) {
-        return None;
-    }
-    // The slide overview has no text to edit: undo and redo are the file's, the others wait for a
-    // slide opened.
+    // The slide overview, in either view (#114), has no text to edit: undo and redo are the
+    // file's, the others wait for a slide opened.
     if app.editor.formatted.overview && crate::formatted::slides_shown(app) {
         if matches!(id, "edit.undo" | "edit.redo") {
             return None;
@@ -158,6 +155,9 @@ pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Op
             app.view.status = Some((tl!("Open a slide (Enter) to edit its text: the slide overview only arranges the slides.").to_owned(), true));
             return Some(true);
         }
+    }
+    if !app.editor.formatted.shows(&path) {
+        return None;
     }
     let has = |k: &str| params.get(k).and_then(serde_json::Value::as_str).is_some();
     match id {
