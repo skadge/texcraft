@@ -47,6 +47,16 @@ pub(crate) struct State {
     people_asked: Option<String>,
     /// Someone to remove, once confirmed.
     removing: Option<String>,
+    /// The invite field takes the keyboard next frame (a previous collaborator was chosen).
+    focus_invite: bool,
+    /// A live project goes online by itself (#109), unless the shell or a test says not to.
+    no_auto_online: bool,
+    /// This person went offline (Go Offline): the project stays so until Go Online.
+    offline_by_choice: bool,
+    /// The live project this copy last went online with by itself, so it tries once per project.
+    online_tried: Option<String>,
+    /// The people remembered, as last kept in the preferences.
+    collaborators_kept: u64,
     /// A project's link to open, and the new folder for it.
     pub link: String,
     link_folder: String,
@@ -75,9 +85,13 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
         app.session.set_live_waker(Arc::new(move || ctx.request_repaint()));
         app.live.waker = true;
     }
+    keep_collaborators(app);
     if app.session.live_role().is_none() {
         app.live.following = None;
         app.live.last_state = None;
+        if will_go_online(app) {
+            go_online(app);
+        }
         if app.session.live_project() {
             // Alone in a live project: typing goes into its document, and the repository's
             // answers come in.
@@ -102,6 +116,35 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     say_messages(app);
     // Flags fade, and what was typed meanwhile goes out, without waiting for input.
     ctx.request_repaint_after(std::time::Duration::from_millis(250));
+}
+
+/// The people invited or met in live projects, kept in the preferences when they change.
+fn keep_collaborators(app: &mut App) {
+    let (list, revision) = app.session.collaborators_saved();
+    if revision != app.live.collaborators_kept {
+        app.prefs.collaborators = list.to_vec();
+        app.live.collaborators_kept = revision;
+        app.prefs_changed = true;
+    }
+}
+
+/// Whether this copy is about to go online with its live project by itself: a live project is
+/// online whenever it can be (#109), not after a button. Not while it is being shared, nor after
+/// Go Offline, nor twice for one project (a failure is said, and Go Online tries again).
+fn will_go_online(app: &App) -> bool {
+    let sharing = app.session.live_repo_status().is_some_and(|s| s.running == Some("share"));
+    !app.live.no_auto_online
+        && !app.live.offline_by_choice
+        && !sharing
+        && app.session.live_role().is_none()
+        && app.session.live_project_id().is_some_and(|id| app.live.online_tried.as_deref() != Some(id.as_str()))
+        && crate::ui_cmd::command_enabled(app, "session.online").is_ok()
+}
+
+/// Goes online with the live project, through `session.online` as an agent would.
+fn go_online(app: &mut App) {
+    app.live.online_tried = app.session.live_project_id();
+    app.run("session.online", json!({}));
 }
 
 /// While following: the followed peer's file shown, their line gone to when it changes. Typing
@@ -287,7 +330,13 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     });
     if app.session.live_role().is_none() {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| forms(app, ui, &t));
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+                if app.session.live_project() {
+                    live_project(app, ui, &t);
+                } else {
+                    not_shared(app, ui, &t);
+                }
+            });
         });
         return;
     }
@@ -296,9 +345,19 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     egui::Panel::bottom("live-composer")
         .frame(egui::Frame::new().fill(t.frame).inner_margin(egui::Margin::same(8)))
         .show(ui, |ui| composer(app, ui, &t));
-    egui::Panel::top("live-people")
-        .frame(egui::Frame::new().fill(t.frame).inner_margin(egui::Margin::symmetric(8, 0)))
-        .show(ui, |ui| people(app, ui, &t));
+    // The project's part can be long (its people): it scrolls, and leaves the chat room.
+    let most = ui.available_height() * 0.6;
+    egui::Panel::top("live-people").frame(egui::Frame::new().fill(t.frame).inner_margin(egui::Margin::symmetric(8, 0))).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+            if app.session.live_project() {
+                live_project(app, ui, &t);
+            } else {
+                network_session(app, ui, &t);
+            }
+            here_now(app, ui, &t);
+        });
+        widgets::hairline(ui, &t);
+    });
     egui::CentralPanel::default()
         .frame(egui::Frame::new().fill(t.frame).inner_margin(egui::Margin::symmetric(8, 4)))
         .show(ui, |ui| chat(app, ui, &t));
@@ -324,293 +383,6 @@ fn say_repo(app: &mut App) {
         let said = tl!("Changed both here and in a commit made outside TeXCraft: {files}. The text here is kept until you settle each passage.")
             .replace("{files}", &files);
         app.view.status = Some((said, true));
-    }
-}
-
-/// The live project: sharing it through its repository, or how its exchanges stand.
-/// Share the Project for a project on no forge yet: it is saved to a new private repository on
-/// the forge chosen, then shared live (docs/collaboration.md, first section).
-fn share_from_nowhere(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
-        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
-    };
-    note(
-        ui,
-        tl!(
-            "Share the project through a repository on GitLab or GitHub: TeXCraft makes a private one and saves the project to it. Everyone who works on it needs an account on the forge you choose; you add them there by their user name, and send them the project's link."
-        ),
-        t.text_muted,
-    );
-    let busy = app.session.project().is_empty().then(|| tl!("Open a project to share first.").to_owned());
-    ui.horizontal_wrapped(|ui| {
-        use texcraft_engine::forge::Service;
-        if widgets::framed_button(ui, t, Some("people"), tl!("Save to GitLab and Share"), tl!("Save to GitLab and Share the Project"), busy.is_none())
-            .clicked()
-        {
-            crate::forge_save::ask_to_share(app, Service::GitLab);
-        }
-        if widgets::framed_button(ui, t, Some("people"), tl!("Save to GitHub and Share"), tl!("Save to GitHub and Share the Project"), busy.is_none())
-            .clicked()
-        {
-            crate::forge_save::ask_to_share(app, Service::GitHub);
-        }
-    });
-    if let Some(why) = busy {
-        note(ui, &why, t.text_muted);
-    }
-}
-
-fn repository(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
-        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
-    };
-    ui.label(RichText::new(tl!("Live project")).strong().color(t.text));
-    let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
-    if s["live"] != json!(true) && !app.session.has_repository_elsewhere() {
-        share_from_nowhere(app, ui, t);
-        if let Some(why) = s["error"].as_str() {
-            note(ui, &crate::i18n::msg(why), t.text_muted);
-        }
-        return;
-    }
-    if s["live"] != json!(true) {
-        note(
-            ui,
-            tl!(
-                "Share the project through its repository on GitLab or GitHub: the others open it from there, live with you when you are both online, and take turns when you are not."
-            ),
-            t.text_muted,
-        );
-        let why = crate::ui_cmd::command_enabled(app, "live.share").err();
-        if widgets::framed_button(ui, t, Some("people"), tl!("Share the Project Live"), tl!("Share the Project Live"), why.is_none()).clicked()
-            && app.run("live.share", json!({})).is_some()
-        {
-            app.view.status = Some((tl!("Sharing the project live through its repository…").to_owned(), false));
-        }
-        if let Some(why) = why.or_else(|| s["error"].as_str().map(str::to_owned)) {
-            note(ui, &crate::i18n::msg(&why), t.text_muted);
-        }
-        return;
-    }
-    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
-    note(ui, &tl!("Live through {where}.").replace("{where}", &text(&s["where"])), t.text_muted);
-    let saved = match s["publishedAt"].as_str().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok()) {
-        Some(at) => tl!("Last saved to the repository at {time}.").replace("{time}", &at.with_timezone(&chrono::Local).format("%H:%M").to_string()),
-        None => tl!("Not saved to the repository from here yet.").to_owned(),
-    };
-    note(ui, &saved, t.text_muted);
-    match s["running"].as_str() {
-        Some("publish") => note(ui, tl!("Saving to the repository…"), t.text_muted),
-        Some("fetch") => note(ui, tl!("Getting the others' work…"), t.text_muted),
-        Some(_) => note(ui, tl!("Talking to the repository…"), t.text_muted),
-        None => {}
-    }
-    if let Some(e) = s["error"].as_str() {
-        note(ui, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
-    }
-    if let Some(files) = s["conflicts"].as_array().filter(|f| !f.is_empty()) {
-        let files: Vec<String> = files.iter().map(text).collect();
-        note(
-            ui,
-            &tl!("In conflict with a commit made outside TeXCraft: {files}. Open a file to settle it.").replace("{files}", &files.join(", ")),
-            t.error,
-        );
-    }
-    let names: Vec<String> = s["members"].as_array().map(|m| m.iter().map(|m| text(&m["name"])).collect()).unwrap_or_default();
-    if !names.is_empty() {
-        note(ui, &tl!("Shared with: {names}").replace("{names}", &names.join(", ")), t.text_muted);
-    }
-    let idle = s["running"].is_null();
-    ui.horizontal_wrapped(|ui| {
-        let can_save = idle && s["committer"] == json!(true);
-        if widgets::framed_button(ui, t, None, tl!("Save to the Repository Now"), tl!("Save to the Repository Now"), can_save).clicked() {
-            app.run("live.publish", json!({}));
-        }
-        if widgets::framed_button(ui, t, None, tl!("Get the Others' Work"), tl!("Get the Others' Work"), idle).clicked() {
-            app.run("live.fetch", json!({}));
-        }
-    });
-    if s["committer"] != json!(true) {
-        note(ui, tl!("The session's host saves to the repository for everyone in it."), t.text_muted);
-    }
-    if s["watching"] == json!(true) {
-        let said = match s["login"].as_str() {
-            Some(login) => {
-                tl!("You may watch this project, not edit it: ask its owner for write access on its forge (your user name there: {login}).")
-                    .replace("{login}", login)
-            }
-            None => tl!("You may watch this project, not edit it: ask its owner for write access on its forge.").to_owned(),
-        };
-        note(ui, &said, t.text);
-        return;
-    }
-    ui.add_space(t.unit * 3.0);
-    members(app, ui, t, &s);
-}
-
-/// Who may edit the live project, as its forge says; inviting by user name, removing (once
-/// confirmed), and the project's link to send.
-fn members(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Value) {
-    let note = |ui: &mut egui::Ui, text: &str, color: Color32| {
-        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap());
-    };
-    let project = status["project"].as_str().map(str::to_owned);
-    if app.live.people_asked != project {
-        app.live.people_asked = project;
-        app.run("live.people", json!({}));
-    }
-    ui.label(RichText::new(tl!("People")).strong().color(t.text));
-    let v = app.session.execute("live.people", &json!({"refresh": false})).unwrap_or_default();
-    let me = v["me"].as_str().map(str::to_owned);
-    let people: Vec<(String, String)> = v["people"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| {
-            let login = p["login"].as_str()?.to_owned();
-            let shown = p["name"].as_str().map_or_else(|| login.clone(), |n| format!("{n} ({login})"));
-            let shown = if p["access"] == "view" { tl!("{name}, can view").replace("{name}", &shown) } else { shown };
-            Some((login, shown))
-        })
-        .collect();
-    if people.is_empty() {
-        note(ui, tl!("Asking the forge who takes part…"), t.text_muted);
-    }
-    for (login, shown) in &people {
-        ui.horizontal(|ui| {
-            let mine = me.as_deref() == Some(login.as_str());
-            let label = if mine { tl!("{name} (you)").replace("{name}", shown) } else { shown.clone() };
-            ui.label(RichText::new(label).font(t.small()).color(t.text));
-            if !mine && app.live.removing.as_deref() != Some(login.as_str()) {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let tip = tl!("Remove {name} from the project").replace("{name}", login);
-                    if widgets::text_button(ui, t, tl!("Remove"), true).on_hover_text(tip).clicked() {
-                        app.live.removing = Some(login.clone());
-                    }
-                });
-            }
-        });
-        if app.live.removing.as_deref() == Some(login.as_str()) {
-            note(
-                ui,
-                &tl!("Remove {name}? Their access on the forge is taken away. They keep the copy they already have.").replace("{name}", login),
-                t.text,
-            );
-            ui.horizontal(|ui| {
-                if widgets::framed_button(ui, t, None, tl!("Remove"), tl!("Remove from the Project"), true).clicked() {
-                    app.run("live.remove", json!({"user": login}));
-                    app.live.removing = None;
-                }
-                if widgets::text_button(ui, t, tl!("Cancel"), true).clicked() {
-                    app.live.removing = None;
-                }
-            });
-        }
-    }
-    ui.add_space(t.unit * 2.0);
-    crate::forge::field(ui, t, tl!("Invite by their user name on the forge"), &mut app.live.invite, "user-name", false);
-    invited(ui, t, &v["invited"]);
-    ui.horizontal_wrapped(|ui| {
-        ui.radio_value(&mut app.live.invite_view, false, RichText::new(tl!("Can Edit")).font(t.small()).color(t.text));
-        ui.radio_value(&mut app.live.invite_view, true, RichText::new(tl!("Can View")).font(t.small()).color(t.text));
-    });
-    ui.horizontal_wrapped(|ui| {
-        let ready = !app.live.invite.trim().is_empty();
-        let access = if app.live.invite_view { "view" } else { "edit" };
-        if widgets::framed_button(ui, t, Some("people"), tl!("Invite"), tl!("Invite to the Project"), ready).clicked()
-            && app.run("live.invite", json!({"user": app.live.invite.trim(), "access": access})).is_some()
-        {
-            app.live.invite.clear();
-        }
-        if widgets::framed_button(ui, t, Some("copy"), tl!("Copy the Link"), tl!("Copy the Project's Link"), true).clicked()
-            && let Some(r) = app.run("live.link", json!({}))
-            && let Some(link) = r["link"].as_str()
-        {
-            ui.ctx().copy_text(link.to_owned());
-            app.view.status = Some((tl!("Copied the project's link: send it to those you invited.").to_owned(), false));
-        }
-    });
-    note(ui, tl!("The link holds no secret: only those the forge lets in can open the project."), t.text_muted);
-}
-
-/// How the last invitation went, next to the field it was typed in, and said as it changes: a
-/// name the forge does not know is said as such ("No user zed on GitLab."), not as a failure.
-fn invited(ui: &mut egui::Ui, t: &Tokens, invited: &serde_json::Value) {
-    let (text, color) = match (invited["done"].as_str(), invited["error"].as_str()) {
-        (Some(done), _) => (crate::i18n::msg(done), t.text_muted),
-        (None, Some(e)) if invited["noUser"].is_string() => (crate::i18n::msg(e), t.error),
-        (None, Some(e)) => (tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error),
-        _ => return,
-    };
-    let said = ui.add(egui::Label::new(RichText::new(&text).font(t.small()).color(color)).wrap());
-    crate::status::announce(ui, &said, &text);
-}
-/// Opens a project's link given to the page (the web build's address): from its forge when
-/// signed in to it, else Import a Project at its forge's card, the address filled in, where one
-/// signs in or gives a token (the project joins its live session once open). Whether it started.
-pub(crate) fn open_given_link(app: &mut App, link: &str) -> bool {
-    let name = texcraft_engine::live_link_name(link).unwrap_or_default();
-    match app.session.execute("live.open_link", &json!({"link": link, "background": true})) {
-        Ok(v) if v["started"] == true => {
-            crate::import::begin(app, name, true);
-            true
-        }
-        Ok(v) => {
-            crate::forge::opened(app, &v);
-            true
-        }
-        Err(e) => {
-            match texcraft_engine::live_link_repo(link) {
-                Some(repo) => crate::import::run_forge_open(app, &json!({"url": repo})),
-                None => app.view.status = Some((crate::i18n::msg(&e), true)),
-            }
-            false
-        }
-    }
-}
-
-/// Opening a project's link: the project cloned into a new folder, then opened live; in the
-/// browser, opened from its forge into the browser's projects.
-fn open_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    ui.label(RichText::new(tl!("Open a project's link")).strong().color(t.text));
-    crate::forge::field(ui, t, tl!("The link you were sent"), &mut app.live.link, "texcraft://join#repo=…", false);
-    let named = texcraft_engine::live_link_name(&app.live.link);
-    if app.documents.is_none() {
-        ui.add_space(t.unit * 2.0);
-        if widgets::framed_button(ui, t, Some("people"), tl!("Open"), tl!("Open the Project's Link"), named.is_some()).clicked() {
-            let params = json!({"link": app.live.link.trim(), "background": true});
-            match app.session.execute("live.open_link", &params) {
-                Ok(v) if v["started"] == true => {
-                    crate::import::begin(app, named.unwrap_or_default(), true);
-                    app.live.link.clear();
-                }
-                Ok(v) => crate::forge::opened(app, &v),
-                Err(e) => app.view.status = Some((crate::i18n::msg(&e), true)),
-            }
-        }
-        return;
-    }
-    if app.live.link_folder.is_empty()
-        && let (Some(docs), Some(name)) = (&app.documents, &named)
-    {
-        app.live.link_folder = docs.join(name).display().to_string();
-    }
-    crate::forge::field(ui, t, tl!("A new folder for the project"), &mut app.live.link_folder, "", false);
-    ui.add_space(t.unit * 2.0);
-    let ready = named.is_some() && !app.live.link_folder.trim().is_empty();
-    if widgets::framed_button(ui, t, Some("people"), tl!("Open"), tl!("Open the Project's Link"), ready).clicked() {
-        let folder = app.live.link_folder.trim().to_owned();
-        let params = json!({"link": app.live.link.trim(), "folder": folder, "background": true, "open": false});
-        match app.session.execute("live.open_link", &params) {
-            Ok(v) if v["started"] == true => {
-                let name = std::path::Path::new(&folder).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                crate::import::begin(app, name, false);
-                app.live.link.clear();
-                app.live.link_folder.clear();
-            }
-            Ok(v) => crate::import::cloned(app, &v),
-            Err(e) => app.view.status = Some((crate::i18n::msg(&e), true)),
-        }
     }
 }
 
@@ -720,6 +492,348 @@ fn primary_button<'a>(t: &Tokens, label: &'a str) -> egui::Button<'a> {
         .min_size(egui::vec2(0.0, t.toolbar_height - 3.0 * t.unit))
 }
 
+/// A live project: its link first (copy it, or send it by email), whether this copy is online,
+/// that its work is saved by itself, then its people and inviting more (#109).
+fn live_project(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    ui.add_space(t.unit * 2.0);
+    the_link(app, ui, t);
+    ui.add_space(t.unit * 2.0);
+    online_state(app, ui, t);
+    saved_state(app, ui, t, &s);
+    your_name(app, ui, t);
+    if s["watching"] == json!(true) {
+        let said = match s["login"].as_str() {
+            Some(login) => {
+                tl!("You can view this project, not edit it. Ask its owner for edit access (your user name: {login}).").replace("{login}", login)
+            }
+            None => tl!("You can view this project, not edit it. Ask its owner for edit access.").to_owned(),
+        };
+        note(ui, t, &said, t.text);
+        return;
+    }
+    people_and_invite(app, ui, t, &s);
+}
+
+/// Copy Link, the panel's main button, and Send by Email (a message with the link, in the mail
+/// app). The link holds no secret: only those the forge lets in open the project.
+fn the_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let why = crate::ui_cmd::command_enabled(app, "live.link").err();
+    let mut copy = false;
+    let mut email = false;
+    ui.horizontal_wrapped(|ui| {
+        let r = ui.add_enabled(why.is_none(), primary_button(t, tl!("Copy Link")));
+        copy = r.clicked();
+        email = widgets::framed_button(ui, t, None, tl!("Send by Email"), tl!("Send the Link by Email"), why.is_none()).clicked();
+    });
+    if let Some(why) = &why {
+        note(ui, t, &crate::i18n::msg(why), t.text_muted);
+    }
+    if !(copy || email) {
+        return;
+    }
+    let Some(link) = app.run("live.link", json!({})).and_then(|r| r["link"].as_str().map(str::to_owned)) else { return };
+    if copy {
+        ui.ctx().copy_text(link);
+        app.view.status = Some((tl!("Link copied. Send it to the people you added.").to_owned(), false));
+    } else {
+        let project = app.project_name();
+        let subject = tl!("Working together on {project}").replace("{project}", &project);
+        let body = format!("{}\n\n{link}\n", tl!("The link to {project}, to open it in TeXCraft:").replace("{project}", &project));
+        let enc = texcraft_engine::forge::encode;
+        app.ctx.open_url(egui::OpenUrl::new_tab(format!("mailto:?subject={}&body={}", enc(&subject), enc(&body))));
+        app.view.status = Some((tl!("Opening an email with the link…").to_owned(), false));
+    }
+}
+
+/// Whether this copy is online with the project, in words: a live project goes online by itself
+/// (#109); Go Offline (below the people) stops it until Go Online.
+fn online_state(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let here = app.session.live_peers().len() + 1;
+    let (text, color, offline) = match (app.session.live_role().cloned(), app.session.live_state().cloned()) {
+        (Some(Role::Online { .. }), Some(LiveState::Lost(why))) => (tl!("Offline: {why}. Trying again.").replace("{why}", &why), t.error, false),
+        (Some(Role::Online { .. }), Some(LiveState::Joining)) => (tl!("Connecting…").to_owned(), t.text_muted, false),
+        (Some(_), _) => (crate::i18n::trn(here, "Online · {n} here", "Online · {n} here"), t.text, false),
+        (None, _) if will_go_online(app) => (tl!("Connecting…").to_owned(), t.text_muted, false),
+        (None, _) => (tl!("Offline").to_owned(), t.text, true),
+    };
+    ui.horizontal_wrapped(|ui| {
+        let said = note(ui, t, &text, color);
+        crate::status::announce(ui, &said, &text);
+        if offline && widgets::text_button(ui, t, tl!("Go Online"), true).clicked() {
+            app.live.offline_by_choice = false;
+            if app.run("session.online", json!({})).is_some() {
+                app.live.online_tried = app.session.live_project_id();
+            }
+        }
+    });
+}
+
+/// That the work reaches the repository by itself, and when it last did; Sync Now, for when one
+/// wants it at once (`live.publish`, `live.fetch`).
+fn saved_state(app: &mut App, ui: &mut egui::Ui, t: &Tokens, s: &serde_json::Value) {
+    let text = match s["running"].as_str() {
+        Some("publish") => tl!("Saving…").to_owned(),
+        Some("fetch") => tl!("Getting the others' work…").to_owned(),
+        Some("share") => tl!("Sharing the project…").to_owned(),
+        Some(_) => tl!("Talking to the repository…").to_owned(),
+        None => match s["publishedAt"].as_str().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok()) {
+            Some(at) => tl!("Saved automatically, last at {time}").replace("{time}", &at.with_timezone(&chrono::Local).format("%H:%M").to_string()),
+            None => tl!("Saved automatically").to_owned(),
+        },
+    };
+    let idle = s["running"].is_null();
+    ui.horizontal_wrapped(|ui| {
+        note(ui, t, &text, t.text_muted);
+        let tip = tl!("Saving is automatic: this saves and gets the others' work at once.");
+        if widgets::text_button(ui, t, tl!("Sync Now"), idle).on_hover_text(tip).clicked() {
+            if s["committer"] == json!(true) {
+                app.run("live.publish", json!({}));
+            }
+            app.run("live.fetch", json!({}));
+        }
+    });
+    if let Some(e) = s["error"].as_str() {
+        note(ui, t, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
+    }
+    if let Some(files) = s["conflicts"].as_array().filter(|f| !f.is_empty()) {
+        let files: Vec<&str> = files.iter().filter_map(serde_json::Value::as_str).collect();
+        note(
+            ui,
+            t,
+            &tl!("In conflict with a commit made outside TeXCraft: {files}. Open a file to settle it.").replace("{files}", &files.join(", ")),
+            t.error,
+        );
+    }
+}
+
+/// Who may work on the project, as its forge says, with Remove; and inviting: by user name on
+/// the forge (the people remembered from other projects offered as one types), then the link.
+fn people_and_invite(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &serde_json::Value) {
+    let project = status["project"].as_str().map(str::to_owned);
+    if app.live.people_asked != project {
+        app.live.people_asked = project;
+        app.run("live.people", json!({}));
+    }
+    let forge = status["where"].as_str().and_then(|w| w.split('/').next()).unwrap_or_default().to_owned();
+    heading(ui, t, tl!("People"));
+    let v = app.session.execute("live.people", &json!({"refresh": false})).unwrap_or_default();
+    let me = v["me"].as_str().map(str::to_owned);
+    let people: Vec<(String, String)> = v["people"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let login = p["login"].as_str()?.to_owned();
+            let shown = p["name"].as_str().map_or_else(|| login.clone(), |n| format!("{n} ({login})"));
+            let shown = if p["access"] == "view" { tl!("{name}, can view").replace("{name}", &shown) } else { shown };
+            Some((login, shown))
+        })
+        .collect();
+    if people.is_empty() {
+        note(ui, t, tl!("Asking the forge…"), t.text_muted);
+    }
+    for (login, shown) in &people {
+        ui.horizontal(|ui| {
+            let mine = me.as_deref() == Some(login.as_str());
+            let label = if mine { tl!("{name} (you)").replace("{name}", shown) } else { shown.clone() };
+            ui.label(RichText::new(label).font(t.small()).color(t.text));
+            if !mine && app.live.removing.as_deref() != Some(login.as_str()) {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let tip = tl!("Remove {name} from the project").replace("{name}", login);
+                    if widgets::text_button(ui, t, tl!("Remove"), true).on_hover_text(tip).clicked() {
+                        app.live.removing = Some(login.clone());
+                    }
+                });
+            }
+        });
+        if app.live.removing.as_deref() == Some(login.as_str()) {
+            note(ui, t, &tl!("Remove {name}? They lose their access on the forge.").replace("{name}", login), t.text);
+            ui.horizontal(|ui| {
+                if widgets::framed_button(ui, t, None, tl!("Remove"), tl!("Remove from the Project"), true).clicked() {
+                    app.run("live.remove", json!({"user": login}));
+                    app.live.removing = None;
+                }
+                if widgets::text_button(ui, t, tl!("Cancel"), true).clicked() {
+                    app.live.removing = None;
+                }
+            });
+        }
+    }
+    heading(ui, t, tl!("Invite"));
+    let how = if forge.is_empty() {
+        tl!("Add them by their user name on the forge, then send them the link.").to_owned()
+    } else {
+        tl!("Add them by their user name on {forge}, then send them the link.").replace("{forge}", &forge)
+    };
+    note(ui, t, &how, t.text_muted);
+    let field = crate::forge::field(ui, t, tl!("Their user name"), &mut app.live.invite, tl!("Search previous collaborators"), false);
+    if std::mem::take(&mut app.live.focus_invite) {
+        field.request_focus();
+    }
+    previous(app, ui, t, &v["previous"]);
+    invited(ui, t, &v["invited"]);
+    ui.horizontal_wrapped(|ui| {
+        ui.radio_value(&mut app.live.invite_view, false, RichText::new(tl!("Can Edit")).font(t.small()).color(t.text));
+        ui.radio_value(&mut app.live.invite_view, true, RichText::new(tl!("Can View")).font(t.small()).color(t.text));
+    });
+    let ready = !app.live.invite.trim().is_empty();
+    let access = if app.live.invite_view { "view" } else { "edit" };
+    let user = app.live.invite.trim().trim_start_matches('@').to_owned();
+    if widgets::framed_button(ui, t, Some("people"), tl!("Invite"), tl!("Invite to the Project"), ready).clicked()
+        && app.run("live.invite", json!({"user": user, "access": access})).is_some()
+    {
+        app.live.invite.clear();
+    }
+}
+
+/// The people remembered from this forge's other projects whose name has what is typed (all of
+/// them, a few, while nothing is): choosing one puts their user name in the field.
+fn previous(app: &mut App, ui: &mut egui::Ui, t: &Tokens, previous: &serde_json::Value) {
+    let typed = app.live.invite.trim().trim_start_matches('@').to_lowercase();
+    let found: Vec<(String, String)> = previous
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let login = p["login"].as_str()?.to_owned();
+            let name = p["name"].as_str();
+            let matches = typed.is_empty() || login.to_lowercase().contains(&typed) || name.is_some_and(|n| n.to_lowercase().contains(&typed));
+            (matches && !login.eq_ignore_ascii_case(&typed)).then(|| (login.clone(), name.map_or(login.clone(), |n| format!("{n} ({login})"))))
+        })
+        .take(5)
+        .collect();
+    if found.is_empty() {
+        return;
+    }
+    note(ui, t, tl!("Previous collaborators"), t.text_muted);
+    ui.horizontal_wrapped(|ui| {
+        for (login, shown) in found {
+            let tip = tl!("Invite {name}").replace("{name}", &shown);
+            if widgets::text_button(ui, t, &shown, true).on_hover_text(tip).clicked() {
+                app.live.invite = login;
+                app.live.focus_invite = true;
+            }
+        }
+    });
+}
+
+/// How the last invitation went, next to the field it was typed in, and said as it changes: a
+/// name the forge does not know is said as such ("No user zed on GitLab."), not as a failure.
+fn invited(ui: &mut egui::Ui, t: &Tokens, invited: &serde_json::Value) {
+    let (text, color) = match (invited["done"].as_str(), invited["error"].as_str()) {
+        (Some(done), _) => (crate::i18n::msg(done), t.text_muted),
+        (None, Some(e)) if invited["noUser"].is_string() => (crate::i18n::msg(e), t.error),
+        (None, Some(e)) => (tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error),
+        _ => return,
+    };
+    let said = note(ui, t, &text, color);
+    crate::status::announce(ui, &said, &text);
+}
+/// Opens a project's link given to the page (the web build's address): from its forge when
+/// signed in to it, else Import a Project at its forge's card, the address filled in, where one
+/// signs in or gives a token (the project joins its live session once open). Whether it started.
+pub(crate) fn open_given_link(app: &mut App, link: &str) -> bool {
+    let name = texcraft_engine::live_link_name(link).unwrap_or_default();
+    match app.session.execute("live.open_link", &json!({"link": link, "background": true})) {
+        Ok(v) if v["started"] == true => {
+            crate::import::begin(app, name, true);
+            true
+        }
+        Ok(v) => {
+            crate::forge::opened(app, &v);
+            true
+        }
+        Err(e) => {
+            match texcraft_engine::live_link_repo(link) {
+                Some(repo) => crate::import::run_forge_open(app, &json!({"url": repo})),
+                None => app.view.status = Some((crate::i18n::msg(&e), true)),
+            }
+            false
+        }
+    }
+}
+
+/// Opening a project's link: the project cloned into a new folder, then opened live; in the
+/// browser, opened from its forge into the browser's projects.
+fn open_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    crate::forge::field(ui, t, tl!("The link you were sent"), &mut app.live.link, "texcraft://join#repo=…", false);
+    let named = texcraft_engine::live_link_name(&app.live.link);
+    if app.documents.is_none() {
+        ui.add_space(t.unit * 2.0);
+        if widgets::framed_button(ui, t, Some("people"), tl!("Open"), tl!("Open the Project's Link"), named.is_some()).clicked() {
+            let params = json!({"link": app.live.link.trim(), "background": true});
+            match app.session.execute("live.open_link", &params) {
+                Ok(v) if v["started"] == true => {
+                    crate::import::begin(app, named.unwrap_or_default(), true);
+                    app.live.link.clear();
+                }
+                Ok(v) => crate::forge::opened(app, &v),
+                Err(e) => app.view.status = Some((crate::i18n::msg(&e), true)),
+            }
+        }
+        return;
+    }
+    if app.live.link_folder.is_empty()
+        && let (Some(docs), Some(name)) = (&app.documents, &named)
+    {
+        app.live.link_folder = docs.join(name).display().to_string();
+    }
+    crate::forge::field(ui, t, tl!("A new folder for the project"), &mut app.live.link_folder, "", false);
+    ui.add_space(t.unit * 2.0);
+    let ready = named.is_some() && !app.live.link_folder.trim().is_empty();
+    if widgets::framed_button(ui, t, Some("people"), tl!("Open"), tl!("Open the Project's Link"), ready).clicked() {
+        let folder = app.live.link_folder.trim().to_owned();
+        let params = json!({"link": app.live.link.trim(), "folder": folder, "background": true, "open": false});
+        match app.session.execute("live.open_link", &params) {
+            Ok(v) if v["started"] == true => {
+                let name = std::path::Path::new(&folder).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                crate::import::begin(app, name, false);
+                app.live.link.clear();
+                app.live.link_folder.clear();
+            }
+            Ok(v) => crate::import::cloned(app, &v),
+            Err(e) => app.view.status = Some((crate::i18n::msg(&e), true)),
+        }
+    }
+}
+
+/// This person's name, the one comments carry too (#108): typed here while there is none (set
+/// when the field is left, or by the action that needs it), else shown with a way to Settings ›
+/// General, where it changes.
+fn your_name(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    match app.prefs.identity.as_ref().map(|i| i.name.clone()) {
+        Some(name) => {
+            ui.horizontal_wrapped(|ui| {
+                note(ui, t, &tl!("You: {name}").replace("{name}", &name), t.text_muted);
+                let tip = tl!("Change your name in Settings › General");
+                if widgets::text_button(ui, t, tl!("Change…"), true).on_hover_text(tip).clicked() {
+                    crate::ui_cmd::run(app, "app.name");
+                }
+            });
+        }
+        None => {
+            let r = crate::forge::field(ui, t, tl!("Your name"), &mut app.live.name, tl!("Shown to the others"), false);
+            if r.lost_focus() {
+                commit_name(app);
+            }
+        }
+    }
+}
+
+/// The name typed in the panel made this person's, if one was typed and there is none yet.
+/// Whether there is a name now.
+fn commit_name(app: &mut App) -> bool {
+    if app.prefs.identity.is_none() && !app.live.name.trim().is_empty() {
+        let name = std::mem::take(&mut app.live.name);
+        if let Err(e) = crate::prefs::set_name(app, &name) {
+            app.view.status = Some((e, true));
+            app.live.name = name;
+        }
+    }
+    app.prefs.identity.is_some()
+}
+
 /// A session on the local network, started here or joined by address: for projects that are not
 /// live (a live project goes online by itself).
 fn local_network(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
@@ -759,187 +873,13 @@ fn local_network(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
 }
 
-/// Starting a session, or joining one.
-fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    if !app.session.live_project() {
-        not_shared(app, ui, t);
-        return;
-    }
-    if app.live.port.is_empty() {
-        app.live.port = "7860".to_owned();
-    }
-    let note = |ui: &mut egui::Ui, text: &str| {
-        ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(t.text_muted)).wrap());
-    };
-    let live_project = app.session.live_project();
-    if live_project {
-        note(
-            ui,
-            tl!(
-                "Write together from anywhere: go online with this project, and everyone who goes online with it joins you. On a local network, one of you can also start a session that the others join by its address."
-            ),
-        );
-    } else if cfg!(target_arch = "wasm32") {
-        note(
-            ui,
-            tl!(
-                "Write together from anywhere: share the project live through its repository on GitLab or GitHub, then go online with it; or open the link someone sent you."
-            ),
-        );
-    } else {
-        note(
-            ui,
-            tl!(
-                "Write together on a local network: one person starts a session for the open project, the others join it with the address it shows. Each keeps a copy of the project in a folder of their own."
-            ),
-        );
-    }
-    your_name(app, ui, t);
-    ui.add_space(t.unit * 3.0);
-    if live_project {
-        online(app, ui, t);
-        ui.add_space(t.unit * 4.0);
-    }
-    repository(app, ui, t);
-    ui.add_space(t.unit * 4.0);
-    if !live_project {
-        open_link(app, ui, t);
-        ui.add_space(t.unit * 4.0);
-    }
-    // A page opens no port and reaches no address on the network: sessions go through relays.
-    if cfg!(target_arch = "wasm32") {
-        return;
-    }
-    ui.label(RichText::new(if live_project { tl!("On this network") } else { tl!("Start a session") }).strong().color(t.text));
-    crate::forge::field(ui, t, tl!("Port"), &mut app.live.port, "7860", false);
-    ui.add_space(t.unit * 2.0);
-    let can_start = app.session.project().is_empty().then(|| tl!("Open a project to share first.").to_owned());
-    if widgets::framed_button(ui, t, Some("people"), tl!("Start a Live Session"), tl!("Start a Live Session"), can_start.is_none()).clicked() {
-        let port: Option<u16> = app.live.port.trim().parse().ok();
-        commit_name(app);
-        let r = app.run("session.start", json!({"port": port.unwrap_or(7860)}));
-        if let Some(r) = r {
-            let address = r["addresses"].get(0).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
-            app.view.status = Some((tl!("Live session started: others join at {address}.").replace("{address}", &address), false));
-        }
-    }
-    if let Some(why) = can_start {
-        note(ui, &why);
-    }
-    ui.add_space(t.unit * 4.0);
-    ui.label(RichText::new(tl!("Join a session")).strong().color(t.text));
-    crate::forge::field(ui, t, tl!("The host's address"), &mut app.live.address, "192.168.1.20:7860", false);
-    let live = app.session.live_project();
-    if live {
-        let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
-        for found in s["nearby"].as_array().into_iter().flatten() {
-            let (name, address) = (found["name"].as_str().unwrap_or_default(), found["address"].as_str().unwrap_or_default());
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(tl!("{name} has a session of this project open nearby.").replace("{name}", name)).font(t.small()).color(t.text),
-                );
-                let tip = tl!("Join {name}'s Session").replace("{name}", name);
-                if widgets::framed_button(ui, t, Some("people"), tl!("Join"), &tip, true).clicked() {
-                    commit_name(app);
-                    if app.run("session.join", json!({"address": address})).is_some() {
-                        app.view.status = Some((tl!("Joining {name}'s session…").replace("{name}", name), false));
-                    }
-                }
-            });
-        }
-        note(ui, tl!("This project is live: you join with your copy, and what you did while apart goes to the others."));
-    } else {
-        if app.live.folder.is_empty()
-            && let Some(docs) = &app.documents
-        {
-            app.live.folder = docs.join(tl!("Live session")).display().to_string();
-        }
-        crate::forge::field(ui, t, tl!("A new folder for the shared project"), &mut app.live.folder, "", false);
-    }
-    ui.add_space(t.unit * 2.0);
-    let ready = !app.live.address.trim().is_empty() && (live || !app.live.folder.trim().is_empty());
-    if widgets::framed_button(ui, t, Some("people"), tl!("Join"), tl!("Join a Live Session"), ready).clicked() {
-        commit_name(app);
-        let mut params = json!({"address": app.live.address.trim()});
-        if !live {
-            params["folder"] = json!(app.live.folder.trim());
-        }
-        if app.run("session.join", params).is_some() {
-            app.view.status = Some((tl!("Joining the live session…").to_owned(), false));
-        }
-    }
-}
-
-/// This person's name, the one comments carry too (#108): typed here while there is none (set
-/// when the field is left, or by the action that needs it), else shown with a way to Settings ›
-/// General, where it changes.
-fn your_name(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    match app.prefs.identity.as_ref().map(|i| i.name.clone()) {
-        Some(name) => {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tl!("You: {name}").replace("{name}", &name)).font(t.small()).color(t.text_muted));
-                let tip = tl!("Change your name in Settings › General");
-                if widgets::text_button(ui, t, tl!("Change…"), true).on_hover_text(tip).clicked() {
-                    crate::ui_cmd::run(app, "app.name");
-                }
-            });
-        }
-        None => {
-            let r = crate::forge::field(ui, t, tl!("Your name"), &mut app.live.name, tl!("Shown to the others"), false);
-            if r.lost_focus() {
-                commit_name(app);
-            }
-        }
-    }
-}
-
-/// The name typed in the panel made this person's, if one was typed and there is none yet.
-/// Whether there is a name now.
-fn commit_name(app: &mut App) -> bool {
-    if app.prefs.identity.is_none() && !app.live.name.trim().is_empty() {
-        let name = std::mem::take(&mut app.live.name);
-        if let Err(e) = crate::prefs::set_name(app, &name) {
-            app.view.status = Some((e, true));
-            app.live.name = name;
-        }
-    }
-    app.prefs.identity.is_some()
-}
-
-/// Going online with a live project: through its relays, to whoever else is online with it.
-fn online(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    ui.label(RichText::new(tl!("Online")).strong().color(t.text));
-    let relays = app.session.live_relays();
-    let hosts: Vec<&str> = relays.iter().map(|r| r.trim_start_matches("wss://").trim_start_matches("ws://").trim_end_matches('/')).collect();
-    ui.add(
-        egui::Label::new(
-            RichText::new(
-                tl!("The project's relays ({relays}) pass its encrypted messages on and keep none. They see your network address and when you write, not what.")
-                    .replace("{relays}", &hosts.join(", ")),
-            )
-            .font(t.small())
-            .color(t.text_muted),
-        )
-        .wrap(),
-    );
-    ui.add_space(t.unit * 2.0);
-    if widgets::framed_button(ui, t, Some("people"), tl!("Go Online"), tl!("Go Online with the Live Project"), true).clicked() {
-        commit_name(app);
-        if app.run("session.online", json!({})).is_some() {
-            app.view.status = Some((tl!("Online with the project: the others who go online with it join you.").to_owned(), false));
-        }
-    }
-}
-
-/// Who is here, where, and Follow; the address to give; Leave.
-fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    let colours = colours(app);
-    let small = |text: String, color: Color32| RichText::new(text).font(t.small()).color(color);
+/// A session on the local network: the address to give, or the host's, and whether it is sealed.
+fn network_session(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     match (app.session.live_role().cloned(), app.session.live_state().cloned()) {
         (Some(Role::Host { port }), _) => {
             let address = local_address(port);
             ui.horizontal_wrapped(|ui| {
-                ui.label(small(tl!("You host this session. Others join at {address}").replace("{address}", &address), t.text_muted));
+                note(ui, t, &tl!("You host this session. Others join at {address}").replace("{address}", &address), t.text_muted);
                 if widgets::icon_button_tip(ui, t, "copy", (tl!("Copy the Address"), tl!("Copy the address to give the others")), true).clicked() {
                     ui.ctx().copy_text(address.clone());
                     app.view.status = Some((tl!("Copied {address}.").replace("{address}", &address), false));
@@ -947,32 +887,24 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             });
         }
         (Some(Role::Guest { address }), Some(state)) => {
-            let lost = matches!(state, LiveState::Lost(_));
-            let what = match state {
-                LiveState::Joining => tl!("Joining {address}…").replace("{address}", &address),
-                LiveState::Connected => tl!("Joined {address}.").replace("{address}", &address),
-                LiveState::Lost(why) => tl!("Connection to {address} lost: {why}").replace("{address}", &address).replace("{why}", &why),
-            };
-            let color = if lost { t.error } else { t.text_muted };
-            ui.add(egui::Label::new(small(what, color)).wrap());
-        }
-        (Some(Role::Online { relays }), Some(state)) => {
-            let hosts: Vec<&str> = relays.iter().map(|r| r.trim_start_matches("wss://").trim_start_matches("ws://").trim_end_matches('/')).collect();
             let (what, color) = match state {
-                LiveState::Lost(why) => (tl!("Offline: {why}. Trying again; your changes are kept here.").replace("{why}", &why), t.error),
-                _ => (tl!("Online through {relays}.").replace("{relays}", &hosts.join(", ")), t.text_muted),
+                LiveState::Joining => (tl!("Joining {address}…").replace("{address}", &address), t.text_muted),
+                LiveState::Connected => (tl!("Joined {address}.").replace("{address}", &address), t.text_muted),
+                LiveState::Lost(why) => (tl!("Connection to {address} lost: {why}").replace("{address}", &address).replace("{why}", &why), t.error),
             };
-            ui.add(egui::Label::new(small(what, color)).wrap());
+            note(ui, t, &what, color);
         }
         _ => {}
     }
-    let sealed = if app.session.live_sealed() {
-        tl!("Encrypted: only those who may open the project's repository take part.")
-    } else {
-        tl!("Not encrypted: anyone on this network who knows the address can join and read along. Share the project live to encrypt its sessions.")
-    };
-    ui.add(egui::Label::new(small(sealed.to_owned(), t.text_muted)).wrap());
-    ui.add_space(t.unit * 2.0);
+    if !app.session.live_sealed() {
+        note(ui, t, tl!("Not encrypted: anyone on this network with the address can join. Share the project to encrypt its sessions."), t.text_muted);
+    }
+}
+
+/// Who is here now, where, and Follow; then leaving (Go Offline, for a live project).
+fn here_now(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let colours = colours(app);
+    heading(ui, t, tl!("Here Now"));
     if let Some((me, name)) = app.session.live_me() {
         let color = colours.get(&me).copied().unwrap_or(t.accent);
         ui.horizontal(|ui| {
@@ -982,7 +914,7 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
     let peers = app.session.live_peers();
     if peers.is_empty() {
-        ui.label(small(tl!("Nobody else is here yet.").to_owned(), t.text_muted));
+        note(ui, t, tl!("Nobody else yet."), t.text_muted);
     }
     let mut chosen = None;
     for p in &peers {
@@ -990,7 +922,7 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         ui.horizontal(|ui| {
             dot(ui, color);
             ui.label(RichText::new(&p.name).color(t.text));
-            ui.label(small(place(app, p), t.text_muted));
+            note(ui, t, &place(app, p), t.text_muted);
             widgets::right_aligned(ui, &format!("follow-{}", p.id), |ui| {
                 let following = app.live.following == Some(p.id);
                 let label = if following { tl!("Stop Following") } else { tl!("Follow") };
@@ -1006,18 +938,14 @@ fn people(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         None => {}
     }
     ui.add_space(t.unit * 2.0);
-    if app.session.live_project() {
-        ui.add_space(t.unit * 2.0);
-        repository(app, ui, t);
-        ui.add_space(t.unit * 2.0);
-    }
-    if widgets::framed_button(ui, t, None, tl!("Leave the Session"), tl!("Leave the Live Session"), true).clicked() {
+    let live = app.session.live_project();
+    let (label, name) = if live { (tl!("Go Offline"), tl!("Go Offline")) } else { (tl!("Leave the Session"), tl!("Leave the Live Session")) };
+    if widgets::framed_button(ui, t, None, label, name, true).clicked() {
+        app.live.offline_by_choice = live;
         crate::ui_cmd::run(app, "session.leave");
     }
     ui.add_space(t.unit * 2.0);
-    widgets::hairline(ui, t);
 }
-
 fn dot(ui: &mut egui::Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
     ui.painter().circle_filled(rect.center(), 5.0, color);
@@ -1087,6 +1015,14 @@ fn composer(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             app.live.draft = text;
         }
         app.live.focus_draft = true;
+    }
+}
+
+impl App {
+    /// Whether a live project goes online by itself when it opens or is shared (on by default);
+    /// tests that should not reach the public relays turn it off.
+    pub fn set_live_auto_online(&mut self, on: bool) {
+        self.live.no_auto_online = !on;
     }
 }
 

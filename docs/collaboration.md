@@ -18,8 +18,10 @@ TeXCraft needs both, reached through the flow below, the same in the browser and
    - it says plainly that **everyone who works on the project needs an account there** (free), and that the project is kept there as a private git repository, which they own;
    - it signs in to that forge.
 3. **TeXCraft creates the repository** (private) and syncs the project to it. A project already on a forge skips steps 2 and 3.
-4. **Who may work on it** (optional, also later): people added by their user name on the forge, each as **Can edit** (write access) or **Can view** (read access).
-5. **The link,** to copy and send by any means.
+4. **Who may work on it** (optional, also later): people added by their user name on the forge, each as **Can edit** (write access) or **Can view** (read access). Those added before, to any project on the same forge, are remembered on this computer and offered as one types (issue #109).
+5. **The link,** to copy and send by any means: **Copy Link** is the Live panel's first button, beside **Send by Email** (a message with the link, in one's mail app).
+
+Sharing needs one's name first, the one comments carry (Settings › General, issue #108): until there is one, the Share button is disabled and says why beside it (issue #107).
 
 ### Opening the link (a collaborator)
 
@@ -99,6 +101,7 @@ Nothing in the suite covers comments, suggestions or review. That part is new. I
 - **The PDF.** Each participant builds their own PDF (the engine is deterministic, so everyone gets the same one). Others' places can show as marks in the PDF, through SyncTeX.
 - **Undo** undoes only your own changes.
 - **Status.** A clear state in the status bar: connected, reconnecting, offline with changes kept, or alone ("Nobody else is here. Your changes are saved to the repository.").
+- **Online by itself** (issue #109). A live project goes online through its relays as soon as it is open or shared, with no button: the Live panel says Online, Connecting… or Offline (with why, and that it tries again). Go Offline stops it for the project until Go Online; `session.online` and `session.leave` do the same for agents. The panel also says the work is saved automatically, and when it last was, with a small Sync Now (`live.publish`, then `live.fetch`) for when one wants it at once.
 
 **Review** (works alone, live, or through git):
 - **Comments.**

@@ -234,7 +234,7 @@ fn remove_schema() -> Value {
 
 fn people_schema() -> Value {
     json!({"type": "object", "properties": {
-        "search": {"type": "string", "description": "Find the forge's users whose name has these letters, to invite."},
+        "search": {"type": "string", "description": "Find the forge's users whose name has these letters, to invite; `previous` (people remembered from this forge's other projects, not in this one) is narrowed to them too."},
         "refresh": {"type": "boolean", "description": "Ask the forge again (default true); false answers with what was last known."},
         "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: the answer has what was known)."}
     }, "additionalProperties": false})
@@ -509,7 +509,7 @@ fn invite(s: &mut Session, p: &Value) -> Result<Value> {
     {
         return Err(failed.message());
     }
-    v["people"] = s.live_people_json();
+    v["people"] = s.live_people_json(None);
     if let Ok(link) = project_link(s) {
         v["link"] = json!(link);
     }
@@ -519,7 +519,7 @@ fn invite(s: &mut Session, p: &Value) -> Result<Value> {
 fn remove(s: &mut Session, p: &Value) -> Result<Value> {
     s.live_remove(super::string(p, "user")?)?;
     let mut v = waited(s, p);
-    v["people"] = s.live_people_json();
+    v["people"] = s.live_people_json(None);
     Ok(v)
 }
 
@@ -529,7 +529,7 @@ fn people(s: &mut Session, p: &Value) -> Result<Value> {
         s.live_ask_people(search);
     }
     let _ = waited(s, p);
-    Ok(s.live_people_json())
+    Ok(s.live_people_json(search))
 }
 
 fn link(s: &mut Session, _: &Value) -> Result<Value> {

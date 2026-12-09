@@ -18,6 +18,7 @@ use texcraft_buffer::Origin;
 use texcraft_collab::backend::{Access, Admitted, Backend, Member, Outside, Person, Publish, Published, Room, Sources, State as Fetched, Update};
 use texcraft_project::{Contents, ProjectPath};
 
+use super::collaborators::Collaborator;
 use super::doc::Kept;
 use crate::{Result, Session};
 
@@ -197,7 +198,6 @@ impl Invited {
         }
     }
 }
-
 
 /// A live project: its backend, and what this copy took in and gave.
 pub(crate) struct Repo {
@@ -522,8 +522,9 @@ impl Session {
     }
 
     /// Those who may edit, as the forge last said; the last search and what it found.
-    pub(crate) fn live_people_json(&self) -> Value {
+    pub(crate) fn live_people_json(&self, search: Option<&str>) -> Value {
         let Some(repo) = &self.repo else { return json!({}) };
+        let here: Vec<&str> = repo.people.iter().map(|p| p.login.as_str()).chain(repo.login.as_deref()).collect();
         let person = |p: &Person| {
             let access = p.access.map(|a| if a == Access::Write { "edit" } else { "view" });
             json!({"login": p.login, "name": p.name, "access": access})
@@ -533,6 +534,8 @@ impl Session {
             "people": repo.people.iter().map(person).collect::<Vec<_>>(),
             "search": repo.found.as_ref().map(|(q, found)| json!({"query": q, "found": found.iter().map(person).collect::<Vec<_>>()})),
             "invited": repo.status.invited.as_ref().map(Invited::json),
+            // People remembered from this forge, not in the project: to invite again.
+            "previous": self.previous_collaborators(&super::collaborators::host(&repo.describe), &here, search),
         })
     }
 
@@ -686,11 +689,24 @@ impl Session {
                 }
             }
             Done::People(r) => {
+                let mut met = Vec::new();
                 if let Some(repo) = &mut self.repo {
                     match r {
-                        Ok(people) => repo.people = people,
+                        Ok(people) => {
+                            let forge = super::collaborators::host(&repo.describe);
+                            met = people
+                                .iter()
+                                .filter(|p| repo.login.as_deref().is_none_or(|me| !me.eq_ignore_ascii_case(&p.login)))
+                                .map(|p| Collaborator { forge: forge.clone(), login: p.login.clone(), name: p.name.clone() })
+                                .collect();
+                            repo.people = people;
+                        }
                         Err(e) => log::info!("live project: the people are not known: {e}"),
                     }
+                }
+                // Remembered, the oldest last, to offer when inviting to another project.
+                for who in met.into_iter().rev() {
+                    self.remember_collaborator(who);
                 }
             }
             Done::Found(q, r) => {
@@ -699,6 +715,13 @@ impl Session {
                 }
             }
             Done::Admitted(login, access, r) => {
+                if let (Ok(Admitted::Member | Admitted::Invited | Admitted::Already), Some(repo)) = (&r, &self.repo) {
+                    let known = |p: &Person| p.login.eq_ignore_ascii_case(&login);
+                    let name =
+                        repo.people.iter().chain(repo.found.iter().flat_map(|(_, f)| f.iter())).find(|p| known(p)).and_then(|p| p.name.clone());
+                    let who = Collaborator { forge: super::collaborators::host(&repo.describe), login: login.clone(), name };
+                    self.remember_collaborator(who);
+                }
                 if let Some(repo) = &mut self.repo {
                     repo.status.invited = Some(match r {
                         Ok(Admitted::Member) if access == Access::Write => Invited::Done(format!("{login} may now edit the project.")),
