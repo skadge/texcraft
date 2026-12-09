@@ -162,8 +162,42 @@ pub struct Status {
     /// The forge said what this person may do.
     pub access_known: bool,
     /// The last invitation or removal: what it did, or why it failed.
-    pub invited: Option<std::result::Result<String, String>>,
+    pub invited: Option<Invited>,
 }
+
+/// How the last invitation or removal went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Invited {
+    /// What it did, in words.
+    Done(String),
+    /// Why it failed, in words.
+    Failed(String),
+    /// The forge has no user named `login`: nothing changed. `service` names the forge.
+    NoUser { login: String, service: String },
+}
+
+impl Invited {
+    /// What happened, in words.
+    pub fn message(&self) -> String {
+        match self {
+            Self::Done(m) | Self::Failed(m) => m.clone(),
+            Self::NoUser { login, service } => format!("No user {login} on {service}."),
+        }
+    }
+
+    pub fn failed(&self) -> bool {
+        !matches!(self, Self::Done(_))
+    }
+
+    fn json(&self) -> Value {
+        match self {
+            Self::Done(m) => json!({"done": m}),
+            Self::Failed(e) => json!({"error": e}),
+            Self::NoUser { login, service } => json!({"error": self.message(), "noUser": login, "service": service}),
+        }
+    }
+}
+
 
 /// A live project: its backend, and what this copy took in and gave.
 pub(crate) struct Repo {
@@ -482,6 +516,11 @@ impl Session {
         }
     }
 
+    /// How the last invitation or removal went, once the forge answered.
+    pub fn live_invited(&self) -> Option<&Invited> {
+        self.repo.as_ref().and_then(|r| r.status.invited.as_ref())
+    }
+
     /// Those who may edit, as the forge last said; the last search and what it found.
     pub(crate) fn live_people_json(&self) -> Value {
         let Some(repo) = &self.repo else { return json!({}) };
@@ -493,7 +532,7 @@ impl Session {
             "me": repo.login,
             "people": repo.people.iter().map(person).collect::<Vec<_>>(),
             "search": repo.found.as_ref().map(|(q, found)| json!({"query": q, "found": found.iter().map(person).collect::<Vec<_>>()})),
-            "invited": repo.status.invited.as_ref().map(|r| match r { Ok(m) => json!({"done": m}), Err(e) => json!({"error": e}) }),
+            "invited": repo.status.invited.as_ref().map(Invited::json),
         })
     }
 
@@ -662,11 +701,14 @@ impl Session {
             Done::Admitted(login, access, r) => {
                 if let Some(repo) = &mut self.repo {
                     repo.status.invited = Some(match r {
-                        Ok(Admitted::Member) if access == Access::Write => Ok(format!("{login} may now edit the project.")),
-                        Ok(Admitted::Member) => Ok(format!("{login} may now view the project.")),
-                        Ok(Admitted::Invited) => Ok(format!("{login} is invited: they accept the invitation on the forge, then open the link.")),
-                        Ok(Admitted::Already) => Ok(format!("{login} could already edit the project.")),
-                        Err(e) => Err(format!("{login} could not be added: {e}")),
+                        Ok(Admitted::Member) if access == Access::Write => Invited::Done(format!("{login} may now edit the project.")),
+                        Ok(Admitted::Member) => Invited::Done(format!("{login} may now view the project.")),
+                        Ok(Admitted::Invited) => {
+                            Invited::Done(format!("{login} is invited: they accept the invitation on the forge, then open the link."))
+                        }
+                        Ok(Admitted::Already) => Invited::Done(format!("{login} could already edit the project.")),
+                        Ok(Admitted::NoUser { service }) => Invited::NoUser { login, service },
+                        Err(e) => Invited::Failed(format!("{login} could not be added: {e}")),
                     });
                     repo.queue.push_back(Job::People);
                 }
@@ -677,9 +719,9 @@ impl Session {
                         Ok(room) => {
                             repo.room = Some(room);
                             repo.status.invited =
-                                Some(Ok(format!("{login} no longer takes part. They keep the copy they already had, as with any clone.")));
+                                Some(Invited::Done(format!("{login} no longer takes part. They keep the copy they already had, as with any clone.")));
                         }
-                        Err(e) => repo.status.invited = Some(Err(format!("{login} could not be removed: {e}"))),
+                        Err(e) => repo.status.invited = Some(Invited::Failed(format!("{login} could not be removed: {e}"))),
                     }
                     repo.queue.push_back(Job::People);
                 }

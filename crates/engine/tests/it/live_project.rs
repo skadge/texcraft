@@ -591,3 +591,31 @@ fn a_projects_link_opens_it_from_the_forge_and_joins_it_live() -> Result<(), Box
     assert!(fake.members().get("carol").is_some_and(|level| *level < 30), "{:?}", fake.members());
     Ok(())
 }
+
+/// Inviting a name the forge does not know (issue #110): the command says so in a few words,
+/// typed so the panel and an agent can tell it from a failed request, and nobody is added.
+#[test]
+fn inviting_a_name_the_forge_does_not_know_says_so() -> Result<(), Box<dyn std::error::Error>> {
+    use texcraft_engine::forge::fake::Fake;
+    for (fake, forge) in [
+        (Fake::new("https://gitlab.example", "ada/paper", "tok", &[("main.tex", MAIN.as_bytes())]), "GitLab"),
+        (Fake::github("ada/paper", "tok", &[("main.tex", MAIN.as_bytes())]), "GitHub"),
+    ] {
+        let dir = store(&format!("no-user-{forge}"));
+        let mut ada = person("Ada", "a1", &dir);
+        let served = fake.clone();
+        ada.set_forge_transport(move || served.transport());
+        ada.execute("forge.open", &json!({"url": fake.address().web_url(), "token": "tok"}))?;
+        settle(&mut ada);
+        ada.execute("live.share", &json!({}))?;
+        settle(&mut ada);
+        let refused = ada.execute("live.invite", &json!({"user": "zed", "wait": 10}));
+        let said = refused.err().ok_or("inviting a name the forge does not know was not refused")?;
+        assert!(said.contains("zed") && said.contains(forge), "{said}");
+        assert!(!said.contains("could not be read"), "said as a failed request: {said}");
+        let people = ada.execute("live.people", &json!({"refresh": false}))?;
+        assert_eq!(people["invited"]["noUser"], "zed", "{people}");
+        assert!(fake.members().is_empty() && fake.invited().is_empty(), "someone was added: {:?}", fake.members());
+    }
+    Ok(())
+}
