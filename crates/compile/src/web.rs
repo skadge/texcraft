@@ -93,6 +93,13 @@ enum Second {
     Done,
 }
 
+/// The `TEXINPUTS` of `job`'s run: its search folders, from its `latexmkrc`.
+fn search_path(job: &Job) -> Option<String> {
+    let file = crate::search::file_for(&job.main);
+    let (_, text) = job.files.iter().find(|(p, _)| p.as_str() == file)?;
+    crate::search::read(&job.main, Some(&String::from_utf8_lossy(text)), job.files.iter().map(|(p, _)| p)).texinputs()
+}
+
 impl WebWorker {
     /// Starts the engine's worker from the script at `url` (the worker build's loader).
     pub fn new(url: &str) -> WebWorker {
@@ -451,6 +458,8 @@ fn message(kind: &str, id: f64, job: &Job) -> Object {
         ("args", args.into()),
         ("project", job.project.as_deref().map_or(JsValue::UNDEFINED, JsValue::from)),
         ("packages", String::from(job.packages.clone()).into()),
+        // The project's search folders (its latexmkrc), for retex to search (#111).
+        ("texinputs", search_path(job).map_or(JsValue::UNDEFINED, JsValue::from)),
     ] {
         let _ = Reflect::set(&msg, &k.into(), &v);
     }

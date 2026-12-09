@@ -33,6 +33,7 @@ pub mod records;
 pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod scratch;
+pub mod search;
 pub mod warm_up;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
@@ -640,6 +641,10 @@ pub trait Backend: Send {
     /// Deletes the build files, for a backend that keeps some.
     fn cleaner(&self) -> Option<Cleaner> {
         None
+    }
+    /// Whether its builds search the project's search folders (its `latexmkrc`, [`search`]).
+    fn searches_folders(&self) -> bool {
+        false
     }
     /// Exports a job to other formats, for a backend that can.
     fn exporter(&self) -> Option<Exporter> {
