@@ -245,6 +245,42 @@ fn in_the_browser_the_page_goes_to_gitlab_and_its_return_is_checked() -> Result<
     Ok(())
 }
 
+/// Issue #106: the dialog the page was left from comes back with the page, once, whether or not
+/// GitLab let TeXCraft in.
+#[test]
+fn in_the_browser_the_dialog_left_for_gitlab_comes_back_once() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    s.set_forge_redirect("https://texcraft.example/");
+    let dialog = json!({"dialog": "forge_save", "name": "my-paper", "share": true});
+
+    let started = s.execute("forge.sign_in", &json!({"resume": dialog}))?;
+    let q = query_of(started["navigate"].as_str().unwrap_or_default());
+    // The page goes, and a new one starts: only the store is left.
+    let mut s = session(&script, &fake, &keychain);
+    s.set_forge_redirect("https://texcraft.example/");
+    script.answer(200, tokens("api read_user"));
+    script.answer(200, json!({"name": "Ada", "username": "ada"}));
+    s.execute("forge.sign_in_return", &json!({"code": "c", "state": get(&q, "state")}))?;
+    assert_eq!(s.take_forge_resume(), Some(dialog.clone()));
+    assert_eq!(s.take_forge_resume(), None, "taken once");
+    assert_eq!(outcome(&mut s)?["username"], "ada");
+
+    // Refused on GitLab's page: the dialog comes back all the same.
+    let started = s.execute("forge.sign_in", &json!({"resume": dialog}))?;
+    let q = query_of(started["navigate"].as_str().unwrap_or_default());
+    let refused = s.execute("forge.sign_in_return", &json!({"error": "access_denied", "state": get(&q, "state")}));
+    assert!(refused.is_err());
+    assert_eq!(s.take_forge_resume(), Some(dialog));
+
+    // A sign-in that asked for nothing back gives nothing back.
+    let started = s.execute("forge.sign_in", &json!({}))?;
+    let q = query_of(started["navigate"].as_str().unwrap_or_default());
+    let _ = s.execute("forge.sign_in_return", &json!({"error": "access_denied", "state": get(&q, "state")}));
+    assert_eq!(s.take_forge_resume(), None);
+    Ok(())
+}
+
 #[test]
 fn github_s_device_flow_shows_a_code_and_signs_in_when_it_is_entered() -> Result<(), String> {
     let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());

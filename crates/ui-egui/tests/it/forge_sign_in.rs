@@ -151,3 +151,72 @@ fn signing_in_from_the_dialog_then_imports_with_no_token() {
     assert!(h.query_by_label("Ada Lovelace (@ada)").is_some(), "who is signed in is not in the list");
     assert!(h.query_by_role_and_label(Role::Button, "Disconnect…: gitlab.com").is_some());
 }
+
+/// The browser's page over `s`: its sign-ins in `local` and the tab's storage `tab`, GitLab's
+/// answers from `script`.
+fn page(mut s: Session, local: &crate::connections::Memory, tab: &crate::connections::Memory, script: &Script) -> Harness<'static, App> {
+    s.set_forge_redirect("https://texcraft.example/");
+    s.set_forge_secrets(std::sync::Arc::new(texcraft_engine::browser_secrets::BrowserSecrets::new(local.clone(), tab.clone())));
+    let fake = FakeGitLab::new("https://gitlab.com", "ada/other", ACCESS, &[]);
+    let script = script.clone();
+    s.set_forge_transport(move || Box::new(Router { script: script.clone(), fake: fake.clone() }));
+    s.set_forge_clients(clients());
+    let app = crate::support::app(s);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h
+}
+
+/// A session of the browser's, its projects kept by name in `library`.
+fn in_browser(library: texcraft_engine::library::Library) -> Session {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.use_library(library);
+    s
+}
+
+/// Issue #106: in the browser, Share the Project's dialog sends the page to GitLab's; the page
+/// that comes back opens the project and the dialog again with what was typed, which waited in
+/// this tab only and is gone once taken.
+#[test]
+fn in_the_browser_the_share_dialog_comes_back_from_gitlab_with_what_was_typed() {
+    let (script, local, tab) = (Script::default(), crate::connections::Memory::default(), crate::connections::Memory::default());
+    let mut s = in_browser(texcraft_engine::library::Library::default());
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    s.execute("project.save_as", &json!({"path": "Paper"})).unwrap();
+    let stored = s.take_library_changes().into_iter().find_map(|c| match c {
+        texcraft_engine::library::Change::Saved(name, stored) if name == "Paper" => Some(stored),
+        _ => None,
+    });
+    let mut h = page(s, &local, &tab, &script);
+    ui_cmd::run(h.state_mut(), "project.share");
+    h.run();
+    h.get_by_label("Save to GitLab and Share the Project").click();
+    h.run();
+    type_into(&mut h, "Name", "-draft");
+    type_into(&mut h, "Description (optional)", "Our paper");
+    h.get_by_role_and_label(Role::Button, "Sign In with GitLab").click();
+    h.run();
+    let pending = tab.map().get("texcraft.forge.pending").cloned().unwrap_or_default();
+    assert!(pending.contains("Paper-draft") && pending.contains("Our paper"), "what was typed does not wait in the tab: {pending}");
+    assert!(!format!("{:?}", local.map()).contains("Our paper"), "what was typed went where every tab reads");
+    let state = serde_json::from_str::<serde_json::Value>(&pending).unwrap_or_default()["state"].as_str().unwrap_or_default().to_owned();
+
+    // A new page, the projects as the browser kept them.
+    let mut library = texcraft_engine::library::Library::default();
+    library.insert("Paper".to_owned(), *stored.expect("the project was not kept"));
+    let mut h = page(in_browser(library), &local, &tab, &script);
+    script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 7200, "scope": "api read_user"}));
+    script.answer(200, json!({"name": "Ada Lovelace", "username": "ada"}));
+    h.state_mut().show_start_page();
+    h.state_mut().forge_sign_in_returned(json!({"code": "c", "state": state}));
+    h.run();
+    assert_eq!(h.state().session().dir().and_then(|d| d.to_str()), Some("Paper"), "the project is not open again");
+    assert_eq!(h.get_by_label("Name").accesskit_node().value().as_deref(), Some("Paper-draft"), "the name typed is lost");
+    assert_eq!(h.get_by_label("Description (optional)").accesskit_node().value().as_deref(), Some("Our paper"), "the description is lost");
+    assert!(h.query_by_label_contains("needs an account on GitLab").is_some(), "not the Share dialog");
+    assert!(!tab.map().contains_key("texcraft.forge.pending"), "what waited in the tab is still there");
+}

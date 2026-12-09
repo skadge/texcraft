@@ -227,7 +227,12 @@ What it does:
     address bar (`history.replaceState`) and hands it to `forge.sign_in_return`, which checks the
     state (used once) and exchanges the code at `/oauth/token` (gitlab.com answers web pages there).
     Projects in the library are kept in IndexedDB already; a project with unsaved changes makes the
-    browser ask before the page leaves.
+    browser ask before the page leaves. The dialog the page was left from waits in the same entry
+    (`forge.sign_in {resume}`: which dialog, the project open by its name in the library, whether
+    the Live panel was open, and what was typed, never a token): on return the project, the panel
+    and the dialog (Save to GitLab or GitHub and Share, Commit, Import a Project, Settings) open again
+    with those values, and the entry is gone (issue #106). The desktop's window does not leave, and
+    its dialog stays open while the browser signs in.
   - **Scopes**: signing in asks once for `api read_user`: TeXCraft opens, commits and shares live,
     so a sign-in to read only meant a second authorization at the first commit (issue #106).
     A sign-in an earlier version made to read only (`read_api`) is kept and still opens; a commit
