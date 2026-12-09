@@ -249,7 +249,7 @@ pub struct Person {
 }
 
 /// What admitting someone did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Admitted {
     /// They may write now.
     Member,
@@ -257,6 +257,8 @@ pub enum Admitted {
     Invited,
     /// They could already.
     Already,
+    /// The service has nobody of that name: nothing changed. `service` names it ("GitLab").
+    NoUser { service: String },
 }
 
 /// Who may take part (docs/collaboration.md §5.3): the service that decides it, as a backend

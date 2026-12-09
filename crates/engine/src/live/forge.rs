@@ -105,10 +105,13 @@ impl Directory for ForgeDirectory {
         Box::pin(async move {
             use texcraft_forge::members::{Access as A, Added};
             let access = if access == Access::Write { A::Write } else { A::Read };
-            Ok(match self.0.members().await?.add(login, access).await.map_err(text)? {
-                Added::Member => texcraft_collab::Admitted::Member,
-                Added::Invited => texcraft_collab::Admitted::Invited,
-                Added::Already => texcraft_collab::Admitted::Already,
+            Ok(match self.0.members().await?.add(login, access).await {
+                Ok(Added::Member) => texcraft_collab::Admitted::Member,
+                Ok(Added::Invited) => texcraft_collab::Admitted::Invited,
+                Ok(Added::Already) => texcraft_collab::Admitted::Already,
+                // Said as such, not as a failed request: the name is what to change.
+                Err(texcraft_forge::Error::NoUser { forge, .. }) => texcraft_collab::Admitted::NoUser { service: forge.name().to_owned() },
+                Err(e) => return Err(text(e)),
             })
         })
     }
