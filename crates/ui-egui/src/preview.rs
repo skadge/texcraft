@@ -855,6 +855,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     ai: None,
                     noticed: None,
                     hide: None,
+                    search: None,
                 };
                 if let CardAction::Copy = card(ui, &t, c, None, None) {
                     copied = Some((format!("{message}\n{help}"), tl!("The message is copied.")));
