@@ -160,17 +160,23 @@ other service ("this is a GitHub address") offers **Switch to GitHub** under the
 
 ### Overleaf
 
-1. **Clone address.** Paste the address the service gives for git. A whole `git clone …` command
-   pasted is accepted (the command word is dropped). Checked as typed: HTTPS, on the service's git
-   host; anything else says "This is not an Overleaf git address. It starts with https://git."
-   (the exact host to be confirmed, see open questions).
-2. **Git token.** A password field with Show. One line under it: "Made in your Overleaf account
-   settings, under git. Your password does not work here." **Remember on this computer** is
-   ticked (the keychain), so Sync can push later.
+The page opens with Overleaf's mark and one line: TeXCraft reaches Overleaf projects through
+Overleaf's Git integration, which needs a paid Overleaf plan that includes it (#105).
+
+1. **Token step**, first when no token for Overleaf is kept on this computer (`git.credentials`).
+   Why TeXCraft needs one ("You make this token once"), **Make the Token on Overleaf** (Overleaf's
+   account settings), three numbered steps there, the **Git token** box (a password field with
+   Show; it gets the keyboard, Enter goes on), **Remember on this computer** (ticked), then
+   **Continue** and **Cancel**. No request checks an Overleaf token without a project, so the
+   step says the token is checked with the first project.
+2. **Project address.** The project's page as the browser shows it, or its git address (a whole
+   `git clone …` command is read too). Checked once typing pauses, with the token
+   (`git.check_address`): "Project found", and after the token step "All set: Overleaf accepted
+   the token…", the token then kept as Remember says (`accounts.add`). A token Overleaf refuses
+   brings the token step back with why, the address kept. **Use Another Token** goes back to it.
 3. **Into** (desktop). The name is the project's id until the clone reads the main file's
    `\title`; the user can type a better one before Import.
-4. **Import.** One branch: no drop-down. The address and token are checked first
-   (`git.check_address`), then cloned.
+4. **Import.** One branch: no drop-down.
 
 After: Sync pushes and pulls with the same token. The service rejects some things git allows (for
 example, other branches); its message comes back in its own words after "Overleaf refused the
