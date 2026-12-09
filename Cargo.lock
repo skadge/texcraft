@@ -9211,6 +9211,7 @@ dependencies = [
  "serde_json",
  "texcraft-compile",
  "texcraft-engine",
+ "texcraft-project",
  "texcraft-ui-egui",
  "windows 0.62.2",
  "zbus",
