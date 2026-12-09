@@ -174,6 +174,50 @@ fn sharing_a_project_on_no_forge_offers_the_forges_and_says_everyone_needs_an_ac
     assert!(note.is_some(), "the dialog does not say that everyone needs a GitHub account");
 }
 
+/// One name for reviews and live sessions (issue #108): typed in Settings › General, it is the
+/// comments' author at once (no second step) and the Live panel's, which asks for none; typed in
+/// the Live panel when there was none, it is Settings' and the comments'.
+#[test]
+fn one_name_typed_in_settings_or_the_live_panel_is_everywhere() {
+    let project = || {
+        let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+        s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+        s
+    };
+    let mut w = window(project());
+    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "general"}));
+    w.run_steps(2);
+    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").focus();
+    w.run();
+    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").type_text("Ada");
+    w.run_steps(2);
+    let author = w.state().session().author().cloned();
+    assert!(
+        author.as_ref().is_some_and(|a| a.name == "Ada" && !a.key.is_empty()),
+        "the name typed in Settings is not the comments' author: {author:?}"
+    );
+    w.key_press(egui::Key::Escape);
+    w.run_steps(2);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    w.run_steps(3);
+    assert!(w.query_by_label_contains("Ada").is_some(), "the Live panel does not show the name set in Settings");
+    assert!(w.query_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").is_none(), "the Live panel asks for a name again");
+
+    let mut w = window(project());
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    w.run_steps(2);
+    let field = w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name");
+    field.focus();
+    w.run();
+    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").type_text("Bob");
+    w.key_press(egui::Key::Enter);
+    w.run_steps(2);
+    assert_eq!(w.state().session().author().map(|a| a.name.clone()).as_deref(), Some("Bob"), "the name typed in the Live panel is not the comments'");
+    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "general"}));
+    w.run_steps(2);
+    assert_eq!(w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").value().as_deref(), Some("Bob"), "Settings does not show it");
+}
+
 /// Ada's project, opened from a GitLab (the forge's test double) and shared live through its web
 /// API, as the browser does: the Live panel then has its people, its link and the forge's users.
 #[cfg(test)]

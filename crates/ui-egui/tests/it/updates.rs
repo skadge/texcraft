@@ -143,7 +143,8 @@ fn a_flatpak_says_updates_come_through_flatpak() {
 fn settings_switch_the_daily_check_and_say_what_it_contacts() {
     let feed = Feed::default();
     let mut h = window(&feed, Install::Source, Saved::default(), 1.0 / 60.0);
-    ui_cmd::run(h.state_mut(), "app.settings");
+    // Settings opens on General; the daily check is under Appearance.
+    ui_cmd::run_with(h.state_mut(), "app.settings", &serde_json::json!({"tab": "appearance"}));
     h.run();
     assert!(h.query_by_label_contains("Asks gitlab.com once a day").is_some());
     h.get_by_role_and_label(Role::CheckBox, "Check for updates").click();

@@ -97,7 +97,8 @@ fn tap(h: &mut Harness<'_, App>, name: &str) {
 #[test]
 fn the_language_chosen_in_settings_applies_at_once() {
     let mut h = harness("en").unwrap();
-    ui_cmd::run(h.state_mut(), "app.settings");
+    // Settings opens on General; the language is under Appearance.
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "appearance"}));
     run(&mut h);
     assert!(h.query_by_label("Appearance").is_some(), "Settings is not in English to begin with");
     h.get_by_role_and_label(Role::ComboBox, "Interface language").click();

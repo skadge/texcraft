@@ -107,6 +107,8 @@ impl App {
             },
             "cursor": self.view.cursor.map(|(line, column)| json!({"line": line, "column": column})),
             "status": self.view.status.as_ref().map(|(text, error)| json!({"text": text, "error": error})),
+            // The one name comments and live sessions carry (`app.name` sets it), if chosen.
+            "name": self.prefs.identity.as_ref().map(|i| i.name.clone()),
             "preview": {
                 "page": self.pdf.page + 1,
                 "pages": self.pdf.page_count(),

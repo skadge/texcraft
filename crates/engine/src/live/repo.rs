@@ -395,7 +395,7 @@ impl Session {
 
     fn live_member(&self) -> Result<Member> {
         let author = self.author.as_ref().filter(|a| !a.key.is_empty());
-        let author = author.ok_or("Choose the name the others see first (Settings › Review).")?;
+        let author = author.ok_or("Choose your name first (Settings › General).")?;
         Ok(Member { key: author.key.clone(), name: author.name.clone(), user: None })
     }
 
@@ -959,7 +959,7 @@ impl Session {
         let mut names = self.live_names();
         let Some(repo) = &mut self.repo else { return Ok(None) };
         if repo.me.key.is_empty() {
-            return Err("Choose the name the others see first (Settings › Review).".to_owned());
+            return Err("Choose your name first (Settings › General).".to_owned());
         }
         if repo.access != Access::Write {
             return Ok(None);

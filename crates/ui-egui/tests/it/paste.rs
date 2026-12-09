@@ -110,10 +110,8 @@ fn a_paste_reaches_a_settings_field() {
     let mut h = harness(false);
     ui_cmd::run(h.state_mut(), "app.settings");
     h.run();
-    // The Settings dialog's Review page (the rail has a Review tab too).
-    if let Some(tab) = h.get_all_by_label("Review").last() {
-        tab.click();
-    }
+    // Settings › General, where the name is.
+    h.get_by_role_and_label(egui::accesskit::Role::Tab, "General").click();
     h.run();
     h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").click();
     h.run();

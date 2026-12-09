@@ -1078,7 +1078,7 @@ impl Session {
     }
 
     fn author_or_refuse(&self) -> Result<review::Author> {
-        self.author.clone().ok_or_else(|| "Choose the name your comments carry first (Settings › Review).".to_owned())
+        self.author.clone().ok_or_else(|| "Choose your name first (Settings › General).".to_owned())
     }
 
     fn now(&self) -> chrono::DateTime<chrono::Utc> {

@@ -199,6 +199,24 @@ pub fn system_user_name() -> String {
     ["USER", "USERNAME", "LOGNAME"].iter().find_map(|v| std::env::var(v).ok().filter(|n| !n.trim().is_empty())).unwrap_or_default()
 }
 
+/// Sets the one name this person's comments and live sessions carry (#108): the identity renamed,
+/// or made, key and all, when there is none yet; the session's author follows.
+pub(crate) fn set_name(app: &mut crate::App, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(crate::tl!("Give a name.").to_owned());
+    }
+    let identity = match app.prefs.identity.clone() {
+        Some(identity) if identity.name == name => return Ok(()),
+        Some(identity) => Identity { name: name.to_owned(), ..identity },
+        None => Identity::new(name)?,
+    };
+    app.session.set_author(Some(identity.author()));
+    app.prefs.identity = Some(identity);
+    app.prefs_changed = true;
+    Ok(())
+}
+
 impl Default for Prefs {
     fn default() -> Self {
         Self {

@@ -208,8 +208,6 @@ pub(crate) struct View {
     pub progress: Option<(texcraft_engine::Progress, f64)>,
     /// The running build's draft PDF, this frame.
     pub draft: Option<texcraft_engine::Draft>,
-    /// The name typed in Settings › Review before a key is made.
-    pub identity_draft: String,
     /// Settings › Building's address of another package server, while it is typed (the browser
     /// build); `None` when the field shows the setting.
     pub package_server_draft: Option<String>,
@@ -440,7 +438,6 @@ impl App {
                 goto: None,
                 progress: None,
                 draft: None,
-                identity_draft: prefs::system_user_name(),
                 package_server_draft: None,
                 rename: None,
                 menu_nav: None,
