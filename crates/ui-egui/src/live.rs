@@ -614,8 +614,157 @@ fn open_link(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
 }
 
+fn note(ui: &mut egui::Ui, t: &Tokens, text: &str, color: Color32) -> egui::Response {
+    ui.add(egui::Label::new(RichText::new(text).font(t.small()).color(color)).wrap())
+}
+
+fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str) {
+    ui.add_space(t.unit * 3.0);
+    let r = ui.label(RichText::new(text).strong().color(t.text));
+    ui.ctx().accesskit_node_builder(r.id, |node| {
+        node.set_role(egui::accesskit::Role::Heading);
+        node.set_label(text);
+    });
+}
+
+/// A button that cannot be used yet, with why beside it, in words (not by its look alone), and
+/// on the button itself for screen readers (#107).
+fn why_not(ui: &mut egui::Ui, t: &Tokens, button: &egui::Response, why: Option<&str>) {
+    let Some(why) = why else { return };
+    ui.ctx().accesskit_node_builder(button.id, |node| node.set_description(why));
+    note(ui, t, why, t.text_muted);
+}
+
+/// Before sharing: one's name (asked for while there is none), the way to share, a link one was
+/// sent, and sessions on the local network.
+fn not_shared(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    your_name(app, ui, t);
+    ui.add_space(t.unit * 2.0);
+    share(app, ui, t);
+    if !app.session.project().is_empty() || cfg!(target_arch = "wasm32") {
+        heading(ui, t, tl!("Open a Link"));
+        open_link(app, ui, t);
+    }
+    // A page opens no port and reaches no address on the network: sessions go through relays.
+    if !cfg!(target_arch = "wasm32") {
+        ui.add_space(t.unit * 3.0);
+        egui::CollapsingHeader::new(RichText::new(tl!("On a Local Network")).strong().color(t.text))
+            .id_salt("live-local-network")
+            .default_open(false)
+            .show(ui, |ui| local_network(app, ui, t));
+    }
+}
+
+/// Share the Project: through its repository on a forge, or a new one on GitLab or GitHub. Not
+/// until there is a name to share it under, which is said beside the button (#107).
+fn share(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let mut why = if app.session.project().is_empty() {
+        Some(tl!("Open a project first.").to_owned())
+    } else if app.prefs.identity.is_none() && app.live.name.trim().is_empty() {
+        Some(tl!("Enter your name first.").to_owned())
+    } else {
+        None
+    };
+    let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    let on_forge = app.session.has_repository_elsewhere();
+    if on_forge {
+        if why.is_none()
+            && let Err(e) = crate::ui_cmd::command_enabled(app, "live.share")
+            && app.prefs.identity.is_some()
+        {
+            why = Some(crate::i18n::msg(&e));
+        }
+        let r = ui.add_enabled(why.is_none(), primary_button(t, tl!("Share the Project")));
+        if r.clicked() && commit_name(app) && app.run("live.share", json!({})).is_some() {
+            app.view.status = Some((tl!("Sharing the project…").to_owned(), false));
+        }
+        why_not(ui, t, &r, why.as_deref());
+    } else {
+        use texcraft_engine::forge::Service;
+        note(ui, t, tl!("Everyone who works on it needs an account on the forge you choose."), t.text_muted);
+        ui.add_space(t.unit);
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            for (service, label, name) in [
+                (Service::GitLab, tl!("Save to GitLab and Share"), tl!("Save to GitLab and Share the Project")),
+                (Service::GitHub, tl!("Save to GitHub and Share"), tl!("Save to GitHub and Share the Project")),
+            ] {
+                let r = widgets::framed_button(ui, t, Some("people"), label, name, why.is_none());
+                if let Some(why) = &why {
+                    ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(why.as_str()));
+                }
+                if r.clicked() {
+                    chosen = Some(service);
+                }
+            }
+        });
+        if let Some(service) = chosen
+            && commit_name(app)
+        {
+            crate::forge_save::ask_to_share(app, service);
+        }
+        if let Some(why) = &why {
+            note(ui, t, why, t.text_muted);
+        }
+    }
+    if let Some(e) = s["error"].as_str() {
+        note(ui, t, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
+    }
+}
+
+/// The accent-filled button of the panel's one main action.
+fn primary_button<'a>(t: &Tokens, label: &'a str) -> egui::Button<'a> {
+    egui::Button::new(RichText::new(label).color(t.on_accent).font(t.strong()))
+        .fill(t.accent)
+        .stroke(egui::Stroke::NONE)
+        .min_size(egui::vec2(0.0, t.toolbar_height - 3.0 * t.unit))
+}
+
+/// A session on the local network, started here or joined by address: for projects that are not
+/// live (a live project goes online by itself).
+fn local_network(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    if app.live.port.is_empty() {
+        app.live.port = "7860".to_owned();
+    }
+    note(ui, t, tl!("Others on this network join your session by its address."), t.text_muted);
+    crate::forge::field(ui, t, tl!("Port"), &mut app.live.port, "7860", false);
+    ui.add_space(t.unit * 2.0);
+    let can_start = app.session.project().is_empty().then(|| tl!("Open a project first.").to_owned());
+    let r = widgets::framed_button(ui, t, Some("people"), tl!("Start a Live Session"), tl!("Start a Live Session"), can_start.is_none());
+    if r.clicked() {
+        let port: Option<u16> = app.live.port.trim().parse().ok();
+        commit_name(app);
+        if let Some(r) = app.run("session.start", json!({"port": port.unwrap_or(7860)})) {
+            let address = r["addresses"].get(0).and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+            app.view.status = Some((tl!("Live session started: others join at {address}.").replace("{address}", &address), false));
+        }
+    }
+    why_not(ui, t, &r, can_start.as_deref());
+    ui.add_space(t.unit * 3.0);
+    crate::forge::field(ui, t, tl!("The host's address"), &mut app.live.address, "192.168.1.20:7860", false);
+    if app.live.folder.is_empty()
+        && let Some(docs) = &app.documents
+    {
+        app.live.folder = docs.join(tl!("Live session")).display().to_string();
+    }
+    crate::forge::field(ui, t, tl!("A new folder for the shared project"), &mut app.live.folder, "", false);
+    ui.add_space(t.unit * 2.0);
+    let ready = !app.live.address.trim().is_empty() && !app.live.folder.trim().is_empty();
+    if widgets::framed_button(ui, t, Some("people"), tl!("Join"), tl!("Join a Live Session"), ready).clicked() {
+        commit_name(app);
+        let params = json!({"address": app.live.address.trim(), "folder": app.live.folder.trim()});
+        if app.run("session.join", params).is_some() {
+            app.view.status = Some((tl!("Joining the live session…").to_owned(), false));
+        }
+    }
+}
+
 /// Starting a session, or joining one.
 fn forms(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    if !app.session.live_project() {
+        not_shared(app, ui, t);
+        return;
+    }
     if app.live.port.is_empty() {
         app.live.port = "7860".to_owned();
     }
@@ -949,9 +1098,14 @@ pub(crate) fn open(app: &mut App) {
 /// Share the Project (one button): a live project shows its people and link; one with a
 /// repository on a forge is shared live at once; one with none is offered GitLab or GitHub
 /// first (the Live panel's first section).
+/// Without a name yet, nothing is shared: the panel asks for it, beside its Share button (#107).
 pub(crate) fn share_project(app: &mut App) {
-    if !app.session.live_project() && app.session.has_repository_elsewhere() && app.run("live.share", json!({})).is_some() {
-        app.view.status = Some((tl!("Sharing the project live through its repository…").to_owned(), false));
+    if !app.session.live_project()
+        && app.session.has_repository_elsewhere()
+        && app.prefs.identity.is_some()
+        && app.run("live.share", json!({})).is_some()
+    {
+        app.view.status = Some((tl!("Sharing the project…").to_owned(), false));
     }
     open(app);
 }

@@ -398,6 +398,10 @@ fn can_share(s: &Session) -> Result<()> {
     if s.dir().is_none() && s.forge().is_none() {
         return Err("Save the project to GitLab or GitHub first: a live project is shared through its repository.".to_owned());
     }
+    // Sharing makes this person the project's first member, by their name and key (#107).
+    if s.author().is_none_or(|a| a.key.is_empty() || a.name.trim().is_empty()) {
+        return Err("Choose your name first (Settings › General).".to_owned());
+    }
     Ok(())
 }
 

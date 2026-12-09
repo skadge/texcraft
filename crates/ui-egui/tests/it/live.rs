@@ -165,6 +165,7 @@ fn sharing_a_project_on_no_forge_offers_the_forges_and_says_everyone_needs_an_ac
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
     let mut w = window(s);
+    ui_cmd::run_with(w.state_mut(), "app.name", &json!({"name": "Ada"}));
     ui_cmd::run(w.state_mut(), "project.share");
     w.run_steps(3);
     assert!(w.query_by_label("Save to GitLab and Share the Project").is_some(), "GitLab is not offered");
@@ -276,4 +277,41 @@ fn inviting_a_name_the_forge_does_not_know_says_so_by_the_field() {
     assert!(said.is_some(), "the panel does not say that GitLab has no user zed");
     assert!(w.query_by_label_contains("could not be read").is_none(), "said as a failed request");
     assert!(fake.members().is_empty(), "someone was added: {:?}", fake.members());
+}
+
+/// Sharing waits for a name (issue #107): File › Share the Project on a project already on a
+/// forge shares nothing without one; the panel's Share button is disabled, with why said beside
+/// it and on the button for screen readers; once a name is typed, it shares.
+#[test]
+fn sharing_waits_for_a_name_and_says_why() {
+    use egui::accesskit::Role;
+    use texcraft_engine::forge::fake::Fake;
+    let fake = Fake::new("https://gitlab.example", "ada/paper", "tok", &[("main.tex", b"\\documentclass{article}\n".as_slice())]);
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let served = fake.clone();
+    s.set_forge_transport(move || served.transport());
+    s.execute("forge.open", &json!({"url": fake.address().web_url(), "token": "tok"})).unwrap();
+    s.live_repo_wait(10.0);
+    let mut w = window(s);
+    ui_cmd::run(w.state_mut(), "project.share");
+    w.run_steps(3);
+    assert!(!w.state().session().live_project(), "shared without a name");
+    let share = w.get_by_role_and_label(Role::Button, "Share the Project");
+    assert!(share.accesskit_node().is_disabled(), "Share is offered without a name");
+    let why = share.accesskit_node().description().unwrap_or_default().to_owned();
+    assert!(why.contains("name"), "the button does not say why it is disabled: {why:?}");
+    assert!(w.query_by_label(&why).is_some(), "why is not written beside the button");
+
+    w.get_by_role_and_label(Role::TextInput, "Your name").focus();
+    w.run();
+    w.get_by_role_and_label(Role::TextInput, "Your name").type_text("Ada");
+    w.run_steps(2);
+    assert!(
+        !w.get_by_role_and_label(Role::Button, "Share the Project").accesskit_node().is_disabled(),
+        "a name was typed and Share is still disabled"
+    );
+    w.get_by_role_and_label(Role::Button, "Share the Project").click();
+    idle(&mut w);
+    assert!(w.state().session().live_project(), "not shared once a name was typed");
+    assert_eq!(w.state().session().author().map(|a| a.name.clone()).as_deref(), Some("Ada"));
 }
