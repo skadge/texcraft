@@ -5,6 +5,106 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.0-beta.2 (2026-12-09)
+
+The second beta of working together live, reworked from the first testers' reports (GitHub #106 to
+#110). In the browser it is at https://severin-lemaignan.gitlab.io/texcraft/beta/. It also has
+everything in 0.35.1, and the Overleaf import of the next release (#105).
+
+### Working together
+
+- **One GitLab sign-in** (#106) asks once to read and write. Sharing a project or committing no
+  longer asks a second time. A sign-in made by beta.1 or an earlier version can only read; the
+  first commit offers **Sign In Again**, once.
+- **Back where you were after GitLab's sign-in** (#106). In the browser, signing in sends the page
+  to GitLab. On the way back, the project, the Live panel and the dialog you were in (Save to
+  GitLab and Share, Commit, Import a Project, Settings) reopen with what you had typed. Edits not
+  yet saved are not kept: the browser still warns before leaving.
+- **The Live panel, simpler** (#109):
+  - The project's link comes first: **Copy Link**, and **Send by Email**.
+  - A live project goes online by itself. Go Offline stays off until you choose Go Online.
+  - "Saved automatically, last at…" with a small **Sync Now** replaces the two save buttons.
+  - The people on the project, and Invite. People you invited before are offered as you type.
+  - Much less text.
+- **One name** (#108) for comments and live sessions, in **Settings › General** (the Review tab is
+  gone). Sharing waits until there is a name, and says so beside the Share button (#107).
+- **Inviting a user name the forge does not know** (#110) says "No user … on GitLab." beside the
+  field.
+
+### Also
+
+- **Import from Overleaf** asks for an Overleaf git token first, with how to make one, then the
+  project (#105). The token is checked on the project, where Overleaf can check it.
+- retex 2.10.3.
+
+### What to try, and what is known
+
+- **Please try:**
+  - signing in to GitLab in the browser from Share the Project, and coming back to the dialog;
+  - inviting someone, then Copy Link and Send by Email;
+  - a live project going online when opened, with someone else in it.
+- **Not yet:** asking to join from the link, New Link, and direct connections between copies, as
+  in beta.1.
+- **Removed:** joining a live project from a nearby computer through the Live panel. Sessions on a
+  local network remain, under On a Local Network.
+- **Kept apart, as in beta.1:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
+## 0.36.0-beta.1 (2026-12-08)
+
+The first beta of TeXCraft: working on a project together, live. A beta is for trying what comes
+next before it reaches everyone. In the browser it is at
+https://severin-lemaignan.gitlab.io/texcraft/beta/; the release stays at /edit/. The Beta badge
+beside TeXCraft's mark, and Help › Report a Problem…, open a new issue with the version filled in.
+
+### Working together
+
+- **File › Share the Project…** shares the open project:
+  - A project already on GitLab or GitHub is shared at once.
+  - A project on neither is offered **Save to GitLab and Share** or **Save to GitHub and Share**.
+    That makes a private repository, saves the project to it and shares it. Everyone who works on
+    the project needs an account on that forge.
+- **The Live panel:**
+  - It lists the project's people. Invite someone by their forge user name as **Can Edit** or
+    **Can View** (they watch and edit nothing). Removing someone takes their access away on the
+    forge.
+  - It copies the project's link. Opening the link opens the project and joins it, in the browser
+    as on the desktop. Without a sign-in, the link opens Import a Project at the right forge, and
+    the project opens once you have signed in.
+- **Editing together:** everyone's typing reaches the others as it happens, and nothing typed at
+  once is lost. Each person's caret and selection show in their colour with their name. The top
+  bar has a badge per person (click it to follow them), and the Live panel has a chat.
+- **Go Online:** sessions meet over the internet through public relays, encrypted, with no server
+  of ours. This works between desktop apps, browsers, or both.
+- **Working apart:** with nobody else online, the project's repository is the meeting place. Each
+  copy saves its work there at checkpoints (after a pause in typing, at most every 15 minutes
+  while typing, on leaving), and work done apart merges with nothing lost. Commits pushed with
+  plain git are merged in too.
+- **Agents** have the same through the `live.*` and `session.*` commands.
+
+### Also
+
+- **Signing in to GitHub** asks for one classic token with the `repo` scope. It covers every
+  project, yours and those you are added to, and the dialog says how to make it.
+
+### What to try, and what is known
+
+- **Please try:**
+  - sharing a project and inviting someone;
+  - opening the link in a browser and in the desktop app;
+  - typing together;
+  - one person working offline, then both meeting again.
+- **Not yet:**
+  - Someone with the link who is not on the project cannot ask to join. They send their user name
+    to whoever sent the link.
+  - New Link, to stop old links from working.
+  - Direct connections between copies: everything goes through the relays.
+- **Tried only in tests:** a browser and a desktop app in one session.
+- **The beta is kept apart:**
+  - In the browser, the beta keeps its own projects and sign-ins, separate from the release's.
+    Sign in again there.
+  - On the desktop, the beta's AppImage shares the release's settings.
+  - The Flatpak bundle replaces an installed release.
 ## 0.35.2 (2026-12-10)
 
 The editor's tools match Overleaf's (docs/ui-parity.md), with tab management, search folders and build fixes.
