@@ -41,6 +41,18 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.0-beta.2" date="2026-12-09" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.2</url>
+      <description>
+        <p>The second beta of working together live: one GitLab sign-in that reads and writes, the browser back in its dialog after signing in, a simpler Live panel with the link first and online by itself, one name in Settings › General, and clear messages for names the forge does not know.</p>
+      </description>
+    </release>
+    <release version="0.36.0-beta.1" date="2026-12-08" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.1</url>
+      <description>
+        <p>A beta of working on a project together, live: Share the Project with GitLab or GitHub, invite people to edit or to view, a link that opens and joins the project, everyone's typing, carets and chat, sessions online through relays, and the repository as the meeting place when nobody else is online.</p>
+      </description>
+    </release>
     <release version="0.35.1" date="2026-12-08" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.35.1</url>
       <description>
