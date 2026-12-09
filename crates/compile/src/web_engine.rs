@@ -764,6 +764,12 @@ impl Engine {
     async fn environment(&mut self, msg: &JsValue, args: &[String], cwd: &str) -> (Vec<(String, String)>, String) {
         let mut env: Vec<(String, String)> = ENV.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         env.push(("PWD".to_owned(), cwd.to_owned()));
+        // The project's search folders (#111): retex searches them, from the main document's
+        // folder, before the usual path.
+        let texinputs = get(msg, "texinputs").as_string().unwrap_or_default();
+        if !texinputs.is_empty() {
+            env.push(("TEXINPUTS".to_owned(), texinputs.clone()));
+        }
         if let Some(year) = self.year {
             env.push(("RETEX_TL".to_owned(), year.to_string()));
         }
@@ -772,7 +778,7 @@ impl Engine {
         if let Some(r) = &repository {
             env.push(("RETEX_REPOSITORY".to_owned(), r.clone()));
         }
-        let key = format!("{}\u{0}{cwd}\u{0}{}", args.join("\u{0}"), repository.unwrap_or_default());
+        let key = format!("{}\u{0}{cwd}\u{0}{}\u{0}{texinputs}", args.join("\u{0}"), repository.unwrap_or_default());
         (env, key)
     }
 
