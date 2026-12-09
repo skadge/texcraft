@@ -557,6 +557,20 @@ fn missing_of(s: &Session, o: &crate::Outcome) -> Value {
     json!({"lacked": o.missing, "setting": m.name(), "downloads": m.downloads(), "how": how})
 }
 
+/// For a failed build that reported no error: the step that failed, what it means, and the end of
+/// the engine's log; `null` otherwise.
+fn silent_failure_of(o: &crate::Outcome) -> Value {
+    let Some(step) = o.silent_failure() else { return Value::Null };
+    let said = match step {
+        texcraft_compile::SilentFailure::NoLog => "The engine stopped before it wrote its log: while it started, or while it built its format.",
+        texcraft_compile::SilentFailure::PdfNotReceived => {
+            "The engine's log says it wrote the PDF, but TeXCraft did not receive it: the hand-over from the engine failed."
+        }
+        texcraft_compile::SilentFailure::NoPdf => "The engine wrote no PDF and reported no error; the end of its log may say why.",
+    };
+    json!({"step": step, "message": said, "logTail": o.log_tail(crate::LOG_TAIL)})
+}
+
 fn result(s: &mut Session, _: &Value) -> Result<Value> {
     s.refresh_hidden();
     // The running build's draft PDF, while its later passes run.
@@ -580,6 +594,7 @@ fn result(s: &mut Session, _: &Value) -> Result<Value> {
         "engine": engine_of(s),
         "accessibility": o.accessibility().collect::<Vec<_>>(),
         "missingPackages": missing_of(s, o),
+        "silentFailure": silent_failure_of(o),
         "print": o.preflight.as_ref().map(|p| json!({
             "standard": p.standard.name(),
             "pdfxBytes": p.pdfx.as_ref().map(|x| x.len()),

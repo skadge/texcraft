@@ -14,8 +14,9 @@
 //!
 //! In the desktop app builds go to a `retex worker` process (this program, run again), which
 //! keeps the preamble snapshot between builds: a rebuild after a change in the body starts at
-//! `\begin{document}`. Elsewhere (the CLI, tests, a worker that does not start) they run in
-//! process and read the preamble every time.
+//! `\begin{document}`. Elsewhere (the CLI, tests, a worker that does not start), and for an
+//! accessible PDF or an engine the document or Settings names (#112), they run in process and
+//! read the preamble every time.
 //!
 //! Only the worker's builds download missing TeX Live packages, and only when the job's
 //! [`MissingPackages`] says so ([`worker_config`], [`crate::missing`]).
@@ -251,8 +252,13 @@ impl Backend for Retex {
         };
         // retex 2.5.0's worker takes every option but `accessible` (its `BuildRequest` options pass
         // SyncTeX, symbols, the engine, halting, draft images and PDF/X on): an accessible build
-        // runs in process.
-        let worker = self.worker.as_ref().filter(|_| job.options.output != Output::Accessible);
+        // runs in process. So does a build of a named engine (#112), chosen by the document or in
+        // Settings: retex 2.10.3's worker runs it as `--compat=pdflatex` or `--compat=lualatex`,
+        // which leaves retex's default mode. Its process then reports no end of the build (the
+        // PDF it wrote is dropped, the build fails without a message) and stops at TeX's error
+        // prompt, reading the worker's requests for an answer (the build never ends). In process
+        // it runs in the default mode, which never stops at an error.
+        let worker = self.worker.as_ref().filter(|_| job.options.output != Output::Accessible && job.options.engine == Engine::Auto);
         // A build that may download what the last one lacked says so once its first pass starts:
         // retex reports nothing while it downloads.
         let fetching = self.lacked.iter().find_map(|l| l.name().map(str::to_owned)).filter(|_| worker.is_some() && job.missing_packages.downloads());

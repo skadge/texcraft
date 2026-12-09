@@ -423,6 +423,46 @@ impl Outcome {
     pub fn warnings(&self) -> usize {
         self.diagnostics.iter().filter(|d| d.severity == Severity::Warning).count()
     }
+
+    /// For a failed build that reported no error, the step that failed, as far as its log shows;
+    /// `None` for any other build.
+    pub fn silent_failure(&self) -> Option<SilentFailure> {
+        if self.status != Status::Failed || self.errors() > 0 {
+            return None;
+        }
+        // TeX breaks the log's lines at 79 characters, also inside its last lines.
+        let log = self.log.replace(['\n', '\r'], "");
+        Some(if log.trim().is_empty() {
+            SilentFailure::NoLog
+        } else if log.contains("Output written on") {
+            SilentFailure::PdfNotReceived
+        } else {
+            SilentFailure::NoPdf
+        })
+    }
+
+    /// The last `n` lines of the log that are not blank, in order.
+    pub fn log_tail(&self, n: usize) -> Vec<&str> {
+        let mut lines: Vec<&str> = self.log.lines().map(str::trim_end).filter(|l| !l.is_empty()).rev().take(n).collect();
+        lines.reverse();
+        lines
+    }
+}
+
+/// How many lines of its log a failed build without an error message shows ([`Outcome::log_tail`]).
+pub const LOG_TAIL: usize = 8;
+
+/// The step at which a build failed without an error message ([`Outcome::silent_failure`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SilentFailure {
+    /// The engine wrote no log: it stopped before typesetting (while it started, or while it
+    /// built its format).
+    NoLog,
+    /// The engine's log says it wrote the PDF, but the build received none.
+    PdfNotReceived,
+    /// The engine typeset without writing a PDF, and said nothing of why.
+    NoPdf,
 }
 
 /// What a build reports while it runs (retex's progress, from 2.1.0).

@@ -148,7 +148,7 @@ pub fn advise(help: &mut Vec<String>, lack: &Lack, setting: MissingPackages, in_
     let said = match (setting, in_process) {
         (MissingPackages::Auto, true) => {
             format!(
-                "accessible PDFs and exports are typeset inside TeXCraft, which neither downloads packages nor finds those it downloaded: {install}"
+                "accessible PDFs, exports and builds with pdfLaTeX or LuaLaTeX named (by the document or in Settings) are typeset inside TeXCraft, which neither downloads packages nor finds those it downloaded: {install}"
             )
         }
         (MissingPackages::Auto, false) => format!(
