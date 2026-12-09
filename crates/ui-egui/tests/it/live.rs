@@ -14,8 +14,14 @@ use texcraft_ui_egui::{App, ui_cmd};
 
 type Window = Harness<'static, App>;
 
+/// A window that does not go online by itself: the project's relays are public ones.
 fn window(session: Session) -> Window {
-    let app = App::with_prefs(session, Prefs { auto_compile: false, ..Prefs::default() });
+    window_with(session, Prefs { auto_compile: false, ..Prefs::default() }, false)
+}
+
+fn window_with(session: Session, prefs: Prefs, online: bool) -> Window {
+    let mut app = App::with_prefs(session, prefs);
+    app.set_live_auto_online(online);
     let mut h = Harness::builder().with_size(egui::vec2(1300.0, 760.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run_steps(3);
     h
@@ -80,8 +86,8 @@ fn a_message_in_the_chat_reaches_the_other_window() {
     assert!(bob.query_by_label_contains("Shall I take the introduction?").is_some(), "Bob's own message is not in his chat");
 }
 
-/// A live project with nobody else online: the panel says where it is shared, what was typed goes
-/// to the repository with Save to the Repository Now, and the panel then says when it last saved.
+/// A live project with nobody else online: the panel says its work is saved by itself, what was
+/// typed goes to the repository with Sync Now, and the panel then says when it last saved.
 #[test]
 fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
     let backend = texcraft_collab::Memory::new();
@@ -95,7 +101,6 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
     ui_cmd::run(w.state_mut(), "view.side.live");
     w.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "main.tex"}}));
     w.run_steps(3);
-    assert!(w.query_by_label_contains("Live through").is_some(), "the panel does not say where the project is shared");
     let published = || backend.store.lock().map(|s| s.updates.len()).unwrap_or_default();
     let before = published();
     w.get_by_label("main.tex source").focus();
@@ -110,7 +115,8 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     w.run_steps(2);
-    w.get_by_label("Save to the Repository Now").click();
+    assert!(w.query_by_label_contains("Saved automatically").is_some(), "the panel does not say the work is saved by itself");
+    w.get_by_label("Sync Now").click();
     for _ in 0..500 {
         w.run_steps(1);
         if published() > before && w.state().session().live_repo_status().is_some_and(|s| s.published_at.is_some()) {
@@ -125,7 +131,7 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
         w.state().session().live_repo_status(),
         w.state().session().live_repo_busy()
     );
-    assert!(w.query_by_label_contains("Last saved to the repository").is_some(), "the panel does not say it saved");
+    assert!(w.query_by_label_contains("last at").is_some(), "the panel does not say when it saved");
 }
 
 /// Watching a live project (read access only): the editor says it is read-only, and what is
@@ -314,4 +320,102 @@ fn sharing_waits_for_a_name_and_says_why() {
     idle(&mut w);
     assert!(w.state().session().live_project(), "not shared once a name was typed");
     assert_eq!(w.state().session().author().map(|a| a.name.clone()).as_deref(), Some("Ada"));
+}
+
+/// A live project goes online by itself (issue #109): opened in a window, its copy meets the
+/// others through the project's relays, with no button to press.
+#[test]
+fn a_live_project_goes_online_by_itself() {
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let backend = texcraft_collab::Memory::new();
+    let mut ada = Session::with_backend(Box::new(Unavailable("tests".into())));
+    ada.set_author(Some(texcraft_engine::review::Author::new("Ada", "a1".repeat(32))));
+    ada.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    ada.live_share_with(Box::new(backend.clone())).unwrap();
+    assert!(ada.live_repo_wait(10.0));
+    if let Some(room) = backend.store.lock().unwrap().room.as_mut() {
+        room.relays = vec![relay.url()];
+    }
+    let mut bob = Session::with_backend(Box::new(Unavailable("tests".into())));
+    bob.set_author(Some(texcraft_engine::review::Author::new("Bob", "b2".repeat(32))));
+    assert!(bob.live_open_with(Box::new(backend.clone())).unwrap());
+    assert!(bob.live_repo_wait(10.0));
+    let mut w = window_with(bob, Prefs { auto_compile: false, ..Prefs::default() }, true);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    w.run_steps(5);
+    let role = w.state().session().live_role().cloned();
+    assert!(matches!(role, Some(texcraft_engine::live::Role::Online { .. })), "the live project is not online: {role:?}");
+    assert!(w.query_by_label("Go Online").is_none(), "a button to go online is still offered");
+    w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
+}
+
+/// The link is the panel's first thing (issue #109): Copy Link above the people and inviting,
+/// copying the link, and Send by Email, a message carrying it.
+#[test]
+fn the_link_comes_first_and_goes_by_email() {
+    use egui::accesskit::Role;
+    let (mut s, _fake) = shared_on_gitlab("link");
+    let link = s.execute("live.link", &json!({})).unwrap()["link"].as_str().unwrap_or_default().to_owned();
+    let mut w = window(s);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    let copy = w.get_by_role_and_label(Role::Button, "Copy Link").rect().top();
+    for other in ["People", "Invite to the Project", "Sync Now"] {
+        let below = w.get_by_label(other).rect().top();
+        assert!(copy < below, "Copy Link is not above {other}");
+    }
+    w.get_by_role_and_label(Role::Button, "Copy Link").click();
+    w.step();
+    let copied: Vec<String> = w
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(copied.contains(&link), "Copy Link did not copy the link: {copied:?}");
+    w.get_by_label("Send the Link by Email").click();
+    w.step();
+    let opened = w.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::OpenUrl(u) => Some(u.url.clone()),
+        _ => None,
+    });
+    let opened = opened.unwrap_or_default();
+    assert!(opened.starts_with("mailto:"), "Send by Email opened {opened:?}");
+    assert!(opened.contains(&texcraft_engine::forge::encode(&link)), "the email does not carry the link: {opened}");
+}
+
+/// Previous collaborators (issue #109): someone invited is remembered in the preferences, and
+/// offered as one types when inviting to a project on the same forge.
+#[test]
+fn previous_collaborators_are_remembered_and_offered_as_one_types() {
+    let (s, fake) = shared_on_gitlab("previous");
+    fake.add_user("bob");
+    let carol = texcraft_engine::live::Collaborator { forge: "gitlab.example".into(), login: "carol".into(), name: Some("Carol Shaw".into()) };
+    let elsewhere = texcraft_engine::live::Collaborator { forge: "github.com".into(), login: "cara".into(), name: None };
+    let prefs = Prefs { auto_compile: false, collaborators: vec![carol, elsewhere], ..Prefs::default() };
+    let mut w = window_with(s, prefs, false);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    invite_field(&w).focus();
+    w.run();
+    invite_field(&w).type_text("car");
+    w.run_steps(2);
+    assert!(w.query_by_label_contains("cara").is_none(), "someone from another forge is offered");
+    w.get_by_label_contains("Carol Shaw").click();
+    w.run_steps(2);
+    assert_eq!(invite_field(&w).value().as_deref(), Some("carol"), "choosing Carol did not give her user name");
+
+    invite_field(&w).focus();
+    w.run();
+    w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    invite_field(&w).type_text("bob");
+    w.run();
+    w.get_by_label_contains("Invite to the Project").click();
+    idle(&mut w);
+    let kept = w.state_mut().take_changed_prefs().map(|p| p.collaborators).unwrap_or_default();
+    assert!(kept.iter().any(|c| c.login == "bob" && c.forge == "gitlab.example"), "Bob is not remembered: {kept:?}");
 }

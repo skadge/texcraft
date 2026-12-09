@@ -9,9 +9,11 @@
 //! peer id commits, and a copy not heard from for [`GONE_AFTER`] seconds is taken to have left.
 //! Review threads are in the shared document ([`threads`]).
 
+pub(crate) mod collaborators;
 pub(crate) mod doc;
 pub mod forge;
 pub(crate) mod repo;
+pub use collaborators::Collaborator;
 pub use repo::Invited;
 pub(crate) mod threads;
 
