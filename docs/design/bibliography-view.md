@@ -27,7 +27,13 @@ design is our own.
 └──────────────────────────────────────────────────────────────┴───────────────────────────┘
 ```
 
-The sketch above is the first layout (0.35.0). Since #102 the form is below the table, with the
+The sketch above is the first layout (0.35.0). Since #113 the tools are in the toolbar, after the
+switch, in Source as in Tabular (Source no longer shows the LaTeX tools): **New Reference** (a menu
+of types), **Add from DOI or arXiv** and **Regenerate Keys**, one button each; in the table they
+act on the selected reference, in Source on the reference the caret is in, and what they add is
+selected in the table or put under the caret in Source. At the toolbar's end the table has its
+search (Find gives it the keyboard) and what the file holds in words; Source has Find and Replace,
+and the Suggest switch. Since #102 the form is below the table, with the
 pane's width, and a divider between them that egui remembers as it does the other panes'; the
 table keeps the selected row in view when it gets shorter. The form's labels make a column beside
 their boxes when it is wide enough, and are above them when not; the fields the type needs and the
@@ -148,7 +154,7 @@ type, title, authors and year), not yet in the form.
 
 ## Adding references
 
-- **Add from DOI or arXiv** (Tools, above, and the New Reference menu).
+- **Add from DOI or arXiv** (the toolbar, above, and the New Reference menu).
 - **New Reference**: a type, then the form with its needed fields; a key is suggested from the
   first author and year (`holt2004`, `holt2004a` if taken) and can be changed.
 - **Paste BibTeX**: pasting `@article{…}` text anywhere in the view adds those entries (keys
