@@ -1,0 +1,1 @@
+- 2026-12-10: **Focus Mode on Ctrl+Shift+M, as in Overleaf** (docs/ui-parity.md). Ctrl+Shift+Enter stays as a second key for it. Inline Formula, which had Ctrl+Shift+M, moves to Ctrl+Alt+E. Test: Ctrl+Shift+M enters focus mode.

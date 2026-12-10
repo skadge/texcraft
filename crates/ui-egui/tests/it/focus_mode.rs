@@ -35,7 +35,8 @@ fn chrome_shown(h: &Harness<'_, App>) -> bool {
 fn focus_mode_keeps_the_text_and_the_pdf_and_escape_leaves_it_once_the_editor_has_let_go() {
     let mut h = harness().unwrap();
     assert!(chrome_shown(&h));
-    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Enter);
+    // Ctrl+Shift+M, as in Overleaf.
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::M);
     h.run();
     h.run();
     assert!(!chrome_shown(&h), "focus mode left the menu bar or the rail");
