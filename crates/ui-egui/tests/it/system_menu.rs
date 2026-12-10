@@ -75,7 +75,7 @@ fn the_tree_has_each_menu_entry_once_with_its_shortcut_and_enabled_state() {
     let titles: Vec<&str> = tree.menus.iter().map(|m| m.title.as_str()).collect();
     assert_eq!(titles, MENUS);
     let roles: Vec<MenuRole> = tree.menus.iter().map(|m| m.role).collect();
-    assert_eq!(roles, [MenuRole::File, MenuRole::Edit, MenuRole::Other, MenuRole::Help]);
+    assert_eq!(roles, [MenuRole::File, MenuRole::Edit, MenuRole::Other, MenuRole::Other, MenuRole::Help]);
 
     let session = app.session();
     let mut seen = std::collections::HashSet::new();
