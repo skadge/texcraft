@@ -124,6 +124,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.bold", "Bold", "Insert", Some("Cmd+B")),
     ui("edit.italic", "Italic", "Insert", Some("Cmd+I")),
     ui("edit.code", "Code", "Insert", Some("Cmd+Alt+C")),
+    ui("edit.small_caps", "Small Caps", "Insert", None),
+    ui("edit.slanted", "Slanted", "Insert", None),
+    ui("edit.superscript", "Superscript", "Insert", None),
+    ui("edit.subscript", "Subscript", "Insert", None),
     ui("edit.figure", "Figure", "Insert", None),
     ui("edit.table", "Table", "Insert", None),
     ui("edit.math_inline", "Inline Formula", "Insert", Some("Cmd+Shift+M")),
@@ -428,7 +432,18 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                     C("edit.subparagraph"),
                 ],
             ),
-            Sub(tn!("Text Style"), &[C("edit.bold"), C("edit.italic"), C("edit.code")]),
+            Sub(
+                tn!("Text Style"),
+                &[
+                    C("edit.bold"),
+                    C("edit.italic"),
+                    C("edit.code"),
+                    C("edit.small_caps"),
+                    C("edit.slanted"),
+                    C("edit.superscript"),
+                    C("edit.subscript"),
+                ],
+            ),
             Sub(tn!("List"), &[C("edit.itemize"), C("edit.enumerate"), S, C("edit.indent"), C("edit.outdent")]),
             S,
             C("edit.figure"),
@@ -579,7 +594,8 @@ pub const AI_COMMANDS: &[&str] =
 
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
-pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.title", "edit.case.sentence", "edit.part"];
+pub const ADVANCED_COMMANDS: &[&str] =
+    &["edit.case.title", "edit.case.sentence", "edit.part", "edit.small_caps", "edit.slanted", "edit.superscript", "edit.subscript"];
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {

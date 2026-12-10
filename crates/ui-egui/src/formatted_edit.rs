@@ -161,10 +161,10 @@ pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Op
     }
     let has = |k: &str| params.get(k).and_then(serde_json::Value::as_str).is_some();
     match id {
-        "edit.bold" | "edit.italic" | "edit.code" | "edit.section" | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" | "edit.chapter"
-        | "edit.part" | "edit.subparagraph" | "edit.body" | "edit.heading_1" | "edit.heading_2" | "edit.heading_3" | "edit.itemize"
-        | "edit.enumerate" | "edit.indent" | "edit.outdent" | "edit.table" | "edit.undo" | "edit.redo" | "edit.select_all" | "edit.cut"
-        | "edit.copy" => {}
+        "edit.bold" | "edit.italic" | "edit.code" | "edit.small_caps" | "edit.slanted" | "edit.superscript" | "edit.subscript" | "edit.section"
+        | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" | "edit.chapter" | "edit.part" | "edit.subparagraph" | "edit.body"
+        | "edit.heading_1" | "edit.heading_2" | "edit.heading_3" | "edit.itemize" | "edit.enumerate" | "edit.indent" | "edit.outdent"
+        | "edit.table" | "edit.undo" | "edit.redo" | "edit.select_all" | "edit.cut" | "edit.copy" => {}
         "edit.cite" | "edit.ref" if !has("key") => {
             crate::insert_pick::open(app, if id == "edit.cite" { crate::insert_pick::Kind::Citation } else { crate::insert_pick::Kind::Reference });
             return Some(true);
@@ -613,6 +613,11 @@ fn run_command(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, id: &str, para
                 _ => style(app, f, name),
             }
         }
+        // The advanced text styles (#126): wrapped, or unwrapped when all in one already.
+        "edit.small_caps" => style(app, f, "textsc"),
+        "edit.slanted" => style(app, f, "textsl"),
+        "edit.superscript" => style(app, f, "textsuperscript"),
+        "edit.subscript" => style(app, f, "textsubscript"),
         "edit.body" => match edit::body(f.text, at) {
             Some(e) => {
                 commit(app, f, &e.changes, (e.caret, e.caret), EditKind::Other);
@@ -1304,7 +1309,8 @@ fn style(app: &mut App, f: &Frame<'_>, name: &str) {
         let styled = match name {
             "textbf" => here.bold,
             "texttt" => here.code,
-            _ => here.italic,
+            "textit" | "emph" => here.italic,
+            _ => false,
         };
         let mut pending = pending_styles(app).to_vec();
         edit::press_pending(&mut pending, name, styled);

@@ -57,6 +57,8 @@ fn prose_command(name: &str) -> bool {
             | "textsf"
             | "textrm"
             | "textsl"
+            | "textsuperscript"
+            | "textsubscript"
             | "textup"
             | "textmd"
             | "textnormal"

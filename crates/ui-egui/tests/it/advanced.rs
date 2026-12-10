@@ -98,3 +98,29 @@ fn change_case_works_in_the_formatted_view() {
     assert!(text(&mut h).starts_with("LE CHOIX D’UN \\emph{NOM}"), "{:?}", text(&mut h));
     assert!(h.query_by_label("main.tex formatted").is_some(), "Change Case left the formatted view");
 }
+
+/// Small Caps, Slanted, Superscript and Subscript (#126) wrap the selection in the formatted view,
+/// as Bold does, and take the style off when pressed again.
+#[test]
+fn the_advanced_text_styles_wrap_the_selection_and_come_off_again() {
+    for (id, command) in
+        [("edit.small_caps", "textsc"), ("edit.slanted", "textsl"), ("edit.superscript", "textsuperscript"), ("edit.subscript", "textsubscript")]
+    {
+        let mut h = harness(true);
+        h.get_by_label("Formatted").click();
+        h.run();
+        h.get_by_label("main.tex formatted").focus();
+        h.run();
+        // "le": the first word.
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowRight);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowRight);
+        h.run();
+        ui_cmd::run(h.state_mut(), id);
+        h.run();
+        let styled = text(&mut h);
+        assert!(styled.starts_with(&format!("\\{command}{{le}} choix")), "{id}: {styled:?}");
+        ui_cmd::run(h.state_mut(), id);
+        h.run();
+        assert_eq!(text(&mut h), TEXT, "{id} pressed again");
+    }
+}
