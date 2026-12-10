@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.0-beta.3" date="2026-12-10" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.3</url>
+      <description>
+        <p>The third beta of working together live: a redesigned Live panel with one list of people, an invite card that offers the link next, and joining a project from the Projects page. Also search folders on the desktop, the .bib tools in the toolbar, the slide overview in the source view, and a way out of stale build files.</p>
+      </description>
+    </release>
     <release version="0.36.0-beta.2" date="2026-12-09" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.2</url>
       <description>
