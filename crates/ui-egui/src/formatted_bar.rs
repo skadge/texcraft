@@ -89,6 +89,14 @@ const GROUPS: [(u8, &[(&str, &str)]); 5] = [
     (2, &[(tn!("Table"), "edit.table"), (tn!("Figure"), "edit.figure")]),
 ];
 
+/// The width the toolbar's groups take when they all show, with the paragraph style's drop-down.
+pub(crate) fn full_width(ui: &egui::Ui, t: &Tokens) -> f32 {
+    let spacing = ui.spacing().item_spacing.x;
+    let button = t.toolbar_height - 2.0 * t.unit + spacing;
+    let groups: f32 = GROUPS.iter().map(|(buttons, _)| 2.0 * t.unit + 1.0 + spacing + f32::from(*buttons) * button).sum();
+    groups + style_width(ui, t) + spacing
+}
+
 /// The toolbar's buttons after the mode switch; the command chosen goes in `chosen`.
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'static str>) {
     let t = app.tokens;

@@ -490,12 +490,29 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     })
 }
 
+/// Whether Undo (`redo`: Redo) has something to take back (make again) in the file shown: its
+/// text, or the choices made in its conflict view (#121).
+fn undo_enabled(app: &App, redo: bool) -> Result<(), String> {
+    let nothing = || Err(if redo { tl!("There is nothing to redo.") } else { tl!("There is nothing to undo.") }.to_owned());
+    let Some(path) = app.session.current() else { return nothing() };
+    if crate::conflicts::shows(app, path) {
+        let can = app.session.conflict(path).is_some_and(|c| if redo { c.can_redo() } else { c.can_undo() });
+        return if can { Ok(()) } else { nothing() };
+    }
+    if !matches!(app.session.project().get(path), Some(texcraft_engine::project::Contents::Text(_))) {
+        return nothing();
+    }
+    let buffer = &app.editor.source.doc.buffer;
+    if if redo { buffer.can_redo() } else { buffer.can_undo() } { Ok(()) } else { nothing() }
+}
+
 /// Whether view command `id` can run now, or why not (its menu entry is disabled with the reason).
 pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
     if id.starts_with("conflict.") {
         return crate::conflicts::enabled(app, id);
     }
     match id {
+        "edit.undo" | "edit.redo" => undo_enabled(app, id == "edit.redo"),
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_enabled(app, id),
         "view.slide_overview" => crate::formatted::overview_enabled(app),

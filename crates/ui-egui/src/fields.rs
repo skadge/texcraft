@@ -64,9 +64,10 @@ pub(crate) fn track(app: &mut App, ctx: &egui::Context) {
 }
 
 /// Whether Edit menu entry `id` can be chosen now: with a field to act on, Cut and Copy do not
-/// wait for a selection in the editor.
+/// wait for a selection in the editor, nor Undo and Redo for its history.
 pub(crate) fn menu_enabled(app: &App, ctx: &egui::Context, id: &str) -> Result<(), String> {
-    if matches!(id, "edit.cut" | "edit.copy") && menu_target(app, ctx).is_some() {
+    // A field undoes its own typing, which the editor's history does not know about.
+    if matches!(id, "edit.cut" | "edit.copy" | "edit.undo" | "edit.redo") && menu_target(app, ctx).is_some() {
         return Ok(());
     }
     crate::ui_cmd::enabled(app, id)
