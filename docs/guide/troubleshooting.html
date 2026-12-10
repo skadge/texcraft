@@ -53,6 +53,8 @@
         <dd>A brace <code>{</code> or an environment is not closed. The line the message points to is where TeX noticed, which can be after the place to fix.</dd>
         <dt>"??" in place of a reference or citation</dt>
         <dd>While a build is still running its passes, the draft PDF shows "??"; wait for the build to end. If they stay, the label or the citation key does not exist (the log says which), or the bibliography file is not named in <code>\bibliography</code> or <code>\addbibresource</code>.</dd>
+        <dt>Errors in <code>.retex/…/main.aux</code>, such as undefined command <code>\abx@aux@cite</code> or text before <code>\begin{document}</code></dt>
+        <dd>The build read an <code>.aux</code> file an earlier build wrote, which the document no longer fits (biblatex was removed, or did not load). Use <span class="ui">Delete Build Files and Compile</span> on the card at the top of the build log, or <span class="ui">Delete Build Files</span> in the Compile button's menu.</dd>
         <dt>A build that seems stuck, or results that make no sense</dt>
         <dd>Use <span class="ui">Stop Compiling</span>, then <span class="ui">Delete Build Files</span> in the Compile button's menu, and compile again: the next build starts from scratch.</dd>
       </dl>

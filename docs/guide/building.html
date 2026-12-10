@@ -49,7 +49,7 @@
         <li><span class="ui">Draft images (framed boxes)</span>: images drawn as boxes with their names, for faster builds.</li>
         <li><span class="ui">Stop at the first error</span>: otherwise the build goes on and reports every error.</li>
         <li>The kind of PDF: <span class="ui">PDF for the screen</span>, <span class="ui">Accessible PDF (PDF/UA)</span> or <span class="ui">PDF for print (PDF/X)</span> (below).</li>
-        <li><span class="ui">Delete Build Files</span>: the next build starts from scratch.</li>
+        <li><span class="ui">Delete Build Files</span>: the next build starts from scratch, on the desktop and in the browser (agents: <code>build.clean</code>).</li>
         <li><span class="ui">Stop Compiling</span>.</li>
         <li><span class="ui">Build Settings…</span>: Settings › Building, with the engine, the pause before an automatic build and the print options.</li>
       </ul>
@@ -71,6 +71,7 @@
         <li>Each message is a card: its kind (error, warning, note or hint), what it means in words, help on how to fix it, and a link to the line. The same lines are marked in the editor's gutter, and errors are underlined in the text.</li>
         <li>A problem is linked where it starts, which is not always where TeX noticed it: an environment left open in an included file is noticed only at the main document's <code>\end{document}</code>, and a <code>{</code> never closed at the <code>\input</code> line that read the file. Such a card links to the <code>\begin</code> (or the <code>{</code>) in its file, and under the message to <span class="ui">TeX noticed it at main.tex:59</span>; the editor marks both lines.</li>
         <li>The filters at the top show <span class="ui">All</span>, <span class="ui">Errors</span>, <span class="ui">Warnings</span> or <span class="ui">Notes</span>, and for accessible and print builds <span class="ui">Accessibility</span> and <span class="ui">Print</span>.</li>
+        <li>Errors in the build's own files (in <code>.retex/</code>, such as <code>.retex/main-…/main.aux</code>), not in the project's, mean that an earlier build left files the document no longer fits: biblatex's lines in the <code>.aux</code> once biblatex is no longer loaded, say. With more than TeX's 100 errors, or with <span class="ui">Stop at the first error</span>, the build stops before it writes them again, so every build repeats them. A card <span class="ui">The build files may be stale</span> then comes first, with <span class="ui">Delete Build Files and Compile</span>; <code>build.result</code> says so in <code>staleBuildFiles</code>.</li>
         <li>Messages can be selected and copied; <span class="ui">Copy the message</span> on a card, or <span class="ui">Copy the messages shown</span> for all of them.</li>
         <li>With a model connected, <span class="ui">Explain</span> on a card asks it for a plain explanation and a fix (<a href="ai.html#explain">AI assistance</a>). <span class="tag">Desktop only</span></li>
       </ul>

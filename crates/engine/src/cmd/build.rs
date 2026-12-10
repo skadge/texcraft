@@ -596,6 +596,8 @@ fn result(s: &mut Session, _: &Value) -> Result<Value> {
         "missingPackages": missing_of(s, o),
         "silentFailure": silent_failure_of(o),
         "searchFolderFixes": s.search_folder_offers(),
+        // Errors in the build's own files (a stale `.aux`): `build.clean` recovers (#115).
+        "staleBuildFiles": o.errors_in_build_files(),
         "print": o.preflight.as_ref().map(|p| json!({
             "standard": p.standard.name(),
             "pdfxBytes": p.pdfx.as_ref().map(|x| x.len()),

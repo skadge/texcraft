@@ -791,8 +791,9 @@ impl Session {
             Builder::Thread(w) => w.can_clean(),
             #[cfg(target_arch = "wasm32")]
             Builder::Inline(b, _) => b.cleaner().is_some(),
+            // The browser's worker keeps the build files of the visit in its memory (#115).
             #[cfg(target_arch = "wasm32")]
-            Builder::Web(_) => false,
+            Builder::Web(_) => true,
         }
     }
 
@@ -934,7 +935,7 @@ impl Session {
             #[cfg(target_arch = "wasm32")]
             Builder::Inline(b, _) => b.cleaner().ok_or("This typesetting engine keeps no build files.")?()?,
             #[cfg(target_arch = "wasm32")]
-            Builder::Web(_) => return Err("This typesetting engine keeps no build files.".to_owned()),
+            Builder::Web(w) => w.clean()?,
         }
         self.built_revision = None;
         Ok(())
