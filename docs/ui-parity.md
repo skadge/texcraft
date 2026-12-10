@@ -32,7 +32,7 @@ buttons, shortcuts, and a few settings and editor aids.
 | History | History panel with versions and compare | 80% | Git history. Not compared item by item. |
 | Settings | Auto-close brackets, spelling language, dictionary, main document, Vim keys, auto-compile, draft, stop on first error | 70% | `settings.rs`. Gaps: non-blinking cursor; show or hide editor tabs; the main bibliography file, where new references go; Emacs keys (to decide). |
 | Editor aids | Outline, folding, completion, diagnostics in the margin | 70% | Gaps: breadcrumbs (the section path at the caret, #142), and a preview of the formula at the caret (#143). |
-| Export | PDF, source zip, Word, OpenDocument, HTML, Markdown and others (`build.export`, File › Export) | 100% | Word export was in TeXCraft before this review (#8). |
+| Export | PDF, source zip, Word, OpenDocument, HTML, Markdown and others (`build.export`; the Export menu on the PDF toolbar) | 100% | Word export was in TeXCraft before this review (#8). |
 | Advanced tools | Settings › Editor › Show advanced tools, off by default | beyond | Shipped: Capitalize Each Word and Sentence case (#124); Insert › Heading › Part (#129; Chapter stays in normal mode); Small Caps, Slanted, Superscript and Subscript in Insert › Text Style (#126); UPPERCASE and lowercase are in normal mode, as in Overleaf. Planned: Indent lines with a tab or N spaces (#122; Tab and Shift+Tab already indent), hard wrap (#123), search only in open tabs (#125), Insert › Environment (#127), toolbar customisation (#128). |
 
 To keep in mind: a new tool that only some LaTeX users need, such as a niche environment,
