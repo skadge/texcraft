@@ -193,6 +193,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Every check of the last print or accessible build (`pdf.checks`), by category; Run Checks
     // builds that PDF again.
     ui("view.checks", "Pre-flight Checks…", "File", None),
+    // The document's words, headings, floats and formulas, and the selection's (`project.word_count`).
+    ui("view.word_count", "Word Count…", "File", None),
     // Desktop only; closing the window, or choosing a layout, puts the PDF back.
     ui("view.pdf_window", "PDF in Its Own Window", "View", None),
     // The text's size, in the source and the formatted view (Ctrl with the mouse wheel over the
@@ -358,6 +360,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.download_zip"),
             C("build.save_pdf"),
             C("view.checks"),
+            C("view.word_count"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
             S,
@@ -575,6 +578,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
         "snippet.new_from_selection" => crate::snippets::from_selection_enabled(app),
+        "view.word_count" if app.session.project().main().is_none() => Err(tl!("The project has no main document to count.").to_owned()),
         // The browser gives a page the clipboard's text only with the paste keys.
         "edit.paste" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser, paste with Ctrl+V (Cmd+V on a Mac): a menu cannot read the clipboard there.").to_owned())
@@ -738,6 +742,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.comments" => crate::review::toggle_margin(app),
         "view.logs" => app.view.logs = !app.view.logs,
         "view.checks" => crate::preflight::open(app),
+        "view.word_count" => crate::word_count::open(app),
         "view.show_output" => show_output(app, params),
         "build.save_output" => save_output(app, params),
         "project.download_zip" => download_zip(app, params),

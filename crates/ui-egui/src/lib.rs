@@ -82,6 +82,7 @@ mod updates;
 mod where_step;
 pub mod widgets;
 mod window;
+mod word_count;
 
 use serde_json::{Value, json};
 use texcraft_engine::Session;

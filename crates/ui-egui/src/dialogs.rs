@@ -98,6 +98,8 @@ pub(crate) enum Dialog {
     BibRegenerate(Box<crate::bib_tools::RegenerateForm>),
     /// The Tabular view's Tools › Add from DOI or arXiv.
     BibAdd(Box<crate::bib_tools::AddForm>),
+    /// Word Count: the document's counts, and the selection's.
+    WordCount(Box<crate::word_count::Form>),
 }
 
 impl Dialog {
@@ -134,6 +136,7 @@ impl Dialog {
             Dialog::Snippets(_) => "snippets",
             Dialog::BibRegenerate(_) => "bib_regenerate",
             Dialog::BibAdd(_) => "bib_add",
+            Dialog::WordCount(_) => "word_count",
         }
     }
 }
@@ -216,6 +219,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::Updates => {}
         Dialog::Figure(f) => outcome = crate::figure_dialog::form(ui, &t, f),
         Dialog::About => outcome = about(ui, &t, &engine),
+        Dialog::WordCount(f) => outcome = crate::word_count::form(ui, &t, f),
     });
     if shown.close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         outcome = Outcome::Cancel;
