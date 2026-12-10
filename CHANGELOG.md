@@ -5,6 +5,55 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.0-beta.3 (2026-12-10)
+
+The third beta of working together live: the Live panel redesigned (GitHub #116), and joining a
+project easy to find. In the browser it is at https://severin-lemaignan.gitlab.io/texcraft/beta/.
+It also has the fixes of the next release (#111 to #115).
+
+### Working together
+
+- **The Live panel, redesigned** (#116):
+  - A status card on top says Online (and how many are here) or Offline, with **Go Online**, and
+    holds **Copy Link** and **Email Link**. A lost connection says Reconnecting…, with **Try Now**.
+  - **One list of people**: who may take part and who is here, together. Each row says where the
+    person is (file and line) or that they are not here, with **Follow**. A row's ⋯ menu changes
+    their access (Can edit, Can view) or removes them.
+  - **+ Invite** opens a small card: the user name (people you worked with before are suggested),
+    Can edit or Can view, and Add. Once added, the card offers the link to send them.
+  - Sync Now, Go Offline, your name and the project's page on its forge are in the panel's ⋯
+    menu.
+- **Join a project** (#116): on the Projects page, under Work with others, paste the link you were
+  sent and choose Join; pasting a link anywhere on the page joins too. In the Live panel of a
+  project not shared yet, Join a project comes first.
+- **Your name is set in Settings** only. Without one, the Live panel says so with **Open
+  Settings**, and sharing waits.
+
+### Also
+
+- **Search folders** (#111): a project's own packages and classes in a folder of it (`style/`)
+  are found once the folder is one of its search folders, kept in the project's `latexmkrc`
+  (Settings › Building, or **Add style/ to Search Folders** in the build log). Now on the desktop
+  too.
+- **Documents that choose pdfLaTeX build again** (#112), and a build that fails without a message
+  says which step failed.
+- **The .bib editor's tools are in its toolbar** (#113), in Source as in Tabular, with the search
+  in Tabular.
+- **The slide overview in the source view** (#114): the button is there in both views, and a slide
+  chosen opens in the view you came from.
+- **Stale build files** (#115): when a build's errors are in its own files (an `.aux` left by an
+  earlier build), the build log offers **Delete Build Files and Compile**. In the browser, Delete
+  Build Files now works.
+- retex 2.10.4.
+
+### What to try, and what is known
+
+- **Please try:** joining from the Projects page with a link; inviting someone and sending the
+  link from the card; changing someone's access from their row; Follow.
+- **Not yet:** asking to join from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
 ## 0.36.0-beta.2 (2026-12-09)
 
 The second beta of working together live, reworked from the first testers' reports (GitHub #106 to
