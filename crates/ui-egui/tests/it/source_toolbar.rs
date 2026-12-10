@@ -171,4 +171,11 @@ fn undo_and_redo_are_greyed_out_with_nothing_to_take_back_or_make_again() {
     assert_eq!(text(&mut h), "Hello.\n", "the toolbar's Undo did not take the typing back");
     assert!(!can_run(&mut h, "edit.undo"), "Undo can run with everything undone");
     assert!(can_run(&mut h, "edit.redo") && button_enabled(&h, "Redo"), "Redo is greyed out after an undo");
+    // Ctrl+Y, Overleaf's Redo key on Windows and Linux, as well as Ctrl+Shift+Z.
+    if !cfg!(target_os = "macos") {
+        h.get_by_label("main.tex source").focus();
+        h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, egui::Key::Y);
+        h.run();
+        assert_eq!(text(&mut h), "Hi. Hello.\n", "Ctrl+Y did not redo the typing");
+    }
 }

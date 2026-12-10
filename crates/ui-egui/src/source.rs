@@ -2062,6 +2062,38 @@ impl SourceEditor {
         }
     }
 
+    /// Deletes the lines of the selection, or the caret's line, with their line breaks; the caret
+    /// goes to the start of the line that comes up in their place.
+    pub fn delete_lines(&mut self) {
+        let b = &self.doc.buffer;
+        let r = self.doc.selection.primary();
+        let first = b.char_to_line(r.start());
+        let mut last = b.char_to_line(r.end());
+        // A selection that ends at a line's start does not take that line.
+        if last > first && b.line_to_char(last) == r.end() {
+            last -= 1;
+        }
+        let (start, end) = if last + 1 < b.len_lines() {
+            (b.line_to_char(first), b.line_to_char(last + 1))
+        } else if first > 0 {
+            // The last line: the line break before it goes with it.
+            (b.line_end(first - 1), b.len_chars())
+        } else {
+            (0, b.len_chars())
+        };
+        if start == end {
+            return;
+        }
+        let Ok(tx) = Transaction::new(vec![texcraft_buffer::Change { start, end, text: String::new() }]) else { return };
+        let before = self.doc.selection.clone();
+        let caret = if first > 0 && last + 1 >= b.len_lines() { b.line_to_char(first - 1) } else { start };
+        let after = Selection::point(caret);
+        if self.doc.buffer.edit(tx, &before, &after, EditKind::Other).is_ok() {
+            self.doc.selection = after;
+            self.reveal = true;
+        }
+    }
+
     /// Comments the lines of the selection out with `%`, or back in (#87): each line not blank,
     /// at its indentation. [`LineComment::Toggle`] comments them in when all are comments, else
     /// out. What it did, for the status line; `None` when it changed nothing.

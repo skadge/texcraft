@@ -28,6 +28,17 @@ const fn ui(id: &'static str, label: &'static str, menu: &'static str, shortcut:
 /// the app) (#89).
 pub const FIRST_OFF_MAC: &[(&str, &str)] = &[("edit.replace", "Ctrl+H")];
 
+/// Second shortcuts, after the command's own: the keys of Overleaf's editor where ours differ, so
+/// that hands used to them find their commands (docs/ui-parity.md). `true`: on Windows and Linux
+/// only, where the key is the usual one.
+pub const ALSO: &[(&str, &str, bool)] = &[
+    ("edit.redo", "Ctrl+Y", true),
+    ("edit.goto_line", "Cmd+Shift+L", false),
+    ("edit.suggest_mode", "Cmd+Shift+A", false),
+    ("edit.comment", "Cmd+Shift+C", false),
+    ("view.side.review", "Cmd+J", false),
+];
+
 /// View commands.
 pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.undo", "Undo", "Edit", Some("Cmd+Z")),
@@ -60,9 +71,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.comment_lines", "Comment Out Lines", "Edit", None),
     ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
     ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
+    ui("edit.delete_line", "Delete Line", "Edit", Some("Cmd+D")),
     // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
-    ui("edit.case.upper", "UPPERCASE", "Edit", None),
-    ui("edit.case.lower", "lowercase", "Edit", None),
+    ui("edit.case.upper", "UPPERCASE", "Edit", Some("Cmd+U")),
+    ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),
     ui("edit.case.title", "Capitalize Each Word", "Edit", None),
     ui("edit.case.sentence", "Sentence case", "Edit", None),
     ui("edit.comment", "Comment", "Edit", Some("Cmd+Alt+M")),
@@ -563,7 +575,7 @@ pub const AI_COMMANDS: &[&str] =
 
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
-pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.upper", "edit.case.lower", "edit.case.title", "edit.case.sentence"];
+pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.title", "edit.case.sentence"];
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {

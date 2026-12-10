@@ -8,7 +8,7 @@ use craft_keymap::egui::Dispatcher;
 use craft_keymap::{Active, Bindable, Binding, Chord, Key, Keymap, Overrides, Platform, Scope, Scopes};
 use texcraft_engine::cmd;
 
-use crate::ui_cmd::{FIRST_OFF_MAC, UI_COMMANDS};
+use crate::ui_cmd::{ALSO, FIRST_OFF_MAC, UI_COMMANDS};
 
 pub(crate) struct Keys {
     pub keymap: Keymap,
@@ -34,7 +34,8 @@ fn catalog(platform: Platform, snippets: &[texcraft_engine::snippets::Snippet]) 
     // cannot give.
     let ui = UI_COMMANDS.iter().filter(|c| !matches!(c.id, "view.zoom" | "edit.rewrite")).map(|c| {
         let first = FIRST_OFF_MAC.iter().filter(|(id, _)| *id == c.id && platform != Platform::Mac).map(|(_, keys)| *keys);
-        bindable(c.id, c.label, &[c.menu], first.chain(c.shortcut))
+        let also = ALSO.iter().filter(|(id, _, off_mac)| *id == c.id && !(*off_mac && platform == Platform::Mac)).map(|(_, keys, _)| *keys);
+        bindable(c.id, c.label, &[c.menu], first.chain(c.shortcut).chain(also))
     });
     let mine = snippets.iter().map(|s| {
         let command = craft_keymap::CommandRef::with_params("snippet.insert", serde_json::json!({ "id": s.id }));

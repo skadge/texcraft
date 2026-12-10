@@ -590,6 +590,11 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
             app.editor.focus = true;
             return true;
         }
+        "edit.delete_line" => {
+            source.delete_lines();
+            app.editor.focus = true;
+            return true;
+        }
         "edit.quick_fix" => {
             if !source.quick_fix() {
                 app.view.status = Some((tl!("There is no problem on this line.").to_owned(), false));

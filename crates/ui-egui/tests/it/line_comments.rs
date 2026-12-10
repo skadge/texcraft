@@ -80,3 +80,35 @@ fn ctrl_slash_toggles_and_the_commands_are_in_the_edit_menu() {
         assert!(h.state().menu_tree().find(&id.into()).is_some(), "{id} is not in the menus");
     }
 }
+
+fn with_text(text: &str) -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    h
+}
+
+/// Delete Line (Ctrl+D, as in Overleaf): the caret's line, or the lines the selection touches, with
+/// their line breaks; a selection that ends at a line's start leaves that line.
+#[test]
+fn delete_line_takes_the_carets_or_the_selections_lines() {
+    let mut h = with_text("One.\nTwo.\nThree.\n");
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, egui::Key::Home);
+    h.run();
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    ctrl(&mut h, egui::Key::D);
+    assert_eq!(text(&mut h), "One.\nThree.\n", "Ctrl+D on the second line");
+
+    let mut h = with_text("One.\nTwo.\nThree.\n");
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, egui::Key::Home);
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::ArrowDown);
+    h.run();
+    run(&mut h, "edit.delete_line");
+    assert_eq!(text(&mut h), "Two.\nThree.\n", "a selection of the first line, to the second's start");
+}
