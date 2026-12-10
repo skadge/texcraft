@@ -75,7 +75,7 @@ fn the_tree_has_each_menu_entry_once_with_its_shortcut_and_enabled_state() {
     let titles: Vec<&str> = tree.menus.iter().map(|m| m.title.as_str()).collect();
     assert_eq!(titles, MENUS);
     let roles: Vec<MenuRole> = tree.menus.iter().map(|m| m.role).collect();
-    assert_eq!(roles, [MenuRole::File, MenuRole::Edit, MenuRole::Other, MenuRole::Other, MenuRole::Help]);
+    assert_eq!(roles, [MenuRole::File, MenuRole::Edit, MenuRole::Other, MenuRole::Other, MenuRole::View, MenuRole::Help]);
 
     let session = app.session();
     let mut seen = std::collections::HashSet::new();
@@ -90,6 +90,9 @@ fn the_tree_has_each_menu_entry_once_with_its_shortcut_and_enabled_state() {
             // Off the Mac, a few commands show the shortcut usual there first.
             let off_mac = ui_cmd::FIRST_OFF_MAC.iter().find(|(c, _)| *c == id && Platform::current() != Platform::Mac);
             let shortcut = off_mac.map(|(_, keys)| *keys).or(shortcut);
+            // A command with no key of its own shows its second one (Overleaf's, `ALSO`).
+            let also = ui_cmd::ALSO.iter().find(|(c, _, only_off_mac)| *c == id && !(*only_off_mac && Platform::current() == Platform::Mac));
+            let shortcut = shortcut.or(also.map(|(_, keys, _)| *keys));
             // The browser's own entries (Download Project as Zip), the forge's for a project on
             // one, AI's without a model: not in this window's menus.
             if !ui_cmd::in_menus(&app, id) {

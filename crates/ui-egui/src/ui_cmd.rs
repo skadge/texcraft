@@ -315,9 +315,9 @@ pub fn problem_report() -> String {
 /// retex's user manual: the engine's options, its packages and fonts, and its messages.
 pub const RETEX_MANUAL: &str = "https://severin-lemaignan.gitlab.io/retex/retex-manual.pdf";
 
-/// The menus of the menu bar, in order. Compiling and its options are on the Compile button, the
-/// view's switches on their buttons: the bar keeps what has no button of its own, or is text work.
-pub const MENUS: &[&str] = &[tn!("File"), tn!("Edit"), tn!("Insert"), tn!("Format"), tn!("Help")];
+/// The menus of the menu bar, in order. Compiling and its options are on the Compile button. The
+/// view's switches have their buttons, and the View menu gathers them too, as Overleaf's does (#144).
+pub const MENUS: &[&str] = &[tn!("File"), tn!("Edit"), tn!("Insert"), tn!("Format"), tn!("View"), tn!("Help")];
 
 /// An entry of a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -473,6 +473,45 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
         ],
     ),
+    // The view's switches and panels in one place, as in Overleaf (#144); checked where on.
+    (
+        tn!("View"),
+        &[
+            C("view.layout.split"),
+            C("view.layout.editor"),
+            C("view.layout.preview"),
+            C("view.pdf_window"),
+            C("view.focus_mode"),
+            S,
+            Sub(
+                tn!("Side Panel"),
+                &[
+                    C("view.side.files"),
+                    C("view.side.outline"),
+                    C("view.side.review"),
+                    C("view.side.search"),
+                    C("view.side.history"),
+                    C("view.side.ask"),
+                    S,
+                    C("view.side.hide"),
+                ],
+            ),
+            C("view.comments"),
+            C("view.logs"),
+            S,
+            C("view.text_larger"),
+            C("view.text_smaller"),
+            C("view.text_default"),
+            S,
+            C("view.present"),
+            C("view.present_start"),
+            C("view.two_pages"),
+            C("view.thumbnails"),
+            Sub(tn!("PDF Zoom"), &[C("view.zoom_in"), C("view.zoom_out"), S, C("view.fit_width"), C("view.fit_page"), C("view.actual_size")]),
+            S,
+            C("view.theme"),
+        ],
+    ),
     (
         tn!("Help"),
         &[
@@ -543,6 +582,28 @@ fn undo_enabled(app: &App, redo: bool) -> Result<(), String> {
     }
     let buffer = &app.editor.source.doc.buffer;
     if if redo { buffer.can_redo() } else { buffer.can_undo() } { Ok(()) } else { nothing() }
+}
+
+/// Whether menu entry `id` is a switch, and on (a check before it), or `None` for an action.
+pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
+    let on = match id {
+        "view.layout.split" => app.view.layout == Layout::Split && !app.view.pdf_window,
+        "view.layout.editor" => app.view.layout == Layout::EditorOnly && !app.view.pdf_window,
+        "view.layout.preview" => app.view.layout == Layout::PreviewOnly && !app.view.pdf_window,
+        "view.pdf_window" => app.view.pdf_window,
+        "view.focus_mode" => app.view.focus_mode,
+        "view.two_pages" => app.pdf_layout().two_pages,
+        "view.thumbnails" => app.pdf_layout().thumbnails,
+        "view.side.files" => app.view.side == Some(Side::Files),
+        "view.side.outline" => app.view.side == Some(Side::Outline),
+        "view.side.review" => app.view.side == Some(Side::Review),
+        "view.side.search" => app.view.side == Some(Side::Search),
+        "view.side.history" => app.view.side == Some(Side::History),
+        "view.side.ask" => app.view.side == Some(Side::Ask),
+        "edit.suggest_mode" => app.editor.suggest,
+        _ => return None,
+    };
+    Some(on)
 }
 
 /// Whether view command `id` can run now, or why not (its menu entry is disabled with the reason).
