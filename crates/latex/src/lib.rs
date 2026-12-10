@@ -234,6 +234,28 @@ pub struct Heading {
     pub line: u32,
 }
 
+/// The headings around `line` (from 0), outermost first, as indices into `headings` (an
+/// [`outline`]): the last heading at or before it, and each heading above that one.
+pub fn heading_path(headings: &[Heading], line: u32) -> Vec<usize> {
+    let mut path: Vec<usize> = Vec::new();
+    for (i, h) in headings.iter().enumerate().take_while(|(_, h)| h.line <= line) {
+        while path.last().is_some_and(|&p| headings.get(p).is_some_and(|top| top.level >= h.level)) {
+            path.pop();
+        }
+        path.push(i);
+    }
+    path
+}
+
+/// The headings beside heading `i` of `headings`: those of its level under the same heading above
+/// it, `i` among them, in order.
+pub fn heading_siblings(headings: &[Heading], i: usize) -> Vec<usize> {
+    let Some(level) = headings.get(i).map(|h| h.level) else { return Vec::new() };
+    let start = headings[..i].iter().rposition(|h| h.level < level).map_or(0, |p| p + 1);
+    let end = headings[start..].iter().position(|h| h.level < level).map_or(headings.len(), |e| start + e);
+    (start..end).filter(|&k| headings[k].level == level).collect()
+}
+
 /// The sectioning commands of `text`, in order, from retex's language-server scanner.
 pub fn outline(text: &str) -> Vec<Heading> {
     retex_lsp::scan::places(text)

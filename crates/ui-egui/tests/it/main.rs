@@ -10,6 +10,7 @@ mod all_commands;
 mod autosave;
 mod bib_source;
 mod bib_view;
+mod breadcrumbs;
 mod carets;
 mod catalogs;
 mod closing;

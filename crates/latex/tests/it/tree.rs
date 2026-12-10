@@ -162,3 +162,18 @@ fn hostile_input_never_breaks_the_tiling_or_the_view() {
         check(&format!("{}x{}", deep.repeat(10_000), "}".repeat(10_000)));
     }
 }
+
+/// Breadcrumbs (#142): the headings around a line, outermost first, and those beside one.
+#[test]
+fn the_heading_path_and_siblings_follow_the_levels() {
+    let text = "\\section{A}\nx\n\\subsection{A1}\ny\n\\subsection{A2}\nz\n\\section{B}\n\\subsection{B1}\n";
+    let h = texcraft_latex::outline(text);
+    let titles = |ix: Vec<usize>| ix.into_iter().filter_map(|i| h.get(i).map(|x| x.title.clone())).collect::<Vec<_>>();
+    assert_eq!(titles(texcraft_latex::heading_path(&h, 5)), ["A", "A2"], "in A2");
+    assert_eq!(titles(texcraft_latex::heading_path(&h, 1)), ["A"], "under A, before A1");
+    assert_eq!(titles(texcraft_latex::heading_path(&h, 7)), ["B", "B1"], "B1 is under B, not A");
+    assert!(texcraft_latex::heading_path(&texcraft_latex::outline("x\n\\section{Late}\n"), 0).is_empty(), "before any heading");
+    let a2 = h.iter().position(|x| x.title == "A2").unwrap_or(usize::MAX);
+    assert_eq!(titles(texcraft_latex::heading_siblings(&h, a2)), ["A1", "A2"], "B1 is not beside A2");
+    assert_eq!(titles(texcraft_latex::heading_siblings(&h, 0)), ["A", "B"]);
+}
