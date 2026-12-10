@@ -112,24 +112,24 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Insert holds what the editor's toolbar does, for the keyboard and when the toolbar is narrow.
     // The paragraph styles: body text, and Heading 1 to 3 as the document's sectioning levels
     // (`\chapter`, `\section`, `\subsection` in a class with chapters).
-    ui("edit.body", "Body Text", "Insert", Some("Cmd+Alt+0")),
-    ui("edit.heading_1", "Heading 1", "Insert", Some("Cmd+Alt+1")),
-    ui("edit.heading_2", "Heading 2", "Insert", Some("Cmd+Alt+2")),
-    ui("edit.heading_3", "Heading 3", "Insert", Some("Cmd+Alt+3")),
-    ui("edit.part", "Part", "Insert", None),
-    ui("edit.chapter", "Chapter", "Insert", None),
-    ui("edit.section", "Section", "Insert", None),
-    ui("edit.subsection", "Subsection", "Insert", None),
-    ui("edit.subsubsection", "Subsubsection", "Insert", None),
-    ui("edit.paragraph", "Paragraph Heading", "Insert", None),
-    ui("edit.subparagraph", "Subparagraph Heading", "Insert", None),
-    ui("edit.bold", "Bold", "Insert", Some("Cmd+B")),
-    ui("edit.italic", "Italic", "Insert", Some("Cmd+I")),
-    ui("edit.code", "Code", "Insert", Some("Cmd+Alt+C")),
-    ui("edit.small_caps", "Small Caps", "Insert", None),
-    ui("edit.slanted", "Slanted", "Insert", None),
-    ui("edit.superscript", "Superscript", "Insert", None),
-    ui("edit.subscript", "Subscript", "Insert", None),
+    ui("edit.body", "Body Text", "Format", Some("Cmd+Alt+0")),
+    ui("edit.heading_1", "Heading 1", "Format", Some("Cmd+Alt+1")),
+    ui("edit.heading_2", "Heading 2", "Format", Some("Cmd+Alt+2")),
+    ui("edit.heading_3", "Heading 3", "Format", Some("Cmd+Alt+3")),
+    ui("edit.part", "Part", "Format", None),
+    ui("edit.chapter", "Chapter", "Format", None),
+    ui("edit.section", "Section", "Format", None),
+    ui("edit.subsection", "Subsection", "Format", None),
+    ui("edit.subsubsection", "Subsubsection", "Format", None),
+    ui("edit.paragraph", "Paragraph Heading", "Format", None),
+    ui("edit.subparagraph", "Subparagraph Heading", "Format", None),
+    ui("edit.bold", "Bold", "Format", Some("Cmd+B")),
+    ui("edit.italic", "Italic", "Format", Some("Cmd+I")),
+    ui("edit.code", "Code", "Format", Some("Cmd+Alt+C")),
+    ui("edit.small_caps", "Small Caps", "Format", None),
+    ui("edit.slanted", "Slanted", "Format", None),
+    ui("edit.superscript", "Superscript", "Format", None),
+    ui("edit.subscript", "Subscript", "Format", None),
     ui("edit.figure", "Figure", "Insert", None),
     ui("edit.table", "Table", "Insert", None),
     ui("edit.math_inline", "Inline Formula", "Insert", Some("Cmd+Alt+E")),
@@ -155,10 +155,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.cite", "Citation", "Insert", Some("Cmd+Alt+B")),
     ui("edit.link", "Link", "Insert", Some("Cmd+K")),
     ui("edit.footnote", "Footnote", "Insert", Some("Cmd+Alt+N")),
-    ui("edit.itemize", "Bulleted List", "Insert", Some("Cmd+Alt+8")),
-    ui("edit.enumerate", "Numbered List", "Insert", Some("Cmd+Alt+7")),
-    ui("edit.indent", "Indent Item", "Insert", Some("Cmd+]")),
-    ui("edit.outdent", "Outdent Item", "Insert", Some("Cmd+[")),
+    ui("edit.itemize", "Bulleted List", "Format", Some("Cmd+Alt+8")),
+    ui("edit.enumerate", "Numbered List", "Format", Some("Cmd+Alt+7")),
+    ui("edit.indent", "Indent Item", "Format", Some("Cmd+]")),
+    ui("edit.outdent", "Outdent Item", "Format", Some("Cmd+[")),
     // The connected model writes LaTeX (a table, an equation, a TikZ diagram, a figure) or a
     // BibTeX entry; it goes in as a suggested change.
     ui("edit.ai_make", "Make with AI…", "Insert", None),
@@ -317,7 +317,7 @@ pub const RETEX_MANUAL: &str = "https://severin-lemaignan.gitlab.io/retex/retex-
 
 /// The menus of the menu bar, in order. Compiling and its options are on the Compile button, the
 /// view's switches on their buttons: the bar keeps what has no button of its own, or is text work.
-pub const MENUS: &[&str] = &[tn!("File"), tn!("Edit"), tn!("Insert"), tn!("Help")];
+pub const MENUS: &[&str] = &[tn!("File"), tn!("Edit"), tn!("Insert"), tn!("Format"), tn!("Help")];
 
 /// An entry of a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -417,37 +417,6 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
     (
         tn!("Insert"),
         &[
-            Sub(
-                tn!("Heading"),
-                &[
-                    C("edit.body"),
-                    C("edit.heading_1"),
-                    C("edit.heading_2"),
-                    C("edit.heading_3"),
-                    S,
-                    C("edit.part"),
-                    C("edit.chapter"),
-                    C("edit.section"),
-                    C("edit.subsection"),
-                    C("edit.subsubsection"),
-                    C("edit.paragraph"),
-                    C("edit.subparagraph"),
-                ],
-            ),
-            Sub(
-                tn!("Text Style"),
-                &[
-                    C("edit.bold"),
-                    C("edit.italic"),
-                    C("edit.code"),
-                    C("edit.small_caps"),
-                    C("edit.slanted"),
-                    C("edit.superscript"),
-                    C("edit.subscript"),
-                ],
-            ),
-            Sub(tn!("List"), &[C("edit.itemize"), C("edit.enumerate"), S, C("edit.indent"), C("edit.outdent")]),
-            S,
             C("edit.figure"),
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
@@ -465,6 +434,42 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("edit.ai_make"),
             C("edit.ai_reference"),
+        ],
+    ),
+    // Formatting, as in Overleaf and word processors (#139): Insert keeps what adds new content.
+    (
+        tn!("Format"),
+        &[
+            C("edit.bold"),
+            C("edit.italic"),
+            C("edit.code"),
+            C("edit.small_caps"),
+            C("edit.slanted"),
+            C("edit.superscript"),
+            C("edit.subscript"),
+            S,
+            C("edit.itemize"),
+            C("edit.enumerate"),
+            C("edit.indent"),
+            C("edit.outdent"),
+            S,
+            Sub(
+                tn!("Paragraph Style"),
+                &[
+                    C("edit.body"),
+                    C("edit.heading_1"),
+                    C("edit.heading_2"),
+                    C("edit.heading_3"),
+                    S,
+                    C("edit.part"),
+                    C("edit.chapter"),
+                    C("edit.section"),
+                    C("edit.subsection"),
+                    C("edit.subsubsection"),
+                    C("edit.paragraph"),
+                    C("edit.subparagraph"),
+                ],
+            ),
         ],
     ),
     (
