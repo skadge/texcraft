@@ -236,8 +236,7 @@ fn the_comment_button_comments_the_selection_in_both_views() {
         h.run();
         h.run();
         // The composer: its field, or first the name to sign comments with.
-        let composer = h.query_by_role_and_label(Role::MultilineTextInput, "Comment").is_some()
-            || h.query_all_by_label("Your name on comments").next().is_some();
+        let composer = h.query_by_role_and_label(Role::MultilineTextInput, "Comment").is_some() || h.query_all_by_label("Your name").next().is_some();
         assert!(composer, "no comment composer opened (formatted: {formatted})");
     }
 }
