@@ -34,6 +34,7 @@ pub mod slides;
 pub mod table;
 pub mod tree;
 pub mod view;
+pub mod words;
 
 /// What a run of source text is, for colouring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
