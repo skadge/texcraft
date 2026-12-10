@@ -29,7 +29,7 @@ const fn ui(id: &'static str, label: &'static str, menu: &'static str, shortcut:
 pub const FIRST_OFF_MAC: &[(&str, &str)] = &[("edit.replace", "Ctrl+H")];
 
 /// Second shortcuts, after the command's own: the keys of Overleaf's editor where ours differ, so
-/// that hands used to them find their commands (docs/ui-parity.md). `true`: on Windows and Linux
+/// that hands used to them find their commands (docs/ui-parity.md), and keys a command had before. `true`: on Windows and Linux
 /// only, where the key is the usual one.
 pub const ALSO: &[(&str, &str, bool)] = &[
     ("edit.redo", "Ctrl+Y", true),
@@ -37,6 +37,8 @@ pub const ALSO: &[(&str, &str, bool)] = &[
     ("edit.suggest_mode", "Cmd+Shift+A", false),
     ("edit.comment", "Cmd+Shift+C", false),
     ("view.side.review", "Cmd+J", false),
+    // Focus Mode's key before it took Overleaf's.
+    ("view.focus_mode", "Cmd+Shift+Enter", false),
 ];
 
 /// View commands.
@@ -130,7 +132,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.subscript", "Subscript", "Insert", None),
     ui("edit.figure", "Figure", "Insert", None),
     ui("edit.table", "Table", "Insert", None),
-    ui("edit.math_inline", "Inline Formula", "Insert", Some("Cmd+Shift+M")),
+    ui("edit.math_inline", "Inline Formula", "Insert", Some("Cmd+Alt+E")),
     ui("edit.math_display", "Displayed Formula", "Insert", None),
     ui("edit.equation", "Numbered Equation", "Insert", None),
     ui("edit.symbols", "Symbols…", "Insert", None),
@@ -223,7 +225,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.previous_region", "Previous Region", "View", Some("Shift+F6")),
     // Hides the menu bar, the rail and the side panel; Escape, when no field has the keyboard,
     // leaves it too.
-    ui("view.focus_mode", "Focus Mode", "View", Some("Cmd+Shift+Enter")),
+    ui("view.focus_mode", "Focus Mode", "View", Some("Cmd+Shift+M")),
     ui("view.theme", "Switch Light and Dark", "View", None),
     // Settings › Appearance's Dim the PDF in the dark theme; `{"on": false}` sets it.
     ui("view.dim_pdf", "Dim the PDF in the Dark Theme", "View", None),
