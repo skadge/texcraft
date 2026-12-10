@@ -589,6 +589,14 @@ fn a_projects_link_opens_it_from_the_forge_and_joins_it_live() -> Result<(), Box
     assert_eq!(carol["access"], "view", "{invited} {people}");
     // Below GitLab's Developer (30), who may push.
     assert!(fake.members().get("carol").is_some_and(|level| *level < 30), "{:?}", fake.members());
+
+    // Inviting her again to edit changes her access (the Live panel's Change Access).
+    let changed = ada.execute("live.invite", &json!({"user": "carol", "access": "edit", "wait": 10}))?;
+    assert!(fake.members().get("carol").is_some_and(|level| *level >= 30), "{changed} {:?}", fake.members());
+    let people = ada.execute("live.people", &json!({"wait": 10}))?;
+    let carol = people["people"].as_array().and_then(|all| all.iter().find(|p| p["login"] == "carol")).cloned().unwrap_or_default();
+    assert_eq!(carol["access"], "edit", "{people}");
+    assert!(people["invited"]["done"].as_str().is_some_and(|d| d.contains("can now edit")), "{people}");
     Ok(())
 }
 

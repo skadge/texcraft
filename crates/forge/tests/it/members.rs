@@ -61,3 +61,22 @@ fn a_person_added_to_view_reads_and_is_listed_so() {
         assert!(owner > carol, "the owner writes, carol only reads: {listed:?}");
     }
 }
+
+/// Adding someone who takes part already gives them the access asked for: the way to change
+/// what a person may do (the Live panel's Change Access).
+#[test]
+fn adding_someone_again_changes_their_access() {
+    for fake in papers() {
+        fake.add_user("dan");
+        let m = members(&fake);
+        if block_on(m.add("dan", Access::Write)).unwrap() == Added::Invited {
+            fake.accept("dan");
+        }
+        let access = |m: &Members| block_on(m.list()).unwrap().into_iter().find(|u| u.login == "dan").and_then(|u| u.access);
+        assert_eq!(access(&m), Some(Access::Write));
+        assert_eq!(block_on(m.add("dan", Access::Read)).unwrap(), Added::Already);
+        assert_eq!(access(&m), Some(Access::Read), "dan may still edit");
+        assert_eq!(block_on(m.add("dan", Access::Write)).unwrap(), Added::Already);
+        assert_eq!(access(&m), Some(Access::Write), "dan may still only view");
+    }
+}

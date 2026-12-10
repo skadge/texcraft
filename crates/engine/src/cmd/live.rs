@@ -219,9 +219,9 @@ fn fetch_schema() -> Value {
 
 fn invite_schema() -> Value {
     json!({"type": "object", "properties": {
-        "user": {"type": "string", "description": "Their user name on the project's forge (GitLab: added as a member; GitHub: invited as a collaborator, which they accept on GitHub)."},
+        "user": {"type": "string", "description": "Their user name on the project's forge (GitLab: added as a member; GitHub: invited as a collaborator, which they accept on GitHub). Someone who takes part already gets the access given: the way to change it."},
         "access": {"type": "string", "enum": ["edit", "view"], "description": "Can Edit (default: GitLab's Developer, GitHub's push) or Can View (GitLab's Reporter, GitHub's pull: they watch, and edit nothing)."},
-        "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: live.people says how it went, its `invited` with `noUser` when the forge has no such user). Waited for, a refusal is an error (\"No user … on GitLab.\")."}
+        "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: live.people says how it went: its `invited` has `done`, with `accept` when they accept an invitation on the forge first, or `error`, with `noUser` when the forge has no such user). Waited for, a refusal is an error (\"No user … on GitLab.\")."}
     }, "required": ["user"], "additionalProperties": false})
 }
 

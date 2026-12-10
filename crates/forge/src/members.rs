@@ -48,7 +48,7 @@ pub enum Added {
     Member,
     /// They were invited and must accept on the forge first (GitHub).
     Invited,
-    /// They had access already.
+    /// They had access already: it is now the access given (a way to change someone's access).
     Already,
 }
 
@@ -201,7 +201,8 @@ impl Members {
     }
 
     /// Gives `login` `access` (write or read): a GitLab Developer or Reporter, a GitHub
-    /// collaborator with push or pull (invited).
+    /// collaborator with push or pull (invited). Someone who has access already gets the one
+    /// given instead.
     pub async fn add(&self, login: &str, access: Access) -> Result<Added> {
         let login = login.trim().trim_start_matches('@');
         if access == Access::None {
@@ -224,6 +225,15 @@ impl Members {
                 let level = if access == Access::Write { GITLAB_WRITE } else { GITLAB_READ };
                 let response = self.send("POST", url, Some(json!({"user_id": id, "access_level": level}))).await?;
                 if response.status == 409 {
+                    // A member already: their access becomes the one given, when it is not that
+                    // already (a maintainer asked to edit stays one).
+                    let now = self.list().await?.into_iter().find(|u| u.login.eq_ignore_ascii_case(login)).and_then(|u| u.access);
+                    if now == Some(access) {
+                        return Ok(Added::Already);
+                    }
+                    let url = format!("{}/members/{id}", self.repo());
+                    let response = self.send("PUT", url, Some(json!({"access_level": level}))).await?;
+                    check(self.service(), response, "the member's access")?;
                     return Ok(Added::Already);
                 }
                 check(self.service(), response, "the new member")?;
