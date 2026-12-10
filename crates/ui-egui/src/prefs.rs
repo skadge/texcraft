@@ -90,6 +90,8 @@ pub struct Prefs {
     pub advanced: bool,
     /// The source shows the headings at the caret above the text (#142).
     pub breadcrumbs: bool,
+    /// The source shows the formula at the caret typeset, above it (#143).
+    pub formula_preview: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -218,6 +220,7 @@ impl Default for Prefs {
             vim: false,
             advanced: false,
             breadcrumbs: true,
+            formula_preview: true,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,

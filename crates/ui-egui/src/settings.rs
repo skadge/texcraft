@@ -593,6 +593,13 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    setting(ui, t, tl!("Show formula preview"), tl!("With the caret in a formula in the source, the formula typeset above it."), |ui| {
+        let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.formula_preview));
+        if r.changed() {
+            app.prefs_changed = true;
+        }
+        Some(r)
+    });
     group(ui, t, tl!("Typing"));
     setting(
         ui,
