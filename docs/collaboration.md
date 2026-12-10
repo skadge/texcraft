@@ -19,13 +19,13 @@ TeXCraft needs both, reached through the flow below, the same in the browser and
    - it signs in to that forge.
 3. **TeXCraft creates the repository** (private) and syncs the project to it. A project already on a forge skips steps 2 and 3.
 4. **Who may work on it** (optional, also later): people added by their user name on the forge, each as **Can edit** (write access) or **Can view** (read access). Those added before, to any project on the same forge, are remembered on this computer and offered as one types (issue #109).
-5. **The link,** to copy and send by any means: **Copy Link** is the Live panel's first button, beside **Send by Email** (a message with the link, in one's mail app).
+5. **The link,** to copy and send by any means: **Copy Link** and **Email Link** (a message with the link, in one's mail app) are in the Live panel's status card, its first thing, and again in the invite card once someone is added (issue #116).
 
 Sharing needs one's name first, the one comments carry (Settings › General, issue #108): until there is one, the Share button is disabled and says why beside it (issue #107).
 
 ### Opening the link (a collaborator)
 
-The link opens TeXCraft's web build, or the desktop app where it is installed. TeXCraft signs them in to the forge if needed, then:
+The link opens TeXCraft's web build, or the desktop app where it is installed; it can also be pasted in **Join a project**, on the start page (under Work with others, or anywhere on that page) and first in the Live panel of a project not shared yet (issue #116): joining is more common than sharing. TeXCraft signs them in to the forge if needed, then:
 
 - **Already added to the project:** TeXCraft opens it (a clone on the desktop, the forge's web API in the browser) and joins the people editing it, or starts a session of one if nobody is.
 - **Not added yet** (a private project): they can **Ask to Join**. The request reaches the project's members through the relays (§5.7). The next time the owner, or anyone who may add people, has the project open, TeXCraft asks them: "@name asks to join: Can Edit, Can View, Decline". Once added, the collaborator's TeXCraft notices, accepts GitHub's invitation for them, and opens the project, with no second click. Next to Ask to Join, from the start, the fallback: "Or send your GitLab user name, @name, to whoever sent you this link." A user name, not an email: the forges add people by user name, and nobody's email is passed around.
@@ -101,7 +101,7 @@ Nothing in the suite covers comments, suggestions or review. That part is new. I
 - **The PDF.** Each participant builds their own PDF (the engine is deterministic, so everyone gets the same one). Others' places can show as marks in the PDF, through SyncTeX.
 - **Undo** undoes only your own changes.
 - **Status.** A clear state in the status bar: connected, reconnecting, offline with changes kept, or alone ("Nobody else is here. Your changes are saved to the repository.").
-- **Online by itself** (issue #109). A live project goes online through its relays as soon as it is open or shared, with no button: the Live panel says Online, Connecting… or Offline (with why, and that it tries again). Go Offline stops it for the project until Go Online; `session.online` and `session.leave` do the same for agents. The panel also says the work is saved automatically, and when it last was, with a small Sync Now (`live.publish`, then `live.fetch`) for when one wants it at once.
+- **Online by itself** (issue #109). A live project goes online through its relays as soon as it is open or shared, with no button: the Live panel says Online, Connecting… or Offline (with why, and that it tries again). Go Offline stops it for the project until Go Online; `session.online` and `session.leave` do the same for agents. The panel also says when the work was last saved (automatically), with Sync Now (`live.publish`, then `live.fetch`) in its ⋯ menu for when one wants it at once (issue #116).
 
 **Review** (works alone, live, or through git):
 - **Comments.**
