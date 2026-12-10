@@ -51,6 +51,7 @@ mod history;
 mod image_drop;
 mod import;
 mod insert;
+mod join;
 mod keyboard_paths;
 mod languages;
 mod line_comments;

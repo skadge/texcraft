@@ -1,9 +1,10 @@
 //! The start page, shown when TeXCraft starts without a project and from the app mark in the top bar:
 //! creating or opening a project, and the recent projects as cards with the first page of their
 //! last PDF, or as a list with a search (issues #62, #63). On a wide screen, two columns: the
-//! projects on the left, starting a new one on the right. Thumbnails are made here after a
-//! successful build and stored by the shell (the desktop app keeps them in its data folder), which
-//! hands them back when the start page first shows the project.
+//! projects on the left, and on the right joining a project one was sent a link to (issue #116;
+//! heading the projects instead in a short window) and starting a new one. Thumbnails are made here after a successful build and stored by the
+//! shell (the desktop app keeps them in its data folder), which hands them back when the start
+//! page first shows the project.
 
 use std::collections::{HashMap, HashSet};
 
@@ -327,6 +328,8 @@ fn keys(app: &mut App, ui: &egui::Ui) {
     if slash {
         app.start_page.focus_search = true;
     }
+    // A project's link pasted on the page, not into a field: joins it (issue #116).
+    crate::join::pasted(app, ui);
 }
 
 /// A screen wide enough for two columns: the header and the tip across, then the projects on the
@@ -358,9 +361,27 @@ fn wide(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 .accessibility_role(egui::accesskit::Role::Region)
                 .accessibility_label(name)
         };
+        // Joining a project is above starting one when the column holds both and the first
+        // template whole; in a shorter window it heads the projects instead.
+        let join_beside = bottom - top >= JOIN_ABOVE_NEW;
         let title = projects_title(app);
-        ui.scope_builder(column(projects_rect, title), |ui| projects(app, ui, t, true));
-        ui.scope_builder(column(new_rect, tl!("Start a new project")), |ui| new_column(app, ui, t));
+        ui.scope_builder(column(projects_rect, title), |ui| {
+            if !join_beside {
+                ui.scope(|ui| {
+                    ui.set_max_width(ui.available_width().min(JOIN_WIDTH));
+                    crate::join::section(app, ui, t);
+                });
+                ui.add_space(t.unit * 8.0);
+            }
+            projects(app, ui, t, true);
+        });
+        ui.scope_builder(column(new_rect, tl!("Start a new project")), |ui| {
+            if join_beside {
+                crate::join::section(app, ui, t);
+                ui.add_space(t.unit * 8.0);
+            }
+            new_column(app, ui, t);
+        });
     });
 }
 
@@ -380,6 +401,12 @@ fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 ui.add_space(if phone { 24.0 } else { 48.0 });
                 header(app, ui, t);
                 ui.add_space(t.unit * 6.0);
+                // Joining a project one was sent, near the top: as common as starting one.
+                ui.scope(|ui| {
+                    ui.set_max_width(ui.available_width().min(JOIN_WIDTH));
+                    crate::join::section(app, ui, t);
+                });
+                ui.add_space(t.unit * 8.0);
                 if app.prefs.show_tips {
                     crate::tips::show(app, ui, t);
                     ui.add_space(t.unit * 6.0);
@@ -396,6 +423,14 @@ fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
     });
 }
+
+/// Join a project is at most this wide when it heads a column of its own: a field, not a banner.
+const JOIN_WIDTH: f32 = 560.0;
+
+/// The height from which the wide page's right column holds Join a project above Start a new
+/// project and still shows the first template whole (the join card, about 240 points, over the
+/// buttons, the blank and example projects and a template card).
+const JOIN_ABOVE_NEW: f32 = 780.0;
 
 /// In the browser, one quiet line at the page's end: the desktop app, and what it adds.
 fn desktop_app(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
@@ -1044,9 +1079,9 @@ fn first_visit(app: &mut App, ui: &mut egui::Ui, t: &Tokens, in_browser: bool) {
         ui.horizontal(|ui| ui.label(RichText::new(none).font(t.strong())));
         ui.add_space(t.unit);
         let what = if in_browser {
-            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, or drop a zip file of a project here.")
+            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, or drop a zip file of a project here. Someone shared a project with you? Paste their link in Join a project.")
         } else {
-            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, Import… for a project you have elsewhere, or drop a folder or zip file here.")
+            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, Import… for a project you have elsewhere, or drop a folder or zip file here. Someone shared a project with you? Paste their link in Join a project.")
         };
         ui.horizontal_wrapped(|ui| ui.label(RichText::new(what).color(t.text_muted)));
         ui.add_space(t.unit * 3.0);
