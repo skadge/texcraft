@@ -1,6 +1,6 @@
 # TeXCraft roadmap
 
-**Last updated:** 2026-12-08 · **Current release:** 0.35.1
+**Last updated:** 2026-12-10 · **Current release:** 0.35.2
 
 TeXCraft is a LaTeX editor for the desktop and the browser: a project of files, a source editor and
 the PDF side by side, rebuilt as you type by [retex](https://gitlab.com/severin-lemaignan/retex).
@@ -47,6 +47,7 @@ Each feature has a code (P3, W5…) to refer to it by: in issues, commits and di
 | E13 | ✅ 0.16.0 | A toolbar that fits the split | Small groups that give way to More formatting one at a time (at the default split, Heading, Bold, Italic, Formula, References and Link show); formulas and symbols in one Formula drop-down, cross-references and citations in one References drop-down; the Suggest and Source/Formatted switches icon-only, still named, when their labels do not fit; Citation and Cross-Reference in the source open the formatted view's pickers (bibliography entries, labels with their caption) and insert at the caret, tied with `~` (UX review, findings 13 and b). |
 | E14 | ✅ 0.16.0 | The whole document's outline | The Outline through `\input` and `\include` from the main document: one tree, each file's headings in its place and numbered as in the PDF, the shown file's in the text's colour with heading icons and the others muted with a file icon, a click or Enter opening an entry's file at its line, missing and self-including files said in words; `file.document_outline` for agents (UX review, finding 14). ✅ 0.17.0: an entry chosen scrolls the PDF to its heading too (#30), and sections fold from their triangle, Left and Right, or Collapse All and Expand All, kept per document for the session (#31). |
 | E15 | ✅ 0.34.0 | Snippets | The user's own pieces of LaTeX with marks for the selection, the caret, numbered fields and the clipboard: Insert › My Snippets, a shortcut each, abbreviations in the completion list, Tab through the fields, Manage Snippets… and New Snippet from Selection… (#83, #85; docs/design/snippets.md). Still to do: import and export, the command palette's entries. |
+| E16 | ✅ 0.35.2 | The tools of Overleaf's editor | docs/ui-parity.md. Its toolbar (Undo and Redo, the heading styles from Body Text to Subparagraph, Symbols, Add Comment, a table's size from a grid), its menus (Format and View, Comment under Insert, Word Count under File), its shortcuts, breadcrumbs and the formula at the caret typeset above it; Settings › Editor › Show advanced tools keeps the menus to these, and adds the rest. |
 
 ## Formatted view
 

@@ -5,6 +5,46 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.35.2 (2026-12-10)
+
+The editor's tools match Overleaf's (docs/ui-parity.md), with tab management, search folders and build fixes.
+
+### The editor's tools, as in Overleaf
+
+- **New menus.** A Format menu has the text styles, lists, indentation and paragraph styles (#139). A View menu has the layouts, focus mode, the side panel, comments, the build log, text sizes, presentation, PDF pages and zoom, and the theme; switches show a check while on (#144). Comment moved to Insert (#140).
+- **File › Word Count…** (#141) counts the document's words through the files it includes: in the text, in headings, and in captions and footnotes, with its headings, floats and formulas. With text selected, the selection's counts come first.
+- **The toolbar:**
+  - Undo and Redo, greyed out when there is nothing to undo or redo (#121).
+  - Headings from Body Text to Subparagraph (#129).
+  - A Symbols button (#136).
+  - Add Comment (#137).
+  - The Table button opens a grid to choose the table's rows and columns (#138).
+- **Breadcrumbs** above the source show the headings the caret is under; click one to go to a heading beside it (#142).
+- **Formula preview:** with the caret in a formula in the source, it shows typeset above the caret (#143). The browser version does not typeset formulas yet.
+- **Overleaf's shortcuts** (#134). Focus mode is now Ctrl+Shift+M, and Inline Formula is Ctrl+Alt+E (Ctrl+Shift+Enter still works). Ctrl+Shift+K deletes the line. Ctrl+U and Ctrl+Shift+U change the case of the selection. Ctrl+D stays the key for another caret.
+- **Settings › Editor › Show advanced tools** keeps the menus to an editor's usual tools, and adds the rest when on: Title and Sentence Case, Part heading, Small Caps, Slanted, Superscript and Subscript (#124, #126). Every command stays in All Commands, with its shortcut.
+
+### Tabs
+
+- **Close Other Tabs, Close Tabs to the Right, Close All Tabs, Reopen Closed Tab** (Ctrl+Shift+T) from a tab's right-click menu and the File menu (#120). A middle click closes a tab, and the mouse wheel over the tabs shows the one before or after (#130, #132).
+
+### Building
+
+- **Search folders** (#111): a project's own packages and classes in one of its folders, such as `style/`, are found once the folder is added in Settings › Building › Search folders. The setting is kept in the project's `latexmkrc`, as latexmk and Overleaf read it.
+- **Documents that choose pdfLaTeX build again** (#112). retex 2.10.4.
+- **A stale `.aux` no longer leaves a project stuck** with a hundred errors (#115).
+
+### And also
+
+- **Import from Overleaf** starts with Overleaf's token, explained step by step (#105).
+- **A `.bib` file's tools** are in its toolbar, in both its views (#113).
+- **The slide overview** opens from the source view too, and goes back there (#114).
+
+### Known limits
+
+- Word Count does not count a word written with an accent command (`caf\'e`); a word typed with its accent is counted. A word split by markup (`\textbf{im}portant`) counts as two.
+- Insert › Table makes a 2 × 2 table; the toolbar's grid chooses the size.
+
 ## 0.35.1 (2026-12-08)
 
 The Tabular view of `.bib` files reworked from the first feedback (GitHub #100, #101, #102–#104).

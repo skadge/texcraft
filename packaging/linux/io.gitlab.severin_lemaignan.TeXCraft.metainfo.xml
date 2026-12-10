@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.35.2" date="2026-12-10" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.35.2</url>
+      <description>
+        <p>The editor's tools as in Overleaf: Format and View menus, Word Count, Undo and Redo, Symbols, Add Comment and a table size grid in the toolbar, breadcrumbs, a preview of the formula at the caret, Overleaf's shortcuts; tabs closed and reopened by group; search folders for a project's own packages.</p>
+      </description>
+    </release>
     <release version="0.35.1" date="2026-12-08" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.35.1</url>
       <description>
