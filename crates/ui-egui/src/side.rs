@@ -533,7 +533,7 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
 
 /// The context menu of row `r`, which opens from the keyboard too (Shift+F10, the Menu key), at
 /// the row.
-fn context_menu(ui: &mut egui::Ui, r: &egui::Response, items: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn context_menu(ui: &mut egui::Ui, r: &egui::Response, items: impl FnOnce(&mut egui::Ui)) {
     let by_key = r.id.with("menu-by-key");
     let mut menu = egui::Popup::context_menu(r);
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(r));
