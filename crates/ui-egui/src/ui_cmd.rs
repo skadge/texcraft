@@ -114,11 +114,13 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.heading_1", "Heading 1", "Insert", Some("Cmd+Alt+1")),
     ui("edit.heading_2", "Heading 2", "Insert", Some("Cmd+Alt+2")),
     ui("edit.heading_3", "Heading 3", "Insert", Some("Cmd+Alt+3")),
+    ui("edit.part", "Part", "Insert", None),
     ui("edit.chapter", "Chapter", "Insert", None),
     ui("edit.section", "Section", "Insert", None),
     ui("edit.subsection", "Subsection", "Insert", None),
     ui("edit.subsubsection", "Subsubsection", "Insert", None),
     ui("edit.paragraph", "Paragraph Heading", "Insert", None),
+    ui("edit.subparagraph", "Subparagraph Heading", "Insert", None),
     ui("edit.bold", "Bold", "Insert", Some("Cmd+B")),
     ui("edit.italic", "Italic", "Insert", Some("Cmd+I")),
     ui("edit.code", "Code", "Insert", Some("Cmd+Alt+C")),
@@ -417,11 +419,13 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                     C("edit.heading_2"),
                     C("edit.heading_3"),
                     S,
+                    C("edit.part"),
                     C("edit.chapter"),
                     C("edit.section"),
                     C("edit.subsection"),
                     C("edit.subsubsection"),
                     C("edit.paragraph"),
+                    C("edit.subparagraph"),
                 ],
             ),
             Sub(tn!("Text Style"), &[C("edit.bold"), C("edit.italic"), C("edit.code")]),
@@ -575,7 +579,7 @@ pub const AI_COMMANDS: &[&str] =
 
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
-pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.title", "edit.case.sentence"];
+pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.title", "edit.case.sentence", "edit.part"];
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {

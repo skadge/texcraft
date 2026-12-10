@@ -494,11 +494,13 @@ const fn wrap(before: &'static str, after: &'static str, placeholder: &'static s
 /// The source edit of each `edit.*` command (Insert and Format menus, toolbar, shortcuts).
 fn wrap_for(id: &str) -> Option<Wrap> {
     Some(match id {
+        "edit.part" => wrap("\\part{", "}", "Title"),
         "edit.chapter" => wrap("\\chapter{", "}", "Title"),
         "edit.section" => wrap("\\section{", "}", "Title"),
         "edit.subsection" => wrap("\\subsection{", "}", "Title"),
         "edit.subsubsection" => wrap("\\subsubsection{", "}", "Title"),
         "edit.paragraph" => wrap("\\paragraph{", "}", "Title"),
+        "edit.subparagraph" => wrap("\\subparagraph{", "}", "Title"),
         "edit.bold" => wrap("\\textbf{", "}", "text"),
         "edit.italic" => wrap("\\textit{", "}", "text"),
         "edit.code" => wrap("\\texttt{", "}", "code"),
@@ -881,10 +883,12 @@ const GROUPS: [Group; 6] = [
         divider: true,
         buttons: 3,
         entries: &[
+            (tn!("Body Text"), "edit.body"),
             (tn!("Section"), "edit.section"),
             (tn!("Subsection"), "edit.subsection"),
             (tn!("Subsubsection"), "edit.subsubsection"),
             (tn!("Paragraph Heading"), "edit.paragraph"),
+            (tn!("Subparagraph Heading"), "edit.subparagraph"),
             (tn!("Bold"), "edit.bold"),
             (tn!("Italic"), "edit.italic"),
         ],
@@ -966,13 +970,17 @@ fn group(ui: &mut egui::Ui, t: &Tokens, index: usize, chosen: &mut Option<&'stat
             crate::widgets::keyboard_menu(ui, &heading);
             egui::Popup::menu(&heading).show(|ui| {
                 ui.set_min_width(180.0);
+                // Overleaf's levels, from body text down (docs/ui-parity.md).
                 for (label, id, size) in [
+                    (cmd("edit.body", tn!("Body Text")), "edit.body", 13.0),
                     (cmd("edit.section", tn!("Section")), "edit.section", 16.0),
                     (cmd("edit.subsection", tn!("Subsection")), "edit.subsection", 14.5),
                     (cmd("edit.subsubsection", tn!("Subsubsection")), "edit.subsubsection", 13.5),
                     (cmd("edit.paragraph", tn!("Paragraph Heading")), "edit.paragraph", 13.0),
+                    (cmd("edit.subparagraph", tn!("Subparagraph Heading")), "edit.subparagraph", 12.5),
                 ] {
-                    if menu_entry(ui, egui::RichText::new(label).font(egui::FontId::new(size, crate::fonts::semibold()))) {
+                    let face = if id == "edit.body" { egui::FontFamily::Proportional } else { crate::fonts::semibold() };
+                    if menu_entry(ui, egui::RichText::new(label).font(egui::FontId::new(size, face))) {
                         *chosen = Some(id);
                     }
                 }

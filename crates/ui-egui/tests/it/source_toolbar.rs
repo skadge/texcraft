@@ -179,3 +179,24 @@ fn undo_and_redo_are_greyed_out_with_nothing_to_take_back_or_make_again() {
         assert_eq!(text(&mut h), "Hi. Hello.\n", "Ctrl+Y did not redo the typing");
     }
 }
+
+/// The heading list has Overleaf's levels, body text to subparagraph (#129): a subparagraph heading
+/// is one choice away, and Body Text takes the caret's heading back to text.
+#[test]
+fn the_heading_list_goes_from_body_text_to_subparagraph() {
+    let mut h = harness("", &[], egui::vec2(1400.0, 900.0));
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    let choose = |h: &mut Harness<'_, App>, entry: &str| {
+        h.get_by_role_and_label(Role::Button, "Heading").click();
+        h.run();
+        h.run();
+        h.get_by_label(entry).click();
+        h.run();
+        text(h)
+    };
+    let made = choose(&mut h, "Subparagraph Heading");
+    assert!(made.starts_with("\\subparagraph{"), "{made:?}");
+    let back = choose(&mut h, "Body Text");
+    assert!(!back.contains('\\') && !back.trim().is_empty(), "{back:?}");
+}
