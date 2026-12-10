@@ -676,6 +676,16 @@ impl Engine {
         Ok(())
     }
 
+    /// Deletes the build files (a `{type: "clean"}` message): everything under the project's
+    /// folder, which the next build writes again from its job, so that it starts from scratch: no
+    /// `.aux` or other file of an earlier build, and no preamble snapshot. What retex installed
+    /// and made (`/cache`) stays.
+    fn clean(&mut self) {
+        self.fs.remove(PROJECT);
+        self.written.clear();
+        self.snapshot = None;
+    }
+
     /// The warm-up (a `{type: "prepare", packages, formats}` message: its first step when the
     /// editor starts the worker, its second when the editor is idle): for each of `formats`
     /// (retex's names; lualatex's without them) the engine's cache lacks, retex's module run once on a short
@@ -985,6 +995,11 @@ pub fn worker_main() {
                     }
                     *engine.borrow_mut() = Some(e);
                     post("prepared", WARM_UP, &[], &[]);
+                    continue;
+                }
+                if get(&msg, "type").as_string().as_deref() == Some("clean") {
+                    e.clean();
+                    *engine.borrow_mut() = Some(e);
                     continue;
                 }
                 let result = e.build(&msg).await;

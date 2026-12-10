@@ -6,7 +6,8 @@
 //! [`WebWorker::warm_up`]), `{type: "build", id, main, dir, names, contents, args, project}` (the
 //! main document's name and folder, the project's files as their paths in the project and their
 //! bytes, retex's extra arguments, which project it is: [`Job::project`], where missing packages
-//! come from: [`Job::packages`]). From it: `{type: "line", id, text}` (a progress record), `{type: "draft", id,
+//! come from: [`Job::packages`]), `{type: "clean"}` (the build files deleted: [`WebWorker::clean`]).
+//! From it: `{type: "line", id, text}` (a progress record), `{type: "draft", id,
 //! pass, pdf}`, `{type: "done", id, code, output, pdf?, synctex?, seconds}` or `{type: "done",
 //! id, error}`; `{type: "preparing", stage}` as the warm-up goes ([`Stage::code`]) and
 //! `{type: "prepared"}` once it ended, however it did.
@@ -276,6 +277,26 @@ impl WebWorker {
     pub fn cancel(&mut self) -> bool {
         self.waiting = None;
         false
+    }
+
+    /// Deletes the build files the worker keeps for the project (the `.aux` files and the rest
+    /// of `.retex/`, the preamble's snapshot), so that the next build starts from scratch. The
+    /// worker takes messages in order: the next build comes after it. Refused while a build runs
+    /// or waits, as on the desktop.
+    pub fn clean(&mut self) -> Result<(), String> {
+        if self.running.is_some() || self.waiting.is_some() {
+            return Err("A build is running: stop it or wait for it first.".to_owned());
+        }
+        if let Some(error) = self.error.as_ref().or(self.crashed.as_ref()) {
+            return Err(error.clone());
+        }
+        let msg = Object::new();
+        let _ = Reflect::set(&msg, &"type".into(), &"clean".into());
+        self.send(msg.into());
+        match &self.error {
+            Some(error) => Err(error.clone()),
+            None => Ok(()),
+        }
     }
 
     fn start(&mut self, job: Job) {
