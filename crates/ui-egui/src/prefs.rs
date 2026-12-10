@@ -88,6 +88,8 @@ pub struct Prefs {
     /// so the menus stay those of an editor for everyone. Hidden tools keep their shortcuts and
     /// stay in All Commands.
     pub advanced: bool,
+    /// The source shows the headings at the caret above the text (#142).
+    pub breadcrumbs: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -215,6 +217,7 @@ impl Default for Prefs {
             snippets: None,
             vim: false,
             advanced: false,
+            breadcrumbs: true,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,

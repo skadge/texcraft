@@ -288,6 +288,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                 widgets::hairline(ui, &t);
             }
             crate::find_bar::show(app, ui);
+            // The headings at the caret, over a LaTeX file's source (#142).
+            if let Some(path) = current.as_ref().filter(|p| !formatted && app.prefs.breadcrumbs && p.as_str().ends_with(".tex")) {
+                crate::breadcrumbs::show(app, ui, path);
+            }
         }
         // The toolbar's switch counts this frame: the view switched to draws it, and takes what
         // the switch asked of it (where to show).

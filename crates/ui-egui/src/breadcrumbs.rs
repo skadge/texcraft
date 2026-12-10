@@ -1,0 +1,62 @@
+//! Breadcrumbs (#142): above the source, the file and the headings the caret is under, as in
+//! Overleaf. A heading's crumb lists the headings beside it, to go to one. Settings › Editor, or
+//! View › Show Breadcrumbs, turns them off.
+
+use egui::{Align, Layout, RichText, vec2};
+use texcraft_engine::project::ProjectPath;
+use texcraft_latex::Heading;
+
+use crate::App;
+use crate::widgets;
+
+/// The file's headings, kept while its text is the same.
+fn headings(ui: &egui::Ui, app: &App) -> std::sync::Arc<Vec<Heading>> {
+    let doc = &app.editor.source.doc;
+    let version = doc.buffer.version();
+    let key = egui::Id::unique("breadcrumb-headings");
+    if let Some((v, h)) = ui.data(|d| d.get_temp::<(u64, std::sync::Arc<Vec<Heading>>)>(key))
+        && v == version
+    {
+        return h;
+    }
+    let h = std::sync::Arc::new(texcraft_latex::outline(&doc.buffer.text()));
+    ui.data_mut(|d| d.insert_temp(key, (version, h.clone())));
+    h
+}
+
+/// The bar, for `path` shown in the source.
+pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
+    let t = app.tokens;
+    let headings = headings(ui, app);
+    let caret = app.view.cursor.map_or(0, |(line, _)| line.saturating_sub(1));
+    let trail = texcraft_latex::heading_path(&headings, caret);
+    let mut goto = None;
+    let height = t.small().size + 2.0 * t.unit;
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::left_to_right(Align::Center), |ui| {
+        ui.painter().rect_filled(ui.max_rect(), 0.0, t.surface);
+        ui.spacing_mut().item_spacing.x = t.unit;
+        ui.add_space(t.unit * 2.0);
+        ui.label(RichText::new(path.file_name()).font(t.small()).color(t.text_muted));
+        for &i in &trail {
+            let Some(h) = headings.get(i) else { continue };
+            ui.label(RichText::new("›").font(t.small()).color(t.text_muted));
+            let crumb = ui.add(egui::Button::new(RichText::new(&h.title).font(t.small()).color(t.text)).frame_when_inactive(false));
+            let crumb = crumb.on_hover_text(tl!("The headings beside this one"));
+            widgets::keyboard_menu(ui, &crumb);
+            egui::Popup::menu(&crumb).show(|ui| {
+                ui.set_min_width(200.0);
+                for k in texcraft_latex::heading_siblings(&headings, i) {
+                    let Some(s) = headings.get(k) else { continue };
+                    if ui.add(egui::Button::selectable(k == i, s.title.as_str()).frame_when_inactive(false)).clicked() {
+                        goto = Some(s.line + 1);
+                        ui.close();
+                    }
+                }
+            });
+        }
+    });
+    widgets::hairline(ui, &t);
+    if let Some(line) = goto {
+        app.view.goto = Some((path.clone(), line));
+    }
+}

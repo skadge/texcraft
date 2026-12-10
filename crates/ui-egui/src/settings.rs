@@ -580,6 +580,19 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     advanced_tools(app, ui, t);
+    setting(
+        ui,
+        t,
+        tl!("Show breadcrumbs"),
+        tl!("Above the source, the file and the headings the caret is under; each lists the headings beside it."),
+        |ui| {
+            let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.breadcrumbs));
+            if r.changed() {
+                app.prefs_changed = true;
+            }
+            Some(r)
+        },
+    );
     group(ui, t, tl!("Typing"));
     setting(
         ui,
