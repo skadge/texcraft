@@ -19,6 +19,7 @@ pub mod bib;
 pub mod bib_edit;
 pub mod bib_keys;
 mod bib_lex;
+pub mod case;
 pub mod document;
 pub mod edit;
 pub mod figure;
