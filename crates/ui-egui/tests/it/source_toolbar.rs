@@ -216,3 +216,28 @@ fn the_symbols_button_opens_the_palette_in_both_views() {
         assert!(h.query_by_label("Search symbols").is_some(), "the Symbols button did not open the palette (formatted: {formatted})");
     }
 }
+
+/// Add Comment is on the toolbar, as in Overleaf (#137): on the selection, in either view.
+#[test]
+fn the_comment_button_comments_the_selection_in_both_views() {
+    for formatted in [false, true] {
+        let mut h = harness("Hello world.\n", &[], egui::vec2(2400.0, 900.0));
+        if formatted {
+            h.get_by_label("Formatted").click();
+            h.run();
+            h.get_by_label("main.tex formatted").focus();
+        } else {
+            h.get_by_label("main.tex source").focus();
+        }
+        h.run();
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run();
+        h.get_by_role_and_label(Role::Button, "Add Comment").click();
+        h.run();
+        h.run();
+        // The composer: its field, or first the name to sign comments with.
+        let composer = h.query_by_role_and_label(Role::MultilineTextInput, "Comment").is_some()
+            || h.query_all_by_label("Your name on comments").next().is_some();
+        assert!(composer, "no comment composer opened (formatted: {formatted})");
+    }
+}
