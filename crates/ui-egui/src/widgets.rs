@@ -157,6 +157,127 @@ pub fn framed_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, na
     if name == text { r } else { r.on_hover_text(name) }
 }
 
+/// The button of a section's one main action: filled with the accent, an icon before its text
+/// when given, `height` high; `name` is its accessible name and tooltip when it says more than the
+/// text. Disabled, it is drawn faded, its text still in words.
+pub fn accent_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, (text, name): (&str, &str), enabled: bool, height: f32) -> Response {
+    let font = t.strong();
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, t.on_accent);
+    let icon_room = if icon.is_some() { t.icon_size + 1.5 * t.unit } else { 0.0 };
+    let size = vec2(galley.size().x + icon_room + 6.0 * t.unit, height);
+    let (rect, r) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
+    if ui.is_rect_visible(rect) {
+        let fill = if !enabled {
+            t.accent.gamma_multiply(0.45)
+        } else if r.is_pointer_button_down_on() {
+            blend(t.accent, Color32::from_black_alpha(40))
+        } else if r.hovered() {
+            blend(t.accent, Color32::from_black_alpha(20))
+        } else {
+            t.accent
+        };
+        ui.painter().rect_filled(rect, t.corner(), fill);
+        let mut x = rect.left() + 3.0 * t.unit;
+        if let Some(icon) = icon {
+            let at = Rect::from_min_size(egui::pos2(x, rect.top()), vec2(t.icon_size, rect.height()));
+            icons::paint(ui, at, icon, t.icon_size - 2.0, t.on_accent);
+            x += icon_room;
+        }
+        ui.painter().galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, t.on_accent);
+        focus_ring(ui, t, &r, rect, t.corner());
+    }
+    if name == text { r } else { r.on_hover_text(name) }
+}
+
+/// A button that reads as a link: `text` in the accent colour (an icon before it when given), no
+/// frame until hovered. For a light action beside a heading ("+ Invite", "Open Settings").
+pub fn link_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, name: &str) -> Response {
+    let font = egui::FontId::new(t.font_size, crate::fonts::semibold());
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, t.accent);
+    let icon_room = if icon.is_some() { t.icon_size - 2.0 + t.unit } else { 0.0 };
+    let size = vec2(galley.size().x + icon_room + 2.0 * t.unit, (galley.size().y + 2.0 * t.unit).max(6.0 * t.unit));
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    if ui.is_rect_visible(rect) {
+        let fill = state_fill(t, &r, t.frame);
+        if fill != t.frame {
+            ui.painter().rect_filled(rect, t.corner(), fill);
+        }
+        let mut x = rect.left() + t.unit;
+        if let Some(icon) = icon {
+            let at = Rect::from_min_size(egui::pos2(x, rect.top()), vec2(t.icon_size - 2.0, rect.height()));
+            icons::paint(ui, at, icon, t.icon_size - 2.0, t.accent);
+            x += icon_room;
+        }
+        ui.painter().galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, t.accent);
+        focus_ring(ui, t, &r, rect, t.corner());
+    }
+    if name == text { r } else { r.on_hover_text(name) }
+}
+
+/// An entry of a menu, as wide as the menu: an icon, its label, and a muted detail at its end
+/// ("saved 14:32"). Chosen, it closes the menu. Returns whether it was chosen.
+pub fn menu_row(ui: &mut Ui, t: &Tokens, icon: Option<&str>, label: &str, detail: Option<&str>, enabled: bool) -> bool {
+    menu_entry(ui, t, icon, label, detail, enabled, None)
+}
+
+/// An entry of a menu that is one of a choice ("Can edit", "Can view"): a check mark on the one
+/// in force, said as checked. Returns whether it was chosen.
+pub fn menu_choice(ui: &mut Ui, t: &Tokens, label: &str, checked: bool) -> bool {
+    menu_entry(ui, t, checked.then_some("check"), label, None, true, Some(checked))
+}
+
+fn menu_entry(ui: &mut Ui, t: &Tokens, icon: Option<&str>, label: &str, detail: Option<&str>, enabled: bool, checked: Option<bool>) -> bool {
+    let width = ui.available_width().max(48.0 * t.unit);
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 8.0 * t.unit), if enabled { Sense::click() } else { Sense::hover() });
+    let name = match detail {
+        Some(d) => format!("{label}, {d}"),
+        None => label.to_owned(),
+    };
+    match checked {
+        Some(on) => r.widget_info(|| WidgetInfo::selected(Role::MenuItemRadio, enabled, on, &name)),
+        None => r.widget_info(|| WidgetInfo::labeled(Role::MenuItem, enabled, &name)),
+    }
+    if ui.is_rect_visible(rect) {
+        let base = ui.visuals().window_fill;
+        let fill = if r.has_focus() {
+            blend(base, t.accent_soft)
+        } else if enabled {
+            state_fill(t, &r, base)
+        } else {
+            base
+        };
+        if fill != base {
+            ui.painter().rect_filled(rect, t.corner(), fill);
+        }
+        let color = if enabled { t.text } else { t.text_muted.gamma_multiply(0.55) };
+        let x = rect.left() + 2.0 * t.unit;
+        if let Some(icon) = icon {
+            let at = Rect::from_min_size(egui::pos2(x, rect.top()), vec2(t.icon_size, rect.height()));
+            let tint = if checked == Some(true) {
+                t.accent
+            } else if enabled {
+                t.text_muted
+            } else {
+                color
+            };
+            icons::paint(ui, at, icon, t.icon_size - 1.0, tint);
+        }
+        // The labels of a menu start on one edge, with an icon or without.
+        let x = x + t.icon_size + 2.0 * t.unit;
+        ui.painter().text(egui::pos2(x, rect.center().y), Align2::LEFT_CENTER, label, t.body(), color);
+        if let Some(detail) = detail {
+            ui.painter().text(egui::pos2(rect.right() - 2.0 * t.unit, rect.center().y), Align2::RIGHT_CENTER, detail, t.small(), t.text_muted);
+        }
+    }
+    let chosen = enabled && r.clicked();
+    if chosen {
+        ui.close();
+    }
+    chosen
+}
+
 /// The width of a [`framed_button`] whose text is `text` wide, with an icon or not.
 pub fn framed_button_width(t: &Tokens, text: f32, icon: bool) -> f32 {
     let icon_room = if icon { t.icon_size + t.unit } else { 0.0 };
