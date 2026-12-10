@@ -83,6 +83,12 @@ for folder in edit beta; do
   if [ -n "$old" ] && [ -e "$to/version.txt" ] && [ ! -e "$to/retex-$old.wasm" ]; then
     for f in "engine-worker-${old}_loader.js" "engine-worker-${old}.js" "engine-worker-${old}_bg.wasm" "retex-${old}.wasm"; do
       curl -fsS -o "$to/$f" "$from/$f" || { echo "could not keep $folder/$f"; rm -f "$to/$f"; }
+      # Their compressed copies (the web job's), when that deploy had them.
+      for z in br gz; do
+        if [ -e "$to/$f" ]; then
+          curl -fsS -o "$to/$f.$z" "$from/$f.$z" || rm -f "$to/$f.$z"
+        fi
+      done
     done
   fi
 done

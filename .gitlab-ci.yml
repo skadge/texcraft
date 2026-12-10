@@ -305,7 +305,7 @@ web:
     - *persist
     - apt-get update -qq
     # curl and tar fetch and unpack wasi-sdk.
-    - apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev git xz-utils tar
+    - apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev git xz-utils tar brotli
     - *fetch-fonts
     - rustup show active-toolchain || rustup toolchain install
     - rustup target add wasm32-unknown-unknown
@@ -327,6 +327,11 @@ web:
     # The templates, which the page fetches from its own site (TeX Live's mirrors send no CORS
     # headers): after Trunk, which replaces dist/web.
     - cargo xtask templates-site dist/web
+    # Compressed copies next to each file, which GitLab Pages sends to browsers that accept them:
+    # the editor's module goes from 27 MB to 8 MB with Brotli, 12 MB with gzip. Trunk's loading
+    # bar counts the uncompressed bytes against the size it wrote in the page, so it still shows
+    # the share downloaded. In the tarball too, which the other channel's deploy puts up as is.
+    - find dist/web -type f -size +1k ! -name '*.br' ! -name '*.gz' ! -name '*.png' ! -name '*.jpg' ! -name '*.jpeg' ! -name '*.webp' ! -name '*.woff2' ! -name '*.zip' ! -name '*.pdf' -exec brotli -k -q 11 {} + -exec gzip -k -n -9 {} +
     - du -sh dist/web
     - mkdir -p out
     - tar -C dist -czf "out/texcraft-web-$VERSION.tar.gz" web
