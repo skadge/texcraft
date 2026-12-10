@@ -60,6 +60,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.comment_lines", "Comment Out Lines", "Edit", None),
     ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
     ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
+    // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
+    ui("edit.case.upper", "UPPERCASE", "Edit", None),
+    ui("edit.case.lower", "lowercase", "Edit", None),
+    ui("edit.case.title", "Capitalize Each Word", "Edit", None),
+    ui("edit.case.sentence", "Sentence case", "Edit", None),
     ui("edit.comment", "Comment", "Edit", Some("Cmd+Alt+M")),
     ui("edit.next_comment", "Next Comment", "Edit", Some("F8")),
     ui("edit.previous_comment", "Previous Comment", "Edit", Some("Shift+F8")),
@@ -381,6 +386,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
             Sub(tn!("Line Comments"), &[C("edit.comment_lines"), C("edit.uncomment_lines"), C("edit.toggle_line_comment")]),
+            Sub(tn!("Change Case"), &[C("edit.case.upper"), C("edit.case.lower"), C("edit.case.title"), C("edit.case.sentence")]),
             Rewrite,
             C("edit.ai_edit"),
             S,
@@ -537,6 +543,15 @@ pub fn run(app: &mut App, id: &str) {
 /// while AI is offered ([`crate::ai::offered`]); the user can turn them all off (issue #43).
 pub const AI_COMMANDS: &[&str] =
     &["edit.ai_grammar", "edit.ai_review", "edit.rewrite", "edit.instruct", "edit.ai_edit", "edit.ai_make", "edit.ai_reference", "view.side.ask"];
+
+/// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
+/// stay approachable. A shortcut, All Commands and the automation interface reach them always.
+pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.upper", "edit.case.lower", "edit.case.title", "edit.case.sentence"];
+
+/// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
+pub fn is_advanced(id: &str) -> bool {
+    ADVANCED_COMMANDS.contains(&id)
+}
 
 /// Whether `id` is one of AI's commands (a view command of [`AI_COMMANDS`], or the engine's `ai.*`).
 pub fn is_ai(id: &str) -> bool {
@@ -891,6 +906,7 @@ pub fn in_menus(app: &App, id: &str) -> bool {
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" | "forge.save_to_gitlab" | "git.add_remote" => app.session.forge().is_none(),
         id if AI_COMMANDS.contains(&id) => crate::ai::offered(app),
+        id if is_advanced(id) => app.prefs.advanced,
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" | "view.slide_overview" => {
             crate::formatted::slides_shown(app)
         }
