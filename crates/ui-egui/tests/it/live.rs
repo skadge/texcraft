@@ -86,8 +86,8 @@ fn a_message_in_the_chat_reaches_the_other_window() {
     assert!(bob.query_by_label_contains("Shall I take the introduction?").is_some(), "Bob's own message is not in his chat");
 }
 
-/// A live project with nobody else online: the panel says its work is saved by itself, what was
-/// typed goes to the repository with Sync Now, and the panel then says when it last saved.
+/// A live project with nobody else online: what was typed goes to the repository with Sync Now
+/// (in the panel's ⋯ menu), which then says when it last saved.
 #[test]
 fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
     let backend = texcraft_collab::Memory::new();
@@ -115,8 +115,8 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     w.run_steps(2);
-    assert!(w.query_by_label_contains("Saved automatically").is_some(), "the panel does not say the work is saved by itself");
-    w.get_by_label("Sync Now").click();
+    more(&mut w);
+    w.get_by_label_contains("Sync Now").click();
     for _ in 0..500 {
         w.run_steps(1);
         if published() > before && w.state().session().live_repo_status().is_some_and(|s| s.published_at.is_some()) {
@@ -131,7 +131,14 @@ fn a_live_project_alone_saves_what_was_typed_to_its_repository() {
         w.state().session().live_repo_status(),
         w.state().session().live_repo_busy()
     );
-    assert!(w.query_by_label_contains("last at").is_some(), "the panel does not say when it saved");
+    more(&mut w);
+    assert!(w.query_by_label_contains("Sync Now, saved").is_some(), "the panel does not say when it saved");
+}
+
+/// Opens the Live panel's ⋯ menu.
+fn more(w: &mut Window) {
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "More").click();
+    w.run_steps(2);
 }
 
 /// Watching a live project (read access only): the editor says it is read-only, and what is
@@ -174,18 +181,18 @@ fn sharing_a_project_on_no_forge_offers_the_forges_and_says_everyone_needs_an_ac
     ui_cmd::run_with(w.state_mut(), "app.name", &json!({"name": "Ada"}));
     ui_cmd::run(w.state_mut(), "project.share");
     w.run_steps(3);
-    assert!(w.query_by_label("Save to GitLab and Share the Project").is_some(), "GitLab is not offered");
-    w.get_by_label("Save to GitHub and Share the Project").click();
+    assert!(w.query_by_label("Share on GitLab").is_some(), "GitLab is not offered");
+    w.get_by_label("Share on GitHub").click();
     w.run_steps(3);
     let note = w.query_by_label_contains("needs an account on GitHub");
     assert!(note.is_some(), "the dialog does not say that everyone needs a GitHub account");
 }
 
 /// One name for reviews and live sessions (issue #108): typed in Settings › General, it is the
-/// comments' author at once (no second step) and the Live panel's, which asks for none; typed in
-/// the Live panel when there was none, it is Settings' and the comments'.
+/// comments' author at once (no second step) and the Live panel's, which asks for none. While
+/// there is none, the Live panel says so and Open Settings leads there (issue #116).
 #[test]
-fn one_name_typed_in_settings_or_the_live_panel_is_everywhere() {
+fn one_name_typed_in_settings_is_everywhere_and_the_live_panel_leads_there() {
     let project = || {
         let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
         s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
@@ -207,22 +214,29 @@ fn one_name_typed_in_settings_or_the_live_panel_is_everywhere() {
     w.run_steps(2);
     ui_cmd::run(w.state_mut(), "view.side.live");
     w.run_steps(3);
-    assert!(w.query_by_label_contains("Ada").is_some(), "the Live panel does not show the name set in Settings");
+    assert!(w.query_by_label_contains("Set it once, in Settings").is_none(), "the Live panel still asks for the name set in Settings");
+    assert!(
+        !w.get_by_role_and_label(egui::accesskit::Role::Button, "Share on GitLab").accesskit_node().is_disabled(),
+        "sharing still waits for a name"
+    );
     assert!(w.query_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").is_none(), "the Live panel asks for a name again");
 
     let mut w = window(project());
     ui_cmd::run(w.state_mut(), "view.side.live");
     w.run_steps(2);
+    assert!(w.query_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").is_none(), "the Live panel asks for a name itself");
+    assert!(w.query_by_label_contains("The others see your name").is_some(), "the Live panel does not say a name is needed");
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Open Settings").click();
+    w.run_steps(2);
     let field = w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name");
     field.focus();
     w.run();
     w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").type_text("Bob");
-    w.key_press(egui::Key::Enter);
     w.run_steps(2);
-    assert_eq!(w.state().session().author().map(|a| a.name.clone()).as_deref(), Some("Bob"), "the name typed in the Live panel is not the comments'");
-    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "general"}));
+    assert_eq!(w.state().session().author().map(|a| a.name.clone()).as_deref(), Some("Bob"), "the name typed in Settings is not the comments'");
+    w.key_press(egui::Key::Escape);
     w.run_steps(2);
-    assert_eq!(w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Your name").value().as_deref(), Some("Bob"), "Settings does not show it");
+    assert!(w.query_by_label_contains("The others see your name").is_none(), "the Live panel still asks for a name");
 }
 
 /// Ada's project, opened from a GitLab (the forge's test double) and shared live through its web
@@ -263,31 +277,37 @@ fn invite_field(w: &Window) -> egui_kittest::Node<'_> {
     w.get_by(|n| n.role() == egui::accesskit::Role::TextInput && n.label().is_some_and(|l| l.contains("user name")))
 }
 
-/// Inviting a name the forge does not know (issue #110): the panel says so in a few words, next
-/// to the field, and nobody is added.
+/// Opens the invite card (+ Invite): its field has the keyboard.
+fn open_invite(w: &mut Window) {
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Invite").click();
+    w.run_steps(2);
+}
+
+/// Inviting a name the forge does not know (issue #110): the panel says so in a few words, in
+/// the invite card by the field, which stays open, and nobody is added.
 #[test]
 fn inviting_a_name_the_forge_does_not_know_says_so_by_the_field() {
     let (s, fake) = shared_on_gitlab("no-user");
     let mut w = window(s);
     ui_cmd::run(w.state_mut(), "view.side.live");
     idle(&mut w);
-    invite_field(&w).focus();
-    w.run();
+    open_invite(&mut w);
+    assert!(invite_field(&w).is_focused(), "the invite field does not take the keyboard when the card opens");
     invite_field(&w).type_text("zed");
     w.run();
-    w.get_by_label_contains("Invite to the Project").scroll_to_me();
-    w.run();
-    w.get_by_label_contains("Invite to the Project").click();
+    w.get_by_label("Add to the Project").click();
     idle(&mut w);
     let said = w.query_by_label_contains("No user zed on GitLab");
     assert!(said.is_some(), "the panel does not say that GitLab has no user zed");
     assert!(w.query_by_label_contains("could not be read").is_none(), "said as a failed request");
+    let by_field = invite_field(&w).rect().bottom() < w.get_by_label_contains("No user zed on GitLab").rect().top();
+    assert!(by_field, "the error is not under the field, in the card");
     assert!(fake.members().is_empty(), "someone was added: {:?}", fake.members());
 }
 
 /// Sharing waits for a name (issue #107): File › Share the Project on a project already on a
 /// forge shares nothing without one; the panel's Share button is disabled, with why said beside
-/// it and on the button for screen readers; once a name is typed, it shares.
+/// it and on the button for screen readers; once a name is set, it shares.
 #[test]
 fn sharing_waits_for_a_name_and_says_why() {
     use egui::accesskit::Role;
@@ -308,17 +328,12 @@ fn sharing_waits_for_a_name_and_says_why() {
     assert!(why.contains("name"), "the button does not say why it is disabled: {why:?}");
     assert!(w.query_by_label(&why).is_some(), "why is not written beside the button");
 
-    w.get_by_role_and_label(Role::TextInput, "Your name").focus();
-    w.run();
-    w.get_by_role_and_label(Role::TextInput, "Your name").type_text("Ada");
+    ui_cmd::run_with(w.state_mut(), "app.name", &json!({"name": "Ada"}));
     w.run_steps(2);
-    assert!(
-        !w.get_by_role_and_label(Role::Button, "Share the Project").accesskit_node().is_disabled(),
-        "a name was typed and Share is still disabled"
-    );
+    assert!(!w.get_by_role_and_label(Role::Button, "Share the Project").accesskit_node().is_disabled(), "a name was set and Share is still disabled");
     w.get_by_role_and_label(Role::Button, "Share the Project").click();
     idle(&mut w);
-    assert!(w.state().session().live_project(), "not shared once a name was typed");
+    assert!(w.state().session().live_project(), "not shared once a name was set");
     assert_eq!(w.state().session().author().map(|a| a.name.clone()).as_deref(), Some("Ada"));
 }
 
@@ -349,8 +364,8 @@ fn a_live_project_goes_online_by_itself() {
     w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
 }
 
-/// The link is the panel's first thing (issue #109): Copy Link above the people and inviting,
-/// copying the link, and Send by Email, a message carrying it.
+/// The link is the panel's first thing (issue #109): Copy Link, in the status card, above the
+/// people and inviting, copying the link, and Email Link, a message carrying it.
 #[test]
 fn the_link_comes_first_and_goes_by_email() {
     use egui::accesskit::Role;
@@ -360,8 +375,8 @@ fn the_link_comes_first_and_goes_by_email() {
     ui_cmd::run(w.state_mut(), "view.side.live");
     idle(&mut w);
     let copy = w.get_by_role_and_label(Role::Button, "Copy Link").rect().top();
-    for other in ["People", "Invite to the Project", "Sync Now"] {
-        let below = w.get_by_label(other).rect().top();
+    for other in ["People", "Invite"] {
+        let below = w.get_by(|n| matches!(n.role(), Role::Heading | Role::Button) && n.label().as_deref() == Some(other)).rect().top();
         assert!(copy < below, "Copy Link is not above {other}");
     }
     w.get_by_role_and_label(Role::Button, "Copy Link").click();
@@ -377,14 +392,14 @@ fn the_link_comes_first_and_goes_by_email() {
         })
         .collect();
     assert!(copied.contains(&link), "Copy Link did not copy the link: {copied:?}");
-    w.get_by_label("Send the Link by Email").click();
+    w.get_by_role_and_label(Role::Button, "Email Link").click();
     w.step();
     let opened = w.output().platform_output.commands.iter().find_map(|c| match c {
         egui::OutputCommand::OpenUrl(u) => Some(u.url.clone()),
         _ => None,
     });
     let opened = opened.unwrap_or_default();
-    assert!(opened.starts_with("mailto:"), "Send by Email opened {opened:?}");
+    assert!(opened.starts_with("mailto:"), "Email Link opened {opened:?}");
     assert!(opened.contains(&texcraft_engine::forge::encode(&link)), "the email does not carry the link: {opened}");
 }
 
@@ -400,8 +415,7 @@ fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     let mut w = window_with(s, prefs, false);
     ui_cmd::run(w.state_mut(), "view.side.live");
     idle(&mut w);
-    invite_field(&w).focus();
-    w.run();
+    open_invite(&mut w);
     invite_field(&w).type_text("car");
     w.run_steps(2);
     assert!(w.query_by_label_contains("cara").is_none(), "someone from another forge is offered");
@@ -409,13 +423,131 @@ fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     w.run_steps(2);
     assert_eq!(invite_field(&w).value().as_deref(), Some("carol"), "choosing Carol did not give her user name");
 
+    // By the keyboard: Down to the first one offered, Enter chooses it.
     invite_field(&w).focus();
     w.run();
     w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    invite_field(&w).type_text("sha");
+    w.run_steps(2);
+    w.key_press(egui::Key::ArrowDown);
+    w.run();
+    w.key_press(egui::Key::Enter);
+    w.run_steps(2);
+    assert_eq!(invite_field(&w).value().as_deref(), Some("carol"), "Down and Enter did not choose Carol");
+    assert!(invite_field(&w).is_focused(), "choosing moved the keyboard away from the field");
+
+    w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     invite_field(&w).type_text("bob");
     w.run();
-    w.get_by_label_contains("Invite to the Project").click();
+    w.get_by_label("Add to the Project").click();
     idle(&mut w);
     let kept = w.state_mut().take_changed_prefs().map(|p| p.collaborators).unwrap_or_default();
     assert!(kept.iter().any(|c| c.login == "bob" && c.forge == "gitlab.example"), "Bob is not remembered: {kept:?}");
+}
+
+/// One list of people (issue #116): those who take part on the forge and those here now merged,
+/// each row saying where they are when here (with Follow), or what they may do and that they are
+/// not here.
+#[test]
+fn the_people_list_shows_who_is_here_and_who_may_take_part() {
+    use egui::accesskit::Role;
+    use texcraft_engine::forge::fake::Fake;
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let (mut ada, fake) = shared_on_gitlab("merged");
+    fake.add_user("carol");
+    ada.execute("live.invite", &json!({"user": "carol", "access": "view", "wait": 10})).unwrap();
+    let link = ada.execute("live.link", &json!({})).unwrap()["link"].as_str().unwrap_or_default().to_owned();
+    let mut bob = Session::with_backend(Box::new(Unavailable("tests".into())));
+    bob.set_author(Some(texcraft_engine::review::Author::new("Bob", "b2".repeat(32))));
+    let store = std::env::temp_dir().join(format!("texcraft-live-panel-merged-bob-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&store);
+    bob.set_live_store(store);
+    let served: Fake = fake.clone();
+    bob.set_forge_transport(move || served.transport());
+    bob.execute("live.open_link", &json!({"link": link, "token": "tok"})).unwrap();
+    assert!(bob.live_repo_wait(10.0) && bob.live_project(), "Bob's copy is not live");
+    let relays = json!({"relays": [relay.url()]});
+    ada.execute("session.online", &relays).unwrap();
+    bob.execute("session.online", &relays).unwrap();
+    let (mut a, mut b) = (window(ada), window(bob));
+    ui_cmd::run(a.state_mut(), "view.side.live");
+    b.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "main.tex"}}));
+    let bob_here = |a: &Window| a.query_by(|n| n.role() == Role::ListItem && n.label().is_some_and(|l| l.starts_with("Bob, main.tex"))).is_some();
+    for _ in 0..200 {
+        settle(&mut a, &mut b);
+        let here = shows(&a, "Online, 2 here");
+        if here
+            && bob_here(&a)
+            && a.query_by_label_contains("Follow Bob").is_some()
+            && a.query_by_label_contains("carol, Can view, not here").is_some()
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(shows(&a, "Online, 2 here"), "the status card does not say who is here");
+    assert!(bob_here(&a), "Bob's row does not say where he is");
+    assert!(a.query_by_label_contains("carol, Can view, not here").is_some(), "Carol's row does not say she may view and is not here");
+    let rows = a
+        .query_all_by_role(Role::ListItem)
+        .filter(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("Bob, ") || l.starts_with("carol, ")))
+        .count();
+    assert_eq!(rows, 2, "a person shows twice, or not at all");
+    a.get_by_role_and_label(Role::Button, "Follow Bob").click();
+    a.run_steps(2);
+    let on = a.query_by_role_and_label(Role::Button, "Following Bob").map(|n| n.accesskit_node().data().toggled());
+    assert_eq!(on, Some(Some(egui::accesskit::Toggled::True)), "Follow does not say it is on");
+    for w in [&mut a, &mut b] {
+        w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
+    }
+}
+
+/// Inviting from the card (issue #116): + Invite opens it, Add with Can view gives read access
+/// on the forge, and the card then offers the next step, the link; the new person's row says
+/// they were just invited. Their access then changes from their row's ⋯ menu.
+#[test]
+fn an_invitation_offers_the_link_next_and_access_changes_from_the_row() {
+    use egui::accesskit::Role;
+    let (s, fake) = shared_on_gitlab("invite-card");
+    fake.add_user("bob");
+    let mut w = window(s);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    assert!(invite_field_absent(&w), "the invite card is open before + Invite");
+    open_invite(&mut w);
+    invite_field(&w).type_text("bob");
+    w.get_by_role_and_label(Role::RadioButton, "Can view").click();
+    w.run();
+    w.get_by_label("Add to the Project").click();
+    idle(&mut w);
+    assert!(fake.members().get("bob").is_some_and(|level| *level < 30), "bob may not view only: {:?}", fake.members());
+    let said = w.query_all_by_label_contains("bob can now view the project. Send them the link to open it.").count();
+    assert!(said > 0, "the next step is not offered");
+    assert!(invite_field_absent(&w), "the card still asks for a name");
+    let copy = w.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().as_deref() == Some("Copy Link")).find(|n| n.is_focused());
+    assert!(copy.is_some(), "the keyboard is not on the invitation's Copy Link");
+    assert!(w.query_by_label_contains("bob, Invited just now").is_some(), "bob's row does not say he was just invited");
+
+    w.get_by_role_and_label(Role::Button, "Close").click();
+    w.run_steps(2);
+    w.get_by_label("More for bob").click();
+    w.run_steps(2);
+    w.get_by_role_and_label(Role::MenuItemRadio, "Can edit").click();
+    idle(&mut w);
+    assert!(fake.members().get("bob").is_some_and(|level| *level >= 30), "bob may still only view: {:?}", fake.members());
+    assert!(w.query_by_label_contains("bob can now edit the project.").is_some(), "the change is not said");
+
+    w.get_by_role_and_label(Role::Button, "Invite").click();
+    w.run_steps(2);
+    assert!(invite_field(&w).is_focused(), "+ Invite does not open the card again");
+}
+
+/// Whether a text is shown (a label's text is its node's value).
+fn shows(w: &Window, text: &str) -> bool {
+    w.query_all_by(|n| n.value().is_some_and(|v| v.contains(text)) || n.label().is_some_and(|l| l.contains(text))).next().is_some()
+}
+
+/// Whether the invite card's field is not shown.
+fn invite_field_absent(w: &Window) -> bool {
+    w.query_by(|n| n.role() == egui::accesskit::Role::TextInput && n.label().is_some_and(|l| l.contains("user name"))).is_none()
 }

@@ -196,7 +196,7 @@ fn in_the_browser_the_share_dialog_comes_back_from_gitlab_with_what_was_typed() 
     ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
     ui_cmd::run(h.state_mut(), "project.share");
     h.run();
-    h.get_by_label("Save to GitLab and Share the Project").click();
+    h.get_by_label("Share on GitLab").click();
     h.run();
     type_into(&mut h, "Name", "-draft");
     type_into(&mut h, "Description (optional)", "Our paper");
