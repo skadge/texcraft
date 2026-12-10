@@ -79,7 +79,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),
     ui("edit.case.title", "Capitalize Each Word", "Edit", None),
     ui("edit.case.sentence", "Sentence case", "Edit", None),
-    ui("edit.comment", "Comment", "Edit", Some("Cmd+Alt+M")),
+    ui("edit.comment", "Comment", "Insert", Some("Cmd+Alt+M")),
     ui("edit.next_comment", "Next Comment", "Edit", Some("F8")),
     ui("edit.previous_comment", "Previous Comment", "Edit", Some("Shift+F8")),
     ui("edit.suggest_mode", "Suggest Changes", "Edit", Some("Cmd+Shift+E")),
@@ -389,7 +389,6 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             Sub(
                 tn!("Review"),
                 &[
-                    C("edit.comment"),
                     C("edit.next_comment"),
                     C("edit.previous_comment"),
                     S,
@@ -431,6 +430,8 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.cite"),
             C("edit.link"),
             C("edit.footnote"),
+            // A review comment on the selection, in Insert as in Overleaf (#140).
+            C("edit.comment"),
             S,
             C("edit.ai_make"),
             C("edit.ai_reference"),

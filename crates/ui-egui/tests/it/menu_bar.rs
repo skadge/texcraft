@@ -97,7 +97,13 @@ fn each_menu_fits_on_a_phone_screen() {
     let mut h = Harness::builder().with_size(PHONE).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.run();
     // Each menu's last entry here.
-    for (menu, last) in [("File", "Save Project to GitLab or GitHub"), ("Edit", "Settings…"), ("Insert", "Footnote"), ("Help", "About TeXCraft")] {
+    for (menu, last) in [
+        ("File", "Save Project to GitLab or GitHub"),
+        ("Edit", "Settings…"),
+        ("Insert", "Comment"),
+        ("Format", "Paragraph Style"),
+        ("Help", "About TeXCraft"),
+    ] {
         if h.query_by_label(menu).is_none() {
             h.get_by_label("Menu").click();
             h.run();
