@@ -21,6 +21,7 @@ fn role(title: &str) -> MenuRole {
     match title {
         "File" => MenuRole::File,
         "Edit" => MenuRole::Edit,
+        "View" => MenuRole::View,
         "Help" => MenuRole::Help,
         _ => MenuRole::Other,
     }
@@ -47,7 +48,11 @@ impl App {
             match entry {
                 Entry::Command(id) if ui_cmd::in_menus(self, id) => {
                     let (label, enabled) = ui_cmd::menu_entry(self, id);
-                    children.push(Item::new(*id, label).enabled(enabled.is_ok()).into());
+                    let mut item = Item::new(*id, label).enabled(enabled.is_ok());
+                    if let Some(on) = ui_cmd::checked(self, id) {
+                        item = item.check(on);
+                    }
+                    children.push(item.into());
                 }
                 Entry::Submenu(title, inner) if ui_cmd::any_shown(self, inner) => {
                     children.push(Node::submenu(t(title), craft_menu::tidy(self.nodes(inner))));

@@ -454,7 +454,17 @@ fn entries(app: &mut App, ui: &mut egui::Ui, list: &[Entry], chosen: &mut Option
             Entry::Command(id) => {
                 let (label, enabled) = ui_cmd::menu_entry(app, id);
                 let enabled = if texcraft_engine::cmd::find(id).is_none() { crate::fields::menu_enabled(app, ui.ctx(), id) } else { enabled };
-                if item(ui, &t, icon_for(id), label, app.keys.shortcut_text(id), enabled) {
+                let r = match ui_cmd::checked(app, id) {
+                    // A switch: a check while on, its state for screen readers.
+                    Some(on) => {
+                        let r =
+                            item_response(ui, &t, if on { Some("check") } else { icon_for(id) }, label, app.keys.shortcut_text(id), enabled.clone());
+                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemCheckBox, enabled.is_ok(), on, label));
+                        r
+                    }
+                    None => item_response(ui, &t, icon_for(id), label, app.keys.shortcut_text(id), enabled),
+                };
+                if r.clicked() {
                     *chosen = Some(id);
                 }
             }

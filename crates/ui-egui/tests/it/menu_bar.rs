@@ -117,3 +117,34 @@ fn each_menu_fits_on_a_phone_screen() {
         press(&mut h, egui::Key::Escape);
     }
 }
+
+/// The View menu's layout entries are switches, the one on checked (#144): choosing another moves
+/// the check, for screen readers too.
+#[test]
+fn the_view_menu_checks_the_layout_shown() {
+    use egui::accesskit::{Role, Toggled};
+    use egui_kittest::kittest::NodeT as _;
+    let Ok(mut h) = harness() else { panic!("no harness") };
+    let checked = |h: &mut Harness<'_, App>, entry: &str| {
+        h.get_by_label("View").click();
+        h.run();
+        let on = h
+            .query_all_by_label_contains(entry)
+            .find(|n| n.accesskit_node().role() == Role::MenuItemCheckBox)
+            .and_then(|n| n.accesskit_node().toggled())
+            .map(|t| t == Toggled::True);
+        press(h, egui::Key::Escape);
+        on
+    };
+    assert_eq!(checked(&mut h, "Editor and PDF"), Some(true), "the split layout is not checked");
+    assert_eq!(checked(&mut h, "Editor Only"), Some(false), "Editor Only is checked before it was chosen");
+    h.get_by_label("View").click();
+    h.run();
+    if let Some(n) = h.get_all_by_label_contains("Editor Only").find(|n| n.accesskit_node().role() == Role::MenuItemCheckBox) {
+        n.click();
+    }
+    h.run();
+    h.run();
+    assert_eq!(checked(&mut h, "Editor Only"), Some(true), "Editor Only is not checked once chosen");
+    assert_eq!(checked(&mut h, "Editor and PDF"), Some(false), "the split layout is still checked");
+}
