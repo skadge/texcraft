@@ -48,3 +48,4 @@ mod sync;
 mod templates;
 mod updates;
 mod versions;
+mod word_count;
