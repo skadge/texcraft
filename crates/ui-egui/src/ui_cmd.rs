@@ -187,6 +187,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
+    ui("view.formula_preview", "Show Formula Preview", "View", None),
     ui("view.logs", "Build Log", "View", None),
     // The build log's output files: `{"output": "pdf"}` (`build.outputs` lists them). Desktop only,
     // once the file is saved: the build keeps its files in memory.
@@ -502,6 +503,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             C("view.comments"),
             C("view.breadcrumbs"),
+            C("view.formula_preview"),
             C("view.logs"),
             S,
             C("view.text_larger"),
@@ -598,6 +600,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.pdf_window" => app.view.pdf_window,
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
+        "view.formula_preview" => app.prefs.formula_preview,
         "view.two_pages" => app.pdf_layout().two_pages,
         "view.thumbnails" => app.pdf_layout().thumbnails,
         "view.side.files" => app.view.side == Some(Side::Files),
@@ -810,6 +813,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "outline.collapse_all" => crate::side::fold_all(app, true),
         "outline.expand_all" => crate::side::fold_all(app, false),
         "view.comments" => crate::review::toggle_margin(app),
+        "view.formula_preview" => {
+            app.prefs.formula_preview = !app.prefs.formula_preview;
+            app.prefs_changed = true;
+        }
         "view.breadcrumbs" => {
             app.prefs.breadcrumbs = !app.prefs.breadcrumbs;
             app.prefs_changed = true;

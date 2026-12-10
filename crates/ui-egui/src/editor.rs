@@ -1673,6 +1673,7 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     crate::suggest::refresh(app, path);
     let focused = ui.memory(|m| m.has_focus(id));
+    crate::formatted::caret_preview(app, ui, path, focused && crate::suggest::view(app, path).is_none_or(|v| v.is_plain()));
     crate::ai::typing(app, ui.ctx(), path, edited, out.ghost == Some(false), focused);
     // Completion, hover and definitions are of the file's lines and columns: not of the text
     // shown with suggestions in it.

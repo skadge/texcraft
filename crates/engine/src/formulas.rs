@@ -89,8 +89,38 @@ impl crate::Session {
     /// the formatted view shows in place. The first file must be readable; the others are skipped
     /// when they are not.
     pub fn formulas_of(&mut self, paths: &[ProjectPath]) -> crate::Result<Formulas> {
+        if paths.is_empty() {
+            return Ok(Formulas::default());
+        }
+        self.find_formulas(paths)?;
+        let states = self.typeset_found();
+        let found = &self.formulas.found;
+        let formulas = found
+            .iter()
+            .zip(states)
+            .map(|(f, state)| Formula { file: f.file.clone(), range: f.range.clone(), source: f.source.clone(), display: f.display, state })
+            .collect();
+        Ok(Formulas { body_pt: self.formulas.body_pt, formulas })
+    }
+
+    /// The formula of `path` the byte `at` is inside (not at its edges), typeset as the formatted
+    /// view typesets it, with the size of the body text in TeX points: the source's preview of the
+    /// formula at the caret (#143). Only that formula is typeset; call it again (each frame) for
+    /// the result.
+    pub fn formula_at(&mut self, path: &ProjectPath, at: usize) -> crate::Result<Option<(Formula, f32)>> {
+        self.find_formulas(std::slice::from_ref(path))?;
+        let Some(f) = self.formulas.found.iter().find(|f| &f.file == path && f.range.start < at && at < f.range.end).cloned() else {
+            return Ok(None);
+        };
+        let state = if f.closed { self.preview_one(f.source.clone(), f.display) } else { not_closed() };
+        let formula = Formula { file: f.file, range: f.range, source: f.source, display: f.display, state };
+        Ok(Some((formula, self.formulas.body_pt)))
+    }
+
+    /// Finds the formulas of `paths` (the first must be readable) for this revision, once.
+    fn find_formulas(&mut self, paths: &[ProjectPath]) -> crate::Result<()> {
         let revision = self.revision;
-        let Some(path) = paths.first() else { return Ok(Formulas::default()) };
+        let Some(path) = paths.first() else { return Ok(()) };
         if !self.formulas.of.as_ref().is_some_and(|(p, r)| p.as_slice() == paths && *r == revision) {
             let text = self.project.text(path).map_err(|e| e.to_string())?;
             let main = self.project.main().and_then(|m| self.project.text(m).ok()).unwrap_or(text);
@@ -108,14 +138,7 @@ impl crate::Session {
             self.formulas.found = found;
             self.formulas.of = Some((paths.to_vec(), revision));
         }
-        let states = self.typeset_found();
-        let found = &self.formulas.found;
-        let formulas = found
-            .iter()
-            .zip(states)
-            .map(|(f, state)| Formula { file: f.file.clone(), range: f.range.clone(), source: f.source.clone(), display: f.display, state })
-            .collect();
-        Ok(Formulas { body_pt: self.formulas.body_pt, formulas })
+        Ok(())
     }
 
     /// `math` (without delimiters; in display environment `env`, or inline unless `display`)

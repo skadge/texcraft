@@ -129,7 +129,7 @@ pub(crate) struct Formatted {
     /// By the image's project path and length.
     images: HashMap<(String, usize), Picture>,
     /// Typeset formulas drawn as textures.
-    ink: Ink,
+    pub(crate) ink: Ink,
     /// The misspelled words' bytes, with the session revision and the time they were found at.
     misspelled: Option<(u64, f64, Misspelled)>,
     /// The grammar problems' bytes, the same way.
@@ -180,7 +180,7 @@ struct SlideSpots {
 /// Typeset formulas as textures, by their batch's PDF, page and pixels per point; those not drawn
 /// for a while are dropped.
 #[derive(Default)]
-struct Ink {
+pub(crate) struct Ink {
     /// The batches' PDFs, opened, by the address of their bytes (kept alive here).
     docs: HashMap<usize, (Arc<Vec<u8>>, Option<texcraft_preview::Document>)>,
     textures: HashMap<(usize, u32, u32), (Drawn, u64)>,
@@ -3080,4 +3080,41 @@ fn source_reason(src: &str) -> (String, String) {
         ),
         None => (tl!("LaTeX").to_owned(), tl!("The formatted view cannot show this faithfully yet, so it shows its source.").to_owned()),
     }
+}
+
+/// The formula the source's caret is in, typeset in a popup above the caret (#143), as Overleaf
+/// shows it; not while the caret is elsewhere, nor with Settings › Editor › Show formula preview
+/// off. Draws nothing in a build that typesets no formulas, which says so in its formatted view.
+pub(crate) fn caret_preview(app: &mut App, ui: &egui::Ui, path: &ProjectPath, focused: bool) {
+    if !focused || !app.prefs.formula_preview {
+        return;
+    }
+    let source = &app.editor.source;
+    let caret = source.caret();
+    let at = source.doc.buffer.char_to_byte(caret);
+    let Some(caret_rect) = source.screen_rect(caret) else { return };
+    let Ok(Some((formula, body_pt))) = app.session.formula_at(path, at) else { return };
+    if matches!(formula.state, FormulaState::Unavailable(_)) {
+        return;
+    }
+    let t = app.tokens;
+    let ink = &mut app.editor.formatted.ink;
+    ink.begin();
+    let width = match &formula.state {
+        FormulaState::Typeset(b) => (b.width_pt * t.reading_size / body_pt.max(1.0) + 4.0 * t.unit).clamp(120.0, 520.0),
+        _ => 320.0,
+    };
+    let ctx = ui.ctx().clone();
+    egui::Area::new(egui::Id::unique("caret-formula-preview"))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .fixed_pos(caret_rect.left_top() - vec2(4.0, 4.0))
+        .interactable(false)
+        .show(&ctx, |ui| {
+            egui::Frame::popup(ui.style()).fill(t.raised).stroke(t.hairline()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                ui.set_width(width);
+                in_place::show_preview(ui, &t, &formula.source, in_place::Preview { state: Some(&formula.state), ink: &mut *ink, body_pt });
+            });
+        });
+    ink.end();
 }

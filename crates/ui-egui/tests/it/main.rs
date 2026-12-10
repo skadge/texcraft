@@ -41,6 +41,7 @@ mod formatted_readers;
 mod formatted_session;
 mod formatted_sync;
 mod formatted_toolbar;
+mod formula_preview;
 mod frame;
 mod gallery;
 mod goto_file;

@@ -255,7 +255,7 @@ fn field(ui: &mut egui::Ui, t: &Tokens, id: egui::Id, buffer: &mut String, (math
 }
 
 /// The typeset formula under its source, or why it is not shown.
-fn show_preview(ui: &mut egui::Ui, t: &Tokens, source: &str, p: Preview<'_>) {
+pub(super) fn show_preview(ui: &mut egui::Ui, t: &Tokens, source: &str, p: Preview<'_>) {
     let say = |ui: &mut egui::Ui, text: &str, color| {
         ui.label(RichText::new(text).font(t.small()).color(color));
     };
