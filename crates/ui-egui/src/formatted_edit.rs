@@ -656,16 +656,17 @@ fn run_command(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, id: &str, para
         }
         "edit.math_display" => replace(app, f, &format!("\\[ {} \\]", param("latex")), EditKind::Other),
         "edit.equation" => new_block(app, f, &format!("\\begin{{equation}}\n  {}\n\\end{{equation}}", param("latex")), None),
-        "edit.table" => new_block(app, f, TABLE, Some("Heading")),
+        "edit.table" => {
+            // Of the size the toolbar's grid chose (#138), or a header row and a row under it.
+            let size = |k: &str| params.get(k).and_then(serde_json::Value::as_u64).map_or(2, |n| usize::try_from(n).unwrap_or(edit::TABLE_MAX));
+            new_block(app, f, &edit::new_table(size("rows"), size("columns")), Some("Heading"));
+        }
         "edit.undo" | "edit.redo" => undo(app, id == "edit.redo"),
         "edit.select_all" => select_all(app, f),
         "edit.copy" | "edit.cut" => copy(app, ctx, f, id == "edit.cut"),
         _ => {}
     }
 }
-
-/// A new table: a header row and a row under it, ruled, with its caption and label.
-const TABLE: &str = "\\begin{table}[htbp]\n  \\centering\n  \\begin{tabular}{ll}\n    \\hline\n    Heading & Heading \\\\\n    \\hline\n    Text & Text \\\\\n    \\hline\n  \\end{tabular}\n  \\caption{Caption}\n  \\label{tab:new}\n\\end{table}";
 
 /// A structural edit (a list item nested or lifted), or why it cannot be made here.
 fn structure(app: &mut App, f: &Frame<'_>, e: Option<edit::SourceEdit>, why: &str) {

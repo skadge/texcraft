@@ -2572,6 +2572,26 @@ pub fn outdent(text: &str, at: usize) -> Option<SourceEdit> {
     Some(SourceEdit { changes, caret })
 }
 
+/// The largest table [`new_table`] makes, each way.
+pub const TABLE_MAX: usize = 20;
+
+/// A new table of `rows` rows (the first its header) and `columns` columns, each at least one and
+/// at most [`TABLE_MAX`]: ruled, centred, with a caption and a label.
+pub fn new_table(rows: usize, columns: usize) -> String {
+    let (rows, columns) = (rows.clamp(1, TABLE_MAX), columns.clamp(1, TABLE_MAX));
+    let row = |cell: &str| vec![cell; columns].join(" & ");
+    let mut out = format!("\\begin{{table}}[htbp]\n  \\centering\n  \\begin{{tabular}}{{{}}}\n    \\hline\n", "l".repeat(columns));
+    out.push_str(&format!("    {} \\\\\n    \\hline\n", row("Heading")));
+    for _ in 1..rows {
+        out.push_str(&format!("    {} \\\\\n", row("Text")));
+    }
+    if rows > 1 {
+        out.push_str("    \\hline\n");
+    }
+    out.push_str("  \\end{tabular}\n  \\caption{Caption}\n  \\label{tab:new}\n\\end{table}");
+    out
+}
+
 /// Where a block inserted from the caret at source offset `at` goes (a table, an equation, a
 /// figure): at the end of the list item holding it, else after the block of the view holding it
 /// (not in the preamble, where the caret in the title stands: after the title block), else in the

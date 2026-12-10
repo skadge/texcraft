@@ -241,3 +241,27 @@ fn the_comment_button_comments_the_selection_in_both_views() {
         assert!(composer, "no comment composer opened (formatted: {formatted})");
     }
 }
+
+/// The Table button opens a grid (#138): from the keyboard the arrows grow the table from 2 × 2 and
+/// Enter inserts it, in the source.
+#[test]
+fn the_table_grid_inserts_a_table_of_the_size_chosen_by_keyboard() {
+    let mut h = harness("Hello.\n", &[], egui::vec2(2400.0, 900.0));
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Table").focus();
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    for key in [egui::Key::ArrowDown, egui::Key::ArrowRight, egui::Key::ArrowRight] {
+        h.key_press(key);
+        h.run();
+    }
+    assert!(h.query_by_label_contains("3 × 4 table").is_some(), "the grid does not say 3 × 4");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    let after = text(&mut h);
+    assert!(after.contains("\\begin{tabular}{llll}") && after.matches("\\\\\n").count() == 3, "{after}");
+}
