@@ -579,6 +579,7 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    advanced_tools(app, ui, t);
     group(ui, t, tl!("Typing"));
     setting(
         ui,
@@ -1152,6 +1153,26 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
         }
         Some(r)
     });
+}
+
+/// Show advanced tools: more editing commands in the menus, for those who want them; the menus
+/// stay simple without (#124 is the first).
+fn advanced_tools(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    setting(
+        ui,
+        t,
+        tl!("Show advanced tools"),
+        tl!(
+            "More editing commands in the menus, such as Edit › Change Case. Off, they stay in All Commands (Ctrl+Shift+P) and keep their shortcuts."
+        ),
+        |ui| {
+            let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.advanced));
+            if r.changed() {
+                app.prefs_changed = true;
+            }
+            Some(r)
+        },
+    );
 }
 
 /// Standard or Vim key bindings in the editor; shown in the Editor and the Keyboard tabs, where

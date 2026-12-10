@@ -539,6 +539,10 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
     {
         return crate::bib_view::command(app, id);
     }
+    if let Some(case) = case_of(id) {
+        change_case(app, case);
+        return true;
+    }
     // The formatted view makes its own edits; the others show the source they change.
     if let Some(done) = crate::formatted_edit::command(app, id, params) {
         return done;
@@ -706,6 +710,43 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
         }
         _ => false,
     }
+}
+
+fn case_of(id: &str) -> Option<texcraft_latex::case::Case> {
+    use texcraft_latex::case::Case;
+    Some(match id {
+        "edit.case.upper" => Case::Upper,
+        "edit.case.lower" => Case::Lower,
+        "edit.case.title" => Case::Title,
+        "edit.case.sentence" => Case::Sentence,
+        _ => return None,
+    })
+}
+
+/// Change Case (#124) on the selection, in either view: its letters, not its markup. The source
+/// keeps the selection, so the formatted view shows the change where it was selected.
+fn change_case(app: &mut App, case: texcraft_latex::case::Case) {
+    let source = &mut app.editor.source;
+    let r = source.doc.selection.primary();
+    if r.is_empty() {
+        app.view.status = Some((tl!("Select some text first.").to_owned(), false));
+        return;
+    }
+    let (start, end) = (r.start(), r.end());
+    let before = source.doc.buffer.slice(start, end);
+    let after = texcraft_latex::case::change(&before, case);
+    if after == before {
+        app.view.status = Some((tl!("The selection's case is already that.").to_owned(), false));
+        return;
+    }
+    let length = after.chars().count();
+    let Ok(tx) = Transaction::new(vec![texcraft_buffer::Change { start, end, text: after }]) else { return };
+    let selected = source.doc.selection.clone();
+    let then = Selection::single(start, start + length);
+    if source.doc.buffer.edit(tx, &selected, &then, EditKind::Other).is_ok() {
+        source.doc.selection = then;
+    }
+    app.editor.focus = true;
 }
 
 /// The structural commands and those with parameters, on the source at the caret: what the

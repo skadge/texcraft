@@ -84,6 +84,10 @@ pub struct Prefs {
     pub snippets: Option<Vec<texcraft_engine::snippets::Snippet>>,
     /// The editor's key bindings are Vim's.
     pub vim: bool,
+    /// The menus offer the advanced tools too ([`crate::ui_cmd::ADVANCED_COMMANDS`]); off at first,
+    /// so the menus stay those of an editor for everyone. Hidden tools keep their shortcuts and
+    /// stay in All Commands.
+    pub advanced: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -210,6 +214,7 @@ impl Default for Prefs {
             shortcuts: craft_keymap::Overrides::default(),
             snippets: None,
             vim: false,
+            advanced: false,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,

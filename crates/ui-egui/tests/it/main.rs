@@ -1,6 +1,7 @@
 //! Integration tests for texcraft-ui-egui.
 
 mod accent;
+mod advanced;
 mod ai;
 mod ai_chat;
 mod ai_make_ask;
