@@ -84,7 +84,16 @@ const GROUPS: [(u8, &[(&str, &str)]); 5] = [
             (tn!("Indent Item"), "edit.indent"),
         ],
     ),
-    (4, &[(tn!("Link"), "edit.link"), (tn!("Footnote"), "edit.footnote"), (tn!("Citation"), "edit.cite"), (tn!("Cross-Reference"), "edit.ref")]),
+    (
+        5,
+        &[
+            (tn!("Link"), "edit.link"),
+            (tn!("Footnote"), "edit.footnote"),
+            (tn!("Citation"), "edit.cite"),
+            (tn!("Cross-Reference"), "edit.ref"),
+            (tn!("Add Comment"), "edit.comment"),
+        ],
+    ),
     (
         2,
         &[
@@ -187,6 +196,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
                     ("", tl!("Footnote"), "edit.footnote"),
                     ("book-open", tl!("Citation"), "edit.cite"),
                     ("tag", tl!("Cross-Reference"), "edit.ref"),
+                    // A review comment on the selection, as in Overleaf's toolbar (#137).
+                    ("message-square-plus", tl!("Add Comment"), "edit.comment"),
                 ] {
                     let r = if icon.is_empty() {
                         glyph_toggle(ui, &t, "¹", &tip(app, label, id), label, false)
