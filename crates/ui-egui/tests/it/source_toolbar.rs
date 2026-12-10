@@ -200,3 +200,19 @@ fn the_heading_list_goes_from_body_text_to_subparagraph() {
     let back = choose(&mut h, "Body Text");
     assert!(!back.contains('\\') && !back.trim().is_empty(), "{back:?}");
 }
+
+/// The symbol palette is a button of its own beside Formula, as in Overleaf (#136), in either view.
+#[test]
+fn the_symbols_button_opens_the_palette_in_both_views() {
+    for formatted in [false, true] {
+        let mut h = harness("Hello.\n", &[], egui::vec2(2400.0, 900.0));
+        if formatted {
+            h.get_by_label("Formatted").click();
+            h.run();
+        }
+        h.get_by_role_and_label(Role::Button, "Symbols…").click();
+        h.run();
+        h.run();
+        assert!(h.query_by_label("Search symbols").is_some(), "the Symbols button did not open the palette (formatted: {formatted})");
+    }
+}

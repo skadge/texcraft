@@ -882,7 +882,7 @@ struct Group {
 
 /// The toolbar's groups after the mode switch, in the order they give way to the More menu when the
 /// pane is narrow: small, so that they go one at a time.
-const GROUPS: [Group; 6] = [
+const GROUPS: [Group; 7] = [
     Group {
         divider: true,
         buttons: 3,
@@ -911,6 +911,9 @@ const GROUPS: [Group; 6] = [
     Group { divider: false, buttons: 1, entries: &[(tn!("Link"), "edit.link")] },
     Group { divider: true, buttons: 2, entries: &[(tn!("Figure"), "edit.figure"), (tn!("Table"), "edit.table")] },
     Group { divider: true, buttons: 2, entries: &[(tn!("Bulleted List"), "edit.itemize"), (tn!("Numbered List"), "edit.enumerate")] },
+    // The symbol palette, a button of its own as in Overleaf (#136); in the Formula menu too, as it
+    // is the first to give way.
+    Group { divider: true, buttons: 1, entries: &[(tn!("Symbols…"), "edit.symbols")] },
 ];
 
 /// How many of the first groups the mode switch keeps its labels for, and the Suggest switch.
@@ -1001,10 +1004,11 @@ fn group(ui: &mut egui::Ui, t: &Tokens, index: usize, chosen: &mut Option<&'stat
             tool(ui, t, ("image", tl!("Figure"), "edit.figure"), chosen);
             tool(ui, t, ("table", tl!("Table"), "edit.table"), chosen);
         }
-        _ => {
+        5 => {
             tool(ui, t, ("list", cmd("edit.itemize", tn!("Bulleted List")), "edit.itemize"), chosen);
             tool(ui, t, ("list-ordered", cmd("edit.enumerate", tn!("Numbered List")), "edit.enumerate"), chosen);
         }
+        _ => tool(ui, t, ("omega", cmd("edit.symbols", tn!("Symbols…")), "edit.symbols"), chosen),
     }
 }
 

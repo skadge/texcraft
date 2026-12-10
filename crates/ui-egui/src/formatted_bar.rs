@@ -85,7 +85,15 @@ const GROUPS: [(u8, &[(&str, &str)]); 5] = [
         ],
     ),
     (4, &[(tn!("Link"), "edit.link"), (tn!("Footnote"), "edit.footnote"), (tn!("Citation"), "edit.cite"), (tn!("Cross-Reference"), "edit.ref")]),
-    (1, &[(tn!("Inline Formula"), "edit.math_inline"), (tn!("Displayed Formula"), "edit.math_display"), (tn!("Numbered Equation"), "edit.equation")]),
+    (
+        2,
+        &[
+            (tn!("Inline Formula"), "edit.math_inline"),
+            (tn!("Displayed Formula"), "edit.math_display"),
+            (tn!("Numbered Equation"), "edit.equation"),
+            (tn!("Symbols…"), "edit.symbols"),
+        ],
+    ),
     (2, &[(tn!("Table"), "edit.table"), (tn!("Figure"), "edit.figure")]),
 ];
 
@@ -195,12 +203,18 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
                 widgets::keyboard_menu(ui, &math);
                 egui::Popup::menu(&math).show(|ui| {
                     ui.set_min_width(200.0);
-                    for (label, id) in GROUPS[3].1 {
+                    for (label, id) in GROUPS[3].1.iter().filter(|(_, id)| *id != "edit.symbols") {
                         if menu_entry(app, ui, crate::i18n::t(label), id) {
                             *chosen = Some(id);
                         }
                     }
                 });
+                // The symbol palette, a button of its own as in Overleaf (#136).
+                let symbols = crate::i18n::tid("edit.symbols", tn!("Symbols…"));
+                let open = app.view.side == Some(crate::Side::Symbols);
+                if widgets::icon_toggle_tip(ui, &t, "omega", (symbols, &tip(app, symbols, "edit.symbols")), open).clicked() {
+                    *chosen = Some("edit.symbols");
+                }
             }
             _ => {
                 for (icon, label, id) in [("table", tl!("Table"), "edit.table"), ("image", tl!("Figure"), "edit.figure")] {
