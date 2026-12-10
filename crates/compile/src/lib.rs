@@ -234,6 +234,12 @@ impl Diagnostic {
     }
 }
 
+/// Whether `file`, a diagnostic's place in the project, is one of the build's own files: retex
+/// keeps them in `.retex/`, a hidden folder, and a project never has files in hidden folders.
+pub fn is_build_file(file: &str) -> bool {
+    file.split('/').any(|part| part == ".retex")
+}
+
 /// The origin of accessibility findings.
 pub const ACCESSIBILITY: &str = "accessibility";
 /// The origin of print checks.
@@ -415,6 +421,16 @@ impl Outcome {
             return None;
         }
         place_among(d, &self.preflight.as_ref()?.checks.iter().collect::<Vec<_>>())
+    }
+
+    /// Whether an error is in one of the build's own files, not the project's: an `.aux` that an
+    /// earlier build wrote, read again at `\begin{document}`. When the document no longer defines
+    /// what it holds (biblatex's `\abx@aux@cite` once biblatex is not loaded), its lines are
+    /// errors; past TeX's 100 errors, or with Stop at the first error, the pass ends before it
+    /// writes a new one, and every later build reads it again (#115). Deleting the build files
+    /// recovers.
+    pub fn errors_in_build_files(&self) -> bool {
+        self.diagnostics.iter().any(|d| d.severity == Severity::Error && d.file.as_deref().is_some_and(is_build_file))
     }
 
     pub fn errors(&self) -> usize {

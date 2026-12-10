@@ -744,7 +744,13 @@ fn print_summary(ui: &mut egui::Ui, t: &Tokens, outcome: &Outcome) -> CardAction
         };
         ("triangle-exclamation-point", t.warning, title, message)
     };
-    card(ui, t, Card { icon, color, title: &title, message: &message, help: "", ai: None, noticed: None, hide: None, search: None }, None, None)
+    card(
+        ui,
+        t,
+        Card { icon, color, title: &title, message: &message, help: "", ai: None, noticed: None, hide: None, search: None, clean: None },
+        None,
+        None,
+    )
 }
 
 fn logs(app: &mut App, ui: &mut egui::Ui) {
@@ -788,6 +794,9 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     let mut toggle_hidden = false;
     let checks = crate::preflight::short(app);
     let mut open_checks = false;
+    // Errors in the build's own files (an earlier build's `.aux`, #115): delete them and compile.
+    let stale = outcome.errors_in_build_files().then(|| cmd_enabled(app, "build.clean"));
+    let mut clean = false;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(t.unit * 2.0, t.unit * 2.0);
@@ -836,6 +845,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     noticed: None,
                     hide: None,
                     search: None,
+                    clean: None,
                 };
                 if let CardAction::Copy = card(ui, &t, c, None, None) {
                     copied = Some((reason.clone(), tl!("The message is copied.")));
@@ -856,6 +866,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     noticed: None,
                     hide: None,
                     search: None,
+                    clean: None,
                 };
                 if let CardAction::Copy = card(ui, &t, c, None, None) {
                     copied = Some((format!("{message}\n{help}"), tl!("The message is copied.")));
@@ -875,10 +886,33 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                         noticed: None,
                         hide: None,
                         search: None,
+                        clean: None,
                     },
                     None,
                     None,
                 );
+            }
+            if let Some(enabled) = stale.clone() {
+                let message = tl!(
+                    "Some errors are in the build's own files (in .retex/), not in the project's: an earlier build wrote them, and the document no longer fits them. Delete them and compile again."
+                );
+                let c = Card {
+                    icon: "eraser",
+                    color: t.warning,
+                    title: tl!("The build files may be stale"),
+                    message,
+                    help: "",
+                    ai: None,
+                    noticed: None,
+                    hide: None,
+                    search: None,
+                    clean: Some(enabled),
+                };
+                match card(ui, &t, c, None, None) {
+                    CardAction::Copy => copied = Some((message.to_owned(), tl!("The message is copied."))),
+                    CardAction::Clean => clean = true,
+                    _ => {}
+                }
             }
             for d in shown.iter().copied() {
                 let (icon, color, word) = match d.severity {
@@ -903,7 +937,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                 match card(
                     ui,
                     &t,
-                    Card { icon, color, title: &title, message: &d.message, help: &help, ai, noticed: noticed.as_ref(), hide, search },
+                    Card { icon, color, title: &title, message: &d.message, help: &help, ai, noticed: noticed.as_ref(), hide, search, clean: None },
                     place.as_ref(),
                     page,
                 ) {
@@ -915,7 +949,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     CardAction::ShowOnPage(rect) => on_page = Some(rect),
                     CardAction::Copy => copied = Some((diagnostic_text(d), tl!("The message is copied."))),
                     CardAction::AddSearchFolder(folder) => add_search = Some(folder),
-                    CardAction::None => {}
+                    CardAction::Clean | CardAction::None => {}
                 }
             }
             if !outputs.is_empty() {
@@ -932,6 +966,10 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     });
     if toggle_hidden {
         app.view.log_hidden = !app.view.log_hidden;
+    }
+    if clean && app.run("build.clean", json!({})).is_some() {
+        app.view.status = Some((tl!("Build files deleted: the next build starts from scratch.").to_owned(), false));
+        app.run("build.compile", json!({}));
     }
     if let Some(folder) = add_search {
         add_search_folder(app, &folder);
@@ -1178,6 +1216,9 @@ struct Card<'a> {
     /// For a file the build did not find that the project has elsewhere: the folder to add to the
     /// project's search folders.
     search: Option<&'a str>,
+    /// For errors in the build's own files: Delete Build Files and Compile, or why it can't be used
+    /// now.
+    clean: Option<Result<(), String>>,
 }
 
 /// What was done with a log card.
@@ -1199,12 +1240,14 @@ enum CardAction {
     CancelAi,
     /// Add this folder to the project's search folders.
     AddSearchFolder(String),
+    /// Delete the build files and compile again.
+    Clean,
 }
 
 /// One message as a card: its text can be selected, and its button copies it.
 /// `page`: the area on the PDF's page it is about, for a print check.
 fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Option<u32>)>, page: Option<PageRect>) -> CardAction {
-    let Card { icon, color, title, message, help, ai, noticed, hide, search } = c;
+    let Card { icon, color, title, message, help, ai, noticed, hide, search, clean } = c;
     let mut action = CardAction::None;
     egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner_large()).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1268,6 +1311,17 @@ fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Opti
                     );
                     if widgets::framed_button(ui, t, Some("folder"), &text, &name, true).clicked() {
                         action = CardAction::AddSearchFolder(folder.to_owned());
+                    }
+                }
+                if let Some(enabled) = clean {
+                    let text = tl!("Delete Build Files and Compile");
+                    let r = widgets::framed_button(ui, t, Some("eraser"), text, text, enabled.is_ok());
+                    let r = match &enabled {
+                        Err(reason) => r.on_disabled_hover_text(crate::i18n::msg(reason)),
+                        Ok(()) => r,
+                    };
+                    if r.clicked() {
+                        action = CardAction::Clean;
                     }
                 }
                 // Where TeX noticed it, when that is not where it starts: both are places to look.

@@ -1,6 +1,6 @@
 //! Builds through the worker, as the window runs them: a document that chooses pdfLaTeX itself,
 //! and TeX errors under an engine named for the build (#112); a package in one of the project's
-//! search folders (#111).
+//! search folders (#111); an `.aux` an earlier build left that stops every later one (#115).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -97,4 +97,77 @@ fn a_package_in_a_search_folder_of_the_project_is_found() {
     assert_eq!(found.status, Status::Built, "the latexmkrc's folder is not searched: {:?}", found.diagnostics);
     let missed = build_with("no-search", main, &[lab], Engine::Auto).expect("the build ends");
     assert_ne!(missed.status, Status::Built, "a folder no latexmkrc names is searched");
+}
+
+/// A document citing many keys with biblatex (with underscores, as the issue's), or the same
+/// without biblatex: its `.aux` from the first then holds more lines the second cannot read than
+/// TeX's 100 errors.
+fn citing(biblatex: bool) -> (String, String) {
+    let keys: Vec<String> = (0..60).map(|i| format!("key_{i}")).collect();
+    let bib: String =
+        keys.iter().map(|k| format!("@article{{{k},\n author={{Smith, John}},\n title={{T}},\n journal={{J}},\n year={{2020}}\n}}\n")).collect();
+    let cites: String = keys.iter().map(|k| format!("\\cite{{{k}}} ")).collect();
+    let (preamble, end) = if biblatex { ("\\usepackage{biblatex}\n\\addbibresource{refs.bib}\n", "\\printbibliography\n") } else { ("", "") };
+    (format!("\\documentclass{{article}}\n{preamble}\\begin{{document}}\n{cites}\n{end}\\end{{document}}\n"), bib)
+}
+
+fn citing_job(id: u64, biblatex: bool) -> Option<Job> {
+    let (text, bib) = citing(biblatex);
+    let main = ProjectPath::new("main.tex").ok()?;
+    let mut job = Job {
+        files: vec![(main.clone(), Arc::from(text.as_bytes())), (ProjectPath::new("refs.bib").ok()?, Arc::from(bib.as_bytes()))],
+        main,
+        id,
+        options: Options::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+    };
+    job.choose_engine();
+    Some(job)
+}
+
+#[test]
+fn a_stale_aux_is_reported_as_the_builds_own_and_deleting_the_build_files_recovers() {
+    let dir = std::env::temp_dir().join(format!("texcraft-worker-stale-aux-{}", std::process::id()));
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_texcraft"));
+    let (tx, rx) = mpsc::channel();
+    let mut backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone())).with_worker(program);
+    let stop = backend.canceller();
+    std::thread::spawn(move || {
+        let mut outcomes = Vec::new();
+        let cleaner = backend.cleaner();
+        for (id, biblatex, clean) in [(1, true, false), (2, false, false), (3, false, false), (4, false, true)] {
+            if clean && let Some(c) = &cleaner {
+                let _ = c();
+            }
+            match citing_job(id, biblatex) {
+                Some(job) => outcomes.push(backend.compile(&job)),
+                None => break,
+            }
+        }
+        if let Some(c) = &cleaner {
+            let _ = c();
+        }
+        let _ = tx.send(outcomes);
+    });
+    let outcomes = rx.recv_timeout(NEVER).ok();
+    if outcomes.is_none() {
+        if let Some(stop) = stop {
+            stop();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    let outcomes = outcomes.expect("the builds end");
+    let [with, without, again, cleaned] = &outcomes[..] else { panic!("four builds: {}", outcomes.len()) };
+    assert_eq!(with.status, Status::Built, "with biblatex: {:?}", with.diagnostics.first());
+    assert!(!with.errors_in_build_files(), "a good build has no errors in its own files");
+    // biblatex gone: its lines in the `.aux` are errors, too many for the pass to end and write
+    // a new one; the next build reads the same `.aux` again.
+    for (name, o) in [("without", without), ("again", again)] {
+        assert_ne!(o.status, Status::Built, "{name}: {:?}", o.diagnostics.first());
+        assert!(o.errors_in_build_files(), "{name}: the errors in the stale .aux are not said to be the build's own: {:?}", o.diagnostics.first());
+    }
+    assert_eq!(cleaned.status, Status::Built, "after deleting the build files: {:?}", cleaned.diagnostics.first());
+    assert!(!cleaned.diagnostics.iter().any(|d| d.severity == Severity::Error), "after deleting the build files: {:?}", cleaned.diagnostics.first());
 }

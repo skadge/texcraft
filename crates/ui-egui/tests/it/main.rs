@@ -85,6 +85,7 @@ mod slide_sync;
 mod slides;
 mod snippets;
 mod source_toolbar;
+mod stale_build_files;
 mod start_page;
 mod suggest;
 mod support;
