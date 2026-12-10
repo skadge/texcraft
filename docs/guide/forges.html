@@ -45,7 +45,7 @@
         <li><a href="#open">Import a project from GitLab or GitHub</a>: on the desktop it is cloned into a folder, with its remote set; in the browser it opens from the service's web API, and your changes are committed back to its branch. Nothing to set up.</li>
         <li><a href="#push-pull">Push and pull a project folder</a> that is a git repository with a remote, as git does. <span class="tag">Desktop only</span></li>
       </ul>
-      <p>Either way, <a href="#sync">Sync</a> beside the project's name does it all in one click.</p>
+      <p>Either way, <a href="#sync">Sync</a> beside the project's name does it all in one click. A project on GitLab or GitHub can also be <a href="#live">shared live</a>: everyone edits the same files at the same time.</p>
 
       <div class="not-yet">
         <p><strong>Not yet tried widely:</strong> pushing, pulling and saving a project to a new repository are new in 0.12.0 and have had little use against the real services yet. Keep a copy of important work, and please report what goes wrong.</p>
@@ -141,6 +141,26 @@
         <li>In the browser, the files go in as the repository's first commit (the versions kept in the browser stay there), and the project is then linked to it as if opened from it.</li>
       </ul>
       <p>The dialog ends with <span class="ui">Open in Browser</span> for the repository's page.</p>
+
+      <h2 id="live">Working together live</h2>
+      <p>The <span class="ui">Live Session</span> panel (the people icon on the left) is where a project is shared, and where you see who is working on it with you.</p>
+      <h3 id="live-join">Joining a project you were sent</h3>
+      <p>Someone who shares a project sends you its link (<code>texcraft://join#repo=…</code>). Paste it in <span class="ui">Join a project</span>: on the start page, under <span class="ui">Work with others</span> (or anywhere on that page), or first in the Live panel of a project not shared yet. On the desktop the project is cloned into a new folder named after it, where new projects go; in the browser it opens from its forge. You need an account on that forge, and the owner must have added you.</p>
+      <h3 id="live-share">Sharing a project</h3>
+      <p>In the Live panel, under <span class="ui">Share this project</span>: a project already on a forge has <span class="ui">Share the Project</span>; one on none has <span class="ui">Share on GitLab</span> and <span class="ui">Share on GitHub</span>, which first <a href="#save-to">save it there</a>. Everyone who works on it needs an account on that forge. The others see your name, set once in <a href="settings.html#general">Settings › General</a>: until it is set, the panel says so with <span class="ui">Open Settings</span>, and the share buttons wait, saying why. <span class="ui">On a local network</span> starts or joins a session by address instead, without a forge (desktop only, not encrypted).</p>
+      <h3 id="live-panel">The Live panel</h3>
+      <dl>
+        <dt>The status card</dt>
+        <dd><span class="ui">Online</span> with how many are here, and when your work was last saved to the repository (<span class="ui">Saved 14:32</span>; saving is automatic). A live project goes online by itself when it opens. <span class="ui">Offline</span> says your changes are kept on this computer and sent when you go online, with <span class="ui">Go Online</span>; a lost connection says <span class="ui">Reconnecting…</span> with <span class="ui">Try Now</span>. Problems and files in conflict are said there too, in words. <span class="ui">Copy Link</span> and <span class="ui">Email Link</span> give the project's link to send; the link holds no secret, since only those the forge lets in can open the project.</dd>
+        <dt>People</dt>
+        <dd>One list: you first, then who is here now, each with where they are (<span class="ui">main.tex, line 40</span>) and <span class="ui">Follow</span> (the editor shows their file and line as they move; typing stops it), then the others who take part, with what they may do (<span class="ui">Can view, not here</span>). Each person's initial is in their colour, a filled disc when here, a dashed ring when not. The <span class="ui">⋯</span> on a row (shown on hover, or with the keyboard) changes their access (<span class="ui">Can edit</span>, <span class="ui">Can view</span>) or removes them from the project, after asking.</dd>
+        <dt>Inviting</dt>
+        <dd><span class="ui">+ Invite</span> opens a small card: their user name on the forge (people from your other projects on the same forge are offered under it as you type; <kbd>↓</kbd> and <kbd>Enter</kbd> choose one), <span class="ui">Can edit</span> or <span class="ui">Can view</span>, and <span class="ui">Add</span>. A name the forge does not know is said in the card. Once they are added, the card offers the next step: <span class="ui">Copy Link</span> and <span class="ui">Email Link</span> to send them the link, and <span class="ui">Invite Someone Else</span>. On GitHub they first accept the invitation there.</dd>
+        <dt>Messages</dt>
+        <dd>A chat with everyone here: <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line. Offline, it waits until you go online.</dd>
+        <dt>The <span class="ui">⋯</span> menu</dt>
+        <dd><span class="ui">Sync Now</span> (save and get the others' work at once), <span class="ui">Go Offline</span> or <span class="ui">Go Online</span>, <span class="ui">Your Name…</span> (Settings › General) and <span class="ui">Open on GitLab</span> (or GitHub), the project's page there.</dd>
+      </dl>
 
       <h2 id="link">Linking a project to a repository that exists</h2>
       <p>To keep a project you already have in a repository that already exists (one made on GitLab or GitHub with a README, a copy on your organisation's server, an Overleaf project's git address), use <span class="ui">File › Link to a Repository…</span>, also in the History section and in All Commands (where <span class="ui">Add a Remote</span> finds it too). Its cards are Import's: GitLab, GitHub, Overleaf, a GitLab server or any git address, your default connection first. Choose the repository and its branch as for importing; the project stays where it is.</p>
