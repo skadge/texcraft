@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="The source editor, the formatted view, tables and figures, symbols, spelling, search, folding, several carets and Vim mode in TeXCraft.">
+  <meta name="description" content="The source editor, the formatted view, tables and figures, symbols, spelling, word count, search, folding, several carets and Vim mode in TeXCraft.">
   <title>Writing · TeXCraft User Guide</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -140,6 +140,9 @@
         <li>The status bar shows the language being checked (or <span class="ui">Spelling off</span>). Click it, or reach it with <kbd>Tab</kbd> and press <kbd>Enter</kbd>, for a menu: the document's language, the other languages with a dictionary, <span class="ui">Off</span>, and <span class="ui">Spelling Settings…</span>, which opens the spelling settings. The choice is kept, as in Settings.</li>
         <li>A project can carry its own words in <code>.texcraft/words.txt</code>, one per line, shared with everyone who has the project.</li>
       </ul>
+
+      <h2 id="word-count">Word count</h2>
+      <p><span class="ui">File › Word Count…</span> counts the whole document: the main document and the files it reads with <code>\input</code> or <code>\include</code>. It gives the words in the text, in headings and in captions and footnotes, and how many headings, figures and tables, inline formulas and displayed formulas there are. Commands, their labels, keys and options, comments and the contents of formulas are not words; a heading's or caption's short form for the table of contents is not counted again. With text selected, the dialog counts the selection too. An included file that is not in the project, or one that includes itself, is named rather than counted. Agents and the command line count with <code>project.word_count</code>.</p>
 
       <h2 id="find">Finding and replacing</h2>
       <dl>

@@ -100,4 +100,5 @@ mod unsaved;
 mod updates;
 mod vim;
 mod warm_up;
+mod word_count;
 mod writing_aids;

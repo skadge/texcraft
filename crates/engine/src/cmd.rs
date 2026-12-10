@@ -39,6 +39,7 @@ mod slides;
 mod snippet;
 mod template;
 pub(crate) mod update;
+mod word_count;
 
 pub type Run = fn(&mut Session, &Value) -> Result<Value>;
 pub type Enabled = fn(&Session) -> Result<()>;
@@ -117,6 +118,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(link::specs());
         v.extend(ai::specs());
         v.extend(update::specs());
+        v.extend(word_count::specs());
         v
     })
 }
