@@ -71,7 +71,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.comment_lines", "Comment Out Lines", "Edit", None),
     ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
     ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
-    ui("edit.delete_line", "Delete Line", "Edit", Some("Cmd+D")),
+    ui("edit.delete_line", "Delete Line", "Edit", Some("Cmd+Shift+K")),
     // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
     ui("edit.case.upper", "UPPERCASE", "Edit", Some("Cmd+U")),
     ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),

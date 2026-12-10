@@ -92,7 +92,7 @@ fn with_text(text: &str) -> Harness<'static, App> {
     h
 }
 
-/// Delete Line (Ctrl+D, as in Overleaf): the caret's line, or the lines the selection touches, with
+/// Delete Line (Ctrl+Shift+K; Ctrl+D adds the next occurrence as a caret): the caret's line, or the lines the selection touches, with
 /// their line breaks; a selection that ends at a line's start leaves that line.
 #[test]
 fn delete_line_takes_the_carets_or_the_selections_lines() {
@@ -101,8 +101,9 @@ fn delete_line_takes_the_carets_or_the_selections_lines() {
     h.run();
     h.key_press(egui::Key::ArrowDown);
     h.run();
-    ctrl(&mut h, egui::Key::D);
-    assert_eq!(text(&mut h), "One.\nThree.\n", "Ctrl+D on the second line");
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::K);
+    h.run();
+    assert_eq!(text(&mut h), "One.\nThree.\n", "Ctrl+Shift+K on the second line");
 
     let mut h = with_text("One.\nTwo.\nThree.\n");
     h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, egui::Key::Home);
