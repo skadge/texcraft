@@ -102,8 +102,8 @@ pub fn signature(name: &str) -> &'static [Spec] {
     match name {
         "part" | "chapter" | "section" | "subsection" | "subsubsection" | "paragraph" | "subparagraph" => &[O, R],
         "textbf" | "textit" | "emph" | "underline" | "texttt" | "textsc" | "textsf" | "textrm" | "textsl" | "textup" | "textmd" | "textnormal"
-        | "mbox" | "url" | "label" | "ref" | "eqref" | "pageref" | "autoref" | "nameref" | "cref" | "Cref" | "input" | "include" | "includeonly"
-        | "bibliography" | "bibliographystyle" | "addbibresource" | "hspace" | "vspace" => &[R],
+        | "textsuperscript" | "textsubscript" | "mbox" | "url" | "label" | "ref" | "eqref" | "pageref" | "autoref" | "nameref" | "cref" | "Cref"
+        | "input" | "include" | "includeonly" | "bibliography" | "bibliographystyle" | "addbibresource" | "hspace" | "vspace" => &[R],
         "cite" | "citep" | "citet" | "parencite" | "textcite" | "autocite" | "footcite" | "nocite" | "citeauthor" | "citeyear" => &[O, O, R],
         "footnote" | "thanks" | "endnote" | "pagenote" | "marginpar" | "caption" | "title" | "author" | "date" | "documentclass" | "usepackage"
         | "includegraphics" => &[O, R],

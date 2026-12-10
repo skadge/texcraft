@@ -23,8 +23,11 @@ pub struct Style {
     pub mono: bool,
     pub sans: bool,
     pub small_caps: bool,
-    /// Raised and smaller: a mark the view adds (an affiliation's number, a note's sign).
+    /// Raised and smaller: `\textsuperscript`, or a mark the view adds (an affiliation's number,
+    /// a note's sign).
     pub sup: bool,
+    /// Lowered and smaller: `\textsubscript`.
+    pub sub: bool,
     /// The size declared (`\large`, `\Huge`): steps from the text's size, `\tiny` -4 to `\Huge` 5.
     pub size: i8,
 }
@@ -891,6 +894,8 @@ pub(crate) fn styled(name: &str, s: Style) -> Option<Style> {
         "textsf" => Style { sans: true, mono: false, ..s },
         "textrm" => Style { sans: false, mono: false, ..s },
         "textsc" => Style { small_caps: true, ..s },
+        "textsuperscript" => Style { sup: true, sub: false, ..s },
+        "textsubscript" => Style { sub: true, sup: false, ..s },
         "textup" => Style { italic: false, ..s },
         "textmd" => Style { bold: false, ..s },
         "textnormal" => Style::default(),
@@ -2386,6 +2391,7 @@ fn merge_style(outer: Style, inner: Style) -> Style {
         sans: outer.sans || inner.sans,
         small_caps: outer.small_caps || inner.small_caps,
         sup: outer.sup || inner.sup,
+        sub: outer.sub || inner.sub,
         size: if inner.size != 0 { inner.size } else { outer.size },
     }
 }

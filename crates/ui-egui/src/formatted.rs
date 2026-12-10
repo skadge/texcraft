@@ -1311,7 +1311,7 @@ impl Builder<'_> {
             4 => 2.07,
             5.. => 2.49,
         };
-        let size = match (style.sup, style.small_caps) {
+        let size = match (style.sup || style.sub, style.small_caps) {
             (true, _) => self.size * 0.65,
             (false, true) => self.size * 0.82,
             (false, false) => self.size,
@@ -1329,7 +1329,13 @@ impl Builder<'_> {
             line_height: Some(self.line_height().max((size * self.t.reading_leading).round())),
             italics: style.italic && bold,
             underline: if style.underline { Stroke::new(1.0, color) } else { Stroke::NONE },
-            valign: if style.sup { Align::TOP } else { Align::Center },
+            valign: if style.sup {
+                Align::TOP
+            } else if style.sub {
+                Align::BOTTOM
+            } else {
+                Align::Center
+            },
             ..TextFormat::default()
         }
     }
@@ -1495,6 +1501,7 @@ fn merge(outer: Style, inner: Style) -> Style {
         sans: outer.sans || inner.sans,
         small_caps: outer.small_caps || inner.small_caps,
         sup: outer.sup || inner.sup,
+        sub: outer.sub || inner.sub,
         size: if inner.size != 0 { inner.size } else { outer.size },
     }
 }
