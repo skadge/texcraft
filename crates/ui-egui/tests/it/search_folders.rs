@@ -66,7 +66,8 @@ fn the_logs_offer_adds_the_folder_and_builds_again() -> Result<(), String> {
     // The build runs on its thread; the window takes its outcome in a later frame.
     let started = std::time::Instant::now();
     while result(&mut h)["result"]["status"] != "built" && started.elapsed() < std::time::Duration::from_secs(20) {
-        h.run();
+        // Steps, not `run`: the build's spinner repaints until it ends.
+        h.run_steps(2);
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert_eq!(result(&mut h)["result"]["status"], "built", "the build did not run again with the folder searched");
