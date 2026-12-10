@@ -1,5 +1,5 @@
 //! Show advanced tools (Settings › Editor): the advanced tools stay out of the menus until it is on,
-//! and are always a command away; Change Case (#124) is the first.
+//! and are always a command away; Change Case's title and sentence cases (#124) are the first.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -28,7 +28,8 @@ fn text(h: &mut Harness<'_, App>) -> String {
     path.and_then(|p| h.state_mut().session().project().text(&p).ok().map(str::to_owned)).unwrap_or_default()
 }
 
-fn edit_menu_has_change_case(h: &mut Harness<'_, App>) -> bool {
+/// The entries of Edit › Change Case shown, of the four cases.
+fn change_case_entries(h: &mut Harness<'_, App>) -> Vec<&'static str> {
     // The menu bar's Edit, not the editor's Edit button of a dialog or toolbar.
     let roles: Vec<_> = h.get_all_by_label("Edit").map(|n| n.accesskit_node().role()).collect();
     let menu = h.get_all_by_label("Edit").find(|n| n.accesskit_node().role() != egui::accesskit::Role::Label);
@@ -37,7 +38,14 @@ fn edit_menu_has_change_case(h: &mut Harness<'_, App>) -> bool {
         menu.click();
     }
     h.run();
-    let shown = h.query_by_label("Change Case").is_some();
+    assert!(h.query_by_label("Change Case").is_some(), "Edit › Change Case is missing");
+    h.get_by_label("Change Case").click();
+    h.run();
+    h.run();
+    let shown = ["UPPERCASE", "lowercase", "Capitalize Each Word", "Sentence case"]
+        .into_iter()
+        .filter(|l| h.query_all_by_label_contains(l).next().is_some())
+        .collect();
     h.key_press(egui::Key::Escape);
     h.run();
     shown
@@ -45,17 +53,18 @@ fn edit_menu_has_change_case(h: &mut Harness<'_, App>) -> bool {
 
 #[test]
 fn advanced_tools_are_in_the_menus_only_once_shown() {
+    // Uppercase and lowercase are Overleaf's too (Ctrl+U, Ctrl+Shift+U): always in the menu.
     let mut off = harness(false);
-    assert!(!edit_menu_has_change_case(&mut off), "Change Case is in the Edit menu with the advanced tools hidden");
+    assert_eq!(change_case_entries(&mut off), ["UPPERCASE", "lowercase"], "with the advanced tools hidden");
     // Still a command away: in All Commands.
     ui_cmd::run(off.state_mut(), "view.commands");
     off.run();
-    off.get_by_label("Type part of a command's name").type_text("uppercase");
+    off.get_by_label("Type part of a command's name").type_text("sentence");
     off.run();
-    assert!(off.query_all_by_label_contains("UPPERCASE").next().is_some(), "UPPERCASE is not in All Commands");
+    assert!(off.query_all_by_label_contains("Sentence case").next().is_some(), "Sentence case is not in All Commands");
 
     let mut on = harness(true);
-    assert!(edit_menu_has_change_case(&mut on), "Change Case is not in the Edit menu with the advanced tools shown");
+    assert_eq!(change_case_entries(&mut on), ["UPPERCASE", "lowercase", "Capitalize Each Word", "Sentence case"], "with the advanced tools shown");
 }
 
 #[test]

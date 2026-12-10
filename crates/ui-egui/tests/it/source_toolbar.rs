@@ -137,3 +137,45 @@ fn a_narrow_pane_keeps_the_mode_switch_named_when_it_shows_icons() {
     assert!(h.query_by_role_and_label(Role::CheckBox, "Suggest changes").is_some(), "the Suggest switch lost its name");
     assert!(h.query_by_role_and_label(Role::Button, "Heading").is_some(), "at 900 px the first group is in More");
 }
+
+/// Whether interface command `id` can run, as the menus, the toolbar and All Commands see it.
+fn can_run(h: &mut Harness<'_, App>, id: &str) -> bool {
+    let all = h.state_mut().control("engine.commands", &json!({}));
+    all["result"].as_array().and_then(|a| a.iter().find(|c| c["id"] == id).map(|c| c["enabled"] == true)).unwrap_or(false)
+}
+
+fn button_enabled(h: &Harness<'_, App>, label: &str) -> bool {
+    h.query_all_by_label(label).any(|n| n.accesskit_node().role() == Role::Button && !n.accesskit_node().is_disabled())
+}
+
+#[test]
+fn undo_and_redo_are_greyed_out_with_nothing_to_take_back_or_make_again() {
+    // Wide enough for every tool: in a narrow pane, Undo and Redo give way first.
+    let mut h = harness("Hello.\n", &[], egui::vec2(2400.0, 800.0));
+    assert!(!can_run(&mut h, "edit.undo") && !can_run(&mut h, "edit.redo"), "Undo or Redo can run before any change");
+    assert!(!button_enabled(&h, "Undo"), "the toolbar's Undo is not greyed out before any change");
+
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    h.get_by_label("main.tex source").type_text("Hi. ");
+    h.run();
+    assert!(can_run(&mut h, "edit.undo"), "Undo cannot run after typing");
+    assert!(!can_run(&mut h, "edit.redo"), "Redo can run with nothing undone");
+
+    let undo = h.query_all_by_label("Undo").find(|n| n.accesskit_node().role() == Role::Button);
+    assert!(undo.is_some(), "no Undo button in the toolbar");
+    if let Some(undo) = undo {
+        undo.click();
+    }
+    h.run();
+    assert_eq!(text(&mut h), "Hello.\n", "the toolbar's Undo did not take the typing back");
+    assert!(!can_run(&mut h, "edit.undo"), "Undo can run with everything undone");
+    assert!(can_run(&mut h, "edit.redo") && button_enabled(&h, "Redo"), "Redo is greyed out after an undo");
+    // Ctrl+Y, Overleaf's Redo key on Windows and Linux, as well as Ctrl+Shift+Z.
+    if !cfg!(target_os = "macos") {
+        h.get_by_label("main.tex source").focus();
+        h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::COMMAND, egui::Key::Y);
+        h.run();
+        assert_eq!(text(&mut h), "Hi. Hello.\n", "Ctrl+Y did not redo the typing");
+    }
+}

@@ -590,6 +590,11 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
             app.editor.focus = true;
             return true;
         }
+        "edit.delete_line" => {
+            source.delete_lines();
+            app.editor.focus = true;
+            return true;
+        }
         "edit.quick_fix" => {
             if !source.quick_fix() {
                 app.view.status = Some((tl!("There is no problem on this line.").to_owned(), false));
@@ -991,6 +996,34 @@ fn group(ui: &mut egui::Ui, t: &Tokens, index: usize, chosen: &mut Option<&'stat
     }
 }
 
+/// The width [`history`] takes: two buttons and the space after them.
+fn history_width(t: &Tokens) -> f32 {
+    2.0 * (t.toolbar_height - 2.0 * t.unit + 2.0) + t.unit
+}
+
+/// Whether Undo and Redo fit with all of `tools` and the row's end (`right_end`): in a narrow pane
+/// they give way first, being in the Edit menu and a shortcut away.
+fn fits_history(ui: &egui::Ui, t: &Tokens, right_end: f32, tools: f32) -> bool {
+    ui.max_rect().right() - ui.cursor().left() - right_end >= history_width(t) + tools
+}
+
+/// Undo and Redo, first among the tools as in the Edit menu, each greyed out with nothing to take
+/// back or make again (#121).
+fn history(app: &App, ui: &mut egui::Ui, t: &Tokens, chosen: &mut Option<&'static str>) {
+    ui.add_space(t.unit);
+    for (icon, id, english) in [("undo-2", "edit.undo", tn!("Undo")), ("redo-2", "edit.redo", tn!("Redo"))] {
+        let label = cmd(id, english);
+        let tip = match app.keys.shortcut_text(id) {
+            Some(keys) => format!("{label} ({keys})"),
+            None => label.to_owned(),
+        };
+        let enabled = crate::ui_cmd::enabled(app, id).is_ok();
+        if widgets::icon_button_tip(ui, t, icon, (label, &tip), enabled).clicked() {
+            *chosen = Some(id);
+        }
+    }
+}
+
 fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     let mut chosen: Option<&'static str> = None;
@@ -1050,6 +1083,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         // A .bib file has its own tools, in Source as in Tabular (#113): nothing to format.
         if bib && let Some(path) = path.as_ref() {
             let tabular = app.bib.shows(path);
+            if fits_history(ui, &t, right_end, crate::bib_view::tools_width(&t)) {
+                history(app, ui, &t, &mut chosen);
+            }
             if !tabular {
                 ui.add_space(t.unit);
                 if crate::suggest::switch(app, ui, suggest_compact) {
@@ -1082,6 +1118,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         // The overview has no text to format nor to find.
         if overview_shown(app) {
             return;
+        }
+        let tools = if on { crate::formatted_bar::full_width(ui, &t) } else { groups_width(&t, GROUPS.len()) };
+        if fits_history(ui, &t, right_end, tools) {
+            history(app, ui, &t, &mut chosen);
         }
         if on {
             crate::formatted_bar::show(app, ui, &mut chosen);

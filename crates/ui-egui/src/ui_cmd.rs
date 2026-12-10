@@ -28,6 +28,17 @@ const fn ui(id: &'static str, label: &'static str, menu: &'static str, shortcut:
 /// the app) (#89).
 pub const FIRST_OFF_MAC: &[(&str, &str)] = &[("edit.replace", "Ctrl+H")];
 
+/// Second shortcuts, after the command's own: the keys of Overleaf's editor where ours differ, so
+/// that hands used to them find their commands (docs/ui-parity.md). `true`: on Windows and Linux
+/// only, where the key is the usual one.
+pub const ALSO: &[(&str, &str, bool)] = &[
+    ("edit.redo", "Ctrl+Y", true),
+    ("edit.goto_line", "Cmd+Shift+L", false),
+    ("edit.suggest_mode", "Cmd+Shift+A", false),
+    ("edit.comment", "Cmd+Shift+C", false),
+    ("view.side.review", "Cmd+J", false),
+];
+
 /// View commands.
 pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.undo", "Undo", "Edit", Some("Cmd+Z")),
@@ -60,9 +71,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.comment_lines", "Comment Out Lines", "Edit", None),
     ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
     ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
+    ui("edit.delete_line", "Delete Line", "Edit", Some("Cmd+Shift+K")),
     // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
-    ui("edit.case.upper", "UPPERCASE", "Edit", None),
-    ui("edit.case.lower", "lowercase", "Edit", None),
+    ui("edit.case.upper", "UPPERCASE", "Edit", Some("Cmd+U")),
+    ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),
     ui("edit.case.title", "Capitalize Each Word", "Edit", None),
     ui("edit.case.sentence", "Sentence case", "Edit", None),
     ui("edit.comment", "Comment", "Edit", Some("Cmd+Alt+M")),
@@ -490,12 +502,29 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     })
 }
 
+/// Whether Undo (`redo`: Redo) has something to take back (make again) in the file shown: its
+/// text, or the choices made in its conflict view (#121).
+fn undo_enabled(app: &App, redo: bool) -> Result<(), String> {
+    let nothing = || Err(if redo { tl!("There is nothing to redo.") } else { tl!("There is nothing to undo.") }.to_owned());
+    let Some(path) = app.session.current() else { return nothing() };
+    if crate::conflicts::shows(app, path) {
+        let can = app.session.conflict(path).is_some_and(|c| if redo { c.can_redo() } else { c.can_undo() });
+        return if can { Ok(()) } else { nothing() };
+    }
+    if !matches!(app.session.project().get(path), Some(texcraft_engine::project::Contents::Text(_))) {
+        return nothing();
+    }
+    let buffer = &app.editor.source.doc.buffer;
+    if if redo { buffer.can_redo() } else { buffer.can_undo() } { Ok(()) } else { nothing() }
+}
+
 /// Whether view command `id` can run now, or why not (its menu entry is disabled with the reason).
 pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
     if id.starts_with("conflict.") {
         return crate::conflicts::enabled(app, id);
     }
     match id {
+        "edit.undo" | "edit.redo" => undo_enabled(app, id == "edit.redo"),
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_enabled(app, id),
         "view.slide_overview" => crate::formatted::overview_enabled(app),
@@ -546,7 +575,7 @@ pub const AI_COMMANDS: &[&str] =
 
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
-pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.upper", "edit.case.lower", "edit.case.title", "edit.case.sentence"];
+pub const ADVANCED_COMMANDS: &[&str] = &["edit.case.title", "edit.case.sentence"];
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {
