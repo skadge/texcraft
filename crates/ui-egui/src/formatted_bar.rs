@@ -228,7 +228,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
                 }
             }
             _ => {
-                for (icon, label, id) in [("table", tl!("Table"), "edit.table"), ("image", tl!("Figure"), "edit.figure")] {
+                // The table's size from a grid (#138).
+                let _ = crate::table_pick::button(ui, &t, tl!("Table"));
+                for (icon, label, id) in [("image", tl!("Figure"), "edit.figure")] {
                     if widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), true).clicked() {
                         *chosen = Some(id);
                     }

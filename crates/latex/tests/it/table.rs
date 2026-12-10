@@ -280,3 +280,19 @@ fn hostile_input_never_breaks_the_grid_or_its_edits() -> R {
     assert!(checked > 100, "too few grids were read: {checked}");
     Ok(())
 }
+
+/// A new table of the size the toolbar's grid chose (#138): its columns in the preamble, its rows
+/// (the header first), and a size out of range brought within it.
+#[test]
+fn a_new_table_has_the_rows_and_columns_asked_for() {
+    use texcraft_latex::edit::{TABLE_MAX, new_table};
+    let rows = |t: &str| t.matches("\\\\\n").count();
+    let three_by_four = new_table(3, 4);
+    assert!(three_by_four.contains("\\begin{tabular}{llll}"), "{three_by_four}");
+    assert_eq!(rows(&three_by_four), 3, "{three_by_four}");
+    assert!(three_by_four.lines().any(|l| l.trim() == "Heading & Heading & Heading & Heading \\\\"), "no header row: {three_by_four}");
+    assert!(rows(&new_table(5, 2)) > rows(&new_table(2, 2)));
+    let least = new_table(0, 0);
+    assert!(least.contains("{l}") && rows(&least) == 1, "{least}");
+    assert!(rows(&new_table(usize::MAX, 1)) <= TABLE_MAX);
+}

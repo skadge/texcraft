@@ -793,6 +793,14 @@ fn structure_in_source(app: &mut App, id: &str, params: &serde_json::Value) -> O
                 },
                 ("edit.footnote", _, _, Some(t), _) => format!("\\footnote{{{}}}", edit::escape(&t)),
                 ("edit.math_inline", .., Some(m)) => format!("\\({m}\\)"),
+                // A table of the size asked (#138), on lines of its own.
+                ("edit.table", ..) if params.get("rows").is_some() || params.get("columns").is_some() => {
+                    let size =
+                        |k: &str| params.get(k).and_then(serde_json::Value::as_u64).map_or(2, |n| usize::try_from(n).unwrap_or(edit::TABLE_MAX));
+                    let at = app.editor.source.doc.buffer.char_to_byte(app.editor.source.doc.selection.primary().start());
+                    let lead = if text.get(..at).is_none_or(|b| b.is_empty() || b.ends_with('\n')) { "" } else { "\n" };
+                    format!("{lead}{}\n", edit::new_table(size("rows"), size("columns")))
+                }
                 ("edit.math_display", .., Some(m)) => format!("\\[\n  {m}\n\\]"),
                 ("edit.equation", .., Some(m)) => format!("\\begin{{equation}}\n  {m}\n\\end{{equation}}"),
                 _ => return None,
@@ -1004,7 +1012,8 @@ fn group(ui: &mut egui::Ui, t: &Tokens, index: usize, chosen: &mut Option<&'stat
         3 => tool(ui, t, ("link", tl!("Link"), "edit.link"), chosen),
         4 => {
             tool(ui, t, ("image", tl!("Figure"), "edit.figure"), chosen);
-            tool(ui, t, ("table", tl!("Table"), "edit.table"), chosen);
+            // The table's size from a grid (#138).
+            let _ = crate::table_pick::button(ui, t, tl!("Table"));
         }
         5 => {
             tool(ui, t, ("list", cmd("edit.itemize", tn!("Bulleted List")), "edit.itemize"), chosen);
@@ -1185,6 +1194,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     });
     if let Some(id) = chosen {
         crate::ui_cmd::run(app, id);
+    }
+    if let Some((rows, columns)) = crate::table_pick::take(ui.ctx()) {
+        crate::ui_cmd::run_with(app, "edit.table", &json!({"rows": rows, "columns": columns}));
     }
 }
 
