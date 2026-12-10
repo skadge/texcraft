@@ -51,6 +51,56 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.close_others",
+            label: "Close Other Tabs",
+            menu: &["File"],
+            shortcut: None,
+            params: optional_path_schema,
+            enabled: others_open,
+            run: close_others,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.close_to_right",
+            label: "Close Tabs to the Right",
+            menu: &[],
+            shortcut: None,
+            params: optional_path_schema,
+            enabled: others_open,
+            run: close_to_right,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.close_all",
+            label: "Close All Tabs",
+            menu: &["File"],
+            shortcut: None,
+            params: super::no_params,
+            enabled: any_open,
+            run: close_all,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.reopen_closed",
+            label: "Reopen Closed Tab",
+            menu: &["File"],
+            shortcut: Some("Cmd+Shift+T"),
+            params: super::no_params,
+            enabled: any_closed,
+            run: reopen_closed,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.reopen_all_closed",
+            label: "Reopen All Closed Tabs",
+            menu: &["File"],
+            shortcut: None,
+            params: super::no_params,
+            enabled: any_closed,
+            run: reopen_all_closed,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.read",
             label: "Read File",
             menu: &[],
@@ -181,6 +231,11 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: false,
         },
     ]
+}
+
+/// A path that defaults to the tab shown.
+fn optional_path_schema() -> Value {
+    json!({"type": "object", "properties": {"path": {"type": "string", "description": "A tab's path in the project; the tab shown by default."}}, "additionalProperties": false})
 }
 
 fn path_schema() -> Value {
@@ -482,10 +537,105 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({}))
 }
 
+/// How many closed tabs Reopen Closed Tab remembers.
+pub(crate) const CLOSED_KEPT: usize = 20;
+
 fn close(s: &mut Session, p: &Value) -> Result<Value> {
     let path = path_param(p, "path")?;
+    if s.open.contains(&path) {
+        remember_closed(s, &path);
+    }
     close_tab(s, &path);
     Ok(json!({}))
+}
+
+/// Puts `path` last in the closed tabs, once, dropping the oldest beyond [`CLOSED_KEPT`].
+fn remember_closed(s: &mut Session, path: &ProjectPath) {
+    s.closed.retain(|c| c != path);
+    s.closed.push(path.clone());
+    let over = s.closed.len().saturating_sub(CLOSED_KEPT);
+    s.closed.drain(..over);
+}
+
+/// `path`, or the tab shown; an error when it is not open.
+fn tab_param(s: &Session, p: &Value) -> Result<ProjectPath> {
+    let path = match p.get("path") {
+        Some(_) => path_param(p, "path")?,
+        None => s.current.clone().ok_or("no tab is shown")?,
+    };
+    if s.open.contains(&path) { Ok(path) } else { Err(format!("`{path}` is not open in a tab")) }
+}
+
+/// Closes the tabs of `paths`, remembering them in that order (tab order), so Reopen All Closed
+/// Tabs puts them back as they were.
+fn close_tabs(s: &mut Session, paths: Vec<ProjectPath>) {
+    for path in paths {
+        remember_closed(s, &path);
+        close_tab(s, &path);
+    }
+}
+
+fn close_others(s: &mut Session, p: &Value) -> Result<Value> {
+    let keep = tab_param(s, p)?;
+    let others = s.open.iter().filter(|o| **o != keep).cloned().collect();
+    close_tabs(s, others);
+    s.current = Some(keep);
+    Ok(json!({}))
+}
+
+fn close_to_right(s: &mut Session, p: &Value) -> Result<Value> {
+    let from = tab_param(s, p)?;
+    let at = s.open.iter().position(|o| *o == from).unwrap_or(0);
+    let right: Vec<ProjectPath> = s.open.iter().skip(at + 1).cloned().collect();
+    let shown_closed = s.current.as_ref().is_some_and(|c| right.contains(c));
+    close_tabs(s, right);
+    if shown_closed {
+        s.current = Some(from);
+    }
+    Ok(json!({}))
+}
+
+fn close_all(s: &mut Session, _: &Value) -> Result<Value> {
+    let all = s.open.clone();
+    close_tabs(s, all);
+    Ok(json!({}))
+}
+
+/// Brings back the latest closed tab whose file is still in the project; returns its path.
+fn reopen_closed(s: &mut Session, _: &Value) -> Result<Value> {
+    while let Some(path) = s.closed.pop() {
+        if s.project.get(&path).is_some() {
+            show(s, &path);
+            return Ok(json!({"path": path.as_str()}));
+        }
+    }
+    Err("no closed tab to reopen".to_owned())
+}
+
+/// Brings back every closed tab whose file is still in the project, in the order they were
+/// closed; the last one is shown.
+fn reopen_all_closed(s: &mut Session, _: &Value) -> Result<Value> {
+    let closed = std::mem::take(&mut s.closed);
+    let back: Vec<ProjectPath> = closed.into_iter().filter(|c| s.project.get(c).is_some()).collect();
+    if back.is_empty() {
+        return Err("no closed tab to reopen".to_owned());
+    }
+    for path in &back {
+        show(s, path);
+    }
+    Ok(json!({"paths": back.iter().map(ProjectPath::as_str).collect::<Vec<_>>()}))
+}
+
+fn others_open(s: &Session) -> Result<()> {
+    if s.open.len() > 1 { Ok(()) } else { Err("No other tab is open.".to_owned()) }
+}
+
+fn any_open(s: &Session) -> Result<()> {
+    if s.open.is_empty() { Err("No tab is open.".to_owned()) } else { Ok(()) }
+}
+
+fn any_closed(s: &Session) -> Result<()> {
+    if s.closed.iter().any(|c| s.project.get(c).is_some()) { Ok(()) } else { Err("No closed tab to reopen.".to_owned()) }
 }
 
 /// Closes `path`'s tab, if open; the next one is shown when it was.

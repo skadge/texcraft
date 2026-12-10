@@ -91,6 +91,7 @@ mod suggest;
 mod support;
 mod system_menu;
 mod tables;
+mod tabs;
 mod text_size;
 mod touch;
 mod unsaved;

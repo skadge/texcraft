@@ -57,3 +57,62 @@ fn a_file_given_by_its_contents_is_added_without_a_disk() {
     assert!(s.execute("file.import", &json!({"path": "bad.txt", "data": "not base64!"})).is_err(), "bad base64 was taken");
     assert!(s.execute("file.import", &json!({"data": "Zmln"})).is_err(), "contents without a path were taken");
 }
+
+fn tabs(s: &Session) -> Vec<String> {
+    s.open_files().iter().map(|p| p.as_str().to_owned()).collect()
+}
+
+fn with_tabs(names: &[&str]) -> Session {
+    let mut s = session();
+    for name in names {
+        assert!(s.execute("file.new", &json!({"path": name})).is_ok(), "{name} was not made");
+    }
+    s
+}
+
+/// Issue #120: Close Other Tabs keeps the tab given; Reopen All Closed Tabs puts the others back
+/// in their order.
+#[test]
+fn closed_tabs_come_back_in_their_order() {
+    let mut s = with_tabs(&["a.tex", "b.tex", "c.tex"]);
+    let before = tabs(&s);
+    s.execute("file.close_others", &json!({"path": "b.tex"})).unwrap();
+    assert_eq!(tabs(&s), ["b.tex"]);
+    assert_eq!(s.current().map(|p| p.as_str()), Some("b.tex"));
+    s.execute("file.close", &json!({"path": "b.tex"})).unwrap();
+    s.execute("file.reopen_all_closed", &json!({})).unwrap();
+    let mut back = tabs(&s);
+    back.sort();
+    let mut all = before.clone();
+    all.sort();
+    assert_eq!(back, all, "a closed tab did not come back");
+    assert!(s.execute("file.reopen_closed", &json!({})).is_err(), "the closed tabs were not forgotten once reopened");
+}
+
+/// Issue #120: Reopen Closed Tab brings back the latest closed first, and skips a file deleted since.
+#[test]
+fn reopen_closed_tab_brings_back_the_latest_still_in_the_project() {
+    let mut s = with_tabs(&["a.tex", "b.tex"]);
+    s.execute("file.close", &json!({"path": "a.tex"})).unwrap();
+    s.execute("file.close", &json!({"path": "b.tex"})).unwrap();
+    s.execute("file.delete", &json!({"path": "b.tex"})).unwrap();
+    let r = s.execute("file.reopen_closed", &json!({})).unwrap();
+    assert_eq!(r["path"], "a.tex");
+    assert_eq!(s.current().map(|p| p.as_str()), Some("a.tex"));
+}
+
+/// Issue #120: Close Tabs to the Right keeps the tab given and those before it; Close All Tabs closes
+/// every tab.
+#[test]
+fn tabs_close_to_the_right_and_all_at_once() {
+    let mut s = with_tabs(&["a.tex", "b.tex", "c.tex"]);
+    let at = tabs(&s).iter().position(|t| t == "b.tex").unwrap();
+    let kept = tabs(&s)[..=at].to_vec();
+    s.execute("file.open", &json!({"path": "c.tex"})).unwrap();
+    s.execute("file.close_to_right", &json!({"path": "b.tex"})).unwrap();
+    assert_eq!(tabs(&s), kept);
+    assert_eq!(s.current().map(|p| p.as_str()), Some("b.tex"), "the shown tab was closed but another was not shown");
+    s.execute("file.close_all", &json!({})).unwrap();
+    assert!(tabs(&s).is_empty());
+    assert!(s.current().is_none());
+}

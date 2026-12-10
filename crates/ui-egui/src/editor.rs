@@ -345,7 +345,8 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
     ui.painter().rect_filled(strip, 0.0, t.frame);
     let mut x = strip.left();
     let mut action = None;
-    for path in open {
+    let count = open.len();
+    for (i, path) in open.into_iter().enumerate() {
         let selected = current.as_ref() == Some(&path);
         let name = path.file_name();
         let font = if selected { t.strong() } else { t.body() };
@@ -380,16 +381,102 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
             }
             icons::paint(ui, close, "x", 14.0, if c.hovered() { t.text } else { t.text_muted });
         }
-        if c.clicked() {
-            action = Some(("file.close", path.clone()));
+        // A middle click anywhere on a tab closes it, as its × does (#132).
+        if c.clicked() || r.middle_clicked() {
+            action = Some(("file.close", Some(path.clone())));
         } else if r.clicked() {
-            action = Some(("file.open", path.clone()));
+            action = Some(("file.open", Some(path.clone())));
         }
+        tab_menu(app, ui, &r, &path, i + 1 < count, &mut action);
         let _ = r.on_hover_text(path.as_str());
     }
-    if let Some((id, path)) = action {
-        app.run(id, json!({"path": path.as_str()}));
+    if action.is_none() {
+        action = wheel_step(app, ui, strip).map(|path| ("file.open", Some(path)));
     }
+    match action {
+        Some((id, Some(path))) => {
+            app.run(id, json!({"path": path.as_str()}));
+        }
+        Some((id, None)) => {
+            app.run(id, json!({}));
+        }
+        None => {}
+    }
+}
+
+/// A tab's context menu (#120): closing it, the others, those to its right or all, and reopening
+/// closed ones. Each is an engine command, so a script or an agent can do the same.
+fn tab_menu(
+    app: &App,
+    ui: &mut egui::Ui,
+    r: &egui::Response,
+    path: &ProjectPath,
+    right: bool,
+    action: &mut Option<(&'static str, Option<ProjectPath>)>,
+) {
+    let t = app.tokens;
+    crate::side::context_menu(ui, r, |ui| {
+        let entries: [(&'static str, &str, Option<&str>, bool); 6] = [
+            ("file.close", tl!("Close Tab"), Some("x"), true),
+            ("file.close_others", tl!("Close Other Tabs"), None, true),
+            ("file.close_to_right", tl!("Close Tabs to the Right"), None, true),
+            ("file.close_all", tl!("Close All Tabs"), None, false),
+            ("file.reopen_closed", tl!("Reopen Closed Tab"), None, false),
+            ("file.reopen_all_closed", tl!("Reopen All Closed Tabs"), None, false),
+        ];
+        for (n, (id, label, icon, of_tab)) in entries.into_iter().enumerate() {
+            if n == 4 {
+                ui.separator();
+            }
+            let enabled = match id {
+                "file.close" => Ok(()),
+                "file.close_to_right" if !right => Err(tl!("No tab is to the right of this one.").to_owned()),
+                _ => crate::ui_cmd::command_enabled(app, id),
+            };
+            if crate::top_bar::item(ui, &t, icon, label, app.keys.shortcut_text(id), enabled) {
+                *action = Some((id, of_tab.then(|| path.clone())));
+            }
+        }
+    });
+}
+
+/// The mouse wheel over the tab strip shows the tab before or after the one shown (#130): one tab
+/// a notch, or every 50 points of a touchpad's scrolling.
+fn wheel_step(app: &App, ui: &egui::Ui, strip: Rect) -> Option<ProjectPath> {
+    let over = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| strip.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
+    if !over {
+        return None;
+    }
+    let id = ui.scope_id().with("tab-wheel");
+    let mut moved = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+    let mut steps = 0i32;
+    ui.input(|i| {
+        for e in &i.events {
+            if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = e {
+                if modifiers.command || modifiers.ctrl {
+                    continue;
+                }
+                // Down or right goes to the next tab.
+                let along = if delta.y.abs() >= delta.x.abs() { -delta.y } else { -delta.x };
+                match unit {
+                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => steps += along.signum() as i32,
+                    egui::MouseWheelUnit::Point => moved += along,
+                }
+            }
+        }
+    });
+    while moved.abs() >= 50.0 {
+        steps += moved.signum() as i32;
+        moved -= 50.0 * moved.signum();
+    }
+    ui.data_mut(|d| d.insert_temp(id, moved));
+    if steps == 0 {
+        return None;
+    }
+    let open = app.session.open_files();
+    let at = app.session.current().and_then(|c| open.iter().position(|o| o == c))?;
+    let to = (at as i64 + i64::from(steps)).clamp(0, open.len() as i64 - 1) as usize;
+    open.get(to).filter(|_| to != at).cloned()
 }
 
 /// A toolbar edit: wrap the selection in `before`…`after`, or insert `before` + `placeholder` +

@@ -182,6 +182,9 @@ pub struct Session {
     /// Files open in the editor, in tab order, and the one shown.
     open: Vec<ProjectPath>,
     current: Option<ProjectPath>,
+    /// Tabs closed with `file.close` and its kin, the latest last, for Reopen Closed Tab (at most
+    /// `CLOSED_KEPT` in `cmd::file`).
+    closed: Vec<ProjectPath>,
     /// Bumped by every change to a file, so the UI and the auto-build know what is stale.
     revision: u64,
     /// The revision the last finished build was started from.
@@ -329,6 +332,7 @@ impl Session {
         Self {
             open: current.iter().cloned().collect(),
             current,
+            closed: Vec::new(),
             project,
             dir: None,
             dirty: false,
@@ -1093,6 +1097,7 @@ impl Session {
         self.forget_conflicts();
         self.current = project.main().cloned();
         self.open = self.current.iter().cloned().collect();
+        self.closed.clear();
         self.project = project;
         self.folders.clear();
         // A project of the library has a name, not a folder on disk.
