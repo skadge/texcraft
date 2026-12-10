@@ -65,6 +65,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                         entered = Some(i);
                     }
                     ids.push(r.id);
+                    menus_end = r.rect.right();
                 }
             });
             app.view.menu_ids = ids;
@@ -82,7 +83,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             // Narrow, the Sync button keeps its room: a long name is cut short first.
             let sync = if app.view.narrow { crate::sync::compact_width(app, ui).map_or(0.0, |w| w + 2.5 * t.unit) } else { 0.0 };
             let title_room = egui::Rect::from_min_max(room.min, egui::pos2((room.right() - sync).max(room.left()), room.bottom()));
-            if let Some(title) = project_title(app, ui, title_room) {
+            if let Some(title) = project_title(app, ui, title_room, menus_end + 2.0 * t.unit) {
                 beside_title(app, ui, title, room);
             }
         }
@@ -509,9 +510,10 @@ impl App {
     }
 }
 
-/// The project's name, centred in `bar`: a button that edits it in place, and beside it the
-/// project's menu. Returns where it is drawn (none while the name is edited).
-fn project_title(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) -> Option<egui::Rect> {
+/// The project's name, centred in `bar` but starting no further left than `after` (the menus'
+/// end): a button that edits it in place, and beside it the project's menu. Returns where it is
+/// drawn (none while the name is edited).
+fn project_title(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect, after: f32) -> Option<egui::Rect> {
     if app.view.rename.is_some() {
         rename_field(app, ui, bar);
         return None;
@@ -524,7 +526,10 @@ fn project_title(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) -> Option<eg
     job.wrap = egui::text::TextWrapping::truncate_at_width((bar.width() - 7.0 * t.unit - menu_width).max(4.0 * t.unit));
     let galley = ui.painter().layout_job(job);
     let width = galley.size().x + 3.0 * t.unit + menu_width + 4.0 * t.unit;
-    let rect = egui::Rect::from_center_size(bar.center(), vec2(width, t.toolbar_height - 8.0));
+    // Centred, unless that puts it over the menus (longer languages, more of them): then after
+    // them.
+    let centred = egui::Rect::from_center_size(bar.center(), vec2(width, t.toolbar_height - 8.0));
+    let rect = centred.translate(vec2((after - centred.left()).max(0.0), 0.0));
     let (name_rect, menu_rect) = rect.split_left_right_at_x(rect.right() - menu_width - t.unit);
     let fill = crate::theme::blend(t.frame, t.hover);
 

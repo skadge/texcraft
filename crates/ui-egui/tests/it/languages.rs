@@ -175,3 +175,19 @@ fn longer_languages_fit_the_formatted_view_and_its_table_toolbar() {
     found.extend(problems(&h, "table toolbar", &Vec::new()));
     assert!(found.is_empty(), "{} layout problems:\n{}", found.len(), found.join("\n"));
 }
+
+/// In a window narrower than the menus and a centred title need, yet not narrow enough for one
+/// Menu, the project's title moves after the menus instead of over them (the beta's badge
+/// before the menus did it at full width).
+#[test]
+fn the_title_gives_way_to_the_menus_in_longer_languages() {
+    let mut h = harness(texcraft_ui_egui::i18n::PSEUDO).unwrap();
+    h.set_size(egui::vec2(1000.0, 800.0));
+    run(&mut h);
+    let bar: Controls = controls(&h).into_iter().filter(|(_, r)| r.bottom() < 50.0).collect();
+    let help = bar.iter().find(|(l, _)| l.starts_with("⟦Help")).map(|(_, r)| *r).ok_or("no Help menu in the top bar");
+    let title = bar.iter().find(|(l, _)| l.contains("⟦Untitled project") && l.contains("⟦name and save")).map(|(_, r)| *r).ok_or("no project title");
+    let (help, title) = (help.unwrap_or(egui::Rect::NOTHING), title.unwrap_or(egui::Rect::NOTHING));
+    assert!(help.is_positive() && title.is_positive(), "the top bar lacks its Help menu or its title: {bar:?}");
+    assert!(title.left() >= help.right(), "the title {title:?} is over the Help menu {help:?}");
+}
