@@ -171,6 +171,8 @@ pub struct Status {
 pub enum Invited {
     /// What it did, in words.
     Done(String),
+    /// Invited: they accept on the forge before they have access (GitHub), in words.
+    Asked(String),
     /// Why it failed, in words.
     Failed(String),
     /// The forge has no user named `login`: nothing changed. `service` names the forge.
@@ -181,18 +183,19 @@ impl Invited {
     /// What happened, in words.
     pub fn message(&self) -> String {
         match self {
-            Self::Done(m) | Self::Failed(m) => m.clone(),
+            Self::Done(m) | Self::Asked(m) | Self::Failed(m) => m.clone(),
             Self::NoUser { login, service } => format!("No user {login} on {service}."),
         }
     }
 
     pub fn failed(&self) -> bool {
-        !matches!(self, Self::Done(_))
+        !matches!(self, Self::Done(_) | Self::Asked(_))
     }
 
     fn json(&self) -> Value {
         match self {
             Self::Done(m) => json!({"done": m}),
+            Self::Asked(m) => json!({"done": m, "accept": true}),
             Self::Failed(e) => json!({"error": e}),
             Self::NoUser { login, service } => json!({"error": self.message(), "noUser": login, "service": service}),
         }
@@ -724,12 +727,14 @@ impl Session {
                 }
                 if let Some(repo) = &mut self.repo {
                     repo.status.invited = Some(match r {
-                        Ok(Admitted::Member) if access == Access::Write => Invited::Done(format!("{login} may now edit the project.")),
-                        Ok(Admitted::Member) => Invited::Done(format!("{login} may now view the project.")),
-                        Ok(Admitted::Invited) => {
-                            Invited::Done(format!("{login} is invited: they accept the invitation on the forge, then open the link."))
+                        // Added, or there already and given this access (Change Access).
+                        Ok(Admitted::Member | Admitted::Already) if access == Access::Write => {
+                            Invited::Done(format!("{login} can now edit the project."))
                         }
-                        Ok(Admitted::Already) => Invited::Done(format!("{login} could already edit the project.")),
+                        Ok(Admitted::Member | Admitted::Already) => Invited::Done(format!("{login} can now view the project.")),
+                        Ok(Admitted::Invited) => {
+                            Invited::Asked(format!("{login} is invited: they accept the invitation on the forge, then open the link."))
+                        }
                         Ok(Admitted::NoUser { service }) => Invited::NoUser { login, service },
                         Err(e) => Invited::Failed(format!("{login} could not be added: {e}")),
                     });
@@ -1054,7 +1059,7 @@ impl Session {
             "where": repo.describe,
             "relays": self.live_relays(),
             "me": repo.me.name,
-            "members": repo.members.iter().map(|m| json!({"name": m.name, "id": m.id()})).collect::<Vec<_>>(),
+            "members": repo.members.iter().map(|m| json!({"name": m.name, "id": m.id(), "user": m.user})).collect::<Vec<_>>(),
             "running": repo.running,
             "error": repo.status.error,
             "fetchedAt": repo.status.fetched_at,

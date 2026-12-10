@@ -542,6 +542,19 @@ impl State {
                 self.members.insert(login.clone(), body["access_level"].as_u64().unwrap_or_default());
                 json_response(201, &json!({"username": login}))
             }
+            ("PUT", r) if r.starts_with("/members/") => {
+                let id = r["/members/".len()..].parse::<usize>().unwrap_or_default();
+                let body = serde_json::from_slice::<Value>(request.body.as_deref().unwrap_or_default()).unwrap_or(Value::Null);
+                let member = self.users.get(id.wrapping_sub(100)).and_then(|login| self.members.get_mut(login));
+                match (member, body["access_level"].as_u64()) {
+                    (Some(level), Some(new)) => {
+                        *level = new;
+                        json_response(200, &json!({"id": id, "access_level": new}))
+                    }
+                    (None, _) => message(404, "404 Not Found"),
+                    (Some(_), None) => message(400, "access_level is missing"),
+                }
+            }
             ("DELETE", r) if r.starts_with("/members/") => {
                 let id = r["/members/".len()..].parse::<usize>().unwrap_or_default();
                 match self.users.get(id.wrapping_sub(100)).cloned() {
@@ -778,11 +791,13 @@ impl State {
                 if !self.users.contains(&login) {
                     return message(404, "Not Found");
                 }
-                if self.members.contains_key(&login) {
-                    return Response { status: 204, ..Default::default() };
-                }
                 let body: Value = serde_json::from_slice(request.body.as_deref().unwrap_or_default()).unwrap_or_default();
                 let (level, said) = if body["permission"] == "pull" { (20, "read") } else { (30, "write") };
+                // A collaborator already: GitHub sets the permission given, and answers 204.
+                if let Some(had) = self.members.get_mut(&login) {
+                    *had = level;
+                    return Response { status: 204, ..Default::default() };
+                }
                 self.invited.insert(login.clone(), level);
                 json_response(201, &json!({"invitee": {"login": login}, "permissions": said}))
             }
