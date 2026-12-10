@@ -162,8 +162,9 @@ pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) -> Op
     let has = |k: &str| params.get(k).and_then(serde_json::Value::as_str).is_some();
     match id {
         "edit.bold" | "edit.italic" | "edit.code" | "edit.section" | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" | "edit.chapter"
-        | "edit.body" | "edit.heading_1" | "edit.heading_2" | "edit.heading_3" | "edit.itemize" | "edit.enumerate" | "edit.indent"
-        | "edit.outdent" | "edit.table" | "edit.undo" | "edit.redo" | "edit.select_all" | "edit.cut" | "edit.copy" => {}
+        | "edit.part" | "edit.subparagraph" | "edit.body" | "edit.heading_1" | "edit.heading_2" | "edit.heading_3" | "edit.itemize"
+        | "edit.enumerate" | "edit.indent" | "edit.outdent" | "edit.table" | "edit.undo" | "edit.redo" | "edit.select_all" | "edit.cut"
+        | "edit.copy" => {}
         "edit.cite" | "edit.ref" if !has("key") => {
             crate::insert_pick::open(app, if id == "edit.cite" { crate::insert_pick::Kind::Citation } else { crate::insert_pick::Kind::Reference });
             return Some(true);
@@ -576,7 +577,9 @@ fn run_command(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, id: &str, para
         "edit.heading_1" => Some(names[0]),
         "edit.heading_2" => Some(names[1]),
         "edit.heading_3" => Some(names[2]),
-        "edit.chapter" | "edit.section" | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" => Some(id.trim_start_matches("edit.")),
+        "edit.part" | "edit.chapter" | "edit.section" | "edit.subsection" | "edit.subsubsection" | "edit.paragraph" | "edit.subparagraph" => {
+            Some(id.trim_start_matches("edit."))
+        }
         _ => None,
     };
     if let Some(name) = heading {

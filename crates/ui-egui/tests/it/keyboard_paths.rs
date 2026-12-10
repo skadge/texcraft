@@ -334,7 +334,7 @@ fn the_editor_s_toolbar_menus_open_and_close_from_the_keyboard() {
     let mut h = blank();
     let menus = [
         ("More formatting", "Figure"),
-        ("Heading", "Section"),
+        ("Heading", "Body Text"),
         ("Formula", "Inline Formula"),
         ("References", "Cross-Reference"),
         ("Compile options", "Compile automatically"),
