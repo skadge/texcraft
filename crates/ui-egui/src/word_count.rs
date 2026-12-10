@@ -74,7 +74,7 @@ pub(crate) fn form(ui: &mut egui::Ui, t: &Tokens, f: &mut Form) -> Outcome {
         ui.label(RichText::new(heading).font(t.strong()));
         ui.add_space(t.unit);
         for (field, name) in ROWS {
-            let line = tf!("{name}: {count}", name = tl!(*name), count = number(counts, field));
+            let line = tf!("{name}: {count}", name = crate::i18n::t(name), count = number(counts, field));
             // The total first, then its parts and the structure, a little apart.
             let text = if *field == "words" { RichText::new(line).font(t.strong()) } else { RichText::new(line) };
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
