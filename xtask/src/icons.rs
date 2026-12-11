@@ -106,6 +106,74 @@ fn ico(images: &[(u32, Vec<u8>)]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// The width the drawing is embedded at: about twice what it takes on the 512 tile.
+const EMBEDDED_WIDTH: u32 = 1024;
+
+/// The drawing as the scalable icon embeds it: scaled down to [`EMBEDDED_WIDTH`] (each pixel the
+/// average of the source pixels it covers), in grey with its transparency, and its grey already
+/// set to black or white where the master's "engrave" filter would set it to ink or paper (below
+/// 3/7 of the way to white is ink). The filter still runs on it, so the icon looks the same; the
+/// file is a small fraction of the drawing's.
+fn for_svg(png_bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|e| format!("source/blackbird.png: {e}"))?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("source/blackbird.png: too large")?];
+    let info = reader.next_frame(&mut buf).map_err(|e| format!("source/blackbird.png: {e}"))?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    let channels = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Grayscale => 1,
+        png::ColorType::Indexed => return Err("source/blackbird.png: indexed colours were not expanded".to_owned()),
+    };
+    // Grey (as the filter's saturate 0 makes it) and alpha, from 0 to 1, of source pixel (x, y).
+    let pixel = |x: usize, y: usize| -> (f32, f32) {
+        let i = (y * w + x) * channels;
+        let v = |c: usize| f32::from(buf[i + c]) / 255.0;
+        match channels {
+            4 => (0.2126 * v(0) + 0.7152 * v(1) + 0.0722 * v(2), v(3)),
+            3 => (0.2126 * v(0) + 0.7152 * v(1) + 0.0722 * v(2), 1.0),
+            2 => (v(0), v(1)),
+            _ => (v(0), 1.0),
+        }
+    };
+    let out_w = EMBEDDED_WIDTH.min(info.width);
+    let out_h = ((h as f32 * out_w as f32 / w as f32).round() as u32).max(1);
+    let (sx, sy) = (w as f32 / out_w as f32, h as f32 / out_h as f32);
+    // Each output pixel samples its footprint on a 4×4 grid.
+    const GRID: usize = 4;
+    let mut out = Vec::with_capacity(out_w as usize * out_h as usize * 2);
+    for ty in 0..out_h as usize {
+        for tx in 0..out_w as usize {
+            let (mut grey_alpha, mut alpha) = (0.0, 0.0);
+            for j in 0..GRID {
+                for i in 0..GRID {
+                    let x = (((tx as f32 + (i as f32 + 0.5) / GRID as f32) * sx) as usize).min(w - 1);
+                    let y = (((ty as f32 + (j as f32 + 0.5) / GRID as f32) * sy) as usize).min(h - 1);
+                    let (g, a) = pixel(x, y);
+                    grey_alpha += g * a;
+                    alpha += a;
+                }
+            }
+            let grey = if alpha > 0.0 { grey_alpha / alpha } else { 0.0 };
+            let paper = grey >= 3.0 / 7.0;
+            out.push(if paper { 255 } else { 0 });
+            out.push((alpha / (GRID * GRID) as f32 * 255.0).round() as u8);
+        }
+    }
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, out_w, out_h);
+    encoder.set_color(png::ColorType::GrayscaleAlpha);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::High);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&out).map_err(|e| e.to_string())?;
+    writer.finish().map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -139,9 +207,20 @@ pub fn run() -> Result<(), String> {
     for size in [16, 24, 32, 48, 64, 128, 256, 512] {
         write(&dir.join(format!("hicolor/{size}x{size}/apps/{ID}.png")), &render(&master, size, &dir)?)?;
     }
-    // The theme's scalable icon is installed alone, so the drawing goes inside it.
+    // The theme's scalable icon is installed alone, so the drawing goes inside it: once (in
+    // `xlink:href`, which every renderer reads), and as small as it can be without changing what
+    // the icon shows (`for_svg`).
     let drawing = std::fs::read(dir.join("source/blackbird.png")).map_err(|e| format!("source/blackbird.png: {e}"))?;
-    let embedded = master.replace("\"source/blackbird.png\"", &format!("\"data:image/png;base64,{}\"", base64(&drawing)));
+    let drawing = for_svg(&drawing)?;
+    let embedded = master.replace("xlink:href=\"source/blackbird.png\"", &format!("xlink:href=\"data:image/png;base64,{}\"", base64(&drawing)));
+    let plain = "href=\"source/blackbird.png\"";
+    let embedded = match embedded.find(plain) {
+        Some(at) => {
+            let start = embedded[..at].trim_end().len();
+            format!("{}{}", &embedded[..start], &embedded[at + plain.len()..])
+        }
+        None => embedded,
+    };
     write(&dir.join(format!("hicolor/scalable/apps/{ID}.svg")), embedded.as_bytes())?;
     let mut images = Vec::new();
     for size in [16, 20, 24, 32, 40, 48, 64, 128, 256] {

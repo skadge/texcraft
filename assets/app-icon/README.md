@@ -30,6 +30,6 @@ Edit `texcraft.svg`: the field's colour, the `<image>`'s position and size (the 
 | `texcraft-macos-512.png` | tile with Apple's margin, 512 px | the window and Dock icon on macOS |
 | `texcraft.ico` | Windows icon, 16 to 256 px | Windows packaging |
 | `hicolor/<size>/apps/io.gitlab.severin_lemaignan.TeXCraft.png` | Linux icon theme, 16 to 512 px | Linux packaging; the 256 is the window icon on Windows and Linux, the 64 the mark in the top bar |
-| `hicolor/scalable/apps/io.gitlab.severin_lemaignan.TeXCraft.svg` | the master with the drawing embedded | Linux icon theme |
+| `hicolor/scalable/apps/io.gitlab.severin_lemaignan.TeXCraft.svg` | the master with the drawing embedded (scaled to 1024 wide, grey, already split into ink and paper: about 120 KB) | Linux icon theme |
 
 A `.icns` for macOS needs Apple's `iconutil` and is made with the macOS packaging.

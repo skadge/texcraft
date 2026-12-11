@@ -410,3 +410,40 @@ fn frames_sharing_a_group_do_not_move_out_of_it() {
     let at = text.find("{G2}").unwrap_or(0);
     assert_eq!(slides::move_frame(&text, at, Target::Up).err(), Some(Refusal::Shared), "a frame left its group");
 }
+
+const PAPER: &str = "\\documentclass{article}\n\\begin{document}\n\nFirst words.\n\n% The kiln.\n\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.8\\linewidth]{kiln.png}\n  \\caption{A kiln.}\n\\end{figure}\n\nSecond words.\n\n\\section{Glazes}\n\nThird words.\n\n\\end{document}\n";
+
+/// The paragraphs, the heading and the figure (`F`), as the text reads.
+fn blocks(text: &str) -> Vec<&str> {
+    text.lines()
+        .filter_map(|l| match l {
+            "\\begin{figure}[htbp]" => Some("F"),
+            "First words." | "Second words." | "Third words." | "\\section{Glazes}" => Some(l),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_figure_dropped_between_blocks_lands_there_with_its_comment_and_comes_back_byte_for_byte() {
+    let at = PAPER.find("\\includegraphics").unwrap_or(0);
+    let third = PAPER.find("Third").unwrap_or(0);
+    let placed = slides::move_figure(PAPER, at, Target::After(third));
+    assert!(placed.is_ok(), "{placed:?}");
+    let Ok(placed) = placed else { return };
+    let there = apply(PAPER, &placed.changes);
+    assert_eq!(blocks(&there), ["First words.", "Second words.", "\\section{Glazes}", "Third words.", "F"]);
+    assert!(there.contains("% The kiln.\n\\begin{figure}"), "its comment stayed behind: {there}");
+    assert!(there[placed.start..].starts_with("\\begin{figure}"), "the start given is not the figure's");
+    let first = there.find("First").unwrap_or(0);
+    let back = slides::move_figure(&there, placed.start, Target::After(first)).map(|p| apply(&there, &p.changes));
+    assert_eq!(back.as_deref(), Ok(PAPER));
+}
+
+#[test]
+fn only_a_top_level_figure_moves() {
+    let first = PAPER.find("First").unwrap_or(0);
+    assert_eq!(slides::move_figure(PAPER, first, Target::Down), Err(Refusal::NoFigure));
+    let up = slides::move_figure(PAPER, PAPER.find("\\caption").unwrap_or(0), Target::Up).map(|p| apply(PAPER, &p.changes));
+    assert_eq!(up.as_deref().map(blocks), Ok(vec!["F", "First words.", "Second words.", "\\section{Glazes}", "Third words."]));
+}

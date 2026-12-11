@@ -340,7 +340,10 @@ fn find_inlines(file: &ProjectPath, text: &str, inlines: &[Inline], out: &mut Ve
                 let source = if *display { display_source(math, None) } else { math.trim().to_owned() };
                 out.push(Found { file: file.clone(), range: i.range.clone(), source, display: *display, closed: *closed });
             }
-            InlineKind::Note { body: inner, .. } | InlineKind::Link { text: inner, .. } => find_inlines(file, text, inner, out),
+            // A command's text: shown when the view hides commands (#117).
+            InlineKind::Note { body: inner, .. } | InlineKind::Link { text: inner, .. } | InlineKind::Command { text: inner, .. } => {
+                find_inlines(file, text, inner, out)
+            }
             InlineKind::Text { .. } | InlineKind::LineBreak | InlineKind::Chip { .. } | InlineKind::Source => {}
         }
     }

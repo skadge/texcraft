@@ -64,6 +64,10 @@ pub(crate) enum Op {
     Upper,
     Toggle,
     Reindent,
+    /// `gq`: reflow the lines, the caret after them.
+    Format,
+    /// `gw`: reflow the lines, the caret where it was.
+    FormatKeep,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,6 +275,8 @@ fn operator(keys: &[Key], i: usize) -> Parse<(Op, usize)> {
             Some(Some('u')) => Parse::Done((Op::Lower, 2)),
             Some(Some('U')) => Parse::Done((Op::Upper, 2)),
             Some(Some('~')) => Parse::Done((Op::Toggle, 2)),
+            Some(Some('q')) => Parse::Done((Op::Format, 2)),
+            Some(Some('w')) => Parse::Done((Op::FormatKeep, 2)),
             _ => Parse::Invalid,
         },
         _ => Parse::Invalid,
@@ -289,6 +295,8 @@ fn doubled(op: Op, keys: &[Key], i: usize) -> Parse<usize> {
         Op::Lower => &[&['u'], &['g', 'u']],
         Op::Upper => &[&['U'], &['g', 'U']],
         Op::Toggle => &[&['~'], &['g', '~']],
+        Op::Format => &[&['q'], &['g', 'q']],
+        Op::FormatKeep => &[&['w'], &['g', 'w']],
     };
     for seq in want {
         let got: Vec<Option<Option<char>>> = (0..seq.len()).map(|k| ch(keys, i + k)).collect();

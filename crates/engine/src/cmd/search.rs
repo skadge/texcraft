@@ -34,9 +34,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// `files`: only these files, for finding and replacing.
+fn files_property() -> Value {
+    json!({"type": "array", "items": {"type": "string"}, "description": "Only in these files (default: every text file of the project); the editor's open tabs for Only Open Files."})
+}
+
 fn find_schema() -> Value {
     let mut props = query_properties();
     props.remove("path");
+    props.insert("files".to_owned(), files_property());
     json!({"type": "object", "properties": props, "required": ["pattern"], "additionalProperties": false})
 }
 
@@ -44,10 +50,7 @@ fn replace_schema() -> Value {
     let mut props = query_properties();
     props.remove("path");
     props.insert("replacement".to_owned(), json!({"type": "string", "description": "The replacement; with `regex`, `$1` is the first group."}));
-    props.insert(
-        "files".to_owned(),
-        json!({"type": "array", "items": {"type": "string"}, "description": "Only in these files (default: every text file of the project)."}),
-    );
+    props.insert("files".to_owned(), files_property());
     props.insert(
         "skip".to_owned(),
         json!({"type": "array", "description": "Matches left as they are, by their file, line and column (from 1) as `project.find` gives them.", "items": {"type": "object", "properties": {
@@ -64,7 +67,26 @@ fn text_files(s: &Session) -> Vec<ProjectPath> {
     s.project.files().filter(|(_, c)| matches!(c, Contents::Text(_))).map(|(p, _)| p.clone()).collect()
 }
 
-/// Lists the matches in every text file, grouped by file: each with its line and column (from 1,
+/// `files`, or every text file of the project. A file listed that is not text is left out when
+/// finding (`text_only`), and an error when replacing.
+fn chosen_files(s: &Session, p: &Value, text_only: bool) -> Result<Vec<ProjectPath>> {
+    match p.get("files") {
+        None | Some(Value::Null) => Ok(text_files(s)),
+        Some(Value::Array(list)) => {
+            let paths = list
+                .iter()
+                .map(|v| {
+                    let name = v.as_str().ok_or("`files` lists paths (strings)")?;
+                    ProjectPath::new(name).map_err(|e| e.to_string())
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok(if text_only { paths.into_iter().filter(|p| matches!(s.project.get(p), Some(Contents::Text(_)))).collect() } else { paths })
+        }
+        Some(_) => Err("`files` is a list of paths".to_owned()),
+    }
+}
+
+/// Lists the matches in every text file (or in `files`), grouped by file: each with its line and column (from 1,
 /// in characters), its text, and its line's text before and after it. At most
 /// [`MAX_MATCHES`] in all; `truncated` says when the limit was reached.
 fn find(s: &mut Session, p: &Value) -> Result<Value> {
@@ -72,7 +94,7 @@ fn find(s: &mut Session, p: &Value) -> Result<Value> {
     q.compile()?;
     let mut files = Vec::new();
     let mut total = 0;
-    for path in text_files(s) {
+    for path in chosen_files(s, p, true)? {
         let text = s.project.text(&path).map_err(|e| e.to_string())?;
         let mut ranges = q.matches(text)?;
         if ranges.is_empty() {
@@ -117,17 +139,7 @@ fn replace(s: &mut Session, p: &Value) -> Result<Value> {
     let q = query(p)?;
     q.compile()?;
     let replacement = string(p, "replacement")?;
-    let paths = match p.get("files") {
-        None | Some(Value::Null) => text_files(s),
-        Some(Value::Array(list)) => list
-            .iter()
-            .map(|v| {
-                let name = v.as_str().ok_or("`files` lists paths (strings)")?;
-                ProjectPath::new(name).map_err(|e| e.to_string())
-            })
-            .collect::<Result<Vec<_>>>()?,
-        Some(_) => return Err("`files` is a list of paths".to_owned()),
-    };
+    let paths = chosen_files(s, p, false)?;
     let skip = skipped(p)?;
     // Every edit is worked out before any is made.
     let mut edits = Vec::new();

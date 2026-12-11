@@ -41,22 +41,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.36.0-beta.3" date="2026-12-10" type="development">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.3</url>
+    <release version="0.37.0-beta.1" type="development" date="2026-12-11">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.37.0-beta.1</url>
       <description>
-        <p>The third beta of working together live: a redesigned Live panel with one list of people, an invite card that offers the link next, and joining a project from the Projects page. Also search folders on the desktop, the .bib tools in the toolbar, the slide overview in the source view, and a way out of stale build files.</p>
+        <p>Beta: working together live, on top of 0.36.0. Share a project through its GitLab or GitHub repository, invite people to edit or view, join from a link, and edit together.</p>
       </description>
     </release>
-    <release version="0.36.0-beta.2" date="2026-12-09" type="development">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.2</url>
+    <release version="0.36.0" date="2026-12-11" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0</url>
       <description>
-        <p>The second beta of working together live: one GitLab sign-in that reads and writes, the browser back in its dialog after signing in, a simpler Live panel with the link first and online by itself, one name in Settings › General, and clear messages for names the forge does not know.</p>
-      </description>
-    </release>
-    <release version="0.36.0-beta.1" date="2026-12-08" type="development">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0-beta.1</url>
-      <description>
-        <p>A beta of working on a project together, live: Share the Project with GitLab or GitHub, invite people to edit or to view, a link that opens and joins the project, everyone's typing, carets and chat, sessions online through relays, and the repository as the meeting place when nobody else is online.</p>
+        <p>Footnotes edited in place, commands hidden behind their text, active characters and commented passages in Formatted mode, figures moved by dragging and picked by thumbnail; Reflow Paragraph and Vim's gq, the file's own indentation, environments, a chosen toolbar and search in open files as advanced tools; facing pages in the PDF; a new home at texcraft.online.</p>
       </description>
     </release>
     <release version="0.35.2" date="2026-12-10" type="development">

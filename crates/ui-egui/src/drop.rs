@@ -112,6 +112,28 @@ impl App {
         self.continue_drop(jobs);
     }
 
+    /// An image chosen for a new figure: copied into the folder most of the project's images are
+    /// in (asking first when a file of its name is there), then made a figure at the caret.
+    pub(crate) fn add_figure_image(&mut self, item: Item) {
+        let name = match &item {
+            Item::Path(path) => path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
+            Item::Bytes(name, _) => name.rsplit('/').next().unwrap_or(name).to_owned(),
+        };
+        let folder = crate::insert_pick::images_folder(self.session.project());
+        let dest = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
+        let is_image = texcraft_engine::project::ProjectPath::new(&dest).is_ok_and(|p| texcraft_engine::cmd::is_image(&p));
+        if !is_image {
+            let said = tl!("{file} is not an image a figure can show: choose a PNG, JPEG, PDF, SVG or EPS file.").replace("{file}", &name);
+            self.view.status = Some((said, true));
+            return;
+        }
+        let run = match item {
+            Item::Path(path) => ("file.import", json!({"source": path.display().to_string(), "path": dest})),
+            Item::Bytes(_, bytes) => ("file.import", json!({"path": dest, "data": base64(&bytes)})),
+        };
+        self.continue_drop(VecDeque::from([Job::Import { runs: vec![run], figure: true }]));
+    }
+
     /// Unzips chosen zip files into the project, without asking whether to (Import a Zip File).
     pub(crate) fn unzip_items(&mut self, items: Vec<Item>) {
         let runs: Runs = items

@@ -357,6 +357,8 @@ pub(crate) struct SourceEditor {
     want_x: Option<f32>,
     /// Bring the caret into view next frame.
     pub reveal: bool,
+    /// The width Vim's `gq` and `gw` reflow lines to (#123), as Settings › Editor sets it.
+    pub reflow_width: usize,
     /// A scroll asked for by Vim, applied next frame.
     scroll: Option<texcraft_vim::Scroll>,
     /// Keys taken from the input for Vim before the window's shortcuts ran.
@@ -438,6 +440,7 @@ impl Default for SourceEditor {
             clicks: (0.0, 0, 0),
             want_x: None,
             reveal: false,
+            reflow_width: 65,
             scroll: None,
             claimed: Vec::new(),
             view: (0, 40),
@@ -702,6 +705,7 @@ impl SourceEditor {
             view_rows: rows,
             clipboard: None,
             indent: "  ",
+            reflow: None,
         };
         vim.end_visual(&mut vctx);
     }
@@ -1361,8 +1365,18 @@ impl SourceEditor {
         let Some(vim) = &mut self.vim else { return };
         let (rows, top) = (self.view.1, self.view.0);
         let from = self.doc.buffer.char_to_line(vim.cursor());
-        let mut vctx =
-            Ctx { buffer: &mut self.doc.buffer, selection: &mut self.doc.selection, now, view_top: top, view_rows: rows, clipboard: None, indent };
+        let width = self.reflow_width;
+        let reflow = move |text: &str, first: usize, last: usize| texcraft_latex::reflow::reflow(text, first, last, width);
+        let mut vctx = Ctx {
+            buffer: &mut self.doc.buffer,
+            selection: &mut self.doc.selection,
+            now,
+            view_top: top,
+            view_rows: rows,
+            clipboard: None,
+            indent,
+            reflow: Some(&reflow),
+        };
         let result = vim.key(key, &mut vctx);
         // `j` and `k` step over a fold, as Vim's do, rather than open it.
         if matches!(key, Key::Char('j' | 'k') | Key::Down | Key::Up) && vim.mode() == Mode::Normal {
@@ -1545,6 +1559,7 @@ impl SourceEditor {
             view_rows: rows,
             clipboard: None,
             indent: "  ",
+            reflow: None,
         };
         vim.sync(&mut vctx);
         let _ = vim.key(Key::Char('i'), &mut vctx);
@@ -2040,9 +2055,53 @@ impl SourceEditor {
         }
     }
 
+    /// Reflows the selected lines, or the caret's paragraph (its lines between blank lines), to
+    /// [`Self::reflow_width`] (Edit › Reflow Paragraph, #123); the caret goes to the end of the
+    /// lines reflowed. False when that changes nothing.
+    pub fn reflow(&mut self) -> bool {
+        let b = &self.doc.buffer;
+        let r = self.doc.selection.primary();
+        let blank = |l: usize| b.line(l).trim().is_empty();
+        let (mut first, mut last) = (b.char_to_line(r.start()), b.char_to_line(r.end().saturating_sub(1).max(r.start())));
+        if r.is_empty() {
+            if blank(first) {
+                return false;
+            }
+            while first > 0 && !blank(first - 1) {
+                first -= 1;
+            }
+            while last + 1 < b.len_lines() && !blank(last + 1) {
+                last += 1;
+            }
+        }
+        let Some(new) = texcraft_latex::reflow::reflow(&b.text(), first, last, self.reflow_width) else { return false };
+        let (start, end) = (b.line_to_char(first), b.line_end(last));
+        self.replace_range(start, end, &new, EditKind::Other);
+        let caret = start + new.chars().count();
+        self.doc.selection = Selection::single(caret, caret);
+        self.doc.buffer.seal();
+        self.vim_sync();
+        self.reveal = true;
+        true
+    }
+
+    /// Indents (`right`) or unindents the lines of the selection, or the caret's line, by one
+    /// level `indent` (Edit › Indent Lines and Unindent Lines, #122): as Tab and Shift+Tab do.
+    pub fn shift_selected_lines(&mut self, right: bool, indent: &str) {
+        let b = &self.doc.buffer;
+        let r = self.doc.selection.primary();
+        let (first, last) = (b.char_to_line(r.start()), b.char_to_line(r.end().saturating_sub(1).max(r.start())));
+        self.shift_lines(first, last, right, indent);
+        self.doc.buffer.seal();
+        self.vim_sync();
+        self.reveal = true;
+    }
+
     fn shift_lines(&mut self, first: usize, last: usize, right: bool, indent: &str) {
         let b = &self.doc.buffer;
-        let width = indent.chars().count().max(1);
+        // Unindenting takes a level's spaces, or a tab; with tabs for levels, up to a tab's width
+        // of spaces from a line indented with them.
+        let width = if indent == "\t" { 4 } else { indent.chars().count().max(1) };
         let mut changes = Vec::new();
         for l in first..=last {
             let start = b.line_to_char(l);
@@ -2595,6 +2654,7 @@ impl SourceEditor {
             view_rows: rows,
             clipboard: None,
             indent: "  ",
+            reflow: None,
         };
         vim.sync(&mut vctx);
     }

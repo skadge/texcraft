@@ -290,7 +290,10 @@ fn source_count(blocks: &[Block]) -> usize {
     let mut n = 0;
     view::walk(blocks, &mut |b| {
         n += usize::from(matches!(b.kind, BlockKind::Source | BlockKind::UnsupportedTable(_)));
-        n += view::inlines_of(b).iter().filter(|i| matches!(i.kind, InlineKind::Source)).count();
+        n += view::inlines_of(b)
+            .iter()
+            .filter(|i| matches!(i.kind, InlineKind::Source | InlineKind::Command { kind: view::CommandKind::Unknown, .. }))
+            .count();
     });
     n
 }

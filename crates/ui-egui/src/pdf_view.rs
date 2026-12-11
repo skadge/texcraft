@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use texcraft_preview::{Document, Glyph, Link, Target};
 
+use crate::prefs::Pages;
 use crate::theme::Tokens;
 
 const MIN_ZOOM: f32 = 0.25;
@@ -222,8 +223,8 @@ pub(crate) struct PdfView {
     fit: Fit,
     /// The last fit chosen (width or page), which the zoom's Fit button goes back to.
     last_fit: Fit,
-    /// Two pages across at least (`view.two_pages`); the fits make room for both.
-    two_pages: bool,
+    /// How the pages go (`view.pages.*`): one across, facing pairs, or as many as fit.
+    pages_layout: Pages,
     /// The pages' miniatures beside them (`view.thumbnails`).
     thumbnails: bool,
     /// The pages across, last frame.
@@ -304,7 +305,7 @@ impl Default for PdfView {
             error: None,
             fit: Fit::Width,
             last_fit: Fit::Width,
-            two_pages: false,
+            pages_layout: Pages::Single,
             thumbnails: false,
             columns: 1,
             thumbnail_page: None,
@@ -504,13 +505,13 @@ impl PdfView {
         self.offset
     }
 
-    /// Whether two pages go across at least.
-    pub fn two_pages(&self) -> bool {
-        self.two_pages
+    /// How the pages go.
+    pub fn pages_layout(&self) -> Pages {
+        self.pages_layout
     }
 
-    pub fn set_two_pages(&mut self, on: bool) {
-        self.two_pages = on;
+    pub fn set_pages_layout(&mut self, pages: Pages) {
+        self.pages_layout = pages;
     }
 
     /// Whether the pages' miniatures are shown beside them.
@@ -649,9 +650,17 @@ impl PdfView {
         if anchor.is_some() {
             self.set_fit(Fit::Zoom(before.0 * pinch));
         }
-        // The fits make room for two pages across with Two Pages on.
-        let across = if self.two_pages { 2.0 } else { 1.0 };
-        let fit_width = (rect.width() - (across + 1.0) * PAGE_GAP) / (across * widest);
+        // The fits make room for the pages across: two facing ones, which touch; three in the
+        // overview (fewer when there are fewer).
+        let pages_layout = self.pages_layout;
+        let fit_width = match pages_layout {
+            Pages::Single => (rect.width() - 2.0 * PAGE_GAP) / widest,
+            Pages::Facing | Pages::FacingEvenRight => (rect.width() - 2.0 * PAGE_GAP) / (2.0 * widest),
+            Pages::Overview => {
+                let across = OVERVIEW_ACROSS.min(self.sizes.len()).max(1) as f32;
+                (rect.width() - (across + 1.0) * PAGE_GAP) / (across * widest)
+            }
+        };
         self.zoom = match self.fit {
             Fit::Width => fit_width,
             Fit::Page => ((rect.height() - 2.0 * PAGE_GAP) / tallest).min(fit_width),
@@ -659,16 +668,16 @@ impl PdfView {
         }
         .clamp(MIN_ZOOM, MAX_ZOOM);
         let zoom = self.zoom;
-        self.columns = columns(rect.width(), widest * zoom, self.fit == Fit::Width, self.two_pages, self.sizes.len());
+        self.columns = columns(rect.width(), widest * zoom, self.fit == Fit::Width, pages_layout, self.sizes.len());
         let pixels = ui.ctx().pixels_per_point() * zoom;
         let shown: Vec<bool> = (0..self.sizes.len()).map(|i| self.is_shown(i)).collect();
-        let (places, total) = layout(&self.sizes, &shown, zoom, self.columns, rect.width());
+        let Placed { places, size: total, folds } = layout(&self.sizes, &shown, zoom, pages_layout, self.columns, rect.width());
         let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
         if let Some(p) = anchor
             && (zoom - before.0).abs() > f32::EPSILON
         {
             let at = p - rect.min;
-            let (old, _) = layout(&self.sizes, &shown, before.0, before.1, rect.width());
+            let old = layout(&self.sizes, &shown, before.0, pages_layout, before.1, rect.width()).places;
             let content = (self.offset + at).to_pos2();
             // The point under the pointer, in the page's points, stays under it.
             let page = old.iter().position(|r| r.contains(content)).or_else(|| old.iter().rposition(|r| r.top() <= content.y)).unwrap_or(0);
@@ -749,10 +758,13 @@ impl PdfView {
             let current = self.page;
             let framed = visible.len() > 1;
             let mut chose = None;
+            // The shadows first, so that none falls on a facing page.
+            for place in visible.iter().filter_map(|i| places.get(*i)) {
+                ui.painter().add(shadow.as_shape(place.translate(outer.min.to_vec2()), 2));
+            }
             for i in visible.iter().copied() {
                 let Some(place) = places.get(i) else { continue };
                 let page = place.translate(outer.min.to_vec2());
-                ui.painter().add(shadow.as_shape(page, 2));
                 ui.painter().rect_filled(page, 2, self.paper);
                 // Until the page is drawn: as drawn before (another zoom, the last PDF), or blank.
                 if let Some(texture) = self.pages.texture(i) {
@@ -797,6 +809,11 @@ impl PdfView {
                     }
                     ui.ctx().request_repaint();
                 }
+            }
+            // The fold between facing pages, a thin dark line.
+            for fold in folds.iter().filter(|f| viewport.intersects(**f)) {
+                let fold = fold.translate(outer.min.to_vec2());
+                ui.painter().vline(fold.center().x, fold.y_range(), egui::Stroke::new(1.0, t.page_fold));
             }
             // Among several pages in view, the current one framed in the accent (drawn last, over
             // its neighbours' shadows).
@@ -1172,33 +1189,49 @@ impl Drawings {
     }
 }
 
-/// What a link says: where it goes.
-/// How many pages go across: one with One Page, whatever the zoom (issue #62); with Two Pages,
-/// two at fit width and otherwise as many as fit in `width` at their width `page`, more as the zoom
-/// goes down (issue #39); never more than there are.
-fn columns(width: f32, page: f32, fit_width: bool, two_pages: bool, count: usize) -> usize {
-    let fit = ((width - PAGE_GAP) / (page + PAGE_GAP)).floor().max(0.0) as usize;
-    let across = match (two_pages, fit_width) {
-        (false, _) => 1,
-        (true, true) => 2,
-        (true, false) => fit.max(2),
-    };
-    across.min(count.max(1))
+/// The pages across that the overview's fits make room for (issue #131).
+const OVERVIEW_ACROSS: usize = 3;
+
+/// How many pages go across: one with Single Page, whatever the zoom (issue #62); two facing
+/// ones, whatever the zoom (issue #131); in the overview, three at fit width and otherwise as many
+/// as fit in `width` at their width `page`, more as the zoom goes down (issue #39), never more
+/// than there are.
+fn columns(width: f32, page: f32, fit_width: bool, pages: Pages, count: usize) -> usize {
+    // A hair more, so that the fit's own zoom is not a column short through rounding.
+    let fit = ((width - PAGE_GAP) / (page + PAGE_GAP) + 1e-3).floor().max(0.0) as usize;
+    match pages {
+        Pages::Single => 1,
+        Pages::Facing | Pages::FacingEvenRight => 2,
+        Pages::Overview if fit_width => OVERVIEW_ACROSS.min(count.max(1)),
+        Pages::Overview => fit.max(2).min(count.max(1)),
+    }
 }
 
-/// Where each page is at `zoom`, `columns` to a row, from the top left of the pages, in a pane
-/// `width` wide; and the size of them all. The rows are centred in the pane, each page in its
-/// column, and a row is as tall as its tallest page.
+/// Where the pages go: each page's place, the size of them all, and the folds between facing
+/// pages (each a rectangle of no width, where the two touch).
+struct Placed {
+    places: Vec<egui::Rect>,
+    size: egui::Vec2,
+    folds: Vec<egui::Rect>,
+}
+
+/// Where each page is at `zoom`, from the top left of the pages, in a pane `width` wide. The rows
+/// are centred in the pane, and a row is as tall as its tallest page. Facing pages go in pairs
+/// that touch at the fold, top-aligned, each against it whatever its width; the others go
+/// `columns` to a row, each page centred in its column.
 /// The pages not `shown` (steps folded under their slide's last page) have no place: an empty
 /// rectangle, in view nowhere.
-fn layout(sizes: &[[f32; 2]], shown: &[bool], zoom: f32, columns: usize, width: f32) -> (Vec<egui::Rect>, egui::Vec2) {
+fn layout(sizes: &[[f32; 2]], shown: &[bool], zoom: f32, pages: Pages, columns: usize, width: f32) -> Placed {
+    let order: Vec<usize> = (0..sizes.len()).filter(|i| shown.get(*i).copied().unwrap_or(true)).collect();
+    if pages.facing() {
+        return facing(sizes, &order, zoom, pages == Pages::Facing, width);
+    }
     let columns = columns.max(1);
     let column = sizes.iter().map(|s| s[0]).fold(0.0_f32, f32::max) * zoom;
     let row_width = columns as f32 * column + (columns as f32 - 1.0) * PAGE_GAP;
     let total_width = (row_width + 2.0 * PAGE_GAP).max(width);
     let left = (total_width - row_width) / 2.0;
     let mut places = vec![egui::Rect::NOTHING; sizes.len()];
-    let order: Vec<usize> = (0..sizes.len()).filter(|i| shown.get(*i).copied().unwrap_or(true)).collect();
     let mut y = PAGE_GAP;
     for row in order.chunks(columns) {
         let height = row.iter().map(|i| sizes[*i][1]).fold(0.0_f32, f32::max) * zoom;
@@ -1209,9 +1242,47 @@ fn layout(sizes: &[[f32; 2]], shown: &[bool], zoom: f32, columns: usize, width: 
         }
         y += height + PAGE_GAP;
     }
-    (places, egui::vec2(total_width, y))
+    Placed { places, size: egui::vec2(total_width, y), folds: Vec::new() }
 }
 
+/// [`layout`] for facing pages, `order` the pages shown: in pairs left and right of the fold,
+/// the first page alone on the right when `first_alone` (as in a printed book).
+fn facing(sizes: &[[f32; 2]], order: &[usize], zoom: f32, first_alone: bool, width: f32) -> Placed {
+    let column = sizes.iter().map(|s| s[0]).fold(0.0_f32, f32::max) * zoom;
+    let total_width = (2.0 * column + 2.0 * PAGE_GAP).max(width);
+    let fold = total_width / 2.0;
+    let mut places = vec![egui::Rect::NOTHING; sizes.len()];
+    let mut folds = Vec::new();
+    // Each row: its left page and its right one.
+    let mut rows: Vec<(Option<usize>, Option<usize>)> = Vec::new();
+    let rest = match (first_alone, order.split_first()) {
+        (true, Some((first, rest))) => {
+            rows.push((None, Some(*first)));
+            rest
+        }
+        _ => order,
+    };
+    rows.extend(rest.chunks(2).map(|pair| (pair.first().copied(), pair.get(1).copied())));
+    let size = |i: usize| egui::vec2(sizes[i][0], sizes[i][1]) * zoom;
+    let mut y = PAGE_GAP;
+    for (left, right) in rows {
+        if let Some(i) = left {
+            places[i] = egui::Rect::from_min_size(egui::pos2(fold - size(i).x, y), size(i));
+        }
+        if let Some(i) = right {
+            places[i] = egui::Rect::from_min_size(egui::pos2(fold, y), size(i));
+        }
+        let height = |p: Option<usize>| p.map_or(0.0, |i| size(i).y);
+        if let (Some(l), Some(r)) = (left, right) {
+            // Where the two touch: the shorter page's height.
+            folds.push(egui::Rect::from_min_max(egui::pos2(fold, y), egui::pos2(fold, y + size(l).y.min(size(r).y))));
+        }
+        y += height(left).max(height(right)) + PAGE_GAP;
+    }
+    Placed { places, size: egui::vec2(total_width, y), folds }
+}
+
+/// What a link says: where it goes.
 fn link_label(target: &Target) -> String {
     match target {
         Target::Page { page, .. } => tl!("Link to page {n}").replace("{n}", &(page + 1).to_string()),
@@ -1241,7 +1312,7 @@ fn draft_badge(ui: &mut egui::Ui, t: &Tokens, pane: egui::Rect, pass: u32) {
 mod tests {
     use std::sync::Mutex;
 
-    use super::{Asked, Wanted, next_request};
+    use super::{Asked, Pages, Wanted, layout, next_request};
 
     impl Asked for (u64, usize, f32) {
         fn asked(&self) -> (u64, usize, f32) {
@@ -1266,5 +1337,21 @@ mod tests {
         assert_eq!(next_request(&mut queue, &wanted, |r| dropped.push(r)), Some((3, 8, 2.0)));
         assert_eq!(next_request(&mut queue, &wanted, |r| dropped.push(r)), None);
         assert_eq!(dropped.len(), 3, "requests no longer wanted were kept: {dropped:?}");
+    }
+
+    /// Issue #131: facing pages of different sizes touch at the fold, top-aligned, the narrower
+    /// against it; a page alone in its row has no fold.
+    #[test]
+    fn facing_pages_of_different_sizes_are_top_aligned_against_the_fold() {
+        let sizes = [[400.0, 600.0], [300.0, 500.0], [400.0, 600.0], [400.0, 600.0]];
+        let placed = layout(&sizes, &[true; 4], 1.0, Pages::Facing, 2, 1000.0);
+        let [one, two, three, four] = [0, 1, 2, 3].map(|i| placed.places[i]);
+        assert!((two.right() - three.left()).abs() < 0.01 && (two.top() - three.top()).abs() < 0.01, "{two:?} {three:?}");
+        assert!(four.top() > three.bottom() && one.bottom() < two.top(), "the rows overlap");
+        assert_eq!(placed.folds.len(), 1, "a fold where pages do not face: {:?}", placed.folds);
+        let fold = placed.folds[0];
+        assert!((fold.left() - three.left()).abs() < 0.01 && fold.bottom() <= two.bottom() + 0.01, "the fold is not where they touch: {fold:?}");
+        // The overview and Single Page have no fold.
+        assert!(layout(&sizes, &[true; 4], 1.0, Pages::Overview, 3, 1000.0).folds.is_empty());
     }
 }

@@ -15,9 +15,9 @@
 # Tags vX.Y.Z and betas vX.Y.Z-beta.N (docs/releasing.md): `check`, then the packages (AppImage,
 # Flatpak bundle, browser build), then `publish` uploads them to the project's generic package
 # registry and `release` makes the GitLab release from the version's CHANGELOG.md section (a beta is
-# a pre-release on GitHub). `pages` puts the website (site/) on GitLab Pages once `web` succeeds,
-# with the latest release's browser build at /edit/, the latest beta's at /beta/ and the user guide
-# (docs/guide/) at /guide/. Nothing publishes from a branch: on the default branch the package
+# a pre-release on GitHub). `deploy` puts the website (site/) and the user guide (docs/guide/) at
+# https://texcraft.online and the browser build at https://app.texcraft.online (a beta's at
+# https://beta.texcraft.online) once `web` succeeds. Nothing publishes from a branch: on the default branch the package
 # jobs can be started by hand, and their files stay job artifacts.
 
 stages:
@@ -173,9 +173,11 @@ appimage:
   stage: package
   image: rust:1.95-bookworm
   extends: .package-rules
-  # Built while `check` runs, not after it: publishing waits for both (publish's and pages' needs).
+  # Built while `check` runs, not after it: publishing waits for both (publish's and deploy's needs).
+  # release-notes runs on tags only: a pipeline started by hand on the default branch has none.
   needs:
     - job: release-notes
+      optional: true
   variables:
     CRAFT_FONTS_DIR: "$CI_PROJECT_DIR/craft-fonts"
     CRAFT_FONTS_REQUIRED: "1"
@@ -468,12 +470,13 @@ github-release:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
-# GitLab Pages: the project's website (site/, plain HTML and CSS) at the root, the latest
-# release's browser build at /edit/, the latest beta's at /beta/, the user guide at /guide/
-# (packaging/ci/pages.sh, which takes the other channel's build from the package registry). Put up
-# whenever `web` succeeds on a release or beta tag, or in a pipeline started by hand on the default
-# branch (as the release's).
-pages:
+# TeXCraft's server: the website (site/, plain HTML and CSS) and the user guide at
+# https://texcraft.online, the release's browser build at https://app.texcraft.online, the beta's
+# at https://beta.texcraft.online (packaging/ci/deploy.sh, rsync over SSH; docs/releasing.md).
+# Put up whenever `web` succeeds on a release or beta tag, or in a pipeline started by hand on the
+# default branch (as the release's). DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS are the project's CI
+# variables (files, protected: tags v* are protected).
+deploy:
   stage: release
   image: alpine:3.22
   needs:
@@ -481,13 +484,31 @@ pages:
     - job: check
       artifacts: false
       optional: true
+  variables:
+    DEPLOY_HOST: "texcraft-deploy@maison.guakamole.org"
   script:
-    - apk add --no-cache -q curl jq tar
+    - apk add --no-cache -q curl jq rsync openssh-client
     - case "$CI_COMMIT_TAG" in *-beta.*) channel=beta ;; *) channel=stable ;; esac
-    - packaging/ci/pages.sh "$channel" dist/web
+    - packaging/ci/deploy.sh "$channel" dist/web
+  resource_group: deploy
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/
+
+# GitLab Pages, the old address (https://texcraft-893d51.gitlab.io): /edit/ frozen at 0.35.2, where
+# browser projects made there can still be opened and downloaded, and the rest sending each page on
+# to texcraft.online (packaging/ci/pages-frozen.sh). Run by hand, once, in a pipeline on the default
+# branch.
+pages:
+  stage: release
+  image: alpine:3.22
+  needs: []
+  script:
+    - apk add --no-cache -q curl tar
+    - packaging/ci/pages-frozen.sh
   artifacts:
     paths:
       - public
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE =~ /^(web|api)$/
+      when: manual

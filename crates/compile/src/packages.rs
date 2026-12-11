@@ -30,7 +30,7 @@ use std::collections::HashSet;
 /// `TEXCRAFT_TEXLIVE_REPOSITORY` at build time; a user in Settings › Building.
 pub const DEFAULT_SERVER: &str = match option_env!("TEXCRAFT_TEXLIVE_REPOSITORY") {
     Some(s) => s,
-    None => "https://texlive.skadge.org/tlnet",
+    None => "https://texlive.texcraft.online/tlnet",
 };
 
 /// The directory the module is given as its repository (`RETEX_REPOSITORY`), with the snapshot

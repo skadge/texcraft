@@ -43,7 +43,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 
 fn folder_schema() -> Value {
     json!({"type": "object", "properties": {
-        "folder": {"type": "string", "description": "A folder of the project, as its path from the project's top folder (`style`). Builds then also look in it and its subfolders for packages, classes, themes and other files; it is kept in the project's latexmkrc, next to the main document, as ensure_path('TEXINPUTS', './style//'), which latexmk and Overleaf read too."}
+        "folder": {"type": "string", "description": "A folder of the project, as its path from the project's top folder (`style`; an empty string for the top folder itself, which is searched without its subfolders). Builds then also look in it and its subfolders for packages, classes, themes and other files; it is kept in the project's latexmkrc, next to the main document, as ensure_path('TEXINPUTS', './style//'), which latexmk and Overleaf read too."}
     }, "required": ["folder"], "additionalProperties": false})
 }
 

@@ -13,11 +13,17 @@
 //!   the image at its share of the slide's text width (the card's), the caption right under it,
 //!   and Edit Figure (Add Caption without one) a small button over the image's top right corner,
 //!   shown while the pointer is over the figure, the caret in it or the keyboard on it.
+//! - **Moving it** (#149): a figure at the top level of the document is dragged by its card (its
+//!   frame or its image; the caption's text and the resize handle keep their own drags) to the
+//!   place between blocks nearest the pointer, shown by a line as a slide's is; Escape cancels.
+//!   From the keyboard, the image's menu has Move Figure Up and Down (`edit.move_figure_up`,
+//!   `edit.move_figure_down`). Each is one undoable edit, `figure.move`.
 
 use std::ops::Range;
 
 use egui::{Align, Color32, Rect, Sense, StrokeKind, Vec2, pos2, vec2};
 use serde_json::{Value, json};
+use texcraft_latex::slides::Target;
 use texcraft_latex::view::{Inline, InlineKind, Style};
 
 use super::{Cx, Para, activate, paragraph, picture};
@@ -70,6 +76,14 @@ pub(super) fn card(
     let left = ui.cursor().left();
     // The card's frame goes under what is drawn in it.
     let frame_shape = ui.painter().add(egui::Shape::Noop);
+    // A figure at the top level is carried by its card: sensed under what is drawn in it, over
+    // the card as tall as it was last frame.
+    let unit = if slide || !cx.within.is_empty() { None } else { cx.slides.units.iter().position(|u| u.range.start == range.start) };
+    let carry_id = egui::Id::unique(("figure-carry", cx.path.as_str(), range.start));
+    let carry = unit.and_then(|k| {
+        let height: f32 = ui.data(|d| d.get_temp(carry_id))?;
+        Some((k, ui.interact(Rect::from_min_size(pos2(left, top), vec2(width, height)), carry_id, Sense::drag())))
+    });
     ui.add_space(if slide { t.unit } else { pad });
     let inner = width - 2.0 * pad;
     let max_h = t.reading_size * 20.0;
@@ -99,6 +113,9 @@ pub(super) fn card(
             };
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
             handle(ui, cx, (rect, row.center().x, inner), drag_id, (fraction, range.start));
+            if cx.slides.focus_figure == Some(range.start) {
+                r.request_focus();
+            }
             if r.has_focus() {
                 // - and + step through the widths the handle snaps to.
                 let (grow, shrink) =
@@ -108,9 +125,14 @@ pub(super) fn card(
                     cx.figure_action = Some(json!({"at": range.start, "width": f}));
                 }
             }
-            let r = r.on_hover_text(tl!(
-                "Drag the corner to resize the image (Shift for any width), or press - and +. Right-click for its placement and label."
-            ));
+            let tip = if unit.is_some() {
+                tl!(
+                    "Drag the corner to resize the image (Shift for any width), or press - and +. Drag the figure to move it. Right-click for its placement, its label and moving it."
+                )
+            } else {
+                tl!("Drag the corner to resize the image (Shift for any width), or press - and +. Right-click for its placement and label.")
+            };
+            let r = r.on_hover_text(tip);
             (r, rect)
         }
         Err(why) => {
@@ -159,6 +181,121 @@ pub(super) fn card(
         frame_shape,
         egui::Shape::Rect(egui::epaint::RectShape::new(card, t.corner_large(), blend(t.surface, t.current_line), t.hairline(), StrokeKind::Inside)),
     );
+    if unit.is_some() {
+        ui.data_mut(|d| d.insert_temp(carry_id, card.height()));
+    }
+    if let Some((k, r)) = carry {
+        carried(ui, cx, &r, card, k);
+    }
+}
+
+/// A figure's card carried: the grip shown while the pointer is over the card, the grab cursor,
+/// and while it is dragged the card dimmed, its name by the pointer and the drop place
+/// ([`super::slide::drop_zone`]). Escape cancels.
+fn carried(ui: &mut egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, card: Rect, k: usize) {
+    let t = cx.t;
+    if ui.rect_contains_pointer(card) && cx.slides.drag.is_none() {
+        let grip = Rect::from_min_size(card.min + Vec2::splat(t.unit * 0.5), Vec2::splat(t.unit * 3.0));
+        crate::icons::paint(ui, grip, "arrow-up-down", t.unit * 3.0, t.text_muted);
+    }
+    if r.hovered() && !r.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    let name = float_name(cx, &cx.slides.units.get(k).map_or(0..0, |u| u.range.clone()), tl!("Figure"), tl!("Figure {n}"));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Figure, true, &name));
+    let _ = ui.ctx().accesskit_node_builder(r.id, |node| {
+        node.set_description(tl!("Drag the figure to move it. From the keyboard, its image's menu has Move Figure Up and Move Figure Down."));
+    });
+    // Carried once the pointer went some way from where it was pressed: a click on a button of
+    // the card, or on the image, is not a move.
+    let (cancel, going) = (r.id.with("cancelled"), r.id.with("carried"));
+    if r.drag_started() {
+        ui.data_mut(|d| {
+            d.remove::<bool>(cancel);
+            d.remove::<bool>(going);
+        });
+    }
+    // Escape ends egui's drag in the frame it is pressed: the drag stops then, cancelled.
+    if (r.dragged() || r.drag_stopped()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        ui.data_mut(|d| d.insert_temp(cancel, true));
+    }
+    let far = ui.input(|i| i.pointer.press_origin().zip(i.pointer.latest_pos()).is_some_and(|(a, b)| a.distance(b) > 2.0 * t.unit));
+    if r.dragged() && far {
+        ui.data_mut(|d| d.insert_temp(going, true));
+    }
+    let cancelled = ui.data(|d| d.get_temp::<bool>(cancel)).unwrap_or(false);
+    let carrying = ui.data(|d| d.get_temp::<bool>(going)).unwrap_or(false);
+    if r.drag_stopped() {
+        ui.data_mut(|d| d.remove::<bool>(going));
+    }
+    if !(r.dragged() || r.drag_stopped()) || cancelled || !carrying {
+        return;
+    }
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    cx.slides.drag = Some((k, r.drag_stopped()));
+    cx.slides.drag_figure = true;
+    ui.painter().rect_filled(card, t.corner_large(), t.surface.gamma_multiply(0.6));
+    if let Some(p) = ui.ctx().pointer_latest_pos() {
+        let label = name;
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
+        let g = painter.layout_no_wrap(label, t.body(), t.text);
+        let bg = Rect::from_min_size(p + vec2(14.0, 10.0), g.size() + vec2(4.0 * t.unit, 2.0 * t.unit));
+        painter.rect(bg, t.corner(), t.raised, egui::Stroke::new(1.0, t.control_border), StrokeKind::Inside);
+        painter.galley(bg.min + vec2(2.0 * t.unit, t.unit), g, t.text);
+    }
+}
+
+/// `figure.move` of the top-level figure holding byte `at`: says so, or why it did not move.
+/// Moved by the keyboard (`keyboard`), its image keeps the keyboard; else the caret goes in it.
+pub(super) fn move_figure(app: &mut crate::App, path: &texcraft_engine::project::ProjectPath, at: usize, to: Target, keyboard: bool) {
+    use texcraft_latex::slides::Refusal;
+    crate::editor::send_edits(app);
+    let Ok(text) = app.session.project().text(path).map(str::to_owned) else { return };
+    let placed = match texcraft_latex::slides::move_figure(&text, at, to) {
+        Ok(p) if p.changes.is_empty() => return,
+        Ok(p) => p,
+        Err(r) => {
+            let why = match r {
+                Refusal::SharesLine => {
+                    tl!("This figure, or the block next to it, shares a line with other text: put each on lines of its own in the source.")
+                }
+                Refusal::AtEdge => tl!("The figure is at that end already."),
+                Refusal::NoTarget => tl!("There is nothing there to move the figure next to."),
+                _ => tl!("Put the caret in a figure in the formatted view, or the keyboard on its image, to move it."),
+            };
+            app.view.status = Some((why.to_owned(), false));
+            return;
+        }
+    };
+    let mut params = json!({"path": path.as_str(), "at": super::slide::chars(&text, at)});
+    match to {
+        Target::Up => params["direction"] = "up".into(),
+        Target::Down => params["direction"] = "down".into(),
+        Target::Before(b) => params["before"] = super::slide::chars(&text, b).into(),
+        Target::After(b) => params["after"] = super::slide::chars(&text, b).into(),
+    }
+    if app.run("figure.move", params).is_none() {
+        return;
+    }
+    let Ok(now) = app.session.project().text(path).map(str::to_owned) else { return };
+    let start = placed.start.min(now.len());
+    // The caret on the image, where a click on it puts it.
+    let figure = now.get(start..).unwrap_or_default();
+    let end = figure.find("\\end{figure").unwrap_or(figure.len());
+    let image = figure.get(..end).and_then(|f| f.find("\\includegraphics")).map_or(start, |i| start + i);
+    let c = super::slide::chars(&now, image);
+    crate::editor::catch_up_now(app);
+    let len = app.editor.source.doc.buffer.len_chars();
+    app.editor.source.select(c.min(len), c.min(len));
+    app.editor.source.reveal = true;
+    if keyboard {
+        app.editor.formatted.focus_figure = Some(start);
+    } else {
+        app.editor.formatted.editing.focus = true;
+        app.editor.focus = true;
+    }
+    app.editor.formatted.editing.reveal = true;
+    app.view.status = Some((tl!("Figure moved.").to_owned(), false));
 }
 
 /// On a slide: Edit Figure, and Add Caption when it has none, small buttons over the image's top
@@ -308,6 +445,10 @@ fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, range: &Range<usize>
         popup = popup.at_position(r.rect.center());
     }
     let place = placement(cx.text.get(range.clone()).unwrap_or_default());
+    // Moving it, for a figure at the top level of the document.
+    let units = cx.slides.units;
+    let unit = if cx.slides.in_card || !cx.within.is_empty() { None } else { units.iter().position(|u| u.range.start == range.start) };
+    let mut moved: Option<Target> = None;
     let mut chosen: Option<Value> = None;
     let mut asked_label = false;
     let mut dialog = false;
@@ -345,7 +486,18 @@ fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, range: &Range<usize>
         if item(ui, tl!("Edit Figure…"), false) {
             dialog = true;
         }
-        if chosen.is_some() || asked_label || dialog {
+        if let Some(k) = unit {
+            ui.separator();
+            let entries =
+                [(tl!("Move Figure Up"), "arrow-up", Target::Up, k > 0), (tl!("Move Figure Down"), "arrow-down", Target::Down, k + 1 < units.len())];
+            for (label, icon, to, can) in entries {
+                let enabled = if can { Ok(()) } else { Err(tl!("The figure is at that end already.").to_owned()) };
+                if crate::top_bar::item_response(ui, &t, Some(icon), label, None, enabled).clicked() && can {
+                    moved = Some(to);
+                }
+            }
+        }
+        if chosen.is_some() || asked_label || dialog || moved.is_some() {
             ui.close();
         }
     });
@@ -361,5 +513,8 @@ fn menu(ui: &egui::Ui, cx: &mut Cx<'_>, r: &egui::Response, range: &Range<usize>
     }
     if dialog {
         cx.edit_figure = Some(range.start + 1);
+    }
+    if let Some(to) = moved {
+        cx.slides.figure_move = Some((range.start, to, true));
     }
 }

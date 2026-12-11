@@ -60,3 +60,16 @@ fn the_figure_changes_its_caption_and_a_new_one_finds_its_image() -> Result<(), 
     assert!(one.starts_with("Text.\n\\begin{figure}") && one.contains("{figures/x.png}") && one.contains("\\label{fig:x}"), "{one}");
     Ok(())
 }
+
+#[test]
+fn a_figure_moves_past_the_block_after_it_and_a_table_does_not() -> Result<(), String> {
+    let mut s = session()?;
+    assert!(s.execute("figure.move", &json!({"path": "main.tex", "at": at("a &"), "direction": "down"})).is_err(), "a table moved as a figure");
+    // The figure is the last block: down is refused, up goes over the tabular.
+    assert!(s.execute("figure.move", &json!({"path": "main.tex", "at": at("\\caption"), "direction": "down"})).is_err());
+    let v = s.execute("figure.move", &json!({"path": "main.tex", "at": at("\\caption"), "direction": "up"}))?;
+    assert_eq!(v["moved"], json!(true), "{v}");
+    let text = read(&mut s);
+    assert!(text.find("\\begin{figure}") < text.find("\\begin{tabular}"), "{text}");
+    Ok(())
+}

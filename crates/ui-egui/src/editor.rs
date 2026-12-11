@@ -17,6 +17,7 @@ use texcraft_vim::Effect;
 
 use crate::source::{Doc, Markers, SourceEditor, Syntax};
 use crate::theme::{Tokens, blend};
+use crate::toolbar::{self, Bar};
 use crate::{App, icons, widgets};
 
 /// The text being edited and where it came from.
@@ -327,6 +328,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     crate::bib_view::show(app, ui, &path);
                 } else if formatted {
                     crate::formatted::show(app, ui, &path);
+                    // The caret in a commented passage selects its thread and says its comment,
+                    // as in the source (#135).
+                    crate::review::follow_caret(app, &path);
                 } else if !crate::formatted::show_overview(app, ui, &path) {
                     source(app, ui, &path);
                 }
@@ -530,6 +534,18 @@ fn wrap_for(id: &str) -> Option<Wrap> {
         "edit.table" => TABLE,
         "edit.itemize" => wrap("\\begin{itemize}\n  \\item ", "\n\\end{itemize}", "Item"),
         "edit.enumerate" => wrap("\\begin{enumerate}\n  \\item ", "\n\\end{enumerate}", "Item"),
+        // Insert › Environments (#127).
+        "edit.env.flushleft" => wrap("\\begin{flushleft}\n", "\n\\end{flushleft}", "Text"),
+        "edit.env.flushright" => wrap("\\begin{flushright}\n", "\n\\end{flushright}", "Text"),
+        "edit.env.center" => wrap("\\begin{center}\n", "\n\\end{center}", "Text"),
+        "edit.env.quote" => wrap("\\begin{quote}\n", "\n\\end{quote}", "Quoted text"),
+        "edit.env.quotation" => wrap("\\begin{quotation}\n", "\n\\end{quotation}", "Quoted text"),
+        "edit.env.figure" => wrap("\\begin{figure}\n  \\centering\n  ", "\n  \\caption{Caption}\n  \\label{fig:label}\n\\end{figure}", "Content"),
+        "edit.env.table" => wrap("\\begin{table}\n  \\centering\n  \\caption{Caption}\n  \\label{tab:label}\n  ", "\n\\end{table}", "Content"),
+        "edit.env.description" => wrap("\\begin{description}\n  \\item[Term] ", "\n\\end{description}", "Description"),
+        "edit.env.verse" => wrap("\\begin{verse}\n", "\n\\end{verse}", "Verse"),
+        "edit.env.tabular" => wrap("\\begin{tabular}{ll}\n  ", "\n\\end{tabular}", "Cell & Cell \\\\"),
+        "edit.env.verbatim" => wrap("\\begin{verbatim}\n", "\n\\end{verbatim}", "Text"),
         _ => return None,
     })
 }
@@ -606,6 +622,20 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
                 source.doc.selection = sel.clamp(len);
                 source.reveal = true;
             }
+            app.editor.focus = true;
+            return true;
+        }
+        "edit.reflow" => {
+            source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
+            if !source.reflow() {
+                app.view.status = Some((tl!("Nothing to reflow: these lines already fit Settings › Editor › Reflow width.").to_owned(), false));
+            }
+            app.editor.focus = true;
+            return true;
+        }
+        "edit.indent_lines" | "edit.unindent_lines" => {
+            let indent = unit_with(app, || texcraft_latex::indent::detect(&app.editor.source.doc.buffer.text()));
+            app.editor.source.shift_selected_lines(id == "edit.indent_lines", &indent);
             app.editor.focus = true;
             return true;
         }
@@ -893,66 +923,10 @@ fn menu_entry(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> bool {
     chosen
 }
 
-/// A group of the toolbar: whether a divider comes before it, how many buttons it shows, and
-/// its entries for the More menu.
-struct Group {
-    divider: bool,
-    buttons: u8,
-    entries: &'static [(&'static str, &'static str)],
-}
-
-/// The toolbar's groups after the mode switch, in the order they give way to the More menu when the
-/// pane is narrow: small, so that they go one at a time.
-const GROUPS: [Group; 8] = [
-    Group {
-        divider: true,
-        buttons: 3,
-        entries: &[
-            (tn!("Body Text"), "edit.body"),
-            (tn!("Section"), "edit.section"),
-            (tn!("Subsection"), "edit.subsection"),
-            (tn!("Subsubsection"), "edit.subsubsection"),
-            (tn!("Paragraph Heading"), "edit.paragraph"),
-            (tn!("Subparagraph Heading"), "edit.subparagraph"),
-            (tn!("Bold"), "edit.bold"),
-            (tn!("Italic"), "edit.italic"),
-        ],
-    },
-    Group {
-        divider: true,
-        buttons: 1,
-        entries: &[
-            (tn!("Inline Formula"), "edit.math_inline"),
-            (tn!("Displayed Formula"), "edit.math_display"),
-            (tn!("Numbered Equation"), "edit.equation"),
-            (tn!("Symbols…"), "edit.symbols"),
-        ],
-    },
-    Group { divider: false, buttons: 1, entries: &[(tn!("Cross-Reference"), "edit.ref"), (tn!("Citation"), "edit.cite")] },
-    Group { divider: false, buttons: 1, entries: &[(tn!("Link"), "edit.link")] },
-    Group { divider: true, buttons: 2, entries: &[(tn!("Figure"), "edit.figure"), (tn!("Table"), "edit.table")] },
-    Group { divider: true, buttons: 2, entries: &[(tn!("Bulleted List"), "edit.itemize"), (tn!("Numbered List"), "edit.enumerate")] },
-    // A review comment on the selection, as in Overleaf's toolbar (#137).
-    Group { divider: true, buttons: 1, entries: &[(tn!("Add Comment"), "edit.comment")] },
-    // The symbol palette, a button of its own as in Overleaf (#136); in the Formula menu too, as it
-    // is the first to give way.
-    Group { divider: true, buttons: 1, entries: &[(tn!("Symbols…"), "edit.symbols")] },
-];
-
-/// How many of the first groups the mode switch keeps its labels for, and the Suggest switch.
-const WITH_MODE_LABELS: usize = 3;
-const WITH_SUGGEST_LABEL: usize = 4;
-
-/// The width group `g` takes in the row: its buttons (and spacing), and its divider.
-fn group_width(t: &Tokens, g: &Group) -> f32 {
-    let button = t.toolbar_height - 2.0 * t.unit + 2.0;
-    f32::from(g.buttons) * button + if g.divider { 2.0 * t.unit + 3.0 } else { 0.0 }
-}
-
-/// The width of the first `n` groups.
-fn groups_width(t: &Tokens, n: usize) -> f32 {
-    GROUPS.iter().take(n).map(|g| group_width(t, g)).sum()
-}
+/// How many of the toolbar's first buttons the mode switch keeps its labels for, and the Suggest
+/// switch.
+const WITH_MODE_LABELS: usize = 5;
+const WITH_SUGGEST_LABEL: usize = 6;
 
 /// The label of command `id` (`label`, its English), translated: a toolbar entry is named as the
 /// command is in the menus and the shortcuts list.
@@ -960,80 +934,65 @@ fn cmd(id: &str, label: &'static str) -> &'static str {
     crate::i18n::tid(id, label)
 }
 
-/// A toolbar button that runs `id`.
-fn tool(ui: &mut egui::Ui, t: &Tokens, (icon, label, id): (&str, &str, &'static str), chosen: &mut Option<&'static str>) {
-    if widgets::icon_button(ui, t, icon, label, true).clicked() {
-        *chosen = Some(id);
-    }
-}
-
 /// A toolbar button that opens a menu of commands, each named as in the menus.
-fn drop_down(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    (icon, label): (&str, &str),
-    entries: &[(&'static str, &'static str)],
-    chosen: &mut Option<&'static str>,
-) {
-    let button = widgets::icon_button(ui, t, icon, label, true);
+fn drop_down(app: &App, ui: &mut egui::Ui, (icon, label): (&str, &str), entries: &[&'static str], chosen: &mut Option<&'static str>) {
+    let t = app.tokens;
+    let button = widgets::icon_button(ui, &t, icon, label, true);
     crate::widgets::keyboard_menu(ui, &button);
     egui::Popup::menu(&button).show(|ui| {
         ui.set_min_width(180.0);
-        for (label, id) in entries {
+        for id in entries {
             if *id == "edit.symbols" {
                 ui.separator();
             }
-            if menu_entry(ui, cmd(id, label)) {
+            if menu_entry(ui, toolbar::name(app, id)) {
                 *chosen = Some(id);
             }
         }
     });
 }
 
-fn group(ui: &mut egui::Ui, t: &Tokens, index: usize, chosen: &mut Option<&'static str>) {
-    if GROUPS[index].divider {
-        divider(ui, t);
-    }
-    match index {
-        0 => {
-            let heading = widgets::icon_button(ui, t, "heading-1", tl!("Heading"), true);
-            crate::widgets::keyboard_menu(ui, &heading);
-            egui::Popup::menu(&heading).show(|ui| {
-                ui.set_min_width(180.0);
-                // Overleaf's levels, from body text down (docs/ui-parity.md).
-                for (label, id, size) in [
-                    (cmd("edit.body", tn!("Body Text")), "edit.body", 13.0),
-                    (cmd("edit.section", tn!("Section")), "edit.section", 16.0),
-                    (cmd("edit.subsection", tn!("Subsection")), "edit.subsection", 14.5),
-                    (cmd("edit.subsubsection", tn!("Subsubsection")), "edit.subsubsection", 13.5),
-                    (cmd("edit.paragraph", tn!("Paragraph Heading")), "edit.paragraph", 13.0),
-                    (cmd("edit.subparagraph", tn!("Subparagraph Heading")), "edit.subparagraph", 12.5),
-                ] {
-                    let face = if id == "edit.body" { egui::FontFamily::Proportional } else { crate::fonts::semibold() };
-                    if menu_entry(ui, egui::RichText::new(label).font(egui::FontId::new(size, face))) {
-                        *chosen = Some(id);
-                    }
-                }
-            });
-            if letter_button(ui, t, "B", tl!("Bold")).clicked() {
-                *chosen = Some("edit.bold");
+/// The source's Heading menu: Body Text and the sectioning levels, each in its heading's size.
+fn heading_menu(ui: &mut egui::Ui, t: &Tokens, chosen: &mut Option<&'static str>) {
+    let heading = widgets::icon_button(ui, t, "heading-1", tl!("Heading"), true);
+    crate::widgets::keyboard_menu(ui, &heading);
+    egui::Popup::menu(&heading).show(|ui| {
+        ui.set_min_width(180.0);
+        // Overleaf's levels, from body text down (docs/ui-parity.md).
+        for (label, id, size) in [
+            (cmd("edit.body", tn!("Body Text")), "edit.body", 13.0),
+            (cmd("edit.section", tn!("Section")), "edit.section", 16.0),
+            (cmd("edit.subsection", tn!("Subsection")), "edit.subsection", 14.5),
+            (cmd("edit.subsubsection", tn!("Subsubsection")), "edit.subsubsection", 13.5),
+            (cmd("edit.paragraph", tn!("Paragraph Heading")), "edit.paragraph", 13.0),
+            (cmd("edit.subparagraph", tn!("Subparagraph Heading")), "edit.subparagraph", 12.5),
+        ] {
+            let face = if id == "edit.body" { egui::FontFamily::Proportional } else { crate::fonts::semibold() };
+            if menu_entry(ui, egui::RichText::new(label).font(egui::FontId::new(size, face))) {
+                *chosen = Some(id);
             }
-            tool(ui, t, ("italic", tl!("Italic"), "edit.italic"), chosen);
         }
-        1 => drop_down(ui, t, ("sigma", tl!("Formula")), GROUPS[1].entries, chosen),
-        2 => drop_down(ui, t, ("tag", tl!("References")), GROUPS[2].entries, chosen),
-        3 => tool(ui, t, ("link", tl!("Link"), "edit.link"), chosen),
-        4 => {
-            tool(ui, t, ("image", tl!("Figure"), "edit.figure"), chosen);
-            // The table's size from a grid (#138).
-            let _ = crate::table_pick::button(ui, t, tl!("Table"));
+    });
+}
+
+/// Item `id` of the source's toolbar ([`toolbar::SEPARATOR`] aside).
+fn source_item(app: &App, ui: &mut egui::Ui, id: &'static str, chosen: &mut Option<&'static str>) {
+    let t = app.tokens;
+    match id {
+        toolbar::HEADING => heading_menu(ui, &t, chosen),
+        toolbar::FORMULA | toolbar::REFERENCES => {
+            let (icon, label) = if id == toolbar::FORMULA { ("sigma", tl!("Formula")) } else { ("tag", tl!("References")) };
+            drop_down(app, ui, (icon, label), &toolbar::entries(Bar::Source, id), chosen);
         }
-        5 => {
-            tool(ui, t, ("list", cmd("edit.itemize", tn!("Bulleted List")), "edit.itemize"), chosen);
-            tool(ui, t, ("list-ordered", cmd("edit.enumerate", tn!("Numbered List")), "edit.enumerate"), chosen);
+        // The table's size from a grid (#138).
+        "edit.table" => {
+            let _ = crate::table_pick::button(ui, &t, &toolbar::name(app, id));
         }
-        6 => tool(ui, t, ("message-square-plus", tl!("Add Comment"), "edit.comment"), chosen),
-        _ => tool(ui, t, ("omega", cmd("edit.symbols", tn!("Symbols…")), "edit.symbols"), chosen),
+        _ => {
+            if toolbar::command_button(app, ui, id, false).clicked() {
+                *chosen = Some(id);
+            }
+        }
     }
 }
 
@@ -1070,7 +1029,9 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
     let mut chosen: Option<&'static str> = None;
     // The pane may be wider than what is shown of it: lay out for what is visible.
     let visible = ui.available_width().min(ui.clip_rect().right() - ui.cursor().left());
-    ui.allocate_ui_with_layout(vec2(visible, t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
+    // A .bib file's toolbar has its own tools, none to choose.
+    let bib_file = app.session.current().is_some_and(crate::bib_view::available);
+    let row = ui.allocate_ui_with_layout(vec2(visible, t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.set_max_width(visible);
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.surface);
         ui.spacing_mut().item_spacing.x = 2.0;
@@ -1080,6 +1041,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let bib = path.as_ref().is_some_and(crate::bib_view::available);
         let can = bib || path.as_ref().is_some_and(crate::formatted::available);
         let on = path.as_ref().is_some_and(|p| if bib { app.bib.shows(p) } else { app.editor.formatted.shows(p) });
+        let items = toolbar::items(app, if on { Bar::Formatted } else { Bar::Source });
         let only_tex = tl!("Only LaTeX files (.tex) have a formatted view.");
         let other = if bib { tl!("Tabular") } else { tl!("Formatted") };
         let options = [(tl!("Source"), None), (other, if can { None } else { Some(only_tex) })];
@@ -1095,7 +1057,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             let tools = crate::bib_view::tools_width(&t);
             (tools, tools)
         } else {
-            (groups_width(&t, WITH_MODE_LABELS), groups_width(&t, WITH_SUGGEST_LABEL))
+            // The source's first buttons in both views, so that the switches do not change as
+            // the view does.
+            let source = toolbar::items(app, Bar::Source);
+            (toolbar::leading_width(ui, &t, &source, WITH_MODE_LABELS), toolbar::leading_width(ui, &t, &source, WITH_SUGGEST_LABEL))
         };
         let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < for_mode;
         let mode_width = widgets::segmented_width(ui, &t, &labels, mode_compact);
@@ -1160,44 +1125,21 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         if overview_shown(app) {
             return;
         }
-        let tools = if on { crate::formatted_bar::full_width(ui, &t) } else { groups_width(&t, GROUPS.len()) };
+        let tools = toolbar::full_width(ui, &t, &items);
         if fits_history(ui, &t, right_end, tools) {
             history(app, ui, &t, &mut chosen);
         }
         if on {
-            crate::formatted_bar::show(app, ui, &mut chosen);
+            crate::formatted_bar::show(app, ui, &items, &mut chosen);
             return;
         }
         // Room for Find and the More menu on the right.
-        let mut room = ui.max_rect().right() - ui.cursor().left() - right_end;
-        let mut hidden: Vec<usize> = Vec::new();
-        for (i, g) in GROUPS.iter().enumerate() {
-            let width = group_width(&t, g);
-            if hidden.is_empty() && width <= room {
-                group(ui, &t, i, &mut chosen);
-                room -= width;
-            } else {
-                hidden.push(i);
-            }
-        }
+        let room = ui.max_rect().right() - ui.cursor().left() - right_end;
+        let overflow = toolbar::lay_out(ui, &t, &items, room, |ui, id| source_item(app, ui, id, &mut chosen));
         // At the row's end, in reading order: More formatting, then Find.
         widgets::right_aligned(ui, "editor-tools-end", |ui| {
-            if !hidden.is_empty() {
-                let more = widgets::icon_button(ui, &t, "ellipsis", tl!("More formatting"), true);
-                crate::widgets::keyboard_menu(ui, &more);
-                egui::Popup::menu(&more).show(|ui| {
-                    ui.set_min_width(180.0);
-                    for (n, i) in hidden.iter().enumerate() {
-                        if n > 0 && GROUPS[*i].divider {
-                            ui.separator();
-                        }
-                        for (label, id) in GROUPS[*i].entries {
-                            if menu_entry(ui, cmd(id, label)) {
-                                chosen = Some(id);
-                            }
-                        }
-                    }
-                });
+            if overflow.any() {
+                toolbar::more_menu(app, ui, Bar::Source, &overflow, &mut chosen);
             }
             if widgets::icon_button(ui, &t, "search", tl!("Find and replace"), true).clicked() {
                 chosen = Some("edit.replace");
@@ -1205,6 +1147,10 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(t.unit * 2.0);
         });
     });
+    // Customize Toolbar…, on a right click on the toolbar.
+    if !bib_file {
+        toolbar::context_menu(app, ui, row.response.rect, &mut chosen);
+    }
     if let Some(id) = chosen {
         crate::ui_cmd::run(app, id);
     }
@@ -1225,20 +1171,6 @@ pub(crate) fn divider(ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit);
 }
 
-/// A toolbar button showing a letter, for actions whose icon is a letter (bold).
-fn letter_button(ui: &mut egui::Ui, t: &Tokens, letter: &str, label: &str) -> egui::Response {
-    let side = t.toolbar_height - 2.0 * t.unit;
-    let (rect, r) = ui.allocate_exact_size(vec2(side, side), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    if r.hovered() || r.has_focus() {
-        ui.painter().rect_filled(rect, t.corner(), blend(t.surface, t.hover));
-    }
-    let color = if r.hovered() { t.text } else { t.text_muted };
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, letter, egui::FontId::new(15.0, crate::fonts::semibold()), color);
-    widgets::focus_ring(ui, t, &r, rect, t.corner());
-    r.on_hover_text(label)
-}
-
 fn editor_id(path: &ProjectPath) -> egui::Id {
     egui::Id::unique(("editor", path.as_str()))
 }
@@ -1249,8 +1181,14 @@ fn apply_wrap(app: &mut App, _ctx: &egui::Context, w: &Wrap) {
     let source = &mut app.editor.source;
     let doc = &mut source.doc;
     let r = doc.selection.primary();
-    let (a, b) = (r.start(), r.end());
-    let selected = doc.buffer.slice(a, b);
+    let (a, mut b) = (r.start(), r.end());
+    let mut selected = doc.buffer.slice(a, b);
+    // Whole lines selected for an environment: their last line break stays after `\end`, so no
+    // blank line is made inside it (#127).
+    if w.after.starts_with('\n') && selected.len() > 1 && selected.ends_with('\n') {
+        selected.pop();
+        b -= 1;
+    }
     let inner = if selected.is_empty() { w.placeholder.to_owned() } else { selected };
     let replacement = format!("{}{inner}{}", w.before, w.after);
     let select_from = a + w.before.chars().count();
@@ -1669,7 +1607,9 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let name = format!("{} {}", path.file_name(), tl!("source"));
     app.editor.source.accept_drop = egui::DragAndDrop::has_payload_of_type::<crate::side::ImageDrag>(ui.ctx());
     app.editor.caret_before = app.editor.source.caret();
-    let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, "  "));
+    let indent = indent_unit(app, ui);
+    app.editor.source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
+    let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, &indent));
     crate::review::follow_caret(app, path);
     if let Some(response) = &out.response {
         context_menu(app, ui, response);
@@ -1768,4 +1708,35 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
             Effect::Copy(_) | Effect::Scroll(_) | Effect::Fold(_) => {}
         }
     }
+}
+
+/// One level of indentation in the source (#122): the setting's, or as the file already indents
+/// (found again when its text changes), or the setting's number of spaces for a file that does not.
+pub(crate) fn indent_unit(app: &App, ui: &egui::Ui) -> String {
+    unit_with(app, || {
+        let version = app.editor.source.doc.buffer.version();
+        // By file: two files' buffers can have the same version.
+        let key = egui::Id::unique("indent-detected").with(app.session.current());
+        if let Some((v, found)) = ui.data(|d| d.get_temp::<(u64, Option<texcraft_latex::indent::Unit>)>(key))
+            && v == version
+        {
+            return found;
+        }
+        let found = texcraft_latex::indent::detect(&app.editor.source.doc.buffer.text());
+        ui.data_mut(|d| d.insert_temp(key, (version, found)));
+        found
+    })
+}
+
+/// [`indent_unit`], with `detected` giving how the file indents when the setting follows it.
+fn unit_with(app: &App, detected: impl FnOnce() -> Option<texcraft_latex::indent::Unit>) -> String {
+    use crate::prefs::{INDENT_WIDTHS, Indent};
+    use texcraft_latex::indent::Unit;
+    let spaces = Unit::Spaces(app.prefs.indent_width.clamp(*INDENT_WIDTHS.start(), *INDENT_WIDTHS.end()));
+    let unit = match app.prefs.indent {
+        Indent::Tab => Unit::Tab,
+        Indent::Spaces => spaces,
+        Indent::Detect => detected().unwrap_or(spaces),
+    };
+    unit.text()
 }

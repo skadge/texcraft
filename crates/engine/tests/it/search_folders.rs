@@ -122,3 +122,28 @@ fn the_search_folders_are_kept_in_the_projects_own_files() -> R {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// #133: a document in a subfolder that uses a class at the project's top adds that folder.
+#[test]
+fn the_projects_top_folder_is_a_search_folder_for_a_document_in_a_subfolder() -> R {
+    let mut s = Session::with_backend(Box::new(LooksNextToMain));
+    s.execute("file.new", &json!({"path": "chapters/one/main.tex", "text": "\\documentclass{book-template}\n"}))?;
+    s.execute("file.set_main", &json!({"path": "chapters/one/main.tex"}))?;
+    s.execute("file.new", &json!({"path": "book-template.cls", "text": "\\ProvidesClass{book-template}\n"}))?;
+    s.execute("build.add_search_folder", &json!({"folder": ""}))?;
+    let kept = folders(&mut s)?;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0]["folder"].as_str(), Some(""), "{kept:?}");
+    assert!(kept[0].get("problem").is_none(), "the top folder is not searched: {kept:?}");
+    assert_eq!(kept[0]["subfolders"].as_bool(), Some(false), "the whole project is searched: {kept:?}");
+    s.execute("build.remove_search_folder", &json!({"folder": ""}))?;
+    assert!(folders(&mut s)?.is_empty(), "the top folder could not be removed");
+    Ok(())
+}
+
+#[test]
+fn the_top_folder_is_not_added_beside_a_main_document_at_the_top() -> R {
+    let mut s = session()?;
+    assert!(s.execute("build.add_search_folder", &json!({"folder": ""})).is_err(), "the main document's own folder was added");
+    Ok(())
+}

@@ -358,7 +358,21 @@ impl Builder<'_> {
                 text.iter().for_each(|i| self.pieces(i, &mut inner));
                 atom(inner.into_iter().map(|p| p.shown).collect())
             }
-            InlineKind::Source => atom(format!("\u{a0}{}\u{a0}", collapse(self.text.get(range.clone()).unwrap_or_default()))),
+            // An active character shown as one character: edited as one, as the window does.
+            InlineKind::Command { text, kind: view::CommandKind::Active, .. }
+                if let [view::Inline { kind: InlineKind::Text { text: shown, .. }, .. }] = text.as_slice()
+                    && shown.chars().count() == 1 =>
+            {
+                Piece { shown: shown.clone(), part: Part::Text(vec![range.start, range.end]) }
+            }
+            // A call shown through its definition: its text, as the window shows it.
+            InlineKind::Command { text, kind: view::CommandKind::Defined | view::CommandKind::Active, .. } => {
+                text.iter().for_each(|i| self.pieces(i, out));
+                return;
+            }
+            InlineKind::Source | InlineKind::Command { .. } => {
+                atom(format!("\u{a0}{}\u{a0}", collapse(self.text.get(range.clone()).unwrap_or_default())))
+            }
         };
         // The window lays out nothing for an empty run.
         if !piece.shown.is_empty() {

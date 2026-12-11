@@ -24,7 +24,8 @@ use texcraft_latex::edit::{self, Line, Part};
 use texcraft_latex::names::Names;
 use texcraft_latex::numbers::Number;
 use texcraft_latex::view::{
-    Block, BlockKind, ChipKind, Declared, Field, FrontMatter, Inline, InlineKind, Item, ListKind, NoteKind, NotePlace, Style, TheoremKind,
+    Block, BlockKind, ChipKind, CommandKind, Declared, Field, FrontMatter, Inline, InlineKind, Item, ListKind, NoteKind, NotePlace, Style,
+    TheoremKind,
 };
 use texcraft_preview::figure;
 
@@ -128,6 +129,8 @@ pub(crate) struct Formatted {
     cache: Option<Cache>,
     /// By the image's project path and length.
     images: HashMap<(String, usize), Picture>,
+    /// The image picker's thumbnails.
+    pub(crate) thumbs: crate::insert_pick::Thumbs,
     /// Typeset formulas drawn as textures.
     pub(crate) ink: Ink,
     /// The misspelled words' bytes, with the session revision and the time they were found at.
@@ -155,6 +158,9 @@ pub(crate) struct Formatted {
     pub slide_focus: Option<usize>,
     /// The first byte of the slide whose handle takes the keyboard next frame.
     pub focus_handle: Option<usize>,
+    /// The first byte of the figure whose image takes the keyboard next frame (moved by the
+    /// keyboard).
+    pub focus_figure: Option<usize>,
     /// A presentation shown as its slide overview (`view.slide_overview`) rather than its cards.
     pub overview: bool,
     /// The overview's selected tile takes the keyboard next frame.
@@ -390,6 +396,10 @@ struct Cx<'a> {
     figure_label: Option<usize>,
     /// The misspelled words' bytes, in order.
     misspelled: &'a [Range<usize>],
+    /// The passages review comments are on (#135): their bytes, in order, with their tint.
+    comments: &'a [(Range<usize>, Color32)],
+    /// The commands the view does not know are shown as the text of their arguments (#117).
+    hide_commands: bool,
     /// The grammar problems' bytes, in order.
     grammar: &'a [Range<usize>],
     /// The last build's numbers and the bibliography.
@@ -528,6 +538,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down", "edit.hide_slide"].map(|id| app.keys.shortcut_text(id));
     let focus_handle = app.editor.formatted.focus_handle.take();
+    let focus_figure = app.editor.formatted.focus_figure.take();
     let ctx = ui.ctx().clone();
     let doc_id = text_id(path);
     let focused = ctx.memory(|m| m.has_focus(doc_id));
@@ -571,6 +582,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let reveal = std::mem::take(&mut app.editor.formatted.editing.reveal).then_some(caret);
     let vim = app.editor.source.vim.is_some();
     let misspelled = misspellings(app, ui, path);
+    let comments = crate::review::comment_tints(app, path, &text);
     let grammar = grammar_problems(app, ui, path);
     let refs = Refs { aux: app.session.aux().cloned(), numbered: Arc::clone(&numbered), cited: cited(app) };
     let caret_line = crate::formatted_edit::caret_line(app);
@@ -612,6 +624,8 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         figure_action: None,
         figure_label: None,
         misspelled: &misspelled,
+        comments: &comments,
+        hide_commands: app.prefs.hide_commands,
         grammar: &grammar,
         refs: &refs,
         includes: &includes,
@@ -624,7 +638,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         select: None,
         edit_included: None,
         show_in_pdf: None,
-        slides: slide::Slides { units: units.as_slice(), page, focus_handle, shortcuts, ..slide::Slides::default() },
+        slides: slide::Slides { units: units.as_slice(), page, focus_handle, focus_figure, shortcuts, ..slide::Slides::default() },
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
@@ -703,6 +717,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let edit_included = cx.edit_included.take();
     let show_in_pdf = cx.show_in_pdf.take();
     let slide_action = cx.slides.action.take();
+    let figure_move = cx.slides.figure_move.take();
     app.editor.formatted.slide_spots = units.iter().any(|u| u.frame).then(|| {
         let cards = cx.slides.drawn.iter().filter_map(|(k, r)| units.get(*k).filter(|u| u.frame).map(|u| (u.range.clone(), *r))).collect();
         let lines = lines.iter().filter_map(|d| Some((d.response.rect, d.line.span()?.start))).collect();
@@ -721,6 +736,8 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     crate::formatted_edit::finish(app, ui, (path, &text), &lines, (&painter, &doc_r), edits);
     if let Some((range, line)) = select {
         crate::formatted_edit::select(app, (range.start, range.end), line);
+        // From a note's Done button too: the keyboard back in the text.
+        app.editor.formatted.editing.focus = true;
         ui.ctx().request_repaint();
     }
     if close_in_place {
@@ -764,6 +781,37 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     if let Some(action) = slide_action {
         slide::act(app, path, &text, action);
     }
+    if let Some((at, to, keyboard)) = figure_move {
+        fig::move_figure(app, path, at, to, keyboard);
+    }
+}
+
+/// Whether Move Figure Up (`edit.move_figure_up`) or Down can run: the caret is in a figure at the
+/// top level of the formatted view's file, which is not at that end of it already.
+pub(crate) fn figure_move_enabled(app: &App, id: &str) -> Result<(), String> {
+    let refused = || Err(tl!("Put the caret in a figure in the formatted view, or the keyboard on its image, to move it.").to_owned());
+    let Some(path) = app.session.current() else { return refused() };
+    let Some(c) = app.editor.formatted.cache.as_ref().filter(|c| &c.path == path && app.editor.formatted.shows(path)) else { return refused() };
+    let caret = crate::formatted_edit::caret_byte(app);
+    let Some(k) = texcraft_latex::slides::figure_at(&c.text, &c.units, caret) else { return refused() };
+    let edge = if id == "edit.move_figure_up" { k == 0 } else { k + 1 >= c.units.len() };
+    if edge {
+        return Err(tl!("The figure is at that end already.").to_owned());
+    }
+    Ok(())
+}
+
+/// Move Figure Up or Down: the figure holding the caret over the block before it or under the
+/// block after it (#149), the keyboard on its image after.
+pub(crate) fn figure_move_command(app: &mut App, id: &str) {
+    if let Err(why) = figure_move_enabled(app, id) {
+        app.view.status = Some((why, true));
+        return;
+    }
+    let Some(path) = app.session.current().cloned() else { return };
+    let caret = crate::formatted_edit::caret_byte(app);
+    let to = if id == "edit.move_figure_up" { texcraft_latex::slides::Target::Up } else { texcraft_latex::slides::Target::Down };
+    fig::move_figure(app, &path, caret, to, true);
 }
 
 /// The project's bibliography entries, each key's author and year, made again when the project
@@ -898,6 +946,33 @@ fn grammar_problems(app: &mut App, ui: &egui::Ui, path: &ProjectPath) -> Misspel
 }
 
 /// A line under the marked words of a paragraph's text pieces: wavy (misspelled) or double
+/// The rects, relative to the galley, of the characters of piece `p` that stand for source bytes
+/// `m`: of the text it covers, or the whole of a chip or a formula it overlaps.
+fn piece_rects(galley: &Galley, p: &Piece, m: &Range<usize>) -> Vec<Rect> {
+    let Some(offsets) = p.offsets.as_ref().filter(|_| matches!(p.kind, PieceKind::Text)) else {
+        return span_rects(galley, (p.chars.start, p.chars.end));
+    };
+    let inside: Vec<usize> =
+        offsets.iter().take(offsets.len().saturating_sub(1)).enumerate().filter(|(_, o)| m.start <= **o && **o < m.end).map(|(k, _)| k).collect();
+    let (Some(first), Some(last)) = (inside.first(), inside.last()) else { return Vec::new() };
+    span_rects(galley, (p.chars.start + first, p.chars.start + last + 1))
+}
+
+/// The passages review comments are on, tinted under the text in their author's colour, as the
+/// source shows them (#135).
+fn paint_tints(ui: &egui::Ui, galley: &Galley, pieces: &[Piece], origin: Pos2, tints: &[(Range<usize>, Color32)]) {
+    if tints.is_empty() {
+        return;
+    }
+    for p in pieces.iter().filter(|p| !matches!(p.kind, PieceKind::Break)) {
+        for (m, color) in tints.iter().filter(|(m, _)| m.start < p.range.end && p.range.start < m.end) {
+            for r in piece_rects(galley, p, m) {
+                ui.painter().rect_filled(r.translate(origin.to_vec2()), 2.0, *color);
+            }
+        }
+    }
+}
+
 /// (grammar), in `color`.
 fn paint_marks(
     ui: &egui::Ui,
@@ -911,22 +986,16 @@ fn paint_marks(
         return;
     }
     for p in pieces {
-        let (PieceKind::Text, Some(offsets)) = (&p.kind, &p.offsets) else { continue };
+        if !matches!(p.kind, PieceKind::Text) || p.offsets.is_none() {
+            continue;
+        }
         let from = misspelled.partition_point(|m| m.end <= p.range.start);
         for m in misspelled[from..].iter().take_while(|m| m.start < p.range.end) {
             // The view's text is the editor's: a word the session has not seen yet is not marked.
             if text.get(m.clone()).is_none() {
                 continue;
             }
-            let inside: Vec<usize> = offsets
-                .iter()
-                .take(offsets.len().saturating_sub(1))
-                .enumerate()
-                .filter(|(_, o)| m.start <= **o && **o < m.end)
-                .map(|(k, _)| k)
-                .collect();
-            let (Some(first), Some(last)) = (inside.first(), inside.last()) else { continue };
-            for r in span_rects(galley, (p.chars.start + first, p.chars.start + last + 1)) {
+            for r in piece_rects(galley, p, m) {
                 let r = r.translate(origin.to_vec2());
                 let y = r.bottom() - 2.0;
                 if double {
@@ -1284,6 +1353,23 @@ struct Builder<'a> {
     /// The reading face's no-break space at this size: its advance, and how far the baseline is
     /// below the middle of its line.
     probe: (f32, f32),
+    /// Commands the view does not know are shown as their text (#117).
+    hide_commands: bool,
+    /// Out: the commands shown as their text.
+    commands: Vec<ShownCommand>,
+}
+
+/// A command shown as its text (#117): a call shown through its definition, or one the view does
+/// not know while the view hides commands.
+struct ShownCommand {
+    /// The characters its text takes in the galley.
+    chars: Range<usize>,
+    /// Its source.
+    range: Range<usize>,
+    /// What it is: a command the view does not know, hidden, has its text marked.
+    kind: CommandKind,
+    /// Its text is white space (an active character typesetting a no-break space).
+    space: bool,
 }
 
 /// White space as single spaces.
@@ -1480,7 +1566,25 @@ impl Builder<'_> {
                 self.pieces.retain(|p| p.chars.start < start);
                 self.pieces.push(Piece { chars: start..self.chars, range, kind: PieceKind::Link(url.clone()), offsets: None, math: None });
             }
-            InlineKind::Source => {
+            InlineKind::Command { text, kind, .. } if *kind != CommandKind::Unknown || self.hide_commands => {
+                let start = self.chars;
+                for i in text {
+                    self.inline(i, outer);
+                }
+                // An active character shown as one character is edited as one: the caret goes
+                // before or after it, Backspace takes it away.
+                if *kind == CommandKind::Active
+                    && self.chars == start + 1
+                    && let Some(p) = self.pieces.last_mut()
+                {
+                    p.offsets = Some(vec![range.start, range.end]);
+                }
+                if self.chars > start {
+                    let space = text.iter().all(|i| matches!(&i.kind, InlineKind::Text { text, .. } if text.chars().all(char::is_whitespace)));
+                    self.commands.push(ShownCommand { chars: start..self.chars, range, kind: *kind, space });
+                }
+            }
+            InlineKind::Source | InlineKind::Command { .. } => {
                 let src = collapse(self.text.get(range.clone()).unwrap_or_default());
                 self.plain.push_str(&src);
                 let font = FontId::new(self.t.code_size * self.size / self.t.reading_size * 0.95, FontFamily::Monospace);
@@ -1520,8 +1624,10 @@ fn plain(text: &str, inlines: &[Inline]) -> String {
             }
             InlineKind::Chip { key, .. } => out.push_str(key),
             InlineKind::Note { .. } => {}
-            InlineKind::Link { text: inner, .. } => out.push_str(&plain(text, inner)),
-            InlineKind::Source => out.push_str(&collapse(text.get(i.range.clone()).unwrap_or_default())),
+            InlineKind::Link { text: inner, .. } | InlineKind::Command { text: inner, kind: CommandKind::Defined | CommandKind::Active, .. } => {
+                out.push_str(&plain(text, inner))
+            }
+            InlineKind::Source | InlineKind::Command { .. } => out.push_str(&collapse(text.get(i.range.clone()).unwrap_or_default())),
         }
     }
     out
@@ -1652,6 +1758,50 @@ fn overlay_words(spec: &str) -> String {
     words.join(" · ")
 }
 
+/// Under the text of the commands the view does not know shown as their text (#117), a dotted
+/// line: what is there is not all the source says.
+fn paint_hidden(ui: &egui::Ui, t: &Tokens, galley: &Galley, commands: &[ShownCommand], origin: Pos2) {
+    for c in commands.iter().filter(|c| c.kind == CommandKind::Unknown) {
+        for r in span_rects(galley, (c.chars.start, c.chars.end)) {
+            let r = r.translate(origin.to_vec2());
+            let y = r.bottom() - 1.5;
+            let dots = egui::Shape::dotted_line(&[pos2(r.left(), y), pos2(r.right(), y)], t.accent, 3.0, 0.75);
+            ui.painter().extend(dots);
+        }
+    }
+}
+
+/// Under the characters the document makes stand for a text of their own (#118), a soft tint, and
+/// in one that typesets a space a small ring: it is not an ordinary space.
+fn paint_active(ui: &egui::Ui, t: &Tokens, galley: &Galley, commands: &[ShownCommand], origin: Pos2) {
+    for c in commands.iter().filter(|c| c.kind == CommandKind::Active) {
+        for r in span_rects(galley, (c.chars.start, c.chars.end)) {
+            let r = r.translate(origin.to_vec2());
+            let glyph = Rect::from_center_size(r.center(), vec2(r.width(), r.height() * 0.6));
+            ui.painter().rect_filled(glyph, 2.0, t.accent_soft);
+            if c.space {
+                ui.painter().circle_stroke(glyph.center(), (r.width() * 0.18).clamp(1.0, 2.5), Stroke::new(1.0, t.accent));
+            }
+        }
+    }
+}
+
+/// What hovering a command shown as its text explains: its source.
+fn command_tip(text: &str, c: &ShownCommand) -> String {
+    const MOST: usize = 240;
+    let mut source = collapse(text.get(c.range.clone()).unwrap_or_default());
+    if let Some((cut, _)) = source.char_indices().nth(MOST) {
+        source.truncate(cut);
+        source.push('…');
+    }
+    match c.kind {
+        CommandKind::Unknown => tl!("Shown as its text: {source}. View › Hide Commands shows the command again.").replace("{source}", &source),
+        CommandKind::Defined => tl!("Shown as its definition sets it: {source}").replace("{source}", &source),
+        CommandKind::Active if c.space => tl!("The character {source}, which this document makes a no-break space.").replace("{source}", &source),
+        CommandKind::Active => tl!("The character {source}, which this document defines: shown as what it typesets.").replace("{source}", &source),
+    }
+}
+
 /// What hovering a piece explains.
 fn piece_tip(kind: &PieceKind, text: &str, range: &Range<usize>, cited: &HashMap<String, String>) -> Option<String> {
     let why = match kind {
@@ -1745,6 +1895,8 @@ fn widths(ui: &egui::Ui, cx: &Cx<'_>, inlines: &[Inline], size: f32) -> (f32, f3
         refs: cx.refs,
         scale: size / cx.body_pt,
         probe: probe(ui, &t, size),
+        hide_commands: cx.hide_commands,
+        commands: Vec::new(),
     };
     for i in inlines {
         b.inline(i, Style::default());
@@ -1778,6 +1930,8 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         refs: cx.refs,
         scale,
         probe: probe(ui, &t, para.size),
+        hide_commands: cx.hide_commands,
+        commands: Vec::new(),
     };
     for i in inlines {
         b.inline(i, Style::default());
@@ -1788,7 +1942,7 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         let format = b.format(Style::default(), para.color);
         b.job.append("", 0.0, format);
     }
-    let (mut job, pieces, plain_text) = (b.job, b.pieces, b.plain);
+    let (mut job, pieces, plain_text, commands) = (b.job, b.pieces, b.plain, b.commands);
     job.wrap.max_width = width;
     job.halign = cx.align;
     let galley = ui.painter().layout_job(job);
@@ -1803,7 +1957,10 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     let slot = ui.painter().add(egui::Shape::Noop);
     if ui.is_rect_visible(rect) {
         paint_pieces(ui, &t, &galley, &pieces, origin, para.size);
+        paint_tints(ui, &galley, &pieces, origin, cx.comments);
+        paint_active(ui, &t, &galley, &commands, origin);
         ui.painter().galley(origin, Arc::clone(&galley), t.text);
+        paint_hidden(ui, &t, &galley, &commands, origin);
         paint_marks(ui, (t.spelling, false), &galley, &pieces, origin, (cx.text, cx.misspelled));
         paint_marks(ui, (t.grammar, true), &galley, &pieces, origin, (cx.text, cx.grammar));
         paint_chip_icons(ui, &t, &galley, &pieces, origin, para.size);
@@ -1819,7 +1976,12 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         let src = cx.text.get(p.range.clone()).unwrap_or_default();
         cx.follow = src.split_once('{').map(|(_, k)| k.trim_end_matches('}').trim().to_owned());
     }
-    let r = match hovered.and_then(|p| piece_tip(&p.kind, cx.text, &p.range, &cx.refs.cited)) {
+    let on_command = || {
+        let at = galley.cursor_from_pos(r.hover_pos()? - origin).index.0;
+        let c = commands.iter().filter(|c| c.chars.start <= at && at < c.chars.end).min_by_key(|c| c.chars.len())?;
+        Some(command_tip(cx.text, c))
+    };
+    let r = match hovered.and_then(|p| piece_tip(&p.kind, cx.text, &p.range, &cx.refs.cited)).or_else(on_command) {
         Some(tip) => r.on_hover_text_at_pointer(tip),
         None => r,
     };
@@ -1829,7 +1991,11 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     let clicked_atom = hovered.and_then(atom_of).filter(|_| (r.clicked() || r.double_clicked()) && !ui.input(|i| i.modifiers.command));
     if let Some(atom) = &clicked_atom {
         if r.double_clicked() {
-            cx.open = Some(InPlace::of_atom(cx.path, cx.text, atom));
+            match &atom.note {
+                // A note opens under the paragraph, its text edited as the view edits text (#119).
+                Some((_, text)) => cx.select = Some((text.end..text.end, cx.lines.len())),
+                None => cx.open = Some(InPlace::of_atom(cx.path, cx.text, atom)),
+            }
         } else if !ui.input(|i| i.modifiers.shift) {
             cx.select = Some((atom.range.clone(), cx.lines.len()));
         }
@@ -1868,12 +2034,71 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         cx.show_in_pdf = Some((cx.path.clone(), before.matches('\n').count() as u32 + 1));
     }
     let under = in_place::under(cx, &atoms);
+    let index = cx.lines.len();
     cx.lines.push(DrawnLine { line, galley, origin, slot, response: r.clone(), phantom: false, cell: para.cell, atoms });
     if under {
         ui.add_space(cx.t.unit * 2.0);
         in_place::draw(ui, cx);
     }
+    open_notes(ui, cx, inlines, para, index);
     r
+}
+
+/// The notes of a paragraph whose text holds the caret (#119), each under it as a paragraph of
+/// its own that the view edits as it edits text, styles shown: Edit as LaTeX opens its source
+/// instead, and Done or Escape takes the caret back after its marker (in line `line`).
+fn open_notes(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], para: &Para, line: usize) {
+    let Some(caret) = cx.edit_caret.filter(|_| cx.within.is_empty()) else { return };
+    for i in inlines {
+        let InlineKind::Note { place, body, text } = &i.kind else { continue };
+        if !(text.start <= caret && caret <= text.end) {
+            continue;
+        }
+        let atom = Atom { range: i.range.clone(), math: None, note: Some((*place, text.clone())) };
+        // Its source open already.
+        if in_place::under(cx, std::slice::from_ref(&atom)) {
+            continue;
+        }
+        note_panel(ui, cx, (&atom, *place, text, body), para, line);
+    }
+}
+
+fn note_panel(ui: &mut egui::Ui, cx: &mut Cx<'_>, (atom, place, text, body): (&Atom, NotePlace, &Range<usize>, &[Inline]), para: &Para, line: usize) {
+    let t = cx.t;
+    let back = atom.range.end;
+    ui.add_space(t.unit * 2.0);
+    let frame = egui::Frame::new()
+        .fill(blend(t.surface, t.hover))
+        .stroke(Stroke::new(1.0, t.separator))
+        .corner_radius(t.corner())
+        .inner_margin(egui::Margin::same((2.0 * t.unit) as i8));
+    frame.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let title = match place {
+                NotePlace::Foot => tl!("Footnote"),
+                NotePlace::Margin => tl!("Margin note"),
+                NotePlace::End => tl!("Endnote"),
+            };
+            ui.label(egui::RichText::new(title).font(t.small()).color(t.text_muted));
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let done = crate::widgets::text_button(ui, &t, tl!("Done"), true).on_hover_text(tl!("Back to the text, after the note (Escape)"));
+                if done.clicked() {
+                    cx.select = Some((back..back, line));
+                }
+                let latex = crate::widgets::text_button(ui, &t, tl!("Edit as LaTeX"), true).on_hover_text(tl!("Edit the note's source"));
+                if latex.clicked() {
+                    cx.open = Some(InPlace::of_atom(cx.path, cx.text, atom));
+                }
+            });
+        });
+        let note = Para { size: para.size * 0.9, bold: false, color: t.text, role: egui::Role::Paragraph, empty_at: Some(text.start), cell: None };
+        paragraph(ui, cx, body, text, &note);
+    });
+    // egui has taken the keyboard from the view for Escape by now: the caret in the note says it
+    // was there (the keyboard goes back to the text with the caret).
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        cx.select = Some((back..back, line));
+    }
 }
 
 /// The line just drawn made one the caret does not stand in: a float's "Figure." line with no
@@ -2968,6 +3193,8 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 figure_action: None,
                 figure_label: None,
                 misspelled: &[],
+                comments: &[],
+                hide_commands: cx.hide_commands,
                 grammar: &[],
                 refs: cx.refs,
                 includes: cx.includes,

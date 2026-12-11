@@ -849,6 +849,25 @@ fn table(app: &mut App, ui: &mut Ui, t: &Tokens, list: &[Row], missing: &[(Strin
                 act.push(Act::Select(row.key.clone(), row.line));
                 app.bib.details = false;
             }
+            // The reference's own actions, as its details have them (#145); from the keyboard
+            // too, with Shift+F10 or the Menu key.
+            crate::side::context_menu(ui, &r, |ui| {
+                if crate::top_bar::item(ui, t, Some("code"), tl!("Show in Source"), None, Ok(())) {
+                    act.push(Act::ToSource(row.line));
+                }
+                if crate::top_bar::item(ui, t, Some("copy"), tl!("Copy Citation"), None, Ok(())) {
+                    act.push(Act::Copy(row.key.clone()));
+                }
+                let editable =
+                    if row.editable { Ok(()) } else { Err(tl!("This reference cannot be read to its end: correct it in Source.").to_owned()) };
+                if crate::top_bar::item(ui, t, Some("copy-plus"), tl!("Duplicate"), None, editable.clone()) {
+                    act.push(Act::Duplicate(row.key.clone(), row.line));
+                }
+                ui.separator();
+                if crate::top_bar::item(ui, t, Some("trash"), tl!("Delete Reference"), None, editable) {
+                    act.push(Act::Delete(row.key.clone(), row.line));
+                }
+            });
             // Up and Down move through the rows; Enter opens its details.
             if r.has_focus() {
                 let (up, down, enter) = ui.input_mut(|inp| {

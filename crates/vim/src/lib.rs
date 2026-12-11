@@ -147,7 +147,13 @@ pub struct Ctx<'a> {
     pub clipboard: Option<String>,
     /// One level of indentation, for `>`, `<`, Tab.
     pub indent: &'a str,
+    /// Reflows lines (`gq`, `gw`): the text, the first and last line (from 0), and the lines' new
+    /// text, or `None` when nothing changes. Without it, `gq` says it is not available.
+    pub reflow: Option<Reflow<'a>>,
 }
+
+/// What [`Ctx::reflow`] is.
+pub type Reflow<'a> = &'a dyn Fn(&str, usize, usize) -> Option<String>;
 
 /// The result of a key.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -797,6 +803,23 @@ impl Vim {
         let len = b.len_chars();
         match (op, region) {
             (Op::Reindent, _) => out.effects.push(Effect::Error("= (re-indent) is not supported yet".to_owned())),
+            (Op::Format | Op::FormatKeep, region) => {
+                let (first, last) = region_lines(b, region);
+                let Some(reflow) = ctx.reflow else {
+                    out.effects.push(Effect::Error("gq (reflow) is not available here".to_owned()));
+                    return;
+                };
+                let kept = self.cursor;
+                let new = reflow(&b.text(), first, last);
+                let mut last_line = last;
+                if let Some(new) = new {
+                    let (s, e) = (b.line_to_char(first), b.line_end(last));
+                    last_line = first + new.split('\n').count().saturating_sub(1);
+                    self.edit(ctx, s, e, &new);
+                }
+                // `gq` leaves the caret on the last line reflowed; `gw` where it was.
+                self.cursor = if op == Op::FormatKeep { kept.min(ctx.buffer.len_chars()) } else { first_non_blank(ctx.buffer, last_line) };
+            }
             (Op::Yank, Region::Chars(s, e)) => {
                 let text = b.slice(s, e);
                 self.store(register, text, false, true, out);

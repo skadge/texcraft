@@ -409,8 +409,10 @@ impl Counting<'_> {
             BlockKind::Container { blocks, .. } => self.blocks(path, text, blocks),
             BlockKind::FrontMatter(fm) => self.blocks(path, text, &fm.blocks),
             BlockKind::Paragraph(inlines) => {
-                if inlines.iter().any(|i| matches!(i.kind, InlineKind::Source) && text.get(i.range.clone()).is_some_and(|s| s.trim() == "\\appendix"))
-                {
+                if inlines.iter().any(|i| {
+                    matches!(i.kind, InlineKind::Source | InlineKind::Command { .. })
+                        && text.get(i.range.clone()).is_some_and(|s| s.trim() == "\\appendix")
+                }) {
                     self.appendix = true;
                     let top = if self.scheme.chapters { "chapter" } else { "section" };
                     self.counters.insert(top.to_owned(), 0);

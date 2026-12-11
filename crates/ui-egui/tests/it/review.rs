@@ -104,3 +104,33 @@ fn hiding_the_margin_while_writing_a_comment_hides_it_and_keeps_the_comment_in_t
     assert!(field.rect().right() < margin.left(), "the comment being written is not in the Review panel, left of the text");
     assert_eq!(field.value().as_deref(), Some("Draft"), "the comment being written was lost");
 }
+
+/// #135: in the formatted view too, a commented passage is the thread's: the caret in it selects
+/// the thread and says its comment.
+#[test]
+fn the_formatted_view_follows_the_caret_into_a_commented_passage() {
+    let mut h = harness("one two three\n").unwrap();
+    let made = h
+        .state_mut()
+        .control("engine.execute", &json!({"command": "review.comment", "params": {"path": "main.tex", "start": 4, "end": 7, "text": "Two?"}}));
+    assert_eq!(made["ok"], true, "{made}");
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run();
+    h.get_by_label("main.tex formatted").focus();
+    h.run();
+    h.key_press(egui::Key::Home);
+    h.run();
+    assert!(!status(&mut h).contains("Two?"), "the comment is said with the caret outside its passage");
+    for _ in 0..5 {
+        h.key_press(egui::Key::ArrowRight);
+        h.run();
+    }
+    h.run();
+    let said = status(&mut h);
+    assert!(said.contains("Two?"), "the caret in the passage did not say its comment: {said:?}");
+}
+
+fn status(h: &mut Harness<'_, App>) -> String {
+    h.state_mut().control("ui.inspect", &json!({}))["result"]["status"]["text"].as_str().unwrap_or_default().to_owned()
+}

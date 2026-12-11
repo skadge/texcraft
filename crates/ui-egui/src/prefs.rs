@@ -88,10 +88,23 @@ pub struct Prefs {
     /// so the menus stay those of an editor for everyone. Hidden tools keep their shortcuts and
     /// stay in All Commands.
     pub advanced: bool,
+    /// The editor toolbars' buttons the user chose (#128); a toolbar without a list shows its
+    /// default.
+    pub toolbar: Toolbars,
     /// The source shows the headings at the caret above the text (#142).
     pub breadcrumbs: bool,
+    /// One level of indentation in the source (#122): as the file indents, a tab, or spaces.
+    pub indent: Indent,
+    /// How many spaces one level is: with [`Indent::Spaces`], and with [`Indent::Detect`] for a
+    /// file that does not indent yet.
+    pub indent_width: usize,
+    /// How long Edit › Reflow Paragraph and Vim's `gq` make lines, in characters (#123).
+    pub reflow_width: usize,
     /// The source shows the formula at the caret typeset, above it (#143).
     pub formula_preview: bool,
+    /// The formatted view shows the commands it does not know as the text of their arguments, not
+    /// as their source (#117).
+    pub hide_commands: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -157,19 +170,89 @@ pub struct Prefs {
     pub collaborators: Vec<texcraft_engine::live::Collaborator>,
 }
 
-/// How the PDF's pages are laid out: the thumbnails beside them, and two pages side by side.
+/// How the PDF's pages go: one under the other, in facing pairs as in a book, or as many across
+/// as fit (issue #131).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pages {
+    /// One page across, at any zoom.
+    #[default]
+    Single,
+    /// Facing pairs as in a printed book: the first page alone on the right, then even pages on
+    /// the left and odd ones on the right, touching at the fold.
+    Facing,
+    /// Facing pairs from the first page: 1 and 2, 3 and 4, the even pages on the right.
+    FacingEvenRight,
+    /// As many pages across as fit, more as the zoom goes down; the fits make room for three.
+    Overview,
+}
+
+impl Pages {
+    pub const ALL: [Self; 4] = [Self::Single, Self::Facing, Self::FacingEvenRight, Self::Overview];
+
+    /// Its name in the preferences, the automation interface and its command's id
+    /// (`view.pages.<name>`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Single => "single",
+            Self::Facing => "facing",
+            Self::FacingEvenRight => "facing_even_right",
+            Self::Overview => "overview",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.name() == name)
+    }
+
+    /// Whether the pages go in facing pairs.
+    pub fn facing(self) -> bool {
+        matches!(self, Self::Facing | Self::FacingEvenRight)
+    }
+}
+
+/// How the PDF's pages are laid out: the thumbnails beside them, and how the pages go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "SavedPdfLayout", into = "SavedPdfLayout")]
 pub struct PdfLayout {
     pub thumbnails: bool,
-    pub two_pages: bool,
+    pub pages: Pages,
 }
 
 impl PdfLayout {
     /// Beside the editor, where room is short: one page across, no thumbnails.
-    pub const PANE: Self = Self { thumbnails: false, two_pages: false };
-    /// In its own window: the thumbnails and two pages side by side (issue #57).
-    pub const WINDOW: Self = Self { thumbnails: true, two_pages: true };
+    pub const PANE: Self = Self { thumbnails: false, pages: Pages::Single };
+    /// In its own window: the thumbnails and the pages side by side (issue #57).
+    pub const WINDOW: Self = Self { thumbnails: true, pages: Pages::Overview };
+}
+
+/// [`PdfLayout`] as saved. Before issue #131 the pages were `two_pages`, on or off: on is now
+/// Page Overview. It is still written, for an older TeXCraft reading these preferences; with a
+/// name this one does not know, it is what counts.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct SavedPdfLayout {
+    thumbnails: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pages: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    two_pages: Option<bool>,
+}
+
+impl From<SavedPdfLayout> for PdfLayout {
+    fn from(saved: SavedPdfLayout) -> Self {
+        let pages = match (saved.pages.as_deref().and_then(Pages::from_name), saved.two_pages) {
+            (Some(pages), _) => pages,
+            (None, Some(true)) => Pages::Overview,
+            (None, _) => Pages::Single,
+        };
+        Self { thumbnails: saved.thumbnails, pages }
+    }
+}
+
+impl From<PdfLayout> for SavedPdfLayout {
+    fn from(layout: PdfLayout) -> Self {
+        Self { thumbnails: layout.thumbnails, pages: Some(layout.pages.name().to_owned()), two_pages: Some(layout.pages != Pages::Single) }
+    }
 }
 
 /// The name and key a person's comments carry (docs/collaboration-roadmap.md, R1). No accounts:
@@ -240,8 +323,13 @@ impl Default for Prefs {
             snippets: None,
             vim: false,
             advanced: false,
+            toolbar: Toolbars::default(),
             breadcrumbs: true,
+            indent: Indent::Detect,
+            indent_width: 4,
+            reflow_width: 65,
             formula_preview: true,
+            hide_commands: false,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,
@@ -318,3 +406,50 @@ impl Prefs {
         .to_owned();
     }
 }
+
+/// The buttons of the editor's toolbars, by command id or toolbar item (`separator`,
+/// `toolbar.formula`), in order (#128): the source's and the formatted view's. `None`: the
+/// toolbar's default ([`crate::toolbar::defaults`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Toolbars {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formatted: Option<Vec<String>>,
+}
+
+impl Toolbars {
+    pub(crate) fn get(&self, bar: crate::toolbar::Bar) -> Option<&Vec<String>> {
+        match bar {
+            crate::toolbar::Bar::Source => self.source.as_ref(),
+            crate::toolbar::Bar::Formatted => self.formatted.as_ref(),
+        }
+    }
+
+    pub(crate) fn set(&mut self, bar: crate::toolbar::Bar, items: Option<Vec<String>>) {
+        match bar {
+            crate::toolbar::Bar::Source => self.source = items,
+            crate::toolbar::Bar::Formatted => self.formatted = items,
+        }
+    }
+}
+
+/// What one level of indentation is in the source (#122).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Indent {
+    /// As the file already indents; [`Prefs::indent_width`] spaces when it does not.
+    #[default]
+    Detect,
+    Tab,
+    /// [`Prefs::indent_width`] spaces.
+    Spaces,
+}
+
+/// The fewest and the most spaces one level can be.
+pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = 1..=8;
+
+/// The narrowest and widest a reflowed line can be set to.
+pub const REFLOW_MIN: usize = 20;
+pub const REFLOW_MAX: usize = 200;

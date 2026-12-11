@@ -52,3 +52,16 @@ fn the_setting_hides_the_crumbs() {
     go_to_line(&mut h, 4);
     assert!(h.query_by_label("Data").is_none(), "crumbs with the setting off");
 }
+
+#[test]
+fn the_crumbs_sit_on_the_file_names_line() {
+    let mut h = harness(true);
+    go_to_line(&mut h, 4);
+    let crumb = h.get_by_label("Methods").rect();
+    let file = h
+        .query_all_by_label("main.tex")
+        .map(|n| n.rect())
+        .find(|r| r.y_range().intersects(crumb.y_range()) && r.right() <= crumb.left())
+        .expect("no file name beside the crumbs");
+    assert!((file.center().y - crumb.center().y).abs() < 1.0, "the crumb {crumb:?} is off the file name's line {file:?}");
+}

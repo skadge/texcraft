@@ -9,6 +9,9 @@
 //! end on that line included. A unit that shares a line with another block has no core: it does
 //! not move, and nothing moves next to it.
 //!
+//! A top-level `figure` (or `figure*`) moves the same way ([`move_figure`], #149): the formatted
+//! view's figure cards are dragged between the blocks of the body as its slides are.
+//!
 //! A move is one edit of two changes: the frame's lines taken out with the blank lines on one side
 //! of them, and put in at the other place with those blank lines, so the frames keep the spacing
 //! the document has. Everything else stays byte for byte.
@@ -49,6 +52,8 @@ pub enum Refusal {
     /// The frame shares a group, and its settings, with other frames (`{\setbeamercolor{…}
     /// \begin{frame}…\end{frame} \begin{frame}…\end{frame}}`).
     Shared,
+    /// The position is not in a top-level figure ([`move_figure`]).
+    NoFigure,
 }
 
 impl Refusal {
@@ -60,6 +65,7 @@ impl Refusal {
             Refusal::AtEdge => "the slide is at that end of the document already",
             Refusal::NoTarget => "there is no block of the document at the place to move the slide to",
             Refusal::Shared => "the slide is in a group with other slides and the settings they share: move it in the source",
+            Refusal::NoFigure => "there is no figure (a figure environment at the top level of the document) at that position",
         }
     }
 }
@@ -286,14 +292,42 @@ pub fn move_in(text: &str, units: &[Unit], at: usize, to: Target) -> Result<Plac
     if units.get(k).is_some_and(|u| u.shared) {
         return Err(Refusal::Shared);
     }
-    let g = match to {
+    moved(text, units, k, goal(units, k, to)?)
+}
+
+/// The unit unit `k` goes before for `to` (their number: after the last).
+fn goal(units: &[Unit], k: usize, to: Target) -> Result<usize, Refusal> {
+    Ok(match to {
         Target::Up => k.checked_sub(1).ok_or(Refusal::AtEdge)?,
         Target::Down if k + 1 >= units.len() => return Err(Refusal::AtEdge),
         Target::Down => k + 2,
         Target::Before(b) => unit_at(units, b).ok_or(Refusal::NoTarget)?,
         Target::After(b) => unit_at(units, b).ok_or(Refusal::NoTarget)? + 1,
-    };
-    moved(text, units, k, g)
+    })
+}
+
+/// Whether `u` is a `figure` or `figure*` environment, whole.
+pub fn is_figure(text: &str, u: &Unit) -> bool {
+    let src = text.get(u.range.clone()).unwrap_or_default().trim_end();
+    (src.starts_with("\\begin{figure}") && src.ends_with("\\end{figure}")) || (src.starts_with("\\begin{figure*}") && src.ends_with("\\end{figure*}"))
+}
+
+/// The top-level figure holding byte `at`.
+pub fn figure_at(text: &str, units: &[Unit], at: usize) -> Option<usize> {
+    unit_at(units, at).filter(|i| units.get(*i).is_some_and(|u| is_figure(text, u)))
+}
+
+/// The top-level figure holding byte `at` moved to `to`, as a frame moves ([`move_frame`]): its
+/// lines and the comments right above them, with the blank lines on one side. No changes when it
+/// is there already.
+pub fn move_figure(text: &str, at: usize, to: Target) -> Result<Placed, Refusal> {
+    move_figure_in(text, &units(text), at, to)
+}
+
+/// [`move_figure`] with the units of `text` made already.
+pub fn move_figure_in(text: &str, units: &[Unit], at: usize, to: Target) -> Result<Placed, Refusal> {
+    let k = figure_at(text, units, at).ok_or(Refusal::NoFigure)?;
+    moved(text, units, k, goal(units, k, to)?)
 }
 
 /// A new frame titled `title` (LaTeX source) after the top-level block holding byte `at` (a
@@ -725,7 +759,10 @@ fn inline_lines(text: &str, inlines: &[view::Inline], width: f32) -> f32 {
             InlineKind::Chip { .. } => 4.0,
             InlineKind::Note { .. } => 1.0,
             InlineKind::Link { text: shown, .. } => shown.len() as f32,
-            InlineKind::Source => text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5),
+            InlineKind::Command { text: shown, kind: view::CommandKind::Defined | view::CommandKind::Active, .. } => {
+                shown.iter().map(|s| if let InlineKind::Text { text, .. } = &s.kind { text.chars().count() as f32 } else { 1.0 }).sum()
+            }
+            InlineKind::Source | InlineKind::Command { .. } => text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5),
         };
     }
     let per_line = (width * 2.0).max(8.0);

@@ -57,6 +57,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             run: insert_figure,
             changes: true,
         },
+        CommandSpec {
+            id: "figure.move",
+            label: "Move Figure",
+            menu: &[],
+            shortcut: None,
+            params: move_figure_schema,
+            enabled: always,
+            run: move_figure,
+            changes: true,
+        },
     ]
 }
 
@@ -107,6 +117,16 @@ fn insert_figure_schema() -> Value {
     props["path"] = json!({"type": "string", "description": "The .tex file."});
     props["at"] = json!({"type": "integer", "minimum": 0, "description": "Where the figure goes; it takes lines of its own there."});
     json!({"type": "object", "properties": props, "required": ["path", "at", "image"], "additionalProperties": false})
+}
+
+fn move_figure_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "path": {"type": "string", "description": "The .tex file."},
+        "at": {"type": "integer", "minimum": 0, "description": "A position inside a figure environment at the top level of the document's body."},
+        "direction": {"type": "string", "enum": ["up", "down"], "description": "Over the block before it, or under the block after it (a paragraph, a heading, another float…)."},
+        "before": {"type": "integer", "minimum": 0, "description": "Instead of `direction`: the figure goes just before the top-level block holding this position."},
+        "after": {"type": "integer", "minimum": 0, "description": "Instead of `direction`: the figure goes just after the top-level block holding this position."}
+    }, "required": ["path", "at"], "additionalProperties": false})
 }
 
 /// The byte of character `at`, or an error past the end.
@@ -329,4 +349,34 @@ fn insert_figure(s: &mut Session, p: &Value) -> Result<Value> {
     let inserted = format!("{lead}{}{trail}", figure::new_figure(&changes));
     commit(s, &path, &text, &[ByteChange { range: at..at, text: inserted.clone() }])?;
     Ok(json!({"revision": s.revision, "inserted": inserted}))
+}
+
+/// Moves a top-level figure environment, with the comment lines right above it, before or after
+/// another block of the body: one edit, the rest of the text byte for byte.
+fn move_figure(s: &mut Session, p: &Value) -> Result<Value> {
+    use texcraft_latex::slides::{self, Refusal, Target};
+    let path = path_param(p, "path")?;
+    let text = s.project.text(&path).map_err(|e| e.to_string())?.to_owned();
+    let at = byte_at(&text, position(p)?, &path)?;
+    let place = |name: &str| p.get(name).and_then(Value::as_u64);
+    let to = match (p.get("direction").and_then(Value::as_str), place("before"), place("after")) {
+        (Some("up"), None, None) => Target::Up,
+        (Some("down"), None, None) => Target::Down,
+        (None, Some(b), None) => Target::Before(byte_at(&text, b, &path)?),
+        (None, None, Some(a)) => Target::After(byte_at(&text, a, &path)?),
+        (Some(d), None, None) => return Err(format!("`direction` is up or down, not `{d}`")),
+        _ => return Err("give one of `direction`, `before` and `after`".to_owned()),
+    };
+    let placed = slides::move_figure(&text, at, to).map_err(|r| {
+        match r {
+            Refusal::SharesLine => "the figure, or the block it would go next to, shares a line with other text: put each on lines of its own first",
+            Refusal::AtEdge => "the figure is at that end of the document already",
+            Refusal::NoTarget => "there is no block of the document at the place to move the figure to",
+            other => other.describe(),
+        }
+        .to_owned()
+    })?;
+    commit(s, &path, &text, &placed.changes)?;
+    let after = s.project.text(&path).map_err(|e| e.to_string())?;
+    Ok(json!({"revision": s.revision, "start": chars(after, placed.start), "moved": !placed.changes.is_empty()}))
 }
