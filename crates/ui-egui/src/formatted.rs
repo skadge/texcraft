@@ -395,6 +395,8 @@ struct Cx<'a> {
     figure_label: Option<usize>,
     /// The misspelled words' bytes, in order.
     misspelled: &'a [Range<usize>],
+    /// The passages review comments are on (#135): their bytes, in order, with their tint.
+    comments: &'a [(Range<usize>, Color32)],
     /// The grammar problems' bytes, in order.
     grammar: &'a [Range<usize>],
     /// The last build's numbers and the bibliography.
@@ -577,6 +579,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let reveal = std::mem::take(&mut app.editor.formatted.editing.reveal).then_some(caret);
     let vim = app.editor.source.vim.is_some();
     let misspelled = misspellings(app, ui, path);
+    let comments = crate::review::comment_tints(app, path, &text);
     let grammar = grammar_problems(app, ui, path);
     let refs = Refs { aux: app.session.aux().cloned(), numbered: Arc::clone(&numbered), cited: cited(app) };
     let caret_line = crate::formatted_edit::caret_line(app);
@@ -618,6 +621,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         figure_action: None,
         figure_label: None,
         misspelled: &misspelled,
+        comments: &comments,
         grammar: &grammar,
         refs: &refs,
         includes: &includes,
@@ -936,6 +940,33 @@ fn grammar_problems(app: &mut App, ui: &egui::Ui, path: &ProjectPath) -> Misspel
 }
 
 /// A line under the marked words of a paragraph's text pieces: wavy (misspelled) or double
+/// The rects, relative to the galley, of the characters of piece `p` that stand for source bytes
+/// `m`: of the text it covers, or the whole of a chip or a formula it overlaps.
+fn piece_rects(galley: &Galley, p: &Piece, m: &Range<usize>) -> Vec<Rect> {
+    let Some(offsets) = p.offsets.as_ref().filter(|_| matches!(p.kind, PieceKind::Text)) else {
+        return span_rects(galley, (p.chars.start, p.chars.end));
+    };
+    let inside: Vec<usize> =
+        offsets.iter().take(offsets.len().saturating_sub(1)).enumerate().filter(|(_, o)| m.start <= **o && **o < m.end).map(|(k, _)| k).collect();
+    let (Some(first), Some(last)) = (inside.first(), inside.last()) else { return Vec::new() };
+    span_rects(galley, (p.chars.start + first, p.chars.start + last + 1))
+}
+
+/// The passages review comments are on, tinted under the text in their author's colour, as the
+/// source shows them (#135).
+fn paint_tints(ui: &egui::Ui, galley: &Galley, pieces: &[Piece], origin: Pos2, tints: &[(Range<usize>, Color32)]) {
+    if tints.is_empty() {
+        return;
+    }
+    for p in pieces.iter().filter(|p| !matches!(p.kind, PieceKind::Break)) {
+        for (m, color) in tints.iter().filter(|(m, _)| m.start < p.range.end && p.range.start < m.end) {
+            for r in piece_rects(galley, p, m) {
+                ui.painter().rect_filled(r.translate(origin.to_vec2()), 2.0, *color);
+            }
+        }
+    }
+}
+
 /// (grammar), in `color`.
 fn paint_marks(
     ui: &egui::Ui,
@@ -949,22 +980,16 @@ fn paint_marks(
         return;
     }
     for p in pieces {
-        let (PieceKind::Text, Some(offsets)) = (&p.kind, &p.offsets) else { continue };
+        if !matches!(p.kind, PieceKind::Text) || p.offsets.is_none() {
+            continue;
+        }
         let from = misspelled.partition_point(|m| m.end <= p.range.start);
         for m in misspelled[from..].iter().take_while(|m| m.start < p.range.end) {
             // The view's text is the editor's: a word the session has not seen yet is not marked.
             if text.get(m.clone()).is_none() {
                 continue;
             }
-            let inside: Vec<usize> = offsets
-                .iter()
-                .take(offsets.len().saturating_sub(1))
-                .enumerate()
-                .filter(|(_, o)| m.start <= **o && **o < m.end)
-                .map(|(k, _)| k)
-                .collect();
-            let (Some(first), Some(last)) = (inside.first(), inside.last()) else { continue };
-            for r in span_rects(galley, (p.chars.start + first, p.chars.start + last + 1)) {
+            for r in piece_rects(galley, p, m) {
                 let r = r.translate(origin.to_vec2());
                 let y = r.bottom() - 2.0;
                 if double {
@@ -1841,6 +1866,7 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     let slot = ui.painter().add(egui::Shape::Noop);
     if ui.is_rect_visible(rect) {
         paint_pieces(ui, &t, &galley, &pieces, origin, para.size);
+        paint_tints(ui, &galley, &pieces, origin, cx.comments);
         ui.painter().galley(origin, Arc::clone(&galley), t.text);
         paint_marks(ui, (t.spelling, false), &galley, &pieces, origin, (cx.text, cx.misspelled));
         paint_marks(ui, (t.grammar, true), &galley, &pieces, origin, (cx.text, cx.grammar));
@@ -3006,6 +3032,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 figure_action: None,
                 figure_label: None,
                 misspelled: &[],
+                comments: &[],
                 grammar: &[],
                 refs: cx.refs,
                 includes: cx.includes,

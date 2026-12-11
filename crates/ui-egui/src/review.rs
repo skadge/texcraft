@@ -166,6 +166,38 @@ pub(crate) fn passages(app: &App, path: &ProjectPath) -> Vec<Passage> {
     out
 }
 
+/// The passages open comments of `path` are on, for the formatted view (#135): their bytes in
+/// `text` (the editor's), in order, with the tint the source gives them (stronger for the
+/// selected thread's).
+pub(crate) fn comment_tints(app: &App, path: &ProjectPath, text: &str) -> Vec<(std::ops::Range<usize>, Color32)> {
+    let passages: Vec<Passage> = passages(app, path).into_iter().filter(|p| p.mark == Mark::Comment && p.end > p.start).collect();
+    if passages.is_empty() {
+        return Vec::new();
+    }
+    // Characters to bytes, in one pass over the text for all the passages.
+    let mut wanted: Vec<usize> = passages.iter().flat_map(|p| [p.start, p.end]).collect();
+    wanted.sort_unstable();
+    wanted.dedup();
+    let mut bytes = std::collections::HashMap::with_capacity(wanted.len());
+    let mut next = wanted.iter().peekable();
+    for (c, (b, _)) in text.char_indices().chain(std::iter::once((text.len(), ' '))).enumerate() {
+        while next.peek().is_some_and(|w| **w == c) {
+            bytes.insert(c, b);
+            next.next();
+        }
+        if next.peek().is_none() {
+            break;
+        }
+    }
+    passages
+        .iter()
+        .filter_map(|p| {
+            let (start, end) = (*bytes.get(&p.start)?, *bytes.get(&p.end)?);
+            Some((start..end, p.color.gamma_multiply(if p.selected { 0.42 } else { 0.2 })))
+        })
+        .collect()
+}
+
 /// What a suggestion would do, in words: "Replace “a” with “b”", "Insert “b”", "Delete “a”".
 pub(crate) fn change_text(t: &Thread, max: usize) -> String {
     let Some(s) = &t.suggestion else { return String::new() };

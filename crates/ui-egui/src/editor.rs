@@ -318,6 +318,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     crate::bib_view::show(app, ui, &path);
                 } else if formatted {
                     crate::formatted::show(app, ui, &path);
+                    // The caret in a commented passage selects its thread and says its comment,
+                    // as in the source (#135).
+                    crate::review::follow_caret(app, &path);
                 } else if !crate::formatted::show_overview(app, ui, &path) {
                     source(app, ui, &path);
                 }
