@@ -174,8 +174,10 @@ appimage:
   image: rust:1.95-bookworm
   extends: .package-rules
   # Built while `check` runs, not after it: publishing waits for both (publish's and deploy's needs).
+  # release-notes runs on tags only: a pipeline started by hand on the default branch has none.
   needs:
     - job: release-notes
+      optional: true
   variables:
     CRAFT_FONTS_DIR: "$CI_PROJECT_DIR/craft-fonts"
     CRAFT_FONTS_REQUIRED: "1"
