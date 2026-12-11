@@ -5,12 +5,22 @@
 //! inserts it through `edit.cite {key}`, `edit.ref {key}` or `edit.figure {image}`, Escape closes.
 //! A key the project does not have yet can be typed and used. Like Go to File, the picker traps
 //! focus and announces the selected entry through a live region.
+//!
+//! The image picker (#148) shows each image with a thumbnail, decoded when its row is first
+//! shown, one image a frame so that opening it never waits on a large one, and kept for the next
+//! time it opens. Under the list it says that an image can also be dropped on the document, and
+//! (where the shell has a file chooser) offers to add one from the computer: it is copied into the
+//! project beside its other images, then made a figure at the caret as the dropped ones are.
 
-use egui::{Key, Modifiers, RichText};
+use std::collections::HashMap;
+
+use egui::{Key, Modifiers, Rect, RichText, Sense, vec2};
 use serde_json::json;
+use texcraft_engine::project::{Contents, Project, ProjectPath};
 
 use crate::App;
 use crate::dialogs::Dialog;
+use crate::theme::Tokens;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -62,10 +72,11 @@ pub(crate) fn choices(app: &App, kind: Kind) -> Vec<Choice> {
     out
 }
 
-/// Opens the picker of `kind`; for an image with none in the project, says how to add one.
+/// Opens the picker of `kind`; for an image with none in the project and no file chooser to add
+/// one with, says how to add one.
 pub(crate) fn open(app: &mut App, kind: Kind) {
     let choices = choices(app, kind);
-    if kind == Kind::Image && choices.is_empty() {
+    if kind == Kind::Image && choices.is_empty() && !app.native_pickers {
         let said = tl!("The project has no images yet: drop an image file on the view, or add one with Add Files, to make a figure of it.");
         app.view.status = Some((said.to_owned(), true));
         return;
@@ -90,6 +101,9 @@ pub(crate) fn filter(query: &str, choices: &[Choice], free: bool) -> Vec<Choice>
 /// The picker, when it is the open dialog.
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
+    let can_add = app.native_pickers;
+    let project = app.session.project();
+    let thumbs = &mut app.editor.formatted.thumbs;
     let Some(Dialog::Choose(p)) = app.view.dialog.as_mut() else { return };
     let (title, field, list_name, none) = match p.kind {
         Kind::Citation => (
@@ -101,8 +115,15 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         Kind::Reference => {
             (tl!("Insert a Cross-Reference"), tl!("Type part of a label or of what it labels"), tl!("Labels"), tl!("No label matches."))
         }
-        Kind::Image => (tl!("Insert a Figure"), tl!("Type part of the image's path"), tl!("Images"), tl!("No image matches.")),
+        Kind::Image if p.choices.is_empty() => (
+            tl!("Insert a Figure"),
+            tl!("Type part of the image's name or folder"),
+            tl!("Images"),
+            tl!("The project has no images yet: add one from your computer."),
+        ),
+        Kind::Image => (tl!("Insert a Figure"), tl!("Type part of the image's name or folder"), tl!("Images"), tl!("No image matches.")),
     };
+    let mut add = false;
     let matches = filter(&p.query, &p.choices, p.kind != Kind::Image);
     let mut chosen: Option<String> = None;
     let field_id = egui::Id::unique("texcraft-insert-pick-query");
@@ -152,8 +173,20 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         ui.add_space(t.unit);
         let list = ui.scope(|ui| {
             egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+                // One image decoded a frame, and only one whose row is shown.
+                let mut budget = 1;
                 for (i, m) in shown.iter().enumerate() {
                     let selected = i == p.selected;
+                    if p.kind == Kind::Image {
+                        let row = image_row(ui, &t, thumbs, project, &mut budget, m, selected);
+                        if selected && p.scroll {
+                            row.scroll_to_me(None);
+                        }
+                        if row.clicked() {
+                            chosen = Some(m.key.clone());
+                        }
+                        continue;
+                    }
                     let mut job = egui::text::LayoutJob::default();
                     let font = egui::TextStyle::Button.resolve(ui.style());
                     job.append(&m.key, 0.0, egui::TextFormat { font_id: font, color: t.text, ..Default::default() });
@@ -181,9 +214,28 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             node.set_label(list_name);
         });
         p.scroll = false;
+        if p.kind == Kind::Image {
+            ui.add_space(t.unit * 2.0);
+            ui.label(
+                RichText::new(tl!("You can also drag an image from your computer and drop it on the document: it becomes a figure there."))
+                    .font(t.small())
+                    .color(t.text_muted),
+            );
+            if can_add {
+                ui.add_space(t.unit * 2.0);
+                let label = tl!("Add an Image from Your Computer…");
+                let button = ui.add(egui::Button::image_and_text(crate::icons::image("upload", t.icon_size, t.text), label));
+                if button.clicked() {
+                    add = true;
+                }
+            }
+        }
     });
     let kind = p.kind;
-    if let Some(key) = chosen {
+    if add {
+        app.view.dialog = None;
+        app.request_pick(crate::picks::Pick::FigureImage);
+    } else if let Some(key) = chosen {
         app.view.dialog = None;
         let (id, params) = match kind {
             Kind::Citation => ("edit.cite", json!({"key": key})),
@@ -200,6 +252,132 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             app.editor.focus = true;
         }
     }
+}
+
+/// The thumbnails of the project's images, by path and length: a texture, or `None` for one that
+/// cannot be drawn (it shows its file type's icon).
+#[derive(Default)]
+pub(crate) struct Thumbs {
+    drawn: HashMap<(String, usize), Option<egui::TextureHandle>>,
+}
+
+impl Thumbs {
+    /// The thumbnail of `path`, decoded now when `budget` allows (and taking one from it); with
+    /// none left, `None` and a repaint to decode it next frame.
+    fn get(&mut self, ctx: &egui::Context, project: &Project, path: &str, side: f32, budget: &mut usize) -> Option<egui::TextureHandle> {
+        let p = ProjectPath::new(path).ok()?;
+        let bytes = match project.get(&p)? {
+            Contents::Binary(b) => b.as_slice(),
+            Contents::Text(t) => t.as_bytes(),
+        };
+        let key = (path.to_owned(), bytes.len());
+        if let Some(drawn) = self.drawn.get(&key) {
+            return drawn.clone();
+        }
+        if texcraft_preview::figure::kind(path).is_none() {
+            self.drawn.insert(key, None);
+            return None;
+        }
+        if *budget == 0 {
+            ctx.request_repaint();
+            return None;
+        }
+        *budget -= 1;
+        let lookup = |href: &str| -> Option<Vec<u8>> {
+            let p = ProjectPath::new(href).ok()?;
+            match project.get(&p)? {
+                Contents::Binary(b) => Some(b.clone()),
+                Contents::Text(t) => Some(t.clone().into_bytes()),
+            }
+        };
+        // Sharp at the screen's density; a vector figure is drawn at most this large.
+        let max_side = (side * ctx.pixels_per_point() * 2.0).ceil() as u32;
+        let texture = texcraft_preview::figure::decode(path, bytes, 0, 8.0, max_side, &lookup).ok().map(|f| {
+            let pixels = egui::ColorImage::from_rgba_premultiplied([f.image.width as usize, f.image.height as usize], &f.image.rgba);
+            ctx.load_texture(format!("thumb:{path}"), pixels, egui::TextureOptions::LINEAR)
+        });
+        self.drawn.insert(key, texture.clone());
+        texture
+    }
+}
+
+/// A row of the image picker: the image's thumbnail, its file name and its folder.
+fn image_row(
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    thumbs: &mut Thumbs,
+    project: &Project,
+    budget: &mut usize,
+    m: &Choice,
+    selected: bool,
+) -> egui::Response {
+    let side = t.thumbnail_width / 2.0;
+    let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), side + 2.0 * t.unit), Sense::click());
+    let (folder, name) = m.key.rsplit_once('/').unwrap_or(("", &m.key));
+    let label = if folder.is_empty() { name.to_owned() } else { format!("{name}, {folder}") };
+    crate::widgets::item_info(&row, egui::Role::ListBoxOption, true, selected, &label);
+    if !ui.is_rect_visible(rect) {
+        return row;
+    }
+    let painter = ui.painter();
+    let fill = if selected {
+        t.selection
+    } else if row.hovered() {
+        crate::theme::blend(t.surface, t.hover)
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    painter.rect_filled(rect, t.corner(), fill);
+    if row.has_focus() {
+        painter.rect_stroke(rect, t.corner(), egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+    }
+    let thumb = Rect::from_min_size(rect.min + vec2(t.unit * 2.0, t.unit), vec2(side, side));
+    painter.rect_filled(thumb, t.corner(), t.canvas);
+    painter.rect_stroke(thumb, t.corner(), t.hairline(), egui::StrokeKind::Inside);
+    match thumbs.get(ui.ctx(), project, &m.key, side, budget) {
+        Some(texture) => {
+            let size = texture.size_vec2();
+            let fit = (side - 2.0 * t.unit) / size.x.max(size.y).max(1.0);
+            let shown = Rect::from_center_size(thumb.center(), size * fit);
+            painter.image(texture.id(), shown, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        }
+        None => {
+            let icon = if m.key.to_ascii_lowercase().ends_with(".pdf") { "file-text" } else { "image" };
+            crate::icons::paint(ui, thumb, icon, t.icon_size * 1.5, t.text_muted);
+        }
+    }
+    let x = thumb.right() + t.unit * 3.0;
+    let width = (rect.right() - x - t.unit * 2.0).max(0.0);
+    let galley = |text: &str, font: egui::FontId, color| {
+        let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let title = galley(name, t.body(), t.text);
+    let under = galley(if folder.is_empty() { "" } else { folder }, t.small(), t.text_muted);
+    let total = title.size().y + if folder.is_empty() { 0.0 } else { under.size().y };
+    let top = rect.center().y - total / 2.0;
+    painter.galley(egui::pos2(x, top), title.clone(), t.text);
+    if !folder.is_empty() {
+        painter.galley(egui::pos2(x, top + title.size().y), under, t.text_muted);
+    }
+    row
+}
+
+/// The folder most of the project's images are in (`""` for the project's top level), where an
+/// image added for a figure goes.
+pub(crate) fn images_folder(project: &Project) -> String {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for path in project.paths().filter(|p| texcraft_engine::cmd::is_image(p)) {
+        let folder = path.as_str().rsplit_once('/').map_or("", |(f, _)| f).to_owned();
+        match counts.iter_mut().find(|(f, _)| *f == folder) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((folder, 1)),
+        }
+    }
+    // The first of the most used, in the project's order.
+    let most = counts.iter().map(|(_, n)| *n).max().unwrap_or(0);
+    counts.into_iter().find(|(_, n)| *n == most).map(|(f, _)| f).unwrap_or_default()
 }
 
 #[cfg(test)]

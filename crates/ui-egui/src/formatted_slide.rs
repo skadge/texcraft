@@ -58,6 +58,12 @@ pub(super) struct Slides<'a> {
     /// While a card's content is drawn: what is in it is set as on the slide (a figure compact,
     /// its image at its share of the slide's text width).
     pub in_card: bool,
+    /// Out: the block carried ([`Slides::drag`]) is a figure, by its card's frame (#149).
+    pub drag_figure: bool,
+    /// Out: a figure to move: its first byte, where to, and whether the keyboard moved it.
+    pub figure_move: Option<(usize, Target, bool)>,
+    /// The first byte of the figure whose image takes the keyboard (after it moved).
+    pub focus_figure: Option<usize>,
 }
 
 /// What a card asks for.
@@ -488,8 +494,8 @@ fn new_slide_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, card: Rect, (start, k): (us
     }
 }
 
-/// While a handle is dragged: the place between top-level blocks nearest the pointer, shown by a
-/// line, and on release the move there. Near the window's top or bottom the view scrolls.
+/// While a handle (or a figure's frame) is dragged: the place between top-level blocks nearest the
+/// pointer, shown by a line, and on release the move there. Near the window's top or bottom the view scrolls.
 pub(super) fn drop_zone(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     let Some((k, released)) = cx.slides.drag else { return };
     let Some(p) = ui.ctx().pointer_latest_pos() else { return };
@@ -502,8 +508,10 @@ pub(super) fn drop_zone(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
     // The places: before each block, and after the last; not next to the slide itself, nor next
     // to a block that shares its line.
     let mut best: Option<(usize, f32, f32)> = None;
+    // A figure carried stays where it is nearest its own place.
+    let stay = cx.slides.drag_figure;
     for g in 0..=n {
-        if g == k || g == k + 1 {
+        if (g == k || g == k + 1) && !stay {
             continue;
         }
         let edge = if g < n { units.get(g) } else { units.last() };
@@ -522,7 +530,7 @@ pub(super) fn drop_zone(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         }
     }
     let x = drawn.first().map(|(_, r)| r.x_range()).unwrap_or(ui.max_rect().x_range());
-    if let Some((g, y, _)) = best {
+    if let Some((g, y, _)) = best.filter(|(g, _, _)| *g != k && *g != k + 1) {
         let stroke = Stroke::new(3.0, t.accent);
         ui.painter().line_segment([pos2(x.min, y), pos2(x.max, y)], stroke);
         ui.painter().circle_filled(pos2(x.min, y), 4.0, t.accent);
@@ -532,7 +540,11 @@ pub(super) fn drop_zone(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
                 Some(u) if g < n => Target::Before(u.range.start),
                 _ => Target::After(units.last().map_or(0, |u| u.range.start)),
             };
-            cx.slides.action = Some(Action::Move { at, to, handle: false });
+            if cx.slides.drag_figure {
+                cx.slides.figure_move = Some((at, to, false));
+            } else {
+                cx.slides.action = Some(Action::Move { at, to, handle: false });
+            }
         }
     }
     // Carried near an edge of the window, the view scrolls.
@@ -610,7 +622,7 @@ pub(crate) fn shown(app: &crate::App) -> bool {
     app.session.current().is_some() && app.editor.source.doc.buffer.text().contains("\\begin{frame}")
 }
 
-fn chars(text: &str, byte: usize) -> usize {
+pub(super) fn chars(text: &str, byte: usize) -> usize {
     text.get(..byte).map_or(0, |s| s.chars().count())
 }
 
@@ -645,7 +657,7 @@ pub(super) fn move_slide(app: &mut crate::App, path: &texcraft_engine::project::
     let refused = |r: texcraft_latex::slides::Refusal| {
         use texcraft_latex::slides::Refusal;
         match r {
-            Refusal::NoFrame => tl!("Put the caret in a slide (a beamer frame) to move it."),
+            Refusal::NoFrame | Refusal::NoFigure => tl!("Put the caret in a slide (a beamer frame) to move it."),
             Refusal::SharesLine => {
                 tl!("This slide, or the one next to it, shares a line with other text: put each on lines of its own in the source.")
             }
