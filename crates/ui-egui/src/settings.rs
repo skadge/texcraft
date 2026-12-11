@@ -593,6 +593,7 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    indentation(app, ui, t);
     setting(ui, t, tl!("Show formula preview"), tl!("With the caret in a formula in the source, the formula typeset above it."), |ui| {
         let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.formula_preview));
         if r.changed() {
@@ -1266,6 +1267,44 @@ fn keyboard(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Keyboard shortcuts"), tl!("See and change the shortcut of every command."), |ui| {
         if ui.button(tl!("Change Shortcuts…")).clicked() {
             app.view.dialog = Some(Dialog::Shortcuts);
+        }
+        None
+    });
+}
+
+/// One level of indentation in the source (#122): as the file indents, a tab, or a number of
+/// spaces. Tab and Shift+Tab on selected lines, Edit › Indent Lines and Unindent Lines, and a new
+/// environment's contents use it.
+fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    use crate::prefs::{INDENT_WIDTHS, Indent};
+    let choices = [(Indent::Detect, tl!("As the file does")), (Indent::Tab, tl!("A tab")), (Indent::Spaces, tl!("Spaces"))];
+    let now = app.prefs.indent;
+    let shown = choices.iter().find(|(c, _)| *c == now).map_or("", |(_, n)| *n);
+    let label = tl!("Indentation");
+    let help = tl!(
+        "One level of indentation in the source, for Tab and Shift+Tab on selected lines and Edit › Indent Lines. As the file does: tabs or spaces as the file already indents, and the number of spaces here for a file that does not indent yet."
+    );
+    setting(ui, t, label, help, |ui| {
+        let mut changed = false;
+        let combo = craft_ui::ComboBox::from_id_salt("settings-indent").width(160.0).selected_text(shown).show_ui(ui, |ui| {
+            for (c, name) in choices {
+                if ui.selectable_label(c == now, name).clicked() {
+                    app.prefs.indent = c;
+                    changed = true;
+                }
+            }
+        });
+        let _ = combo.response.accessible_name(label);
+        if app.prefs.indent != Indent::Tab {
+            let mut width = app.prefs.indent_width.clamp(*INDENT_WIDTHS.start(), *INDENT_WIDTHS.end());
+            let r = ui.add(egui::DragValue::new(&mut width).range(INDENT_WIDTHS).suffix(tl!(" spaces"))).accessible_name(tl!("Spaces in one level"));
+            if r.changed() {
+                app.prefs.indent_width = width;
+                changed = true;
+            }
+        }
+        if changed {
+            app.prefs_changed = true;
         }
         None
     });

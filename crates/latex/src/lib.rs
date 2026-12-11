@@ -24,6 +24,7 @@ pub mod document;
 pub mod edit;
 pub mod figure;
 pub mod fold;
+pub mod indent;
 pub mod keep;
 pub mod names;
 pub mod numbers;

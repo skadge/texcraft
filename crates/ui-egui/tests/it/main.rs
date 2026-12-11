@@ -52,6 +52,7 @@ mod hidden_messages;
 mod history;
 mod image_drop;
 mod import;
+mod indent;
 mod insert;
 mod keyboard_paths;
 mod languages;

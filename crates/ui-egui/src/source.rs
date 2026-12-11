@@ -2033,9 +2033,23 @@ impl SourceEditor {
         }
     }
 
+    /// Indents (`right`) or unindents the lines of the selection, or the caret's line, by one
+    /// level `indent` (Edit › Indent Lines and Unindent Lines, #122): as Tab and Shift+Tab do.
+    pub fn shift_selected_lines(&mut self, right: bool, indent: &str) {
+        let b = &self.doc.buffer;
+        let r = self.doc.selection.primary();
+        let (first, last) = (b.char_to_line(r.start()), b.char_to_line(r.end().saturating_sub(1).max(r.start())));
+        self.shift_lines(first, last, right, indent);
+        self.doc.buffer.seal();
+        self.vim_sync();
+        self.reveal = true;
+    }
+
     fn shift_lines(&mut self, first: usize, last: usize, right: bool, indent: &str) {
         let b = &self.doc.buffer;
-        let width = indent.chars().count().max(1);
+        // Unindenting takes a level's spaces, or a tab; with tabs for levels, up to a tab's width
+        // of spaces from a line indented with them.
+        let width = if indent == "\t" { 4 } else { indent.chars().count().max(1) };
         let mut changes = Vec::new();
         for l in first..=last {
             let start = b.line_to_char(l);

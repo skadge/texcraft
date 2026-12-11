@@ -90,6 +90,11 @@ pub struct Prefs {
     pub advanced: bool,
     /// The source shows the headings at the caret above the text (#142).
     pub breadcrumbs: bool,
+    /// One level of indentation in the source (#122): as the file indents, a tab, or spaces.
+    pub indent: Indent,
+    /// How many spaces one level is: with [`Indent::Spaces`], and with [`Indent::Detect`] for a
+    /// file that does not indent yet.
+    pub indent_width: usize,
     /// The source shows the formula at the caret typeset, above it (#143).
     pub formula_preview: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
@@ -220,6 +225,8 @@ impl Default for Prefs {
             vim: false,
             advanced: false,
             breadcrumbs: true,
+            indent: Indent::Detect,
+            indent_width: 4,
             formula_preview: true,
             review_margin: true,
             auto_close: true,
@@ -294,3 +301,18 @@ impl Prefs {
         .to_owned();
     }
 }
+
+/// What one level of indentation is in the source (#122).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Indent {
+    /// As the file already indents; [`Prefs::indent_width`] spaces when it does not.
+    #[default]
+    Detect,
+    Tab,
+    /// [`Prefs::indent_width`] spaces.
+    Spaces,
+}
+
+/// The fewest and the most spaces one level can be.
+pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = 1..=8;

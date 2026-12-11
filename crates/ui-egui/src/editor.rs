@@ -603,6 +603,12 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
             app.editor.focus = true;
             return true;
         }
+        "edit.indent_lines" | "edit.unindent_lines" => {
+            let indent = unit_with(app, || texcraft_latex::indent::detect(&app.editor.source.doc.buffer.text()));
+            app.editor.source.shift_selected_lines(id == "edit.indent_lines", &indent);
+            app.editor.focus = true;
+            return true;
+        }
         "edit.delete_line" => {
             source.delete_lines();
             app.editor.focus = true;
@@ -1663,7 +1669,8 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let name = format!("{} {}", path.file_name(), tl!("source"));
     app.editor.source.accept_drop = egui::DragAndDrop::has_payload_of_type::<crate::side::ImageDrag>(ui.ctx());
     app.editor.caret_before = app.editor.source.caret();
-    let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, "  "));
+    let indent = indent_unit(app, ui);
+    let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, &indent));
     crate::review::follow_caret(app, path);
     if let Some(response) = &out.response {
         context_menu(app, ui, response);
@@ -1762,4 +1769,35 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
             Effect::Copy(_) | Effect::Scroll(_) | Effect::Fold(_) => {}
         }
     }
+}
+
+/// One level of indentation in the source (#122): the setting's, or as the file already indents
+/// (found again when its text changes), or the setting's number of spaces for a file that does not.
+pub(crate) fn indent_unit(app: &App, ui: &egui::Ui) -> String {
+    unit_with(app, || {
+        let version = app.editor.source.doc.buffer.version();
+        // By file: two files' buffers can have the same version.
+        let key = egui::Id::unique("indent-detected").with(app.session.current());
+        if let Some((v, found)) = ui.data(|d| d.get_temp::<(u64, Option<texcraft_latex::indent::Unit>)>(key))
+            && v == version
+        {
+            return found;
+        }
+        let found = texcraft_latex::indent::detect(&app.editor.source.doc.buffer.text());
+        ui.data_mut(|d| d.insert_temp(key, (version, found)));
+        found
+    })
+}
+
+/// [`indent_unit`], with `detected` giving how the file indents when the setting follows it.
+fn unit_with(app: &App, detected: impl FnOnce() -> Option<texcraft_latex::indent::Unit>) -> String {
+    use crate::prefs::{INDENT_WIDTHS, Indent};
+    use texcraft_latex::indent::Unit;
+    let spaces = Unit::Spaces(app.prefs.indent_width.clamp(*INDENT_WIDTHS.start(), *INDENT_WIDTHS.end()));
+    let unit = match app.prefs.indent {
+        Indent::Tab => Unit::Tab,
+        Indent::Spaces => spaces,
+        Indent::Detect => detected().unwrap_or(spaces),
+    };
+    unit.text()
 }

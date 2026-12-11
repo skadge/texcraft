@@ -7,6 +7,7 @@ mod edit;
 mod figure;
 mod fold;
 mod formatted_fuzz;
+mod indent;
 mod lex;
 mod names;
 mod passage;

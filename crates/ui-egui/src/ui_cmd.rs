@@ -74,6 +74,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
     ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
     ui("edit.delete_line", "Delete Line", "Edit", Some("Cmd+Shift+K")),
+    // One level of indentation, as Tab and Shift+Tab on selected lines (#122), an advanced tool.
+    ui("edit.indent_lines", "Indent Lines", "Edit", None),
+    ui("edit.unindent_lines", "Unindent Lines", "Edit", None),
     // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
     ui("edit.case.upper", "UPPERCASE", "Edit", Some("Cmd+U")),
     ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),
@@ -414,6 +417,8 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
             Sub(tn!("Line Comments"), &[C("edit.comment_lines"), C("edit.uncomment_lines"), C("edit.toggle_line_comment")]),
+            C("edit.indent_lines"),
+            C("edit.unindent_lines"),
             Sub(tn!("Change Case"), &[C("edit.case.upper"), C("edit.case.lower"), C("edit.case.title"), C("edit.case.sentence")]),
             Rewrite,
             C("edit.ai_edit"),
@@ -678,8 +683,17 @@ pub const AI_COMMANDS: &[&str] =
 
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
-pub const ADVANCED_COMMANDS: &[&str] =
-    &["edit.case.title", "edit.case.sentence", "edit.part", "edit.small_caps", "edit.slanted", "edit.superscript", "edit.subscript"];
+pub const ADVANCED_COMMANDS: &[&str] = &[
+    "edit.case.title",
+    "edit.case.sentence",
+    "edit.part",
+    "edit.small_caps",
+    "edit.slanted",
+    "edit.superscript",
+    "edit.subscript",
+    "edit.indent_lines",
+    "edit.unindent_lines",
+];
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {
