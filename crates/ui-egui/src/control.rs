@@ -116,6 +116,11 @@ impl App {
                 "thumbnails": self.pdf.thumbnails(),
             },
             "building": self.session.is_building(),
+            // The editor toolbars' buttons, in order (#128; `view.toolbar.set` changes them).
+            "toolbar": {
+                "source": crate::toolbar::chosen(self, crate::toolbar::Bar::Source),
+                "formatted": crate::toolbar::chosen(self, crate::toolbar::Bar::Formatted),
+            },
             // The start page: shown or not, its projects' view, order and search, and the projects
             // it lists, in order (`project.open` takes one).
             "start_page": crate::start::inspect(self),

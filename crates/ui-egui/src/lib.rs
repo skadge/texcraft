@@ -57,6 +57,8 @@ mod source;
 mod spell;
 mod symbols;
 mod table_pick;
+mod toolbar;
+mod toolbar_dialog;
 pub use picks::{Pick, PickKind, PickRequest};
 pub use start::{BrowserStorage, THUMBNAIL_WIDTH, Thumbnail};
 mod history;

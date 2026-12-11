@@ -580,6 +580,17 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     advanced_tools(app, ui, t);
+    // The toolbar's buttons, an advanced tool (#128).
+    if app.prefs.advanced {
+        let mut customize = false;
+        setting(ui, t, tl!("Toolbar"), tl!("Choose the editor toolbar's buttons and their order, in the source and in the formatted view."), |ui| {
+            customize = ui.button(tl!("Customize Toolbar…")).clicked();
+            None
+        });
+        if customize {
+            crate::ui_cmd::run(app, "view.toolbar.customize");
+        }
+    }
     setting(
         ui,
         t,
