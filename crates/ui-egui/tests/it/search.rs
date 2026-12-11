@@ -107,3 +107,34 @@ fn replace_in_project_leaves_out_what_is_unticked() {
     harness.run();
     assert!(harness.get_by_label("Replace All").accesskit_node().is_disabled(), "Replace All with nothing ticked");
 }
+
+/// Only Open Files (#125), an advanced tool: the search covers the editor's tabs, and follows them
+/// as they open.
+#[test]
+fn only_open_files_searches_the_tabs_and_follows_them() {
+    let mut plain = harness(project().unwrap());
+    ui_cmd::run(plain.state_mut(), "view.find_in_project");
+    plain.run();
+    assert!(plain.query_by_label("Only Open Files").is_none(), "offered with the advanced tools hidden");
+
+    // The chapter's tab closed: only main.tex is open.
+    let mut s = project().unwrap();
+    s.execute("file.close", &json!({"path": "chapters/intro.tex"})).unwrap();
+    assert_eq!(s.open_files().len(), 1);
+    let app = App::with_prefs(s, Prefs { auto_compile: false, advanced: true, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    ui_cmd::run(h.state_mut(), "view.find_in_project");
+    h.run();
+    h.get_by_label("Search in the project").type_text("in");
+    h.run();
+    assert!(h.query_by_label_contains("in 2 files").is_some(), "the whole project is not searched at first");
+    h.get_by_label("Only Open Files").click();
+    h.run();
+    assert!(h.query_by_label_contains("in 1 file").is_some(), "the closed chapter is still searched");
+    assert!(h.query_by_label("Search in the open files").is_some(), "the field does not say where it searches");
+    let opened = h.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "chapters/intro.tex"}}));
+    assert!(opened.get("error").is_none(), "{opened}");
+    h.run();
+    assert!(h.query_by_label_contains("in 2 files").is_some(), "the newly opened tab is not searched");
+}
