@@ -21,8 +21,13 @@ build="$2"
 : "${DEPLOY_KNOWN_HOSTS:?the CI variable DEPLOY_KNOWN_HOSTS (a file) is not set}"
 : "${DEPLOY_HOST:?DEPLOY_HOST is not set}"
 
-chmod 600 "$DEPLOY_SSH_KEY"
-ssh="ssh -i $DEPLOY_SSH_KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS -o StrictHostKeyChecking=yes -o BatchMode=yes"
+# The key as OpenSSH reads it: GitLab keeps a variable without its last line break, and one pasted
+# from Windows has carriage returns; either makes ssh refuse it ("error in libcrypto").
+key="$(mktemp)"
+trap 'rm -f "$key"' EXIT
+{ tr -d '\r' < "$DEPLOY_SSH_KEY"; echo; } > "$key"
+chmod 600 "$key"
+ssh="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS -o StrictHostKeyChecking=yes -o BatchMode=yes"
 # Files and folders readable by nginx; what this deploy no longer has goes, after the new files
 # are all there (the old ones are swapped for them at the end, not one at a time).
 put() {
