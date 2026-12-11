@@ -316,7 +316,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
 
 /// TeXCraft's user guide, published with the browser version (docs/guide/). The packages do not
 /// carry a copy yet, so the desktop opens it online too.
-pub const USER_GUIDE: &str = "https://texcraft-893d51.gitlab.io/guide/";
+pub const USER_GUIDE: &str = "https://texcraft.online/guide/";
 
 /// The address of the guide's `page` (`ai.html`, `forges.html#servers`): the guide's start when
 /// `page` is not the name of one of its pages, so a parameter cannot open another site.

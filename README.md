@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://texcraft-893d51.gitlab.io/edit/"><img alt="Open the editor in your browser" src="https://img.shields.io/badge/%E2%96%B6%20open%20in%20your%20browser-texcraft-2563eb?style=for-the-badge"></a>
+  <a href="https://app.texcraft.online/"><img alt="Open the editor in your browser" src="https://img.shields.io/badge/%E2%96%B6%20open%20in%20your%20browser-texcraft-2563eb?style=for-the-badge"></a>
   &nbsp;
   <a href="#downloads"><img alt="Download for Linux, Windows or macOS" src="https://img.shields.io/badge/download-Linux%20%C2%B7%20Windows%20%C2%B7%20macOS-555555?style=for-the-badge"></a>
 </p>
@@ -185,13 +185,13 @@ crates you change.
 
 ## User guide
 
-The [user guide](https://texcraft-893d51.gitlab.io/guide/) explains every part of TeXCraft, on the desktop and in the browser; in the app it is Help › User Guide (F1). Its pages are in [`docs/guide/`](docs/guide/index.html).
+The [user guide](https://texcraft.online/guide/) explains every part of TeXCraft, on the desktop and in the browser; in the app it is Help › User Guide (F1). Its pages are in [`docs/guide/`](docs/guide/index.html).
 
 ## Downloads
 
-The project's website is [texcraft-893d51.gitlab.io](https://texcraft-893d51.gitlab.io/).
+The project's website is [texcraft.online](https://texcraft.online/).
 
-**In the browser:** [texcraft-893d51.gitlab.io/edit/](https://texcraft-893d51.gitlab.io/edit/), nothing to install. The engine runs in the page; projects stay in your browser.
+**In the browser:** [app.texcraft.online](https://app.texcraft.online/), nothing to install. The engine runs in the page; projects stay in your browser.
 
 Releases are on the [releases page](https://gitlab.com/severin-lemaignan/texcraft/-/releases): an AppImage and a Flatpak bundle for Linux (x86_64), and the browser build. What changed is in [CHANGELOG.md](CHANGELOG.md).
 

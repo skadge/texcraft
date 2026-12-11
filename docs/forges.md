@@ -221,7 +221,7 @@ What it does:
     A request with another `state`, or to another path, is answered and ignored. The browser tab
     then says TeXCraft is signed in. A port already in use is said, with the token as the way out.
   - **In the browser** the whole page goes to GitLab (a popup would meet COOP and blockers) and
-    comes back to the page's own folder (`https://texcraft-893d51.gitlab.io/edit/`, or
+    comes back to the page's own folder (`https://app.texcraft.online/`, or
     `http://127.0.0.1:8768/` served locally). The `state` and the PKCE verifier wait in the tab's
     session storage (whatever Remember sign-ins in this browser says); on return the shell reads `?code=&state=` (or `?error=`), takes it out of the
     address bar (`history.replaceState`) and hands it to `forge.sign_in_return`, which checks the
@@ -292,7 +292,8 @@ What it does:
 The applications (their client ids are public):
 
 - GitLab: `GITLAB_CLIENT_ID` in `crates/forge/src/oauth.rs` (gitlab.com, non-confidential, scopes
-  `api`, `read_api`, `read_user`; redirect URIs `https://texcraft-893d51.gitlab.io/edit/`,
+  `api`, `read_api`, `read_user`; redirect URIs `https://app.texcraft.online/`, `https://beta.texcraft.online/`,
+  `https://texcraft-893d51.gitlab.io/edit/` (the frozen copy at the old address),
   `http://127.0.0.1:8768/` and `http://127.0.0.1:47321/callback`).
 - GitHub: `GITHUB_CLIENT_ID` in the same file (an OAuth App with the device flow enabled; its
   callback URL `http://127.0.0.1:47321/callback` is unused by the device flow).
@@ -370,7 +371,7 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
   keychain under `texcraft.forge.<host>`, as gitlab.com's. A sign-in remembers the application it
   was got by, so it is renewed and revoked with the same one. Settings › Accounts lists each server
   with its own Sign In or Sign Out, and Remove Server, which also signs out of it.
-- **A shared link** proposes a server: `https://texcraft-893d51.gitlab.io/edit/?gitlab=https://git.example.org/group/project&client_id=<id>`
+- **A shared link** proposes a server: `https://app.texcraft.online/?gitlab=https://git.example.org/group/project&client_id=<id>`
   (or `?github=…`) in the browser; on the desktop the same link as the program's argument
   (`texcraft 'https://…?gitlab=…&client_id=…'`). A dialog asks first ("Add a Server from a Link?",
   saying which application, and what it replaces): a link cannot add one silently. Once added, the

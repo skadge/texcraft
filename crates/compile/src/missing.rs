@@ -118,7 +118,7 @@ pub fn lack_of(message: &str, notes: &[String]) -> Option<Lack> {
 }
 
 /// The guide's page on missing packages.
-pub const GUIDE: &str = "https://texcraft-893d51.gitlab.io/guide/troubleshooting.html#desktop-packages";
+pub const GUIDE: &str = "https://texcraft.online/guide/troubleshooting.html#desktop-packages";
 
 /// retex's advice about its own settings (`retex config`, `RETEX_OFFLINE`), which a TeXCraft user
 /// does not set: TeXCraft's setting decides.
