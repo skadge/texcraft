@@ -73,9 +73,10 @@ fn prose_command(name: &str) -> bool {
     )
 }
 
-/// Commands the tree does not give arguments to whose first `n` brace groups are names, keys,
-/// lengths or code, not text.
-fn key_groups(name: &str) -> usize {
+/// Commands whose first `n` brace groups (the arguments the tree gives them, then the groups after
+/// them) are names, keys, lengths or code, not text; the formatted view hides them with the
+/// command (#117).
+pub(crate) fn key_groups(name: &str) -> usize {
     match name {
         "definecolor" | "newenvironment" | "renewenvironment" | "NewDocumentCommand" | "RenewDocumentCommand" | "newacronym" => 3,
         "setlength"
@@ -109,7 +110,9 @@ fn key_groups(name: &str) -> usize {
         | "Parencite" | "Autocite" | "citetitle" | "citeurl" | "citedate" | "gls" | "Gls" | "glspl" | "Glspl" | "glsadd" | "acrshort" | "acrlong"
         | "acrfull" | "ac" | "acp" | "acs" | "acl" | "includepdf" | "includesvg" | "subfile" | "cline" | "hhline" | "raisebox" | "scalebox"
         | "rotatebox" | "parbox" | "fontfamily" | "linespread" | "enlargethispage" | "phantom" | "hphantom" | "vphantom" | "index" | "texttt"
-        | "verbatiminput" | "hyphenation" | "documentclass" | "usepackage" => 1,
+        | "verbatiminput" | "hyphenation" | "documentclass" | "usepackage" | "fontspec" | "addfontfeatures" | "addfontfeature" | "setmathfont"
+        | "selectfont" | "usefont" | "fontseries" | "fontshape" | "fontencoding" | "includeonly" | "bibliographystyle" | "addbibresource"
+        | "includegraphics" | "label" | "nocite" | "vspace" | "hspace" => 1,
         _ => 0,
     }
 }

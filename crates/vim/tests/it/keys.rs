@@ -52,8 +52,16 @@ fn run(before: &str, keys: &str) -> Run {
     let mut effects = Vec::new();
     let mut handled = Vec::new();
     for (i, key) in parse_keys(keys).into_iter().enumerate() {
-        let mut ctx =
-            Ctx { buffer: &mut buffer, selection: &mut selection, now: i as f64 * 0.1, view_top: 0, view_rows: 20, clipboard: None, indent: "  " };
+        let mut ctx = Ctx {
+            buffer: &mut buffer,
+            selection: &mut selection,
+            now: i as f64 * 0.1,
+            view_top: 0,
+            view_rows: 20,
+            clipboard: None,
+            indent: "  ",
+            reflow: None,
+        };
         let Outcome { handled: h, effects: e } = vim.key(key, &mut ctx);
         handled.push(h);
         effects.extend(e);
@@ -214,7 +222,16 @@ fn file_commands_become_effects() {
 /// Keys typed into `vim` over `buffer` and `selection`.
 fn type_keys(vim: &mut Vim, buffer: &mut Buffer, selection: &mut Selection, keys: &str) {
     for key in parse_keys(keys) {
-        let mut ctx = Ctx { buffer: &mut *buffer, selection: &mut *selection, now: 0.0, view_top: 0, view_rows: 20, clipboard: None, indent: "  " };
+        let mut ctx = Ctx {
+            buffer: &mut *buffer,
+            selection: &mut *selection,
+            now: 0.0,
+            view_top: 0,
+            view_rows: 20,
+            clipboard: None,
+            indent: "  ",
+            reflow: None,
+        };
         vim.key(key, &mut ctx);
     }
 }
@@ -227,7 +244,8 @@ fn a_command_on_visual_modes_selection_leaves_visual_mode_and_gv_selects_it_agai
     type_keys(&mut vim, &mut buffer, &mut selection, "wve");
     let selected = selection.primary();
     assert!(!selected.is_empty());
-    let mut ctx = Ctx { buffer: &mut buffer, selection: &mut selection, now: 0.0, view_top: 0, view_rows: 20, clipboard: None, indent: "  " };
+    let mut ctx =
+        Ctx { buffer: &mut buffer, selection: &mut selection, now: 0.0, view_top: 0, view_rows: 20, clipboard: None, indent: "  ", reflow: None };
     vim.end_visual(&mut ctx);
     assert_eq!(vim.mode(), Mode::Normal);
     assert!(selection.primary().is_empty(), "the selection stayed after Visual mode ended");
@@ -244,10 +262,81 @@ fn a_selection_made_in_insert_mode_is_visual_modes() {
     type_keys(&mut vim, &mut buffer, &mut selection, "iX");
     // A drag over "two".
     selection = Selection::single(5, 8);
-    let mut ctx = Ctx { buffer: &mut buffer, selection: &mut selection, now: 0.0, view_top: 0, view_rows: 20, clipboard: None, indent: "  " };
+    let mut ctx =
+        Ctx { buffer: &mut buffer, selection: &mut selection, now: 0.0, view_top: 0, view_rows: 20, clipboard: None, indent: "  ", reflow: None };
     vim.sync(&mut ctx);
     assert_eq!(vim.mode(), Mode::Visual);
     assert_eq!((selection.primary().start(), selection.primary().end()), (5, 8), "the drag's selection was lost");
     type_keys(&mut vim, &mut buffer, &mut selection, "d");
     assert_eq!(buffer.text(), "Xone  three", "d did not delete the selection");
+}
+
+/// A reflow for the tests: the lines' words joined, then broken before a line would pass 8
+/// characters.
+fn wrap8(text: &str, first: usize, last: usize) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let old = lines.get(first..=last)?.join("\n");
+    let mut out: Vec<String> = Vec::new();
+    for w in lines[first..=last].iter().flat_map(|l| l.split_whitespace()) {
+        match out.last_mut() {
+            Some(l) if l.len() + 1 + w.len() <= 8 => {
+                l.push(' ');
+                l.push_str(w);
+            }
+            _ => out.push(w.to_owned()),
+        }
+    }
+    let new = out.join("\n");
+    (new != old).then_some(new)
+}
+
+/// [`run`], with `gq` and `gw` reflowing as [`wrap8`] does.
+fn run_reflowing(before: &str, keys: &str) -> String {
+    let caret = before.chars().position(|c| c == '|').unwrap_or(0);
+    let mut buffer = Buffer::new(&before.replacen('|', "", 1));
+    let mut selection = Selection::point(caret);
+    let mut vim = Vim::new();
+    for (i, key) in parse_keys(keys).into_iter().enumerate() {
+        let mut ctx = Ctx {
+            buffer: &mut buffer,
+            selection: &mut selection,
+            now: i as f64 * 0.1,
+            view_top: 0,
+            view_rows: 20,
+            clipboard: None,
+            indent: "  ",
+            reflow: Some(&wrap8),
+        };
+        vim.key(key, &mut ctx);
+    }
+    let mut text = buffer.text();
+    text.insert(buffer.char_to_byte(vim.cursor()), '|');
+    text
+}
+
+/// #123: `gq{motion}` reflows the lines the motion covers and leaves the caret on the last one;
+/// `gw` leaves it where it was; doubled, a count, Visual mode and `.` too.
+#[test]
+fn gq_and_gw_reflow_lines() {
+    let table: &[(&str, &str, &str)] = &[
+        ("|aa bb\ncc dd\n\nee", "gqip", "aa bb cc\n|dd\n\nee"),
+        ("|aa bb\ncc dd\n\nee", "gqj", "aa bb cc\n|dd\n\nee"),
+        ("|aa bb cc dd", "gqq", "aa bb cc\n|dd"),
+        ("|aa bb cc dd", "gqgq", "aa bb cc\n|dd"),
+        ("|aa\nbb\ncc", "2gqq", "|aa bb\ncc"),
+        ("aa |bb\ncc", "gwj", "aa |bb cc"),
+        ("aa |bb\ncc", "gww", "aa |bb\ncc"),
+        ("|aa\nbb\ncc", "Vjgq", "|aa bb\ncc"),
+        ("|a b\nc\n\nd e\nf", "gqipjj.", "a b c\n\n|d e f"),
+    ];
+    for (before, keys, after) in table {
+        assert_eq!(run_reflowing(before, keys), *after, "{before:?} + {keys}");
+    }
+}
+
+#[test]
+fn gq_without_a_reflow_says_so() {
+    let r = run("|aa\nbb", "gqj");
+    assert_eq!(r.text, "|aa\nbb");
+    assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))), "{:?}", r.effects);
 }

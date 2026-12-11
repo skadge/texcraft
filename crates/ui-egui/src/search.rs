@@ -38,6 +38,9 @@ pub(crate) struct Search {
     left_out: HashSet<(String, u32, u32)>,
     /// Give the keyboard to the query field (and select its text) next frame.
     pub focus: bool,
+    /// Only Open Files (#125, an advanced tool): the files of the editor's tabs, as they were
+    /// when last found in; `None` for the whole project.
+    open_only: Option<Vec<String>>,
 }
 
 /// One match: its line (from 1), its text, and its line's text around it.
@@ -95,6 +98,14 @@ fn parse(v: &Value) -> Found {
 impl Search {
     /// Finds again when the project or the query changed.
     fn refresh(&mut self, session: &mut texcraft_engine::Session) {
+        // The tabs opened or closed: found again in them.
+        if let Some(files) = &mut self.open_only {
+            let open: Vec<String> = session.open_files().iter().map(|p| p.as_str().to_owned()).collect();
+            if *files != open {
+                *files = open;
+                self.computed = None;
+            }
+        }
         let key = (session.revision(), self.query.clone());
         if self.computed.as_ref() == Some(&key) {
             return;
@@ -118,7 +129,17 @@ impl Search {
 
     fn params(&self) -> Value {
         let q = &self.query;
-        json!({"pattern": q.pattern, "regex": q.regex, "case": q.case, "word": q.word})
+        let mut params = json!({"pattern": q.pattern, "regex": q.regex, "case": q.case, "word": q.word});
+        if let Some(files) = &self.open_only {
+            params["files"] = json!(files);
+        }
+        params
+    }
+
+    /// Turns Only Open Files on or off; found again.
+    fn set_open_only(&mut self, on: bool) {
+        self.open_only = on.then(Vec::new);
+        self.computed = None;
     }
 }
 
@@ -180,15 +201,12 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         }
         let id = egui::Id::unique("texcraft-search-field");
         let field_width = (width - 24.0 - t.unit * 1.5).max(60.0);
-        let output = egui::TextEdit::singleline(&mut search.query.pattern)
-            .id(id)
-            .hint_text(tl!("Search in the project"))
-            .desired_width(field_width)
-            .font(t.code_font())
-            .show(ui);
+        let hint = if search.open_only.is_some() { tl!("Search in the open files") } else { tl!("Search in the project") };
+        let output =
+            egui::TextEdit::singleline(&mut search.query.pattern).id(id).hint_text(hint).desired_width(field_width).font(t.code_font()).show(ui);
         let r = output.response.response.clone();
         app.region(crate::Region::Side, r.id);
-        let _ = r.clone().accessible_name(tl!("Search in the project"));
+        let _ = r.clone().accessible_name(hint);
         if std::mem::take(&mut search.focus) {
             r.request_focus();
             let mut state = output.state.clone();
@@ -218,6 +236,11 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         if find_bar::toggle(ui, &t, "W", tl!("Whole Word"), search.query.word) {
             search.query.word = !search.query.word;
         }
+        // Only the files open in tabs (#125): an advanced tool; on, it stays shown to turn off.
+        let open_only = search.open_only.is_some();
+        if (app.prefs.advanced || open_only) && find_bar::toggle(ui, &t, tl!("Tabs"), tl!("Only Open Files"), open_only) {
+            search.set_open_only(!open_only);
+        }
     });
     search.refresh(&mut app.session);
     let any = search.found.as_ref().is_some_and(|f| search.ticked_counts(f).0 > 0);
@@ -243,6 +266,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     // How many, said politely when it changes.
     let summary = match (&search.error, &search.found) {
         (Some(e), _) => Some((crate::i18n::msg(e), t.error)),
+        (None, Some(f)) if f.count == 0 && search.open_only.is_some() => Some((tl!("No results in the open files").to_owned(), t.text_muted)),
         (None, Some(f)) if f.count == 0 => Some((tl!("No results").to_owned(), t.text_muted)),
         (None, Some(f)) => {
             let (m, n) = matches_in_files(f);

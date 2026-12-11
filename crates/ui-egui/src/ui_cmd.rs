@@ -74,6 +74,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.uncomment_lines", "Uncomment Lines", "Edit", None),
     ui("edit.toggle_line_comment", "Toggle Line Comment", "Edit", Some("Cmd+/")),
     ui("edit.delete_line", "Delete Line", "Edit", Some("Cmd+Shift+K")),
+    // One level of indentation, as Tab and Shift+Tab on selected lines (#122), an advanced tool.
+    ui("edit.indent_lines", "Indent Lines", "Edit", None),
+    ui("edit.unindent_lines", "Unindent Lines", "Edit", None),
+    // Lines joined and broken again at Settings › Editor › Reflow width (#123), an advanced tool.
+    ui("edit.reflow", "Reflow Paragraph", "Edit", Some("Alt+Q")),
     // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
     ui("edit.case.upper", "UPPERCASE", "Edit", Some("Cmd+U")),
     ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),
@@ -131,6 +136,19 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.superscript", "Superscript", "Format", None),
     ui("edit.subscript", "Subscript", "Format", None),
     ui("edit.figure", "Figure", "Insert", None),
+    // Insert › Environments (#127), advanced tools: the selection wrapped in an environment, or an
+    // empty one inserted.
+    ui("edit.env.flushleft", "Left", "Insert", None),
+    ui("edit.env.flushright", "Right", "Insert", None),
+    ui("edit.env.center", "Centered", "Insert", None),
+    ui("edit.env.quote", "Short Quotation", "Insert", None),
+    ui("edit.env.quotation", "Long Quotation", "Insert", None),
+    ui("edit.env.figure", "Figure Environment", "Insert", None),
+    ui("edit.env.table", "Table Environment", "Insert", None),
+    ui("edit.env.description", "Description List", "Insert", None),
+    ui("edit.env.verse", "Verse", "Insert", None),
+    ui("edit.env.tabular", "Tabular", "Insert", None),
+    ui("edit.env.verbatim", "Verbatim", "Insert", None),
     // The figure holding the caret, in the formatted view, over the block before it or under the
     // block after it (#149); its card's frame is dragged for the same.
     ui("edit.move_figure_up", "Move Figure Up", "Insert", None),
@@ -192,7 +210,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
+    ui("view.hide_commands", "Hide Commands", "View", None),
     ui("view.logs", "Build Log", "View", None),
+    // The editor toolbar's buttons (#128), an advanced tool: Customize Toolbar… opens their
+    // dialog; `view.toolbar.set {view: "source" | "formatted", items: [id, …]}` sets one toolbar's
+    // buttons in order (a command's id, `separator`, or a menu: `toolbar.heading`,
+    // `toolbar.paragraph_style`, `toolbar.formula`, `toolbar.references`), and reset puts back
+    // the default, of `{view}` or both.
+    ui("view.toolbar.customize", "Customize Toolbar…", "View", None),
+    ui("view.toolbar.set", "Set the Toolbar's Buttons", "View", None),
+    ui("view.toolbar.reset", "Reset the Toolbar", "View", None),
     // The build log's output files: `{"output": "pdf"}` (`build.outputs` lists them). Desktop only,
     // once the file is saved: the build keeps its files in memory.
     ui("view.show_output", "Show Build Output in Folder", "View", None),
@@ -213,11 +240,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.fit_width", "Fit Width", "View", None),
     ui("view.fit_page", "Fit Page", "View", None),
     ui("view.actual_size", "Actual Size", "View", Some("Cmd+0")),
-    // Two pages across at least, the fits making room for both (more go across as the zoom goes
-    // down, with it or not); and the pages' miniatures beside them. Both switch on and off, or
-    // `{"on": true}` sets them; each is kept apart for the PDF beside the editor and in its own
-    // window (which starts with both on). The PDF pane's Page Layout menu has them.
-    ui("view.two_pages", "Two Pages", "View", None),
+    // How the PDF's pages go (issue #131): one across at any zoom; facing pairs as in a printed
+    // book, the first page alone on the right; facing pairs from page 1, the even pages on the
+    // right; or as many across as fit, the fits making room for three. And the pages' miniatures
+    // beside them, which switch on and off, or `{"on": true}` sets them. Each is kept apart for
+    // the PDF beside the editor and in its own window (which starts with the miniatures and the
+    // overview). The PDF pane's Page Layout menu has them.
+    ui("view.pages.single", "Single Page", "View", None),
+    ui("view.pages.facing", "Facing Pages", "View", None),
+    ui("view.pages.facing_even_right", "Facing Pages, Even on the Right", "View", None),
+    ui("view.pages.overview", "Page Overview", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
     // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
     ui("view.zoom", "Zoom To", "View", None),
@@ -414,6 +446,9 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             Sub(tn!("Folding"), &[C("edit.fold"), C("edit.unfold"), S, C("edit.fold_all"), C("edit.unfold_all")]),
             Sub(tn!("Line Comments"), &[C("edit.comment_lines"), C("edit.uncomment_lines"), C("edit.toggle_line_comment")]),
+            C("edit.indent_lines"),
+            C("edit.unindent_lines"),
+            C("edit.reflow"),
             Sub(tn!("Change Case"), &[C("edit.case.upper"), C("edit.case.lower"), C("edit.case.title"), C("edit.case.sentence")]),
             Rewrite,
             C("edit.ai_edit"),
@@ -428,6 +463,19 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.figure"),
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
+            Sub(
+                tn!("Environments"),
+                &[
+                    Sub(tn!("Alignment"), &[C("edit.env.flushleft"), C("edit.env.flushright"), C("edit.env.center")]),
+                    Sub(tn!("Quotation"), &[C("edit.env.quote"), C("edit.env.quotation")]),
+                    Sub(tn!("Floats"), &[C("edit.env.figure"), C("edit.env.table")]),
+                    // Bulleted and Numbered List are in Format: a menu holds each command once.
+                    C("edit.env.description"),
+                    C("edit.env.verse"),
+                    C("edit.env.tabular"),
+                    C("edit.env.verbatim"),
+                ],
+            ),
             C("edit.symbols"),
             Snippets,
             Sub(
@@ -508,7 +556,9 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.comments"),
             C("view.breadcrumbs"),
             C("view.formula_preview"),
+            C("view.hide_commands"),
             C("view.logs"),
+            C("view.toolbar.customize"),
             S,
             C("view.text_larger"),
             C("view.text_smaller"),
@@ -516,8 +566,17 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("view.present"),
             C("view.present_start"),
-            C("view.two_pages"),
-            C("view.thumbnails"),
+            Sub(
+                tn!("Page Layout"),
+                &[
+                    C("view.pages.single"),
+                    C("view.pages.facing"),
+                    C("view.pages.facing_even_right"),
+                    C("view.pages.overview"),
+                    S,
+                    C("view.thumbnails"),
+                ],
+            ),
             Sub(tn!("PDF Zoom"), &[C("view.zoom_in"), C("view.zoom_out"), S, C("view.fit_width"), C("view.fit_page"), C("view.actual_size")]),
             S,
             C("view.theme"),
@@ -605,7 +664,10 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
         "view.formula_preview" => app.prefs.formula_preview,
-        "view.two_pages" => app.pdf_layout().two_pages,
+        "view.hide_commands" => app.prefs.hide_commands,
+        id if id.starts_with("view.pages.") => {
+            id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) == Some(app.pdf_layout().pages)
+        }
         "view.thumbnails" => app.pdf_layout().thumbnails,
         "view.side.files" => app.view.side == Some(Side::Files),
         "view.side.outline" => app.view.side == Some(Side::Outline),
@@ -678,8 +740,31 @@ pub const AI_COMMANDS: &[&str] =
 
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
-pub const ADVANCED_COMMANDS: &[&str] =
-    &["edit.case.title", "edit.case.sentence", "edit.part", "edit.small_caps", "edit.slanted", "edit.superscript", "edit.subscript"];
+pub const ADVANCED_COMMANDS: &[&str] = &[
+    "edit.case.title",
+    "edit.case.sentence",
+    "edit.part",
+    "edit.small_caps",
+    "edit.slanted",
+    "edit.superscript",
+    "edit.subscript",
+    "edit.indent_lines",
+    "edit.unindent_lines",
+    "edit.reflow",
+    "edit.env.flushleft",
+    "edit.env.flushright",
+    "edit.env.center",
+    "edit.env.quote",
+    "edit.env.quotation",
+    "edit.env.figure",
+    "edit.env.table",
+    "edit.env.description",
+    "edit.env.verse",
+    "edit.env.tabular",
+    "edit.env.verbatim",
+    "view.toolbar.customize",
+    "view.toolbar.reset",
+];
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {
@@ -711,12 +796,15 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// `view.two_pages`, `view.thumbnails`: switched, or set by `{"on": bool}`, for where the PDF is
-/// (its own window, or beside the editor).
+/// `view.pages.*`: how the pages go; `view.thumbnails`: switched, or set by `{"on": bool}`. For
+/// where the PDF is (its own window, or beside the editor).
 fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
     let mut layout = app.pdf_layout();
-    let switch = if id == "view.two_pages" { &mut layout.two_pages } else { &mut layout.thumbnails };
-    *switch = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!*switch);
+    if let Some(pages) = id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) {
+        layout.pages = pages;
+    } else {
+        layout.thumbnails = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!layout.thumbnails);
+    }
     app.set_pdf_layout(layout);
 }
 
@@ -826,7 +914,14 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.breadcrumbs = !app.prefs.breadcrumbs;
             app.prefs_changed = true;
         }
+        "view.hide_commands" => {
+            app.prefs.hide_commands = !app.prefs.hide_commands;
+            app.prefs_changed = true;
+        }
         "view.logs" => app.view.logs = !app.view.logs,
+        "view.toolbar.customize" => crate::toolbar_dialog::open(app, params),
+        "view.toolbar.set" => crate::toolbar::set(app, params),
+        "view.toolbar.reset" => crate::toolbar::reset(app, params),
         "view.checks" => crate::preflight::open(app),
         "view.word_count" => crate::word_count::open(app),
         "view.show_output" => show_output(app, params),
@@ -868,7 +963,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),
-        "view.two_pages" | "view.thumbnails" => page_layout(app, id, params),
+        "view.thumbnails" | "view.pages.single" | "view.pages.facing" | "view.pages.facing_even_right" | "view.pages.overview" => {
+            page_layout(app, id, params)
+        }
         "edit.spelling.replace" | "edit.spelling.add" | "edit.spelling.ignore" | "edit.spelling.next" => crate::spell::run(app, id, params),
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),

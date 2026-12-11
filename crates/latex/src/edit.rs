@@ -470,7 +470,14 @@ fn whole_calls(text: &str, nodes: &[Node], macros: &[view::Macro], out: &mut Vec
                 let Some(call) = view::macro_call(text, nodes, i, m) else { continue };
                 let held = |r: &Range<usize>| out.iter().any(|o| o.start <= r.start && r.end <= o.end);
                 let end = call.args.last().map_or(call.name.end, |a| a.range.end);
-                if held(&call.name)
+                // A call shown through its definition has no chip (#117): its text held whole is
+                // the call.
+                let shown_through = m.template.is_some()
+                    && call.args.iter().any(|a| {
+                        let t = trimmed(text, a.inner.clone());
+                        !t.is_empty() && held(&t)
+                    });
+                if (held(&call.name) || shown_through)
                     && call.args.iter().all(|a| {
                         let t = trimmed(text, a.inner.clone());
                         t.is_empty() || held(&t)

@@ -3,7 +3,8 @@
 //! nesting, a link, a footnote, a citation and a cross-reference, formulas, a table and a figure.
 //! Each button runs its `edit.*` command, which the view makes as a minimal edit of the source
 //! ([`crate::formatted_edit`]), and shows its shortcut in its tooltip. The styles, the paragraph
-//! style and the lists show where the caret is (Bold pressed in `\textbf`).
+//! style and the lists show where the caret is (Bold pressed in `\textbf`). These are its default
+//! buttons; the user can choose others ([`crate::toolbar`], #128).
 
 use egui::{Align, Align2, Layout, Sense, vec2};
 use texcraft_latex::edit::Here;
@@ -11,6 +12,7 @@ use texcraft_latex::view::ListKind;
 
 use crate::App;
 use crate::theme::{Tokens, blend};
+use crate::toolbar::{self, Bar};
 use crate::widgets;
 
 /// Where the caret is, for the buttons' state: worked out again when the text or the caret moves.
@@ -59,63 +61,9 @@ fn style_index(here: &Here, names: &[&'static str; 3]) -> Option<usize> {
     names.iter().position(|n| texcraft_latex::view::heading_level(n) == Some(level)).map(|i| i + 1)
 }
 
-/// The toolbar's groups, in the order they give way to the More menu when the pane is narrow:
-/// each with its number of buttons and its entries for that menu.
-const GROUPS: [(u8, &[(&str, &str)]); 5] = [
-    (
-        // And the paragraph style's drop-down, as wide as its words.
-        3,
-        &[
-            (tn!("Body Text"), "edit.body"),
-            (tn!("Heading 1"), "edit.heading_1"),
-            (tn!("Heading 2"), "edit.heading_2"),
-            (tn!("Heading 3"), "edit.heading_3"),
-            (tn!("Bold"), "edit.bold"),
-            (tn!("Italic"), "edit.italic"),
-            (tn!("Code"), "edit.code"),
-        ],
-    ),
-    (
-        4,
-        &[
-            (tn!("Bulleted List"), "edit.itemize"),
-            (tn!("Numbered List"), "edit.enumerate"),
-            (tn!("Outdent Item"), "edit.outdent"),
-            (tn!("Indent Item"), "edit.indent"),
-        ],
-    ),
-    (
-        5,
-        &[
-            (tn!("Link"), "edit.link"),
-            (tn!("Footnote"), "edit.footnote"),
-            (tn!("Citation"), "edit.cite"),
-            (tn!("Cross-Reference"), "edit.ref"),
-            (tn!("Add Comment"), "edit.comment"),
-        ],
-    ),
-    (
-        2,
-        &[
-            (tn!("Inline Formula"), "edit.math_inline"),
-            (tn!("Displayed Formula"), "edit.math_display"),
-            (tn!("Numbered Equation"), "edit.equation"),
-            (tn!("Symbols…"), "edit.symbols"),
-        ],
-    ),
-    (2, &[(tn!("Table"), "edit.table"), (tn!("Figure"), "edit.figure")]),
-];
-
-/// The width the toolbar's groups take when they all show, with the paragraph style's drop-down.
-pub(crate) fn full_width(ui: &egui::Ui, t: &Tokens) -> f32 {
-    let spacing = ui.spacing().item_spacing.x;
-    let button = t.toolbar_height - 2.0 * t.unit + spacing;
-    let groups: f32 = GROUPS.iter().map(|(buttons, _)| 2.0 * t.unit + 1.0 + spacing + f32::from(*buttons) * button).sum();
-    groups + style_width(ui, t) + spacing
-}
-
-/// The toolbar's buttons after the mode switch; the command chosen goes in `chosen`.
-pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'static str>) {
+/// The toolbar's buttons after the mode switch, `items` in their order ([`crate::toolbar`]); the
+/// command chosen goes in `chosen`.
+pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, items: &[&'static str], chosen: &mut Option<&'static str>) {
     let t = app.tokens;
     let mut here = here(app);
     // A style pressed with nothing selected shows pressed (or not) until text is typed.
@@ -124,154 +72,87 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, chosen: &mut Option<&'stati
     here.italic = texcraft_latex::edit::pending_shows(pending, &["textit", "emph"], here.italic);
     here.code = texcraft_latex::edit::pending_shows(pending, &["texttt"], here.code);
     let names = heading_commands(app);
-    let tip = |app: &App, label: &str, id: &str| match app.keys.shortcut_text(id) {
-        Some(keys) => format!("{label} ({keys})"),
-        None => label.to_owned(),
-    };
-    // Room for the More menu on the right: its button and the margin after it. Each group's
-    // width is what its widgets take, so a group is never sent to the menu while it fits (the
-    // faces' widths change the paragraph style's, and a few pixels decided it, #47's test).
-    let spacing = ui.spacing().item_spacing.x;
-    let button = t.toolbar_height - 2.0 * t.unit + spacing;
-    let mut room = ui.max_rect().right() - ui.cursor().left() - (button + 2.0 * t.unit);
+    // Room for the More menu on the right: its button and the margin after it. Each item's width
+    // is what its widgets take, so one is never sent to the menu while it fits (the faces' widths
+    // change the paragraph style's, and a few pixels decided it, #47's test).
+    let room = ui.max_rect().right() - ui.cursor().left() - (toolbar::button_width(ui, &t) + 2.0 * t.unit);
     let style_width = style_width(ui, &t);
-    let mut hidden: Vec<usize> = Vec::new();
-    // On a phone, Bold, Italic and Code stay when the paragraph style's drop-down does not fit:
-    // it goes to the More menu alone.
-    let mut style_hidden = false;
-    for (i, (buttons, _)) in GROUPS.iter().enumerate() {
-        // The divider before it: a line between two margins.
-        let mut width = 2.0 * t.unit + 1.0 + spacing + f32::from(*buttons) * button;
-        if i == 0 {
-            if width + style_width + spacing <= room {
-                width += style_width + spacing;
-            } else {
-                style_hidden = true;
-            }
-        }
-        if !(hidden.is_empty() && width <= room) {
-            hidden.push(i);
-            // The whole group goes to the menu.
-            style_hidden &= i != 0;
-            continue;
-        }
-        room -= width;
-        divider(ui, &t);
-        match i {
-            0 => {
-                if !style_hidden {
-                    paragraph_style(app, ui, (&here, &names, style_width), chosen);
-                }
-                let bold = tl!("Bold");
-                if glyph_toggle(ui, &t, "B", &tip(app, bold, "edit.bold"), bold, here.bold).clicked() {
-                    *chosen = Some("edit.bold");
-                }
-                for (icon, label, id, on) in [("italic", tl!("Italic"), "edit.italic", here.italic), ("code", tl!("Code"), "edit.code", here.code)] {
-                    if widgets::icon_toggle_tip(ui, &t, icon, (label, &tip(app, label, id)), on).clicked() {
-                        *chosen = Some(id);
-                    }
-                }
-            }
-            1 => {
-                let kind = here.list.map(|(k, _)| k);
-                for (icon, label, id, on) in [
-                    ("list", tl!("Bulleted List"), "edit.itemize", kind == Some(ListKind::Bullets)),
-                    ("list-ordered", tl!("Numbered List"), "edit.enumerate", kind == Some(ListKind::Numbers)),
-                ] {
-                    if widgets::icon_toggle_tip(ui, &t, icon, (label, &tip(app, label, id)), on).clicked() {
-                        *chosen = Some(id);
-                    }
-                }
-                let in_list = here.list.is_some();
-                for (icon, label, id) in [("chevron-left", tl!("Outdent Item"), "edit.outdent"), ("chevron-right", tl!("Indent Item"), "edit.indent")]
-                {
-                    if widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), in_list).clicked() {
-                        *chosen = Some(id);
-                    }
-                }
-            }
-            2 => {
-                for (icon, label, id) in [
-                    ("link", tl!("Link"), "edit.link"),
-                    ("", tl!("Footnote"), "edit.footnote"),
-                    ("book-open", tl!("Citation"), "edit.cite"),
-                    ("tag", tl!("Cross-Reference"), "edit.ref"),
-                    // A review comment on the selection, as in Overleaf's toolbar (#137).
-                    ("message-square-plus", tl!("Add Comment"), "edit.comment"),
-                ] {
-                    let r = if icon.is_empty() {
-                        glyph_toggle(ui, &t, "¹", &tip(app, label, id), label, false)
-                    } else {
-                        widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), true)
-                    };
-                    if r.clicked() {
-                        *chosen = Some(id);
-                    }
-                }
-            }
-            3 => {
-                let math = widgets::icon_button(ui, &t, "sigma", tl!("Formula"), true);
-                widgets::keyboard_menu(ui, &math);
-                egui::Popup::menu(&math).show(|ui| {
-                    ui.set_min_width(200.0);
-                    for (label, id) in GROUPS[3].1.iter().filter(|(_, id)| *id != "edit.symbols") {
-                        if menu_entry(app, ui, crate::i18n::t(label), id) {
-                            *chosen = Some(id);
-                        }
-                    }
-                });
-                // The symbol palette, a button of its own as in Overleaf (#136).
-                let symbols = crate::i18n::tid("edit.symbols", tn!("Symbols…"));
-                let open = app.view.side == Some(crate::Side::Symbols);
-                if widgets::icon_toggle_tip(ui, &t, "omega", (symbols, &tip(app, symbols, "edit.symbols")), open).clicked() {
-                    *chosen = Some("edit.symbols");
-                }
-            }
-            _ => {
-                // The table's size from a grid (#138).
-                let _ = crate::table_pick::button(ui, &t, tl!("Table"));
-                for (icon, label, id) in [("image", tl!("Figure"), "edit.figure")] {
-                    if widgets::icon_button_tip(ui, &t, icon, (label, &tip(app, label, id)), true).clicked() {
-                        *chosen = Some(id);
-                    }
-                }
-            }
-        }
-    }
-    if hidden.is_empty() && !style_hidden {
+    let app_ref: &App = app;
+    let overflow = toolbar::lay_out(ui, &t, items, room, |ui, id| item(app_ref, ui, (&here, &names, style_width), id, chosen));
+    if !overflow.any() {
         return;
     }
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.add_space(t.unit * 2.0);
-        let more = widgets::icon_button(ui, &t, "ellipsis", tl!("More formatting"), true);
-        widgets::keyboard_menu(ui, &more);
-        egui::Popup::menu(&more).show(|ui| {
-            ui.set_min_width(200.0);
-            // The paragraph styles, when only they went to the menu.
-            let styles = GROUPS[0].1.get(..4).unwrap_or_default();
-            if style_hidden {
-                for (label, id) in styles {
-                    if menu_entry(app, ui, crate::i18n::t(label), id) {
-                        *chosen = Some(id);
-                    }
-                }
-            }
-            for (n, i) in hidden.iter().enumerate() {
-                if n > 0 || style_hidden {
-                    ui.separator();
-                }
-                for (label, id) in GROUPS[*i].1 {
-                    if menu_entry(app, ui, crate::i18n::t(label), id) {
-                        *chosen = Some(id);
-                    }
-                }
-            }
-        });
+        toolbar::more_menu(app, ui, Bar::Formatted, &overflow, chosen);
     });
 }
 
+/// Item `id` of the toolbar ([`toolbar::SEPARATOR`] aside): the styles, the lists and the symbol
+/// palette show their state at the caret.
+fn item(
+    app: &App,
+    ui: &mut egui::Ui,
+    (here, names, style_width): (&Here, &[&'static str; 3], f32),
+    id: &'static str,
+    chosen: &mut Option<&'static str>,
+) {
+    let t = app.tokens;
+    let label = toolbar::name(app, id);
+    let tip = toolbar::tip(app, &label, id);
+    let kind = here.list.map(|(k, _)| k);
+    let state = match id {
+        "edit.bold" => Some(here.bold),
+        "edit.italic" => Some(here.italic),
+        "edit.code" => Some(here.code),
+        "edit.itemize" => Some(kind == Some(ListKind::Bullets)),
+        "edit.enumerate" => Some(kind == Some(ListKind::Numbers)),
+        "edit.symbols" => Some(app.view.side == Some(crate::Side::Symbols)),
+        _ => None,
+    };
+    let r = match id {
+        toolbar::PARAGRAPH_STYLE => {
+            paragraph_style(app, ui, (here, names, style_width), chosen);
+            return;
+        }
+        toolbar::FORMULA | toolbar::REFERENCES => {
+            let (icon, name) = if id == toolbar::FORMULA { ("sigma", tl!("Formula")) } else { ("tag", tl!("References")) };
+            let menu = widgets::icon_button(ui, &t, icon, name, true);
+            widgets::keyboard_menu(ui, &menu);
+            egui::Popup::menu(&menu).show(|ui| {
+                ui.set_min_width(200.0);
+                for e in toolbar::entries(Bar::Formatted, id) {
+                    if toolbar::menu_entry(app, ui, Bar::Formatted, e) {
+                        *chosen = Some(e);
+                    }
+                }
+            });
+            return;
+        }
+        // The table's size from a grid (#138).
+        "edit.table" => {
+            let _ = crate::table_pick::button(ui, &t, &label);
+            return;
+        }
+        "edit.bold" | "edit.footnote" => {
+            toolbar::glyph_button(ui, &t, &toolbar::glyph(id, &label), (&label, &tip), Some(state.unwrap_or(false)), true)
+        }
+        // Outdent and Indent apply in a list.
+        "edit.outdent" | "edit.indent" => {
+            widgets::icon_button_tip(ui, &t, toolbar::icon(id).unwrap_or_default(), (&label, &tip), here.list.is_some())
+        }
+        _ => match (state, toolbar::icon(id)) {
+            (Some(on), Some(icon)) => widgets::icon_toggle_tip(ui, &t, icon, (&label, &tip), on),
+            _ => toolbar::command_button(app, ui, id, true),
+        },
+    };
+    if r.clicked() {
+        *chosen = Some(id);
+    }
+}
+
 /// The paragraph style drop-down's width: its longest style's, with its chevron.
-fn style_width(ui: &egui::Ui, t: &Tokens) -> f32 {
+pub(crate) fn style_width(ui: &egui::Ui, t: &Tokens) -> f32 {
     let widest = [tl!("Body Text"), tl!("Heading 1"), tl!("Heading 2"), tl!("Heading 3"), tl!("Other Heading")]
         .iter()
         .map(|s| ui.painter().layout_no_wrap((*s).to_owned(), t.small(), t.text).size().x)
@@ -281,7 +162,7 @@ fn style_width(ui: &egui::Ui, t: &Tokens) -> f32 {
 
 /// The paragraph style's drop-down: the style at the caret, and Body Text, Heading 1 to 3 (each
 /// named with its sectioning command).
-fn paragraph_style(app: &mut App, ui: &mut egui::Ui, (here, names, width): (&Here, &[&'static str; 3], f32), chosen: &mut Option<&'static str>) {
+fn paragraph_style(app: &App, ui: &mut egui::Ui, (here, names, width): (&Here, &[&'static str; 3], f32), chosen: &mut Option<&'static str>) {
     let t = app.tokens;
     let current = style_index(here, names);
     let styles = [tl!("Body Text"), tl!("Heading 1"), tl!("Heading 2"), tl!("Heading 3")];
@@ -322,50 +203,4 @@ fn paragraph_style(app: &mut App, ui: &mut egui::Ui, (here, names, width): (&Her
             }
         }
     });
-}
-
-/// A menu entry running `id`, with its shortcut; whether it was chosen.
-fn menu_entry(app: &App, ui: &mut egui::Ui, label: &str, id: &str) -> bool {
-    let t = app.tokens;
-    let item = crate::top_bar::item_response(ui, &t, None, label, app.keys.shortcut_text(id), Ok(()));
-    let chosen = item.clicked();
-    if chosen {
-        ui.close();
-    }
-    chosen
-}
-
-fn divider(ui: &mut egui::Ui, t: &Tokens) {
-    ui.add_space(t.unit);
-    let (rect, _) = ui.allocate_exact_size(vec2(1.0, t.toolbar_height - 4.0 * t.unit), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, t.separator);
-    ui.add_space(t.unit);
-}
-
-/// A toolbar button showing a glyph (B, ¹) that stays highlighted while `on`; `name` is its
-/// accessible name, `tip` its tooltip.
-fn glyph_toggle(ui: &mut egui::Ui, t: &Tokens, glyph: &str, tip: &str, name: &str, on: bool) -> egui::Response {
-    let side = t.toolbar_height - 2.0 * t.unit;
-    let (rect, r) = ui.allocate_exact_size(vec2(side, side), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
-    if ui.is_rect_visible(rect) {
-        let base = if on { blend(t.frame, t.accent_soft) } else { t.frame };
-        let fill = widgets::state_fill(t, &r, base);
-        if fill != t.frame {
-            ui.painter().rect_filled(rect, t.corner(), fill);
-        }
-        let color = if on {
-            t.accent
-        } else if r.hovered() {
-            t.text
-        } else {
-            t.text_muted
-        };
-        let font = egui::FontId::new(15.0, crate::fonts::semibold());
-        let galley = ui.painter().layout_no_wrap(glyph.to_owned(), font, color);
-        let at = rect.center() - galley.size() / 2.0;
-        ui.painter().galley(at, galley, color);
-        widgets::focus_ring(ui, t, &r, rect, t.corner());
-    }
-    r.on_hover_text(tip)
 }

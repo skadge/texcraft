@@ -58,8 +58,10 @@ fn alias(id: &str) -> Option<String> {
 /// View commands that need what only their own control gives, or that only make sense where
 /// that control is (a presentation's keys, the text's context menu).
 fn listed_view_command(id: &str, menu: &str) -> bool {
-    !matches!(id, "view.zoom" | "edit.rewrite" | "view.commands" | "view.present.next" | "view.present.previous" | "view.present.end")
-        && !matches!(menu, "Spelling" | "Grammar" | "Symbols")
+    !matches!(
+        id,
+        "view.zoom" | "edit.rewrite" | "view.commands" | "view.present.next" | "view.present.previous" | "view.present.end" | "view.toolbar.set"
+    ) && !matches!(menu, "Spelling" | "Grammar" | "Symbols")
 }
 
 /// Every command the list offers, in the registry's order then the view's.

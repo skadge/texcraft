@@ -90,6 +90,8 @@ impl App {
             "side": side,
             "log": self.view.logs,
             "focus_mode": self.view.focus_mode,
+            // The formatted view shows the commands it does not know as their text (#117).
+            "hide_commands": self.prefs.hide_commands,
             "pdf_window": self.view.pdf_window,
             // A narrow window (a phone) shows one of the editor and the PDF, as tabs.
             "narrow": self.view.narrow,
@@ -112,10 +114,15 @@ impl App {
                 "zoom": self.pdf.zoom(),
                 "scroll": [self.pdf.offset().x, self.pdf.offset().y],
                 "columns": self.pdf.columns(),
-                "two_pages": self.pdf.two_pages(),
+                "page_layout": self.pdf.pages_layout().name(),
                 "thumbnails": self.pdf.thumbnails(),
             },
             "building": self.session.is_building(),
+            // The editor toolbars' buttons, in order (#128; `view.toolbar.set` changes them).
+            "toolbar": {
+                "source": crate::toolbar::chosen(self, crate::toolbar::Bar::Source),
+                "formatted": crate::toolbar::chosen(self, crate::toolbar::Bar::Formatted),
+            },
             // The start page: shown or not, its projects' view, order and search, and the projects
             // it lists, in order (`project.open` takes one).
             "start_page": crate::start::inspect(self),
