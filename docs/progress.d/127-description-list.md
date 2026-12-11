@@ -1,0 +1,1 @@
+- 2026-12-11: **Description List beside the other lists (#127).** Format › Description List (advanced tools) now stands after Bulleted and Numbered List, rather than in Insert › Environments.

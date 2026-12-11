@@ -145,7 +145,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.env.quotation", "Long Quotation", "Insert", None),
     ui("edit.env.figure", "Figure Environment", "Insert", None),
     ui("edit.env.table", "Table Environment", "Insert", None),
-    ui("edit.env.description", "Description List", "Insert", None),
+    ui("edit.env.description", "Description List", "Format", None),
     ui("edit.env.verse", "Verse", "Insert", None),
     ui("edit.env.tabular", "Tabular", "Insert", None),
     ui("edit.env.verbatim", "Verbatim", "Insert", None),
@@ -469,8 +469,6 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                     Sub(tn!("Alignment"), &[C("edit.env.flushleft"), C("edit.env.flushright"), C("edit.env.center")]),
                     Sub(tn!("Quotation"), &[C("edit.env.quote"), C("edit.env.quotation")]),
                     Sub(tn!("Floats"), &[C("edit.env.figure"), C("edit.env.table")]),
-                    // Bulleted and Numbered List are in Format: a menu holds each command once.
-                    C("edit.env.description"),
                     C("edit.env.verse"),
                     C("edit.env.tabular"),
                     C("edit.env.verbatim"),
@@ -508,6 +506,8 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("edit.itemize"),
             C("edit.enumerate"),
+            // With the advanced tools on, beside the other lists (#127).
+            C("edit.env.description"),
             C("edit.indent"),
             C("edit.outdent"),
             S,
