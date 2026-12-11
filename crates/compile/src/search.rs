@@ -202,7 +202,8 @@ fn texinputs(code: &str) -> Option<Vec<String>> {
 }
 
 /// How `folder` (a project path) is written in the `latexmkrc` of a project whose main document is
-/// `main`, with its subfolders: `./style//`, `../shared//`.
+/// `main`, with its subfolders: `./style//`, `../shared//`. The project's top folder (``) is
+/// written without them (`../`): with them, builds would search the whole project (#133).
 pub fn written_for(folder: &str, main: &ProjectPath) -> String {
     let base: Vec<&str> = folder_of(main.as_str()).split('/').filter(|p| !p.is_empty()).collect();
     let target: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
@@ -212,7 +213,8 @@ pub fn written_for(folder: &str, main: &ProjectPath) -> String {
     if parts.first() != Some(&"..") {
         parts.insert(0, ".");
     }
-    format!("{}//", parts.join("/"))
+    let subfolders = if target.is_empty() { "" } else { "/" };
+    format!("{}/{subfolders}", parts.join("/"))
 }
 
 /// `text` (the `latexmkrc`, `None` when there is none) with `written` added to its search folders.

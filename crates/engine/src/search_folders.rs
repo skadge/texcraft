@@ -48,7 +48,8 @@ impl Session {
     pub fn add_search_folder(&mut self, folder: &str) -> Result<bool> {
         let folder = folder.trim().trim_matches('/');
         let main = self.project.main().cloned().ok_or("The project has no main document: its search folders are kept beside it.")?;
-        if folder.is_empty() || !self.project_folders().iter().any(|f| f == folder) {
+        // `` is the project's top folder, which every project has (#133).
+        if !folder.is_empty() && !self.project_folders().iter().any(|f| f == folder) {
             return Err(format!("The project has no folder `{folder}`."));
         }
         let folders = self.search_folders().ok_or("The project has no main document.")?;
@@ -56,7 +57,8 @@ impl Session {
             return Ok(false);
         }
         if search::folder_of(main.as_str()) == folder {
-            return Err(format!("`{folder}` is the main document's folder: builds always search it."));
+            let name = if folder.is_empty() { "The project's top folder".to_owned() } else { format!("`{folder}`") };
+            return Err(format!("{name} is the main document's folder: builds always search it."));
         }
         let file = ProjectPath::new(&folders.file).map_err(|e| e.to_string())?;
         let text = search::with_folder(self.project.text(&file).ok(), &search::written_for(folder, &main));
@@ -149,10 +151,15 @@ impl Session {
 /// What to do about project file `file`, in `folder`, that a build did not find.
 fn advice(file: &ProjectPath, folder: &str) -> Vec<String> {
     let name = file.file_name();
+    let (in_it, it) = if folder.is_empty() {
+        ("in the project's top folder".to_owned(), "the project's top folder".to_owned())
+    } else {
+        (format!("in {folder}/"), format!("{folder}/"))
+    };
     vec![
-        format!("{name} is in the project, in {folder}/, but builds look next to the main document and in TeX Live only"),
+        format!("{name} is in the project, {in_it}, but builds look next to the main document and in TeX Live only"),
         format!(
-            "add {folder}/ to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document"
+            "add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document"
         ),
     ]
 }
