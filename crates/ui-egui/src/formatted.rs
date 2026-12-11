@@ -128,6 +128,8 @@ pub(crate) struct Formatted {
     cache: Option<Cache>,
     /// By the image's project path and length.
     images: HashMap<(String, usize), Picture>,
+    /// The image picker's thumbnails.
+    pub(crate) thumbs: crate::insert_pick::Thumbs,
     /// Typeset formulas drawn as textures.
     pub(crate) ink: Ink,
     /// The misspelled words' bytes, with the session revision and the time they were found at.

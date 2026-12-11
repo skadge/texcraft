@@ -141,6 +141,8 @@ mod web {
         zips: Chosen,
         /// Import a Project's Zip File: zips to make a new project of.
         project_zips: Chosen,
+        /// An image chosen for a new figure.
+        figure_images: Chosen,
         /// Import a Project's Folder: the files of the folder chosen, by their path from it.
         folders: Folders,
         taken: Taken,
@@ -259,6 +261,20 @@ mod web {
                             ctx.request_repaint();
                         });
                     }
+                    Pick::FigureImage => {
+                        let images = self.figure_images.clone();
+                        let ctx = ctx.clone();
+                        wasm_bindgen_futures::spawn_local(async move {
+                            let mut dialog = rfd::AsyncFileDialog::new().set_title(&request.title);
+                            if let Some((name, extensions)) = &request.filter {
+                                dialog = dialog.add_filter(name, extensions);
+                            }
+                            let Some(handle) = dialog.pick_file().await else { return };
+                            let bytes = handle.read().await;
+                            images.borrow_mut().push((handle.file_name(), bytes));
+                            ctx.request_repaint();
+                        });
+                    }
                     Pick::ImportProjectZip => {
                         let zips = self.project_zips.clone();
                         let ctx = ctx.clone();
@@ -311,6 +327,9 @@ mod web {
             }
             for (name, bytes) in std::mem::take(&mut *self.zips.borrow_mut()) {
                 self.app.unzip_file(name, bytes);
+            }
+            for (name, bytes) in std::mem::take(&mut *self.figure_images.borrow_mut()) {
+                self.app.add_figure_file(name, bytes);
             }
             for (name, bytes) in std::mem::take(&mut *self.project_zips.borrow_mut()) {
                 self.app.import_zip_project(name, bytes);
@@ -865,6 +884,7 @@ mod web {
                 chosen,
                 zips: Chosen::default(),
                 project_zips: Chosen::default(),
+                figure_images: Chosen::default(),
                 folders: Rc::default(),
                 taken,
                 started: false,

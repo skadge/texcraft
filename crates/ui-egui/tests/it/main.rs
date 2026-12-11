@@ -23,6 +23,7 @@ mod control;
 mod drop;
 mod editor_menu;
 mod export_menu;
+mod figure_picker;
 mod find;
 mod first_steps;
 mod focus_mode;
