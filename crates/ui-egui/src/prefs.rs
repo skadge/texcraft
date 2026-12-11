@@ -102,6 +102,9 @@ pub struct Prefs {
     pub reflow_width: usize,
     /// The source shows the formula at the caret typeset, above it (#143).
     pub formula_preview: bool,
+    /// The formatted view shows the commands it does not know as the text of their arguments, not
+    /// as their source (#117).
+    pub hide_commands: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -305,6 +308,7 @@ impl Default for Prefs {
             indent_width: 4,
             reflow_width: 65,
             formula_preview: true,
+            hide_commands: false,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,

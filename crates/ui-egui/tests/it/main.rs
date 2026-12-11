@@ -49,6 +49,7 @@ mod frame;
 mod gallery;
 mod goto_file;
 mod gutter_problems;
+mod hidden_commands;
 mod hidden_messages;
 mod history;
 mod image_drop;

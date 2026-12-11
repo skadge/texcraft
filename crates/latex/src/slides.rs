@@ -759,7 +759,10 @@ fn inline_lines(text: &str, inlines: &[view::Inline], width: f32) -> f32 {
             InlineKind::Chip { .. } => 4.0,
             InlineKind::Note { .. } => 1.0,
             InlineKind::Link { text: shown, .. } => shown.len() as f32,
-            InlineKind::Source => text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5),
+            InlineKind::Command { text: shown, kind: view::CommandKind::Defined, .. } => {
+                shown.iter().map(|s| if let InlineKind::Text { text, .. } = &s.kind { text.chars().count() as f32 } else { 1.0 }).sum()
+            }
+            InlineKind::Source | InlineKind::Command { .. } => text.get(i.range.clone()).map_or(0.0, |s| s.chars().count() as f32 * 0.5),
         };
     }
     let per_line = (width * 2.0).max(8.0);

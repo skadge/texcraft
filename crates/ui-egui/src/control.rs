@@ -90,6 +90,8 @@ impl App {
             "side": side,
             "log": self.view.logs,
             "focus_mode": self.view.focus_mode,
+            // The formatted view shows the commands it does not know as their text (#117).
+            "hide_commands": self.prefs.hide_commands,
             "pdf_window": self.view.pdf_window,
             // A narrow window (a phone) shows one of the editor and the PDF, as tabs.
             "narrow": self.view.narrow,
