@@ -128,6 +128,8 @@ pub(crate) struct Formatted {
     cache: Option<Cache>,
     /// By the image's project path and length.
     images: HashMap<(String, usize), Picture>,
+    /// The image picker's thumbnails.
+    pub(crate) thumbs: crate::insert_pick::Thumbs,
     /// Typeset formulas drawn as textures.
     pub(crate) ink: Ink,
     /// The misspelled words' bytes, with the session revision and the time they were found at.
@@ -155,6 +157,9 @@ pub(crate) struct Formatted {
     pub slide_focus: Option<usize>,
     /// The first byte of the slide whose handle takes the keyboard next frame.
     pub focus_handle: Option<usize>,
+    /// The first byte of the figure whose image takes the keyboard next frame (moved by the
+    /// keyboard).
+    pub focus_figure: Option<usize>,
     /// A presentation shown as its slide overview (`view.slide_overview`) rather than its cards.
     pub overview: bool,
     /// The overview's selected tile takes the keyboard next frame.
@@ -390,6 +395,8 @@ struct Cx<'a> {
     figure_label: Option<usize>,
     /// The misspelled words' bytes, in order.
     misspelled: &'a [Range<usize>],
+    /// The passages review comments are on (#135): their bytes, in order, with their tint.
+    comments: &'a [(Range<usize>, Color32)],
     /// The grammar problems' bytes, in order.
     grammar: &'a [Range<usize>],
     /// The last build's numbers and the bibliography.
@@ -528,6 +535,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down", "edit.hide_slide"].map(|id| app.keys.shortcut_text(id));
     let focus_handle = app.editor.formatted.focus_handle.take();
+    let focus_figure = app.editor.formatted.focus_figure.take();
     let ctx = ui.ctx().clone();
     let doc_id = text_id(path);
     let focused = ctx.memory(|m| m.has_focus(doc_id));
@@ -571,6 +579,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let reveal = std::mem::take(&mut app.editor.formatted.editing.reveal).then_some(caret);
     let vim = app.editor.source.vim.is_some();
     let misspelled = misspellings(app, ui, path);
+    let comments = crate::review::comment_tints(app, path, &text);
     let grammar = grammar_problems(app, ui, path);
     let refs = Refs { aux: app.session.aux().cloned(), numbered: Arc::clone(&numbered), cited: cited(app) };
     let caret_line = crate::formatted_edit::caret_line(app);
@@ -612,6 +621,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         figure_action: None,
         figure_label: None,
         misspelled: &misspelled,
+        comments: &comments,
         grammar: &grammar,
         refs: &refs,
         includes: &includes,
@@ -624,7 +634,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         select: None,
         edit_included: None,
         show_in_pdf: None,
-        slides: slide::Slides { units: units.as_slice(), page, focus_handle, shortcuts, ..slide::Slides::default() },
+        slides: slide::Slides { units: units.as_slice(), page, focus_handle, focus_figure, shortcuts, ..slide::Slides::default() },
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
@@ -703,6 +713,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let edit_included = cx.edit_included.take();
     let show_in_pdf = cx.show_in_pdf.take();
     let slide_action = cx.slides.action.take();
+    let figure_move = cx.slides.figure_move.take();
     app.editor.formatted.slide_spots = units.iter().any(|u| u.frame).then(|| {
         let cards = cx.slides.drawn.iter().filter_map(|(k, r)| units.get(*k).filter(|u| u.frame).map(|u| (u.range.clone(), *r))).collect();
         let lines = lines.iter().filter_map(|d| Some((d.response.rect, d.line.span()?.start))).collect();
@@ -764,6 +775,37 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     if let Some(action) = slide_action {
         slide::act(app, path, &text, action);
     }
+    if let Some((at, to, keyboard)) = figure_move {
+        fig::move_figure(app, path, at, to, keyboard);
+    }
+}
+
+/// Whether Move Figure Up (`edit.move_figure_up`) or Down can run: the caret is in a figure at the
+/// top level of the formatted view's file, which is not at that end of it already.
+pub(crate) fn figure_move_enabled(app: &App, id: &str) -> Result<(), String> {
+    let refused = || Err(tl!("Put the caret in a figure in the formatted view, or the keyboard on its image, to move it.").to_owned());
+    let Some(path) = app.session.current() else { return refused() };
+    let Some(c) = app.editor.formatted.cache.as_ref().filter(|c| &c.path == path && app.editor.formatted.shows(path)) else { return refused() };
+    let caret = crate::formatted_edit::caret_byte(app);
+    let Some(k) = texcraft_latex::slides::figure_at(&c.text, &c.units, caret) else { return refused() };
+    let edge = if id == "edit.move_figure_up" { k == 0 } else { k + 1 >= c.units.len() };
+    if edge {
+        return Err(tl!("The figure is at that end already.").to_owned());
+    }
+    Ok(())
+}
+
+/// Move Figure Up or Down: the figure holding the caret over the block before it or under the
+/// block after it (#149), the keyboard on its image after.
+pub(crate) fn figure_move_command(app: &mut App, id: &str) {
+    if let Err(why) = figure_move_enabled(app, id) {
+        app.view.status = Some((why, true));
+        return;
+    }
+    let Some(path) = app.session.current().cloned() else { return };
+    let caret = crate::formatted_edit::caret_byte(app);
+    let to = if id == "edit.move_figure_up" { texcraft_latex::slides::Target::Up } else { texcraft_latex::slides::Target::Down };
+    fig::move_figure(app, &path, caret, to, true);
 }
 
 /// The project's bibliography entries, each key's author and year, made again when the project
@@ -898,6 +940,33 @@ fn grammar_problems(app: &mut App, ui: &egui::Ui, path: &ProjectPath) -> Misspel
 }
 
 /// A line under the marked words of a paragraph's text pieces: wavy (misspelled) or double
+/// The rects, relative to the galley, of the characters of piece `p` that stand for source bytes
+/// `m`: of the text it covers, or the whole of a chip or a formula it overlaps.
+fn piece_rects(galley: &Galley, p: &Piece, m: &Range<usize>) -> Vec<Rect> {
+    let Some(offsets) = p.offsets.as_ref().filter(|_| matches!(p.kind, PieceKind::Text)) else {
+        return span_rects(galley, (p.chars.start, p.chars.end));
+    };
+    let inside: Vec<usize> =
+        offsets.iter().take(offsets.len().saturating_sub(1)).enumerate().filter(|(_, o)| m.start <= **o && **o < m.end).map(|(k, _)| k).collect();
+    let (Some(first), Some(last)) = (inside.first(), inside.last()) else { return Vec::new() };
+    span_rects(galley, (p.chars.start + first, p.chars.start + last + 1))
+}
+
+/// The passages review comments are on, tinted under the text in their author's colour, as the
+/// source shows them (#135).
+fn paint_tints(ui: &egui::Ui, galley: &Galley, pieces: &[Piece], origin: Pos2, tints: &[(Range<usize>, Color32)]) {
+    if tints.is_empty() {
+        return;
+    }
+    for p in pieces.iter().filter(|p| !matches!(p.kind, PieceKind::Break)) {
+        for (m, color) in tints.iter().filter(|(m, _)| m.start < p.range.end && p.range.start < m.end) {
+            for r in piece_rects(galley, p, m) {
+                ui.painter().rect_filled(r.translate(origin.to_vec2()), 2.0, *color);
+            }
+        }
+    }
+}
+
 /// (grammar), in `color`.
 fn paint_marks(
     ui: &egui::Ui,
@@ -911,22 +980,16 @@ fn paint_marks(
         return;
     }
     for p in pieces {
-        let (PieceKind::Text, Some(offsets)) = (&p.kind, &p.offsets) else { continue };
+        if !matches!(p.kind, PieceKind::Text) || p.offsets.is_none() {
+            continue;
+        }
         let from = misspelled.partition_point(|m| m.end <= p.range.start);
         for m in misspelled[from..].iter().take_while(|m| m.start < p.range.end) {
             // The view's text is the editor's: a word the session has not seen yet is not marked.
             if text.get(m.clone()).is_none() {
                 continue;
             }
-            let inside: Vec<usize> = offsets
-                .iter()
-                .take(offsets.len().saturating_sub(1))
-                .enumerate()
-                .filter(|(_, o)| m.start <= **o && **o < m.end)
-                .map(|(k, _)| k)
-                .collect();
-            let (Some(first), Some(last)) = (inside.first(), inside.last()) else { continue };
-            for r in span_rects(galley, (p.chars.start + first, p.chars.start + last + 1)) {
+            for r in piece_rects(galley, p, m) {
                 let r = r.translate(origin.to_vec2());
                 let y = r.bottom() - 2.0;
                 if double {
@@ -1803,6 +1866,7 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     let slot = ui.painter().add(egui::Shape::Noop);
     if ui.is_rect_visible(rect) {
         paint_pieces(ui, &t, &galley, &pieces, origin, para.size);
+        paint_tints(ui, &galley, &pieces, origin, cx.comments);
         ui.painter().galley(origin, Arc::clone(&galley), t.text);
         paint_marks(ui, (t.spelling, false), &galley, &pieces, origin, (cx.text, cx.misspelled));
         paint_marks(ui, (t.grammar, true), &galley, &pieces, origin, (cx.text, cx.grammar));
@@ -2968,6 +3032,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 figure_action: None,
                 figure_label: None,
                 misspelled: &[],
+                comments: &[],
                 grammar: &[],
                 refs: cx.refs,
                 includes: cx.includes,

@@ -67,3 +67,26 @@ fn file_word_count_shows_the_document_s_counts_and_the_selection_s() {
     assert_eq!(both.len(), 2, "{both:?}");
     assert_eq!(both[0], both[1], "the whole file selected counts as the document");
 }
+
+/// From the "Words" row to the "Displayed formulas" row, in a window `width` wide.
+fn rows_extent(width: f32) -> Option<f32> {
+    let mut h = harness();
+    h.set_size(egui::vec2(width, 900.0));
+    h.run();
+    ui_cmd::run(h.state_mut(), "view.word_count");
+    h.run();
+    h.run();
+    let row = |name: &str| h.query_all_by(|n| n.label().or_else(|| n.value()).is_some_and(|l| l.starts_with(name))).map(|n| n.rect()).next();
+    Some(row("Displayed formulas: ")?.top() - row("Words: ")?.top())
+}
+
+#[test]
+fn the_rows_are_as_close_in_a_narrow_window_as_in_a_wide_one() {
+    // A narrow window shows the dialog as a sheet with a scrolled body (#146).
+    let (wide, narrow) = (rows_extent(1400.0), rows_extent(500.0));
+    let (Some(wide), Some(narrow)) = (wide, narrow) else {
+        assert!(wide.is_some() && narrow.is_some(), "no Word Count rows: wide {wide:?}, narrow {narrow:?}");
+        return;
+    };
+    assert!((narrow - wide).abs() < 1.0, "the rows spread out in a narrow window: {wide} to {narrow}");
+}

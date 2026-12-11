@@ -349,3 +349,30 @@ fn the_type_picker_lists_the_common_types_first_and_still_sets_a_rare_one() -> R
     assert_eq!(value.as_deref(), Some("Booklet"), "the rare type is not shown as the reference's");
     Ok(())
 }
+
+/// #145: a row's context menu, by the pointer or the keyboard, deletes its reference.
+#[test]
+fn a_rows_context_menu_deletes_its_reference() -> Result<(), String> {
+    let mut h = tabular()?;
+    let row =
+        |h: &Harness<'static, App>, key: &str| h.query_all_by_role(Role::Row).any(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with(key)));
+    let knuth = h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("knuth1984"))).ok_or("no row")?;
+    knuth.click_secondary();
+    h.run();
+    h.get_by_label("Delete Reference").click();
+    h.run();
+    h.run();
+    assert!(!bib(&h).contains("knuth1984") && !row(&h, "knuth1984"), "the pointer's menu did not delete it");
+
+    let lamport =
+        h.query_all_by_role(Role::Row).find(|n| n.accesskit_node().label().is_some_and(|l| l.starts_with("lamport1978"))).ok_or("no row")?;
+    lamport.focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run();
+    h.get_by_label("Delete Reference").click();
+    h.run();
+    h.run();
+    assert!(!bib(&h).contains("lamport1978"), "the keyboard's menu did not delete it");
+    Ok(())
+}

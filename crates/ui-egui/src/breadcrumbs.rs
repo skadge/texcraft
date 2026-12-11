@@ -35,13 +35,21 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::left_to_right(Align::Center), |ui| {
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.surface);
         ui.spacing_mut().item_spacing.x = t.unit;
-        ui.add_space(t.unit * 2.0);
+        // Crumbs are text, as the file's name is (#147): no button padding to set them off its
+        // baseline, and only a faint fill under the one pointed at.
+        ui.spacing_mut().button_padding = vec2(t.unit * 0.5, 0.0);
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.add_space(t.unit * 1.5);
         ui.label(RichText::new(path.file_name()).font(t.small()).color(t.text_muted));
         for &i in &trail {
             let Some(h) = headings.get(i) else { continue };
             ui.label(RichText::new("›").font(t.small()).color(t.text_muted));
-            let crumb = ui.add(egui::Button::new(RichText::new(&h.title).font(t.small()).color(t.text)).frame_when_inactive(false));
-            let crumb = crumb.on_hover_text(tl!("The headings beside this one"));
+            let fill = ui.painter().add(egui::Shape::Noop);
+            let crumb = ui.add(egui::Button::new(RichText::new(&h.title).font(t.small()).color(t.text)).frame(false));
+            if crumb.hovered() || crumb.has_focus() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&crumb)) {
+                let rect = crumb.rect.expand2(vec2(0.0, t.unit * 0.25));
+                ui.painter().set(fill, egui::Shape::rect_filled(rect, t.unit * 0.5, t.hover));
+            }
             widgets::keyboard_menu(ui, &crumb);
             egui::Popup::menu(&crumb).show(|ui| {
                 ui.set_min_width(200.0);

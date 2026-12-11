@@ -24,7 +24,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 }
 
 fn schema() -> Value {
-    json!({"type": "object", "description": "Counts the words of the main document and the files it inputs and includes: in the text, in headings, and in captions and footnotes; and its headings, floats (figures and tables), inline and displayed formulas. \
+    json!({"type": "object", "description": "Counts the words of the main document and the files it inputs and includes: in the text, in headings, and in captions and footnotes; and its headings, floats (figures and tables), inline and displayed formulas; and the characters of the words and their punctuation, without spaces and with a space between each two runs of them (`characters`, `characters_with_spaces`). \
 Commands, their keys and options, comments and formulas are not words. With `path`, `start` and `end`, also counts that passage of one file (`selection`). \
 Includes that could not be counted are listed in `not_counted`.",
         "properties": {

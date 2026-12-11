@@ -131,6 +131,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.superscript", "Superscript", "Format", None),
     ui("edit.subscript", "Subscript", "Format", None),
     ui("edit.figure", "Figure", "Insert", None),
+    // The figure holding the caret, in the formatted view, over the block before it or under the
+    // block after it (#149); its card's frame is dragged for the same.
+    ui("edit.move_figure_up", "Move Figure Up", "Insert", None),
+    ui("edit.move_figure_down", "Move Figure Down", "Insert", None),
     ui("edit.table", "Table", "Insert", None),
     ui("edit.math_inline", "Inline Formula", "Insert", Some("Cmd+Alt+E")),
     ui("edit.math_display", "Displayed Formula", "Insert", None),
@@ -625,6 +629,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_enabled(app, id),
         "view.slide_overview" => crate::formatted::overview_enabled(app),
+        "edit.move_figure_up" | "edit.move_figure_down" => crate::formatted::figure_move_enabled(app, id),
         "edit.rewrite" => crate::ai::can_rewrite(app, crate::ai::Kind::Rewrite),
         "edit.instruct" => crate::ai::can_rewrite(app, crate::ai::Kind::Instruct),
         "edit.ai_edit" => crate::ai::can_rewrite(app, crate::ai::Kind::Chat),
@@ -869,6 +874,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "edit.symbols" => crate::symbols::toggle(app),
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_command(app, id, params),
         "view.slide_overview" => crate::formatted::overview_command(app, params),
+        "edit.move_figure_up" | "edit.move_figure_down" => crate::formatted::figure_move_command(app, id),
         "edit.insert_symbol" => crate::symbols::run(app, params),
         id if id.starts_with("snippet.") => crate::snippets::run(app, id, params),
         id if id.starts_with("conflict.") && crate::conflicts::run(app, id) => {}

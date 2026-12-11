@@ -23,6 +23,9 @@ pub enum Pick {
     /// Where to write an export of the project.
     Export(texcraft_engine::Export),
     AddFiles,
+    /// An image to copy into the project and make a figure of (the figure picker's Add an
+    /// Image from Your Computer…).
+    FigureImage,
     /// Zip files to unzip into the project (Import a Zip File).
     ImportZip,
     /// A new or empty folder for a project made from a template.
@@ -101,6 +104,7 @@ impl App {
             Pick::SaveOutput(kind) => self.save_output(kind, &first),
             Pick::TemplateFolder => self.template_folder_chosen(first),
             Pick::AddFiles => self.import_items(paths.into_iter().map(Item::Path).collect(), false),
+            Pick::FigureImage => self.add_figure_image(Item::Path(PathBuf::from(&first))),
             Pick::ImportZip => self.unzip_items(paths.into_iter().map(Item::Path).collect()),
             Pick::CloneFolder => crate::import::parent_chosen(self, std::path::Path::new(&first)),
             Pick::ImportProjectZip => crate::import::zip_chosen(self, std::path::Path::new(&first)),
@@ -221,6 +225,12 @@ impl App {
         }
     }
 
+    /// An image the browser read for the figure picker's Add an Image from Your Computer…: copied
+    /// into the project beside its other images and made a figure at the caret.
+    pub fn add_figure_file(&mut self, name: String, bytes: Vec<u8>) {
+        self.add_figure_image(Item::Bytes(name.replace('\\', "/"), bytes));
+    }
+
     /// Files dropped in the browser, for the shell to read and give to [`App::add_files`].
     pub fn take_dropped_files(&mut self) -> Vec<egui::DroppedFileHandle> {
         let dropped = std::mem::take(&mut self.dropped);
@@ -287,6 +297,12 @@ impl App {
                 (PickKind::SaveFile, tl!("Save Build Output As"), name, filter)
             }
             Pick::AddFiles => (PickKind::OpenFiles, tl!("Add Files to the Project"), None, None),
+            Pick::FigureImage => (
+                PickKind::OpenFiles,
+                tl!("Add an Image for the Figure"),
+                None,
+                Some((tl!("Images").to_owned(), vec!["png", "jpg", "jpeg", "gif", "webp", "pdf", "eps", "svg"])),
+            ),
             Pick::ImportZip => (PickKind::OpenFiles, tl!("Import a Zip File"), None, Some((tl!("Zip files").to_owned(), vec!["zip"]))),
             Pick::TemplateFolder => (PickKind::Folder, tl!("Choose a New or Empty Folder for the Project"), None, None),
             Pick::CloneFolder => (PickKind::Folder, tl!("Choose Where New Projects Go"), None, None),

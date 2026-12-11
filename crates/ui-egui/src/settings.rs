@@ -924,7 +924,7 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut remove = None;
     for f in &folders.folders {
         let shown = match &f.folder {
-            Some(d) if d.is_empty() => tl!("The main document's folder").to_owned(),
+            Some(d) if d.is_empty() => tl!("The project's top folder").to_owned(),
             Some(d) => format!("{d}/"),
             None => f.written.clone(),
         };
@@ -956,7 +956,9 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         ui.label(RichText::new(said).font(t.small()).color(t.text_muted));
     }
     let main_dir = app.session.project().main().map(|m| texcraft_engine::search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
-    let offered: Vec<String> = app.session.project_folders().into_iter().filter(|d| *d != main_dir && !folders.covers(d)).collect();
+    // The project's top folder first (#133): a document in a subfolder may use a class there.
+    let offered: Vec<String> =
+        std::iter::once(String::new()).chain(app.session.project_folders()).filter(|d| *d != main_dir && !folders.covers(d)).collect();
     let mut add = None;
     let label = tl!("Add a search folder");
     let help = if offered.is_empty() {
@@ -968,7 +970,8 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let combo =
             craft_ui::ComboBox::from_id_salt("settings-search-folder").width(200.0).selected_text(tl!("Choose a folder…")).show_ui(ui, |ui| {
                 for d in &offered {
-                    if ui.selectable_label(false, format!("{d}/")).clicked() {
+                    let shown = if d.is_empty() { tl!("The project's top folder").to_owned() } else { format!("{d}/") };
+                    if ui.selectable_label(false, shown).clicked() {
                         add = Some(d.clone());
                     }
                 }
