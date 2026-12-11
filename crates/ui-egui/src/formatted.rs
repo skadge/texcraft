@@ -732,6 +732,8 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     crate::formatted_edit::finish(app, ui, (path, &text), &lines, (&painter, &doc_r), edits);
     if let Some((range, line)) = select {
         crate::formatted_edit::select(app, (range.start, range.end), line);
+        // From a note's Done button too: the keyboard back in the text.
+        app.editor.formatted.editing.focus = true;
         ui.ctx().request_repaint();
     }
     if close_in_place {
@@ -1893,7 +1895,11 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     let clicked_atom = hovered.and_then(atom_of).filter(|_| (r.clicked() || r.double_clicked()) && !ui.input(|i| i.modifiers.command));
     if let Some(atom) = &clicked_atom {
         if r.double_clicked() {
-            cx.open = Some(InPlace::of_atom(cx.path, cx.text, atom));
+            match &atom.note {
+                // A note opens under the paragraph, its text edited as the view edits text (#119).
+                Some((_, text)) => cx.select = Some((text.end..text.end, cx.lines.len())),
+                None => cx.open = Some(InPlace::of_atom(cx.path, cx.text, atom)),
+            }
         } else if !ui.input(|i| i.modifiers.shift) {
             cx.select = Some((atom.range.clone(), cx.lines.len()));
         }
@@ -1932,12 +1938,71 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         cx.show_in_pdf = Some((cx.path.clone(), before.matches('\n').count() as u32 + 1));
     }
     let under = in_place::under(cx, &atoms);
+    let index = cx.lines.len();
     cx.lines.push(DrawnLine { line, galley, origin, slot, response: r.clone(), phantom: false, cell: para.cell, atoms });
     if under {
         ui.add_space(cx.t.unit * 2.0);
         in_place::draw(ui, cx);
     }
+    open_notes(ui, cx, inlines, para, index);
     r
+}
+
+/// The notes of a paragraph whose text holds the caret (#119), each under it as a paragraph of
+/// its own that the view edits as it edits text, styles shown: Edit as LaTeX opens its source
+/// instead, and Done or Escape takes the caret back after its marker (in line `line`).
+fn open_notes(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], para: &Para, line: usize) {
+    let Some(caret) = cx.edit_caret.filter(|_| cx.within.is_empty()) else { return };
+    for i in inlines {
+        let InlineKind::Note { place, body, text } = &i.kind else { continue };
+        if !(text.start <= caret && caret <= text.end) {
+            continue;
+        }
+        let atom = Atom { range: i.range.clone(), math: None, note: Some((*place, text.clone())) };
+        // Its source open already.
+        if in_place::under(cx, std::slice::from_ref(&atom)) {
+            continue;
+        }
+        note_panel(ui, cx, (&atom, *place, text, body), para, line);
+    }
+}
+
+fn note_panel(ui: &mut egui::Ui, cx: &mut Cx<'_>, (atom, place, text, body): (&Atom, NotePlace, &Range<usize>, &[Inline]), para: &Para, line: usize) {
+    let t = cx.t;
+    let back = atom.range.end;
+    ui.add_space(t.unit * 2.0);
+    let frame = egui::Frame::new()
+        .fill(blend(t.surface, t.hover))
+        .stroke(Stroke::new(1.0, t.separator))
+        .corner_radius(t.corner())
+        .inner_margin(egui::Margin::same((2.0 * t.unit) as i8));
+    frame.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let title = match place {
+                NotePlace::Foot => tl!("Footnote"),
+                NotePlace::Margin => tl!("Margin note"),
+                NotePlace::End => tl!("Endnote"),
+            };
+            ui.label(egui::RichText::new(title).font(t.small()).color(t.text_muted));
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let done = crate::widgets::text_button(ui, &t, tl!("Done"), true).on_hover_text(tl!("Back to the text, after the note (Escape)"));
+                if done.clicked() {
+                    cx.select = Some((back..back, line));
+                }
+                let latex = crate::widgets::text_button(ui, &t, tl!("Edit as LaTeX"), true).on_hover_text(tl!("Edit the note's source"));
+                if latex.clicked() {
+                    cx.open = Some(InPlace::of_atom(cx.path, cx.text, atom));
+                }
+            });
+        });
+        let note = Para { size: para.size * 0.9, bold: false, color: t.text, role: egui::Role::Paragraph, empty_at: Some(text.start), cell: None };
+        paragraph(ui, cx, body, text, &note);
+    });
+    // egui has taken the keyboard from the view for Escape by now: the caret in the note says it
+    // was there (the keyboard goes back to the text with the caret).
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        cx.select = Some((back..back, line));
+    }
 }
 
 /// The line just drawn made one the caret does not stand in: a float's "Figure." line with no

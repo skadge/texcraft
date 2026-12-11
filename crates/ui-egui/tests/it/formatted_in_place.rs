@@ -211,39 +211,60 @@ fn a_click_on_a_formula_in_a_paragraph_selects_it_and_a_double_click_opens_its_e
     assert_eq!(text(&mut h), original, "opening the editor changed the text");
 }
 
-/// A note's marker opens its text in place, by Enter once selected (#79): the note's words alone,
-/// its braces and command left as they are; a margin note the same way, under its own title.
+/// A note's marker opens its text under its paragraph, by Enter once selected (#79), as text the
+/// view edits with its styles shown (#119): typing goes inside the braces, Escape goes back after
+/// the marker, and Edit as LaTeX opens the note's source alone; a margin note the same way.
 #[test]
 fn a_notes_text_is_edited_in_place_from_its_marker() {
-    let original = "A note\\footnote{Old.} here, and a side\\marginpar{Aside.} there.\n";
+    let original = "A note\\footnote{Old \\emph{word}.} here, and a side\\marginpar{Aside.} there.\n";
     let mut h = formatted(original);
     h.get_by_label("main.tex formatted").focus();
     h.run();
-    // Past "A note" and the marker: Backspace selects the marker, Enter edits the note.
+    // Past "A note" and the marker: Backspace selects the marker, Enter opens the note.
     key(&mut h, egui::Modifiers::NONE, egui::Key::Home);
     for _ in 0.."A note".len() + 1 {
         key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowRight);
     }
     key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
     key(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
-    let editor = "Footnote (LaTeX)";
-    assert!(focused(&h, editor), "Enter on the footnote's marker did not open its text");
+    assert!(h.query_by_label("Edit as LaTeX").is_some(), "Enter on the footnote's marker did not open it");
+    assert!(h.query_by_label("Old word.").is_some(), "the note's text is not shown as it reads");
     assert_eq!(text(&mut h), original, "opening the note changed the text");
-    key(&mut h, egui::Modifiers::COMMAND, egui::Key::End);
-    for _ in 0.."Old.".len() {
-        key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
+    // The caret at the note's end: typed text goes inside its braces.
+    h.get_by_label("main.tex formatted").type_text(" More");
+    h.run();
+    let typed = original.replace("{word}.}", "{word}. More}");
+    assert_eq!(text(&mut h), typed);
+    // Escape: after the marker, the note closed.
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+    assert!(h.query_by_label("Edit as LaTeX").is_none(), "Escape left the note open");
+    h.get_by_label("main.tex formatted").type_text("!");
+    h.run();
+    assert_eq!(text(&mut h), typed.replace("More} here", "More}! here"), "Escape did not put the caret after the marker");
+
+    // Its source, from the note: the LaTeX editor on the note's text alone.
+    for _ in 0..2 {
+        key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
     }
-    h.get_by_label(editor).type_text("New words.");
+    key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowRight);
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
+    h.get_by_label("Edit as LaTeX").click();
+    h.run();
+    h.run();
+    assert!(focused(&h, "Footnote (LaTeX)"), "Edit as LaTeX did not open the note's source");
+    key(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
+
+    // The margin note, further on the line: the caret, back in the footnote, leaves it first.
+    h.get_by_label("main.tex formatted").focus();
     h.run();
     key(&mut h, egui::Modifiers::NONE, egui::Key::Escape);
-    assert_eq!(text(&mut h), original.replace("{Old.}", "{New words.}"));
-
-    // The margin note, further on the line.
     key(&mut h, egui::Modifiers::NONE, egui::Key::End);
     for _ in 0.." there.".len() {
         key(&mut h, egui::Modifiers::NONE, egui::Key::ArrowLeft);
     }
     key(&mut h, egui::Modifiers::NONE, egui::Key::Backspace);
     key(&mut h, egui::Modifiers::NONE, egui::Key::Enter);
-    assert!(focused(&h, "Margin note (LaTeX)"), "Enter on the margin note's marker did not open its text");
+    assert!(h.query_by_label("Margin note").is_some(), "Enter on the margin note's marker did not open it");
+    assert!(h.query_by_label("Aside.").is_some());
 }

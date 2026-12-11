@@ -943,6 +943,11 @@ fn replace_at(app: &mut App, f: &Frame<'_>, (source, caret): (&str, usize), kind
 fn enter(app: &mut App, f: &Frame<'_>, edit: Edit) {
     let Some((a, h)) = selection(app, f) else { return };
     if let Some(atom) = selected_atom(app, f, h.line) {
+        // A note, selected: Enter opens it under its paragraph, the caret at its text's end (#119).
+        if let Some((_, text)) = &atom.note {
+            select(app, (text.end, text.end), h.line);
+            return;
+        }
         // A formula or a command shown as source, selected: Enter edits it here.
         if let Some(path) = app.session.current().cloned() {
             crate::formatted::in_place::open(app, crate::formatted::in_place::InPlace::of_atom(&path, f.text, &atom));
