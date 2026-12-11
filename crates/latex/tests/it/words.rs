@@ -108,3 +108,12 @@ fn a_file_that_includes_itself_is_counted_once() {
     assert_eq!(looped.counts, single.counts);
     assert_eq!(looped.not_counted, ["main"]);
 }
+
+#[test]
+fn characters_are_counted_with_and_without_spaces_as_the_text_reads() {
+    let plain = of(&doc("Cats sleep, a lot."));
+    assert_eq!(plain.characters, "Catssleep,alot.".chars().count());
+    assert_eq!(plain.characters_with_spaces, "Cats sleep, a lot.".chars().count());
+    let wrapped = of(&doc("Cats   sleep,\n    a \\emph{lot}."));
+    assert_eq!(wrapped, plain, "line breaks, indentation and markup change the characters");
+}

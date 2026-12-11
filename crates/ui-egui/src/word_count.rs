@@ -2,7 +2,7 @@
 //! selection when there is one, in a small dialog. Each row is one label ("Words: 1,234"), so a
 //! screen reader reads the name and the number together.
 
-use egui::{Align, Layout, RichText};
+use egui::RichText;
 use serde_json::{Value, json};
 
 use crate::App;
@@ -29,6 +29,8 @@ const ROWS: &[(&str, &str)] = &[
     ("floats", tn!("Figures and tables")),
     ("inline_formulas", tn!("Inline formulas")),
     ("displayed_formulas", tn!("Displayed formulas")),
+    ("characters", tn!("Characters, without spaces")),
+    ("characters_with_spaces", tn!("Characters, with spaces")),
 ];
 
 /// The editor's selection, in the file's characters, when there is one.
@@ -77,17 +79,30 @@ pub(crate) fn form(ui: &mut egui::Ui, t: &Tokens, f: &mut Form) -> Outcome {
             let line = tf!("{name}: {count}", name = crate::i18n::t(name), count = number(counts, field));
             // The total first, then its parts and the structure, a little apart.
             let text = if *field == "words" { RichText::new(line).font(t.strong()) } else { RichText::new(line) };
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            // A row as tall as its text: a layout of the body's height would centre the row in
+            // it, and a narrow window's sheet, whose body scrolls, would spread the rows over
+            // screens (#146).
+            ui.horizontal(|ui| {
+                ui.spacing_mut().interact_size.y = 0.0;
                 ui.add_space(t.unit * 2.0);
                 ui.label(text);
             });
         }
+    }
+    if f.selection.is_none() {
+        ui.add_space(t.unit * 2.0);
+        ui.label(RichText::new(tl!("Select text before opening Word Count to count the selection too.")).font(t.small()).color(t.text_muted));
     }
     ui.add_space(t.unit * 3.0);
     let files =
         crate::i18n::trn(f.files, "Counted in {n} file: the main document.", "Counted in {n} files: the main document and the files it includes.")
             .replace("{n}", &f.files.to_string());
     ui.label(RichText::new(files).font(t.small()).color(t.text_muted));
+    ui.label(
+        RichText::new(tl!("Citations, references, labels, commands, comments and the contents of formulas are not counted as words."))
+            .font(t.small())
+            .color(t.text_muted),
+    );
     if !f.not_counted.is_empty() {
         let missing = tf!("Not counted, as no project file has the name or it includes itself: {names}.", names = f.not_counted.join(", "));
         ui.label(RichText::new(missing).font(t.small()));

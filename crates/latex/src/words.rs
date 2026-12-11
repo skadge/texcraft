@@ -7,6 +7,11 @@
 //! of characters between spaces with at least one letter or digit in it, so a dash or a lone
 //! punctuation mark is not one.
 //!
+//! Characters are counted in the same text: those of the words and of the punctuation between
+//! them, without spaces, and with one space between each two the source spaces apart
+//! (`characters_with_spaces`), as the text reads typeset whatever its line breaks and indentation
+//! in the source. Closing punctuation after a command (`see \cite{a}.`) takes no space.
+//!
 //! Words are counted apart where they are read: in the text, in headings (and the document's
 //! title), and in captions and notes (footnotes and margin notes). A heading's or caption's short
 //! form, its optional argument for the table of contents or the list of figures, repeats it and is
@@ -38,6 +43,10 @@ pub struct Counts {
     pub inline_formulas: usize,
     /// Displayed formulas: `\[…\]`, `$$…$$` and the math environments.
     pub displayed_formulas: usize,
+    /// Characters of the words and the punctuation, without spaces.
+    pub characters: usize,
+    /// The same, with a space between each two runs of them.
+    pub characters_with_spaces: usize,
 }
 
 impl Counts {
@@ -54,6 +63,8 @@ impl Counts {
         self.floats += o.floats;
         self.inline_formulas += o.inline_formulas;
         self.displayed_formulas += o.displayed_formulas;
+        self.characters += o.characters;
+        self.characters_with_spaces += o.characters_with_spaces;
     }
 }
 
@@ -199,43 +210,66 @@ impl Found {
             displayed_formulas: self.displayed.iter().filter(|a| inside(a)).count(),
             ..Counts::default()
         };
-        let mut starts = Vec::new();
+        let mut tokens = Vec::new();
         for r in prose::ranges(text, prose::Options::default()) {
-            word_starts(text, r, &mut starts);
+            runs(text, r, &mut tokens);
         }
-        for at in starts.into_iter().filter(|a| inside(a)) {
-            if in_any(&self.short, at) {
+        let mut spaces = 0;
+        let mut last: Option<usize> = None;
+        for run in tokens.into_iter().filter(|r| inside(&r.start)) {
+            if in_any(&self.short, run.start) {
+                continue;
+            }
+            let between = last.and_then(|end| text.get(end..run.start)).unwrap_or_default();
+            if between.contains(char::is_whitespace) && !text.get(run.start..).is_some_and(|t| t.starts_with(closing)) {
+                spaces += 1;
+            }
+            last = Some(run.end);
+            c.characters += run.chars;
+            if !run.word {
                 continue;
             }
             // A footnote in a heading is a note; a heading's other words are the heading's.
-            if in_any(&self.note_text, at) {
+            if in_any(&self.note_text, run.start) {
                 c.caption_words += 1;
-            } else if in_any(&self.heading_text, at) {
+            } else if in_any(&self.heading_text, run.start) {
                 c.heading_words += 1;
             } else {
                 c.text_words += 1;
             }
         }
+        c.characters_with_spaces = c.characters + spaces;
         c
     }
 }
 
-/// The first byte of each word of `text[r]`.
-fn word_starts(text: &str, r: Range<usize>, out: &mut Vec<usize>) {
+/// Punctuation that follows what it closes without a space.
+fn closing(c: char) -> bool {
+    matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '\u{2019}' | '\u{201D}')
+}
+
+/// A run of characters between spaces in the prose.
+struct Run {
+    /// Its first byte, and the byte after it.
+    start: usize,
+    end: usize,
+    /// How many characters it has.
+    chars: usize,
+    /// Whether it is a word: it has a letter or a digit.
+    word: bool,
+}
+
+/// The runs of `text[r]`.
+fn runs(text: &str, r: Range<usize>, out: &mut Vec<Run>) {
     let Some(s) = text.get(r.clone()) else { return };
-    let mut start: Option<usize> = None;
-    let mut real = false;
+    let mut run: Option<Run> = None;
     for (i, c) in s.char_indices().chain(std::iter::once((s.len(), ' '))) {
         if c.is_whitespace() {
-            if let Some(at) = start.take()
-                && real
-            {
-                out.push(r.start + at);
-            }
-            real = false;
+            out.extend(run.take().map(|run| Run { end: r.start + i, ..run }));
         } else {
-            start.get_or_insert(i);
-            real |= c.is_alphanumeric();
+            let run = run.get_or_insert(Run { start: r.start + i, end: r.start + i, chars: 0, word: false });
+            run.chars += 1;
+            run.word |= c.is_alphanumeric();
         }
     }
 }
