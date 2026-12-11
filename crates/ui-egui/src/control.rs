@@ -112,7 +112,7 @@ impl App {
                 "zoom": self.pdf.zoom(),
                 "scroll": [self.pdf.offset().x, self.pdf.offset().y],
                 "columns": self.pdf.columns(),
-                "two_pages": self.pdf.two_pages(),
+                "page_layout": self.pdf.pages_layout().name(),
                 "thumbnails": self.pdf.thumbnails(),
             },
             "building": self.session.is_building(),

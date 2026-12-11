@@ -581,7 +581,7 @@ impl App {
     fn apply_pdf_layout(&mut self) {
         let layout = self.pdf_layout();
         self.pdf.set_thumbnails(layout.thumbnails);
-        self.pdf.set_two_pages(layout.two_pages);
+        self.pdf.set_pages_layout(layout.pages);
     }
 
     /// Who draws the title bar (craft-window's policy): the desktop's decision for the app's own

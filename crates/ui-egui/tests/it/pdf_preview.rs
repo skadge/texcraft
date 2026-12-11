@@ -267,9 +267,10 @@ fn preview(harness: &mut Harness<'_, App>) -> serde_json::Value {
     harness.state_mut().control("ui.inspect", &json!({}))["result"]["preview"].clone()
 }
 
-/// Issue #39: Two Pages puts the pages side by side, and zooming out puts as many across as fit.
+/// Issue #39: Page Overview (Two Pages before issue #131) puts the pages side by side, and zooming
+/// out puts as many across as fit.
 #[test]
-fn two_pages_and_zooming_out_put_the_pages_side_by_side() {
+fn the_page_overview_and_zooming_out_put_the_pages_side_by_side() {
     let mut harness = built();
     let page = |h: &Harness<'_, App>, n: usize| h.get_by_label(&format!("Page {n} of 2")).rect();
     assert_eq!(preview(&mut harness)["columns"], 1, "at fit width the pages are not one under the other");
@@ -281,29 +282,29 @@ fn two_pages_and_zooming_out_put_the_pages_side_by_side() {
     // Issue #59: the Page Layout menu has the choice.
     harness.get_by_label("Page Layout").click();
     settle(&mut harness);
-    harness.get_by_label("Two Pages Side by Side").click();
+    harness.get_by_label("Page Overview").click();
     settle(&mut harness);
-    assert_eq!(preview(&mut harness)["two_pages"], true);
+    assert_eq!(preview(&mut harness)["page_layout"], "overview");
     let (one, two) = (page(&harness, 1), page(&harness, 2));
     assert!(two.left() > one.right() && (two.top() - one.top()).abs() < 1.0, "two pages are not side by side: {one:?} {two:?}");
     assert!(two.width() < one.width() * 1.01 && one.width() * 2.0 < 1200.0, "the fit did not make room for both");
 
-    // Zoomed out with Two Pages on, as many as fit go across (issue #39)…
+    // Zoomed out in the overview, as many as fit go across (issue #39)…
     ui_cmd::run_with(harness.state_mut(), "view.zoom", &json!({"percent": 25}));
     settle(&mut harness);
     assert!(preview(&mut harness)["columns"].as_u64() >= Some(2), "zoomed out, the pages are not side by side");
-    // …and One Page is one page across at any zoom (issue #62: it stayed two in a wide window).
-    ui_cmd::run_with(harness.state_mut(), "view.two_pages", &json!({"on": false}));
+    // …and Single Page is one page across at any zoom (issue #62: it stayed two in a wide window).
+    ui_cmd::run(harness.state_mut(), "view.pages.single");
     settle(&mut harness);
-    assert_eq!(preview(&mut harness)["columns"], 1, "One Page shows pages side by side");
+    assert_eq!(preview(&mut harness)["columns"], 1, "Single Page shows pages side by side");
     let (one, two) = (page(&harness, 1), page(&harness, 2));
-    assert!(two.top() > one.bottom(), "with One Page the second page is not under the first");
+    assert!(two.top() > one.bottom(), "with Single Page the second page is not under the first");
 }
 
-/// Issue #63: the Page Layout menu's thumbnails are a tick box, the pages a choice of two, and the
-/// menu does not say where the PDF is.
+/// Issue #63: the Page Layout menu's thumbnails are a tick box, the pages a choice (of four since
+/// issue #131), and the menu does not say where the PDF is.
 #[test]
-fn the_page_layout_menu_has_a_tick_box_and_a_choice_of_two() {
+fn the_page_layout_menu_has_a_tick_box_and_a_choice_of_the_pages() {
     use egui::accesskit::{Role, Toggled};
     use egui_kittest::kittest::NodeT;
     let mut harness = built();
@@ -316,8 +317,8 @@ fn the_page_layout_menu_has_a_tick_box_and_a_choice_of_two() {
     settle(&mut harness);
     let after = harness.get_by_label("Page Thumbnails").accesskit_node().toggled();
     assert!(before != after && matches!(after, Some(Toggled::True | Toggled::False)), "the tick box did not change: {before:?} {after:?}");
-    for choice in ["One Page", "Two Pages Side by Side"] {
-        assert_eq!(harness.get_by_label(choice).accesskit_node().role(), Role::RadioButton, "{choice} is not a choice of two");
+    for choice in ["Single Page", "Facing Pages", "Facing Pages, Even on the Right", "Page Overview"] {
+        assert_eq!(harness.get_by_label(choice).accesskit_node().role(), Role::RadioButton, "{choice} is not one of a choice");
     }
     assert_eq!(
         harness.query_all_by_label("In the PDF's own window").count() + harness.query_all_by_label("Beside the editor").count(),

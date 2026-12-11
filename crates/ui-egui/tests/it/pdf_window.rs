@@ -136,7 +136,7 @@ fn the_pdf_window_shows_thumbnails_that_go_to_their_page() {
     h.get_by_label("Open the PDF in its own window").click();
     settle(&mut h);
     let p = preview(&mut h);
-    assert_eq!((p["thumbnails"].as_bool(), p["two_pages"].as_bool()), (Some(true), Some(true)), "the own window's page layout: {p}");
+    assert_eq!((p["thumbnails"].as_bool(), p["page_layout"].as_str()), (Some(true), Some("overview")), "the own window's page layout: {p}");
     let selected = |h: &Harness<'_, App>, n: usize| h.get_by_role_and_label(Role::Button, &format!("Page {n}")).accesskit_node().is_selected();
     assert_eq!(selected(&h, 1), Some(true), "the page in view is not marked");
     assert_eq!(selected(&h, 2), Some(false));
@@ -170,7 +170,7 @@ fn the_current_page_is_framed_among_the_pages_in_view_and_a_thumbnail_moves_the_
     assert_eq!((selected(&h, 1), selected(&h, 2)), (Some(false), Some(true)));
 
     // One page across, a single page in view (fit page): no frame.
-    command(&mut h, "view.two_pages", json!({"on": false}));
+    command(&mut h, "view.pages.single", json!({}));
     command(&mut h, "view.fit_page", json!({}));
     let shown = pages(&h);
     assert!(shown.len() == 1 || framed_page(&h, &shown).len() == 1, "a frame around more than one page");
@@ -184,27 +184,34 @@ fn the_current_page_is_framed_among_the_pages_in_view_and_a_thumbnail_moves_the_
 #[test]
 fn each_place_keeps_its_page_layout_and_coming_back_restores_the_main_window_s() {
     let mut h = built();
-    command(&mut h, "view.two_pages", json!({"on": true}));
+    command(&mut h, "view.pages.overview", json!({}));
     command(&mut h, "view.pdf_window", json!({}));
     let p = preview(&mut h);
-    assert_eq!((p["thumbnails"].as_bool(), p["two_pages"].as_bool()), (Some(true), Some(true)));
+    assert_eq!((p["thumbnails"].as_bool(), p["page_layout"].as_str()), (Some(true), Some("overview")));
     command(&mut h, "view.thumbnails", json!({}));
     assert_eq!(preview(&mut h)["thumbnails"], false, "the thumbnails did not switch off");
 
     command(&mut h, "view.pdf_window", json!({}));
     let p = preview(&mut h);
-    assert_eq!((p["thumbnails"].as_bool(), p["two_pages"].as_bool()), (Some(false), Some(true)), "the main window's layout was not restored: {p}");
+    assert_eq!(
+        (p["thumbnails"].as_bool(), p["page_layout"].as_str()),
+        (Some(false), Some("overview")),
+        "the main window's layout was not restored: {p}"
+    );
 
     command(&mut h, "view.pdf_window", json!({}));
     assert_eq!(preview(&mut h)["thumbnails"], false, "the own window forgot its thumbnails were off");
     // A layout chosen brings the PDF back with the main window's layout too.
     command(&mut h, "view.layout.split", json!({}));
-    assert_eq!(preview(&mut h)["two_pages"], true);
+    assert_eq!(preview(&mut h)["page_layout"], "overview");
     assert_eq!(preview(&mut h)["thumbnails"], false);
 
     // Kept with the preferences, for the next start.
     let prefs = h.state_mut().take_changed_prefs();
-    assert!(prefs.as_ref().is_some_and(|p| p.pdf_pane.two_pages && !p.pdf_window.thumbnails), "not kept: {prefs:?}");
+    assert!(
+        prefs.as_ref().is_some_and(|p| p.pdf_pane.pages == texcraft_ui_egui::prefs::Pages::Overview && !p.pdf_window.thumbnails),
+        "not kept: {prefs:?}"
+    );
 }
 
 /// Issue #59: the Page Layout menu, in both places: reached by the keyboard, Enter opening it on
@@ -225,7 +232,7 @@ fn the_page_layout_menu_switches_the_layout_where_the_pdf_is() {
         settle(&mut h);
         let focused = h.root().children_recursive().map(|n| n.accesskit_node()).find(|n| n.is_focused()).and_then(|n| n.label());
         assert_eq!(focused.as_deref(), Some("Page Thumbnails"), "{place}: Enter does not open the menu on its first entry");
-        for name in ["One Page", "Two Pages Side by Side"] {
+        for name in ["Single Page", "Facing Pages", "Facing Pages, Even on the Right", "Page Overview"] {
             assert!(h.query_by_label(name).is_some(), "{place}: no {name} in the menu");
         }
         let ticked = h.get_by_label("Page Thumbnails").accesskit_node().toggled() == Some(egui::accesskit::Toggled::True);
