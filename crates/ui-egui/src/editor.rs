@@ -524,6 +524,18 @@ fn wrap_for(id: &str) -> Option<Wrap> {
         "edit.table" => TABLE,
         "edit.itemize" => wrap("\\begin{itemize}\n  \\item ", "\n\\end{itemize}", "Item"),
         "edit.enumerate" => wrap("\\begin{enumerate}\n  \\item ", "\n\\end{enumerate}", "Item"),
+        // Insert › Environments (#127).
+        "edit.env.flushleft" => wrap("\\begin{flushleft}\n", "\n\\end{flushleft}", "Text"),
+        "edit.env.flushright" => wrap("\\begin{flushright}\n", "\n\\end{flushright}", "Text"),
+        "edit.env.center" => wrap("\\begin{center}\n", "\n\\end{center}", "Text"),
+        "edit.env.quote" => wrap("\\begin{quote}\n", "\n\\end{quote}", "Quoted text"),
+        "edit.env.quotation" => wrap("\\begin{quotation}\n", "\n\\end{quotation}", "Quoted text"),
+        "edit.env.figure" => wrap("\\begin{figure}\n  \\centering\n  ", "\n  \\caption{Caption}\n  \\label{fig:label}\n\\end{figure}", "Content"),
+        "edit.env.table" => wrap("\\begin{table}\n  \\centering\n  \\caption{Caption}\n  \\label{tab:label}\n  ", "\n\\end{table}", "Content"),
+        "edit.env.description" => wrap("\\begin{description}\n  \\item[Term] ", "\n\\end{description}", "Description"),
+        "edit.env.verse" => wrap("\\begin{verse}\n", "\n\\end{verse}", "Verse"),
+        "edit.env.tabular" => wrap("\\begin{tabular}{ll}\n  ", "\n\\end{tabular}", "Cell & Cell \\\\"),
+        "edit.env.verbatim" => wrap("\\begin{verbatim}\n", "\n\\end{verbatim}", "Text"),
         _ => return None,
     })
 }
@@ -1257,8 +1269,14 @@ fn apply_wrap(app: &mut App, _ctx: &egui::Context, w: &Wrap) {
     let source = &mut app.editor.source;
     let doc = &mut source.doc;
     let r = doc.selection.primary();
-    let (a, b) = (r.start(), r.end());
-    let selected = doc.buffer.slice(a, b);
+    let (a, mut b) = (r.start(), r.end());
+    let mut selected = doc.buffer.slice(a, b);
+    // Whole lines selected for an environment: their last line break stays after `\end`, so no
+    // blank line is made inside it (#127).
+    if w.after.starts_with('\n') && selected.len() > 1 && selected.ends_with('\n') {
+        selected.pop();
+        b -= 1;
+    }
     let inner = if selected.is_empty() { w.placeholder.to_owned() } else { selected };
     let replacement = format!("{}{inner}{}", w.before, w.after);
     let select_from = a + w.before.chars().count();

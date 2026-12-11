@@ -136,6 +136,19 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.superscript", "Superscript", "Format", None),
     ui("edit.subscript", "Subscript", "Format", None),
     ui("edit.figure", "Figure", "Insert", None),
+    // Insert › Environments (#127), advanced tools: the selection wrapped in an environment, or an
+    // empty one inserted.
+    ui("edit.env.flushleft", "Left", "Insert", None),
+    ui("edit.env.flushright", "Right", "Insert", None),
+    ui("edit.env.center", "Centered", "Insert", None),
+    ui("edit.env.quote", "Short Quotation", "Insert", None),
+    ui("edit.env.quotation", "Long Quotation", "Insert", None),
+    ui("edit.env.figure", "Figure Environment", "Insert", None),
+    ui("edit.env.table", "Table Environment", "Insert", None),
+    ui("edit.env.description", "Description List", "Insert", None),
+    ui("edit.env.verse", "Verse", "Insert", None),
+    ui("edit.env.tabular", "Tabular", "Insert", None),
+    ui("edit.env.verbatim", "Verbatim", "Insert", None),
     // The figure holding the caret, in the formatted view, over the block before it or under the
     // block after it (#149); its card's frame is dragged for the same.
     ui("edit.move_figure_up", "Move Figure Up", "Insert", None),
@@ -441,6 +454,18 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.figure"),
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
+            Sub(
+                ENVIRONMENTS,
+                &[
+                    Sub(tn!("Alignment"), &[C("edit.env.flushleft"), C("edit.env.flushright"), C("edit.env.center")]),
+                    Sub(tn!("Quotation"), &[C("edit.env.quote"), C("edit.env.quotation")]),
+                    Sub(tn!("Floats"), &[C("edit.env.figure"), C("edit.env.table")]),
+                    Sub(tn!("List"), &[C("edit.itemize"), C("edit.enumerate"), C("edit.env.description")]),
+                    C("edit.env.verse"),
+                    C("edit.env.tabular"),
+                    C("edit.env.verbatim"),
+                ],
+            ),
             C("edit.symbols"),
             Snippets,
             Sub(
@@ -594,7 +619,7 @@ pub(crate) fn menu_entry(app: &App, id: &'static str) -> (&'static str, Result<(
 pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
-        Entry::Submenu(_, inner) => any_shown(app, inner),
+        Entry::Submenu(title, inner) => submenu_shown(app, title, inner),
         Entry::Recent | Entry::Snippets => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
@@ -713,6 +738,16 @@ pub const ADVANCED_COMMANDS: &[&str] = &[
     "edit.indent_lines",
     "edit.unindent_lines",
 ];
+
+/// Insert › Environments (#127): an advanced submenu as a whole, though its List has the lists
+/// Format always offers.
+const ENVIRONMENTS: &str = tn!("Environments");
+
+/// Whether submenu `title` of `entries` is shown here: one with an entry to show, and, for
+/// [`ENVIRONMENTS`], with the advanced tools on.
+pub(crate) fn submenu_shown(app: &App, title: &str, entries: &[Entry]) -> bool {
+    (title != ENVIRONMENTS || app.prefs.advanced) && any_shown(app, entries)
+}
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {

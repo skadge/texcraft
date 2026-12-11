@@ -124,3 +124,32 @@ fn the_advanced_text_styles_wrap_the_selection_and_come_off_again() {
         assert_eq!(text(&mut h), TEXT, "{id} pressed again");
     }
 }
+
+/// Whether the menu bar's Insert menu has an Environments submenu.
+fn insert_has_environments(h: &mut Harness<'_, App>) -> bool {
+    let menu = h.get_all_by_label("Insert").find(|n| n.accesskit_node().role() != egui::accesskit::Role::Label);
+    assert!(menu.is_some(), "no Insert menu");
+    if let Some(menu) = menu {
+        menu.click();
+    }
+    h.run();
+    let shown = h.query_by_label("Environments").is_some();
+    h.key_press(egui::Key::Escape);
+    h.run();
+    shown
+}
+
+/// Insert › Environments (#127) is an advanced submenu as a whole, though its List has Format's
+/// lists, and its entries wrap the selection in their environment.
+#[test]
+fn insert_environments_is_advanced_and_wraps_the_selection() {
+    let mut off = harness(false);
+    assert!(!insert_has_environments(&mut off), "Environments with the advanced tools hidden");
+    let mut on = harness(true);
+    assert!(insert_has_environments(&mut on), "no Environments with the advanced tools shown");
+    ui_cmd::run(on.state_mut(), "edit.select_all");
+    on.run();
+    ui_cmd::run(on.state_mut(), "edit.env.center");
+    on.run();
+    assert_eq!(text(&mut on), format!("\\begin{{center}}\n{}\n\\end{{center}}", TEXT.trim_end()) + "\n");
+}
