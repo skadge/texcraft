@@ -161,19 +161,89 @@ pub struct Prefs {
     pub updates: texcraft_engine::update::Saved,
 }
 
-/// How the PDF's pages are laid out: the thumbnails beside them, and two pages side by side.
+/// How the PDF's pages go: one under the other, in facing pairs as in a book, or as many across
+/// as fit (issue #131).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pages {
+    /// One page across, at any zoom.
+    #[default]
+    Single,
+    /// Facing pairs as in a printed book: the first page alone on the right, then even pages on
+    /// the left and odd ones on the right, touching at the fold.
+    Facing,
+    /// Facing pairs from the first page: 1 and 2, 3 and 4, the even pages on the right.
+    FacingEvenRight,
+    /// As many pages across as fit, more as the zoom goes down; the fits make room for three.
+    Overview,
+}
+
+impl Pages {
+    pub const ALL: [Self; 4] = [Self::Single, Self::Facing, Self::FacingEvenRight, Self::Overview];
+
+    /// Its name in the preferences, the automation interface and its command's id
+    /// (`view.pages.<name>`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Single => "single",
+            Self::Facing => "facing",
+            Self::FacingEvenRight => "facing_even_right",
+            Self::Overview => "overview",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.name() == name)
+    }
+
+    /// Whether the pages go in facing pairs.
+    pub fn facing(self) -> bool {
+        matches!(self, Self::Facing | Self::FacingEvenRight)
+    }
+}
+
+/// How the PDF's pages are laid out: the thumbnails beside them, and how the pages go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "SavedPdfLayout", into = "SavedPdfLayout")]
 pub struct PdfLayout {
     pub thumbnails: bool,
-    pub two_pages: bool,
+    pub pages: Pages,
 }
 
 impl PdfLayout {
     /// Beside the editor, where room is short: one page across, no thumbnails.
-    pub const PANE: Self = Self { thumbnails: false, two_pages: false };
-    /// In its own window: the thumbnails and two pages side by side (issue #57).
-    pub const WINDOW: Self = Self { thumbnails: true, two_pages: true };
+    pub const PANE: Self = Self { thumbnails: false, pages: Pages::Single };
+    /// In its own window: the thumbnails and the pages side by side (issue #57).
+    pub const WINDOW: Self = Self { thumbnails: true, pages: Pages::Overview };
+}
+
+/// [`PdfLayout`] as saved. Before issue #131 the pages were `two_pages`, on or off: on is now
+/// Page Overview. It is still written, for an older TeXCraft reading these preferences; with a
+/// name this one does not know, it is what counts.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct SavedPdfLayout {
+    thumbnails: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pages: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    two_pages: Option<bool>,
+}
+
+impl From<SavedPdfLayout> for PdfLayout {
+    fn from(saved: SavedPdfLayout) -> Self {
+        let pages = match (saved.pages.as_deref().and_then(Pages::from_name), saved.two_pages) {
+            (Some(pages), _) => pages,
+            (None, Some(true)) => Pages::Overview,
+            (None, _) => Pages::Single,
+        };
+        Self { thumbnails: saved.thumbnails, pages }
+    }
+}
+
+impl From<PdfLayout> for SavedPdfLayout {
+    fn from(layout: PdfLayout) -> Self {
+        Self { thumbnails: layout.thumbnails, pages: Some(layout.pages.name().to_owned()), two_pages: Some(layout.pages != Pages::Single) }
+    }
 }
 
 /// The name and key a person's comments carry (docs/collaboration-roadmap.md, R1). No accounts:

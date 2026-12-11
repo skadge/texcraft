@@ -23,6 +23,7 @@ mod control;
 mod drop;
 mod editor_menu;
 mod export_menu;
+mod facing_pages;
 mod figure_move;
 mod figure_picker;
 mod find;

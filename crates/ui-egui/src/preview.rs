@@ -10,6 +10,7 @@ use texcraft_engine::project::ProjectPath;
 use texcraft_engine::{Diagnostic, Outcome, Output, PageRect, Severity, Status};
 
 use crate::pdf_view::Fit;
+use crate::prefs::Pages;
 use crate::theme::Tokens;
 use crate::{App, icons, top_bar, ui_cmd, widgets};
 
@@ -599,8 +600,8 @@ fn export_menu(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The Page Layout menu (issue #59): the thumbnails beside the pages, and one or two pages side by
-/// side, each a command. What is chosen is kept for where the PDF is: beside the editor, or in its
+/// The Page Layout menu (issue #59): the thumbnails beside the pages, and how the pages go (one
+/// across, facing pairs, or an overview), each a command. What is chosen is kept for where the PDF is: beside the editor, or in its
 /// own window.
 fn layout_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
@@ -618,15 +619,20 @@ fn layout_menu(app: &mut App, ui: &mut egui::Ui) {
             ui_cmd::run_with(app, "view.thumbnails", &json!({"on": on}));
         }
         ui.separator();
-        // One choice of two: chosen like a radio button, the menu closed after.
-        let mut entry = |ui: &mut egui::Ui, label: &str, on: bool, params: serde_json::Value| {
-            if ui.radio(on, label).clicked() {
-                ui_cmd::run_with(app, "view.two_pages", &params);
+        // How the pages go, one choice of four (issue #131): chosen like a radio button, the menu
+        // closed after.
+        for (id, pages) in [
+            ("view.pages.single", Pages::Single),
+            ("view.pages.facing", Pages::Facing),
+            ("view.pages.facing_even_right", Pages::FacingEvenRight),
+            ("view.pages.overview", Pages::Overview),
+        ] {
+            let label = ui_cmd::menu_entry(app, id).0;
+            if ui.radio(layout.pages == pages, label).clicked() {
+                ui_cmd::run(app, id);
                 ui.close();
             }
-        };
-        entry(ui, tl!("One Page"), !layout.two_pages, json!({"on": false}));
-        entry(ui, tl!("Two Pages Side by Side"), layout.two_pages, json!({"on": true}));
+        }
     });
 }
 

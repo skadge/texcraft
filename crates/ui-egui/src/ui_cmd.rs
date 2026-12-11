@@ -218,11 +218,16 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.fit_width", "Fit Width", "View", None),
     ui("view.fit_page", "Fit Page", "View", None),
     ui("view.actual_size", "Actual Size", "View", Some("Cmd+0")),
-    // Two pages across at least, the fits making room for both (more go across as the zoom goes
-    // down, with it or not); and the pages' miniatures beside them. Both switch on and off, or
-    // `{"on": true}` sets them; each is kept apart for the PDF beside the editor and in its own
-    // window (which starts with both on). The PDF pane's Page Layout menu has them.
-    ui("view.two_pages", "Two Pages", "View", None),
+    // How the PDF's pages go (issue #131): one across at any zoom; facing pairs as in a printed
+    // book, the first page alone on the right; facing pairs from page 1, the even pages on the
+    // right; or as many across as fit, the fits making room for three. And the pages' miniatures
+    // beside them, which switch on and off, or `{"on": true}` sets them. Each is kept apart for
+    // the PDF beside the editor and in its own window (which starts with the miniatures and the
+    // overview). The PDF pane's Page Layout menu has them.
+    ui("view.pages.single", "Single Page", "View", None),
+    ui("view.pages.facing", "Facing Pages", "View", None),
+    ui("view.pages.facing_even_right", "Facing Pages, Even on the Right", "View", None),
+    ui("view.pages.overview", "Page Overview", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
     // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
     ui("view.zoom", "Zoom To", "View", None),
@@ -524,8 +529,17 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("view.present"),
             C("view.present_start"),
-            C("view.two_pages"),
-            C("view.thumbnails"),
+            Sub(
+                tn!("Page Layout"),
+                &[
+                    C("view.pages.single"),
+                    C("view.pages.facing"),
+                    C("view.pages.facing_even_right"),
+                    C("view.pages.overview"),
+                    S,
+                    C("view.thumbnails"),
+                ],
+            ),
             Sub(tn!("PDF Zoom"), &[C("view.zoom_in"), C("view.zoom_out"), S, C("view.fit_width"), C("view.fit_page"), C("view.actual_size")]),
             S,
             C("view.theme"),
@@ -613,7 +627,9 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
         "view.formula_preview" => app.prefs.formula_preview,
-        "view.two_pages" => app.pdf_layout().two_pages,
+        id if id.starts_with("view.pages.") => {
+            id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) == Some(app.pdf_layout().pages)
+        }
         "view.thumbnails" => app.pdf_layout().thumbnails,
         "view.side.files" => app.view.side == Some(Side::Files),
         "view.side.outline" => app.view.side == Some(Side::Outline),
@@ -728,12 +744,15 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// `view.two_pages`, `view.thumbnails`: switched, or set by `{"on": bool}`, for where the PDF is
-/// (its own window, or beside the editor).
+/// `view.pages.*`: how the pages go; `view.thumbnails`: switched, or set by `{"on": bool}`. For
+/// where the PDF is (its own window, or beside the editor).
 fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
     let mut layout = app.pdf_layout();
-    let switch = if id == "view.two_pages" { &mut layout.two_pages } else { &mut layout.thumbnails };
-    *switch = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!*switch);
+    if let Some(pages) = id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) {
+        layout.pages = pages;
+    } else {
+        layout.thumbnails = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!layout.thumbnails);
+    }
     app.set_pdf_layout(layout);
 }
 
@@ -885,7 +904,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),
-        "view.two_pages" | "view.thumbnails" => page_layout(app, id, params),
+        "view.thumbnails" | "view.pages.single" | "view.pages.facing" | "view.pages.facing_even_right" | "view.pages.overview" => {
+            page_layout(app, id, params)
+        }
         "edit.spelling.replace" | "edit.spelling.add" | "edit.spelling.ignore" | "edit.spelling.next" => crate::spell::run(app, id, params),
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),
