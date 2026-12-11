@@ -210,6 +210,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
+    ui("view.hide_commands", "Hide Commands", "View", None),
     ui("view.logs", "Build Log", "View", None),
     // The editor toolbar's buttons (#128), an advanced tool: Customize Toolbar… opens their
     // dialog; `view.toolbar.set {view: "source" | "formatted", items: [id, …]}` sets one toolbar's
@@ -555,6 +556,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.comments"),
             C("view.breadcrumbs"),
             C("view.formula_preview"),
+            C("view.hide_commands"),
             C("view.logs"),
             C("view.toolbar.customize"),
             S,
@@ -662,6 +664,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
         "view.formula_preview" => app.prefs.formula_preview,
+        "view.hide_commands" => app.prefs.hide_commands,
         id if id.starts_with("view.pages.") => {
             id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) == Some(app.pdf_layout().pages)
         }
@@ -909,6 +912,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "view.breadcrumbs" => {
             app.prefs.breadcrumbs = !app.prefs.breadcrumbs;
+            app.prefs_changed = true;
+        }
+        "view.hide_commands" => {
+            app.prefs.hide_commands = !app.prefs.hide_commands;
             app.prefs_changed = true;
         }
         "view.logs" => app.view.logs = !app.view.logs,

@@ -32,7 +32,9 @@ fn shows_source(text: &str) -> bool {
     let mut found = false;
     view::walk(&view::view(text), &mut |b| {
         found |= matches!(b.kind, BlockKind::Source | BlockKind::UnsupportedTable(_))
-            || view::inlines_of(b).iter().any(|i| matches!(i.kind, view::InlineKind::Source));
+            || view::inlines_of(b)
+                .iter()
+                .any(|i| matches!(i.kind, view::InlineKind::Source | view::InlineKind::Command { kind: view::CommandKind::Unknown, .. }));
     });
     found
 }

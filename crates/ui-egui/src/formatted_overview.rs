@@ -23,7 +23,7 @@
 use egui::{FontId, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
 use texcraft_engine::project::ProjectPath;
 use texcraft_latex::slides::{Page, Target, Unit};
-use texcraft_latex::view::{Block, BlockKind, Inline, InlineKind};
+use texcraft_latex::view::{Block, BlockKind, CommandKind, Inline, InlineKind};
 
 use super::slide::{self, Action};
 use crate::App;
@@ -54,7 +54,7 @@ fn plain(inlines: &[Inline], out: &mut String) {
     for i in inlines {
         match &i.kind {
             InlineKind::Text { text, .. } => out.push_str(text),
-            InlineKind::Link { text, .. } => plain(text, out),
+            InlineKind::Link { text, .. } | InlineKind::Command { text, kind: CommandKind::Defined | CommandKind::Active, .. } => plain(text, out),
             InlineKind::LineBreak => out.push(' '),
             _ => {}
         }

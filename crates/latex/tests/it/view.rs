@@ -1,6 +1,6 @@
 //! The view model: what each construct is shown as, and that everything keeps its source span.
 
-use texcraft_latex::view::{Block, BlockKind, ChipKind, Inline, InlineKind, ListKind, NotePlace, Style, view};
+use texcraft_latex::view::{Block, BlockKind, ChipKind, CommandKind, Inline, InlineKind, ListKind, NotePlace, Style, view};
 
 const MAIN: &str = include_str!("../../../../examples/article/main.tex");
 
@@ -113,7 +113,11 @@ fn lists_and_figures() {
 fn what_the_view_does_not_know_keeps_its_source() {
     let text = "Before \\foo{bar} after.\n\n\\begin{tikzpicture}\\draw (0,0);\\end{tikzpicture}";
     let blocks = view(text);
-    let sources: Vec<&str> = inlines(&blocks).iter().filter(|i| i.kind == InlineKind::Source).map(|i| &text[i.range.clone()]).collect();
+    let sources: Vec<&str> = inlines(&blocks)
+        .iter()
+        .filter(|i| matches!(i.kind, InlineKind::Source | InlineKind::Command { kind: CommandKind::Unknown, .. }))
+        .map(|i| &text[i.range.clone()])
+        .collect();
     assert_eq!(sources, ["\\foo{bar}"]);
     assert!(matches!(blocks.last(), Some(Block { kind: BlockKind::Source, range }) if text[range.clone()].starts_with("\\begin{tikzpicture}")));
 }
@@ -201,7 +205,7 @@ fn accent_commands_show_their_letters() {
     // An accent the view does not know on a letter stays as its source, as do the text's other
     // commands.
     let kept = view("x\\'q y");
-    assert!(inlines(&kept).iter().any(|i| matches!(i.kind, InlineKind::Source)), "{kept:?}");
+    assert!(inlines(&kept).iter().any(|i| matches!(i.kind, InlineKind::Source | InlineKind::Command { kind: CommandKind::Unknown, .. })), "{kept:?}");
 }
 
 #[test]
@@ -269,7 +273,9 @@ fn everything(text: &str, blocks: &[Block]) -> String {
         for i in texcraft_latex::view::inlines_of(b) {
             match &i.kind {
                 InlineKind::Text { text, .. } => out.push_str(text),
-                InlineKind::Source => out.push_str(text.get(i.range.clone()).unwrap_or_default()),
+                InlineKind::Source | InlineKind::Command { kind: CommandKind::Unknown, .. } => {
+                    out.push_str(text.get(i.range.clone()).unwrap_or_default())
+                }
                 _ => {}
             }
         }
@@ -291,4 +297,126 @@ fn margin_notes_and_endnotes_are_notes_with_their_text() {
     use NotePlace::{End, Foot, Margin};
     assert_eq!(notes, [(Foot, "one"), (Margin, "two"), (Margin, "three"), (Margin, "four"), (End, "five"), (End, "six")]);
     assert!(!shown(text).contains("marginpar") && !shown(text).contains("2mm"), "a note's markup shows: {}", shown(text));
+}
+
+/// The commands of a paragraph of `text`: their source, their text as words, and whether they are
+/// calls shown through their definition.
+fn commands(text: &str) -> Vec<(String, String, bool)> {
+    inlines(&view(text))
+        .iter()
+        .filter_map(|i| match &i.kind {
+            InlineKind::Command { text: inner, kind, .. } => {
+                let words: String =
+                    inner.iter().filter_map(|t| if let InlineKind::Text { text, .. } = &t.kind { Some(text.as_str()) } else { None }).collect();
+                Some((text[i.range.clone()].to_owned(), words, *kind == CommandKind::Defined))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Package commands that typeset their text as it is show it, whatever the settings (#117).
+#[test]
+fn a_packages_text_commands_show_their_text_without_options() {
+    for text in ["A \\bname{word} here.", "A \\textls[12]{word} here.", "A \\foreignlanguage{french}{word} here.", "A \\textcolor{red}{word} here."] {
+        assert_eq!(shown(text), "A word here.", "{text}");
+        assert!(commands(text).is_empty(), "{text}: {:?}", commands(text));
+    }
+    assert_eq!(shown("He said \\enquote{yes}."), "He said \u{201c}yes\u{201d}.");
+    let underlined = texts(&inlines(&view("An \\uline{important} word.")));
+    assert!(underlined.iter().any(|(t, s)| t == "important" && s.underline), "{underlined:?}");
+}
+
+/// A command the view does not know keeps its text arguments for when the view hides commands,
+/// its options left out; one known to take no text has none (#117).
+#[test]
+fn an_unknown_command_holds_the_text_of_its_arguments() {
+    let found = commands("Set \\mycommand[x=1]{in}{place} here.");
+    assert_eq!(found, [("\\mycommand[x=1]{in}{place}".to_owned(), "in place".to_owned(), false)]);
+    for text in ["A \\fontspec{Some Font} b.", "A \\setlength{\\parindent}{0pt} b.", "A \\selectlanguage{french} b."] {
+        let found = commands(text);
+        assert!(found.len() == 1 && found.iter().all(|(_, words, _)| words.is_empty()), "{text}: {found:?}");
+    }
+    // The text after options that end in the middle of a run of text stays text.
+    assert!(shown("A \\foo[b] c.").contains(" c."), "{}", shown("A \\foo[b] c."));
+}
+
+/// A call of a command the document defines with a simple body reads as its definition sets it:
+/// the space between the arguments and the small capitals (#117).
+#[test]
+fn a_macro_with_a_simple_body_is_shown_through_its_definition() {
+    let text = "\\newcommand{\\Author}[2]{#1 \\textsc{#2}}\n\\begin{document}\nBy \\Author{Ada}{Lovelace}.\n\\end{document}";
+    let found = commands(text);
+    assert_eq!(found, [("\\Author{Ada}{Lovelace}".to_owned(), "Ada Lovelace".to_owned(), true)]);
+    let blocks = view(text);
+    let call = inlines(&blocks).into_iter().find_map(|i| if let InlineKind::Command { text, .. } = &i.kind { Some(text) } else { None });
+    let parts: Vec<(&str, bool)> = call
+        .into_iter()
+        .flatten()
+        .filter_map(|i| if let InlineKind::Text { text, style } = &i.kind { Some((text.as_str(), style.small_caps)) } else { None })
+        .collect();
+    let lovelace = parts.iter().position(|p| *p == ("Lovelace", true));
+    let ada = parts.iter().position(|p| *p == ("Ada", false));
+    assert!(matches!((ada, lovelace), (Some(a), Some(l)) if a < l), "{parts:?}");
+    // The arguments' text is the source's: it can be edited.
+    let Some(ada) = call.into_iter().flatten().find(|i| matches!(&i.kind, InlineKind::Text { text, .. } if text == "Ada")) else { panic!("no Ada") };
+    assert_eq!(&text[ada.range.clone()], "Ada");
+    // A body the view cannot follow (its arguments in another order) keeps the chip.
+    let swapped = "\\newcommand{\\Name}[2]{#2, #1}\n\\begin{document}\nBy \\Name{Ada}{Lovelace}.\n\\end{document}";
+    assert!(commands(swapped).is_empty());
+    assert!(inlines(&view(swapped)).iter().any(|i| matches!(&i.kind, InlineKind::Chip { kind: ChipKind::Macro, .. })));
+}
+
+/// What a paragraph of `text` reads as, the text active characters stand for included.
+fn read(text: &str) -> String {
+    let mut out = String::new();
+    for i in inlines(&view(text)) {
+        match &i.kind {
+            InlineKind::Text { text, .. } => out.push_str(text),
+            InlineKind::Command { text: inner, kind: CommandKind::Active, .. } => {
+                inner.iter().for_each(|t| {
+                    if let InlineKind::Text { text, .. } = &t.kind {
+                        out.push_str(text)
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A character the document makes stand for a no-break space reads as one, however it is defined
+/// (#118); one standing for text reads as that text.
+#[test]
+fn active_characters_read_as_what_they_typeset() {
+    let body = "\\begin{document}\na∴b\n\\end{document}";
+    for preamble in [
+        "\\let∴~",
+        "\\let∴=~",
+        "\\newunicodechar{∴}{~}",
+        "\\DeclareUnicodeCharacter{2234}{~}",
+        "\\catcode`\\∴=\\active\n\\def∴{~}",
+        "{\\catcode`\\∴=\\active\\gdef∴{~}}",
+    ] {
+        let text = format!("\\documentclass{{article}}\n{preamble}\n{body}");
+        assert_eq!(read(&text), "a\u{a0}b", "{preamble}");
+        // It stands for its character's bytes.
+        let active = inlines(&view(&text)).into_iter().find(|i| matches!(i.kind, InlineKind::Command { kind: CommandKind::Active, .. })).cloned();
+        assert!(active.is_some_and(|i| text[i.range] == *"∴"), "{preamble}");
+    }
+    assert_eq!(read("\\newunicodechar{→}{-}\n\\begin{document}\na→b\n\\end{document}"), "a-b");
+    // Without a definition, or with one the view cannot show, the character is itself.
+    assert_eq!(read("\\begin{document}\na∴b\n\\end{document}"), "a∴b");
+    assert_eq!(read("\\newunicodechar{→}{\\ensuremath{\\rightarrow}}\n\\begin{document}\na→b\n\\end{document}"), "a→b");
+    // The main file's definitions hold in a file it includes.
+    let main = "\\documentclass{article}\\let∴~\\begin{document}\\input{part}\\end{document}";
+    let declared = std::sync::Arc::new(texcraft_latex::view::Declared::of(main));
+    let part = "Before a∴b.";
+    let blocks = texcraft_latex::view::within(declared, || view(part));
+    assert!(
+        texcraft_latex::view::inlines_of(blocks.first().unwrap_or(&Block { kind: BlockKind::Source, range: 0..0 }))
+            .iter()
+            .any(|i| matches!(i.kind, InlineKind::Command { kind: CommandKind::Active, .. }))
+    );
 }

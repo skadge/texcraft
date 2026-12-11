@@ -3,7 +3,9 @@
 //!
 //! What the view cannot show faithfully stays as its source ([`BlockKind::Source`],
 //! [`InlineKind::Source`]): nothing is hidden except comments and the commands whose whole effect
-//! is shown another way (a style, a heading level, a list marker).
+//! is shown another way (a style, a heading level, a list marker). A command it does not know
+//! ([`InlineKind::Command`]) also carries the text of its arguments, which the formatted view shows
+//! in its place when the user hides such commands (#117).
 
 use std::cell::RefCell;
 use std::ops::Range;
@@ -73,6 +75,32 @@ pub enum InlineKind {
     },
     /// Shown as the source of its range, in the code font.
     Source,
+    /// A command and its arguments (#117), with `text`, what it typesets that the view can show:
+    /// the text of its brace arguments, its name, options and other arguments left out.
+    ///
+    /// A command the view does not know ([`CommandKind::Unknown`]) is shown as its source, as
+    /// [`InlineKind::Source`], unless the formatted view hides such commands; then it is shown as
+    /// its `text`, which is empty for a command known to take no text (`\fontspec{…}`,
+    /// `\setlength{…}{…}`): it disappears. A call of a command the document defines with a
+    /// simple body ([`CommandKind::Defined`], [`Macro::template`]) is always shown as its `text`,
+    /// as its definition sets it: what the definition adds is text standing for no source.
+    Command {
+        name: String,
+        text: Vec<Inline>,
+        kind: CommandKind,
+    },
+}
+
+/// What an [`InlineKind::Command`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CommandKind {
+    /// A command the view does not know: shown as its source unless the view hides commands.
+    Unknown,
+    /// A call of a command the document defines, shown through its definition.
+    Defined,
+    /// A character the document makes stand for a text of its own (#118, [`active_chars`]): its
+    /// `text` is that text, standing for the character.
+    Active,
 }
 
 /// Where a note goes on the page.
@@ -529,12 +557,14 @@ pub struct Declared {
     pub theorems: Vec<TheoremKind>,
     pub macros: Vec<Macro>,
     pub names: Names,
+    /// Its active characters and what they typeset ([`active_chars`]).
+    pub active: Vec<(char, String)>,
 }
 
 impl Declared {
     /// What the main file `main` declares.
     pub fn of(main: &str) -> Self {
-        Declared { theorems: theorems(main), macros: macros(main), names: crate::names::names(main) }
+        Declared { theorems: theorems(main), macros: macros(main), names: crate::names::names(main), active: active_chars(main) }
     }
 }
 
@@ -570,6 +600,130 @@ pub(crate) fn known_macros(text: &str) -> Vec<Macro> {
         out.extend(d.macros.iter().filter(|m| !out.iter().any(|o| o.name == m.name)).cloned().collect::<Vec<_>>());
     }
     out
+}
+
+/// The active characters known in `text`: its own, then those declared around it ([`within`]).
+fn known_active(text: &str) -> Vec<(char, String)> {
+    let mut out = active_chars(text);
+    if let Some(d) = around() {
+        out.extend(d.active.iter().filter(|(c, _)| !out.iter().any(|(o, _)| o == c)).cloned().collect::<Vec<_>>());
+    }
+    out
+}
+
+/// The characters `text` makes stand for text (#118), with that text: `\newunicodechar{∴}{~}`,
+/// `\DeclareUnicodeCharacter{2234}{~}`, and, for a character made active (`\catcode`), `\def∴{~}`
+/// and `\let∴~` (at the top level, in the document's body and in groups). Only definitions that
+/// typeset text the view can show count: text, `~` (a no-break space), the control symbols and
+/// the fixed texts it shows; not math, not a definition with arguments, not one that typesets
+/// nothing. A later definition of a character replaces an earlier one.
+pub fn active_chars(text: &str) -> Vec<(char, String)> {
+    fn scan(text: &str, nodes: &[Node], out: &mut Vec<(char, String)>) {
+        for (i, n) in nodes.iter().enumerate() {
+            match &n.kind {
+                Kind::Group { body, .. } => scan(text, body, out),
+                Kind::Environment { name, body, .. } if name == "document" => scan(text, body, out),
+                Kind::Command { name, args, .. } if args.is_empty() => {
+                    if let Some((c, shown)) = definition(text, nodes, i, name) {
+                        out.retain(|(o, _)| *o != c);
+                        out.push((c, shown));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    scan(text, &tree::parse(text), &mut out);
+    out
+}
+
+/// The body of the closed group `n`, if it is one.
+fn group_body(n: Option<&Node>) -> Option<&[Node]> {
+    match n {
+        Some(Node { kind: Kind::Group { body, closed: true }, .. }) => Some(body.as_slice()),
+        _ => None,
+    }
+}
+
+/// The character the command `name` at `nodes[i]` defines ([`active_chars`]), and what it typesets.
+fn definition(text: &str, nodes: &[Node], i: usize, name: &str) -> Option<(char, String)> {
+    let src = |n: &Node| text.get(n.range.clone()).unwrap_or_default();
+    match name {
+        "newunicodechar" => {
+            let c = single(group_body(nodes.get(i + 1))?.iter().map(src).collect::<String>().trim())?;
+            Some((c, typed(text, group_body(nodes.get(i + 2))?)?))
+        }
+        "DeclareUnicodeCharacter" => {
+            let code = group_body(nodes.get(i + 1))?.iter().map(src).collect::<String>();
+            let c = char::from_u32(u32::from_str_radix(code.trim(), 16).ok()?)?;
+            Some((c, typed(text, group_body(nodes.get(i + 2))?)?))
+        }
+        "def" | "gdef" | "let" | "global" => {
+            let (name, at) = match (name, &nodes.get(i + 1)?.kind) {
+                ("global", Kind::Command { name, args, .. }) if args.is_empty() && matches!(name.as_str(), "def" | "let") => (name.as_str(), i + 2),
+                ("global", _) => return None,
+                _ => (name, i + 1),
+            };
+            let written = nodes.get(at).filter(|n| n.kind == Kind::Text).map(src)?;
+            let mut chars = written.chars();
+            let c = chars.next().filter(|c| !c.is_ascii_alphanumeric() && !c.is_whitespace())?;
+            let rest = chars.as_str();
+            if name == "let" {
+                // `\let∴~`, `\let∴=~`, `\let∴\nobreakspace`.
+                if !rest.trim().trim_start_matches('=').trim().is_empty() {
+                    return None;
+                }
+                let next = nodes.get(at + 1)?;
+                let shown = match &next.kind {
+                    Kind::Special if src(next) == "~" => "\u{a0}".to_owned(),
+                    Kind::Command { name, args, .. } if args.is_empty() => typed_command(name)?,
+                    _ => return None,
+                };
+                return (!shown.is_empty()).then_some((c, shown));
+            }
+            // `\def∴{~}`, with no parameters.
+            if !rest.is_empty() {
+                return None;
+            }
+            Some((c, typed(text, group_body(nodes.get(at + 1))?)?))
+        }
+        _ => None,
+    }
+}
+
+/// What a definition's body typesets as text, when it is only text the view shows; `None` for
+/// anything else, or for nothing.
+fn typed(text: &str, body: &[Node]) -> Option<String> {
+    fn walk(text: &str, nodes: &[Node], out: &mut String) -> Option<()> {
+        for n in nodes {
+            let src = text.get(n.range.clone())?;
+            match &n.kind {
+                Kind::Text => out.push_str(&typography(src)),
+                Kind::Special if src == "~" => out.push('\u{a0}'),
+                Kind::ControlSymbol => out.push_str(control_symbol(src)?),
+                Kind::Command { name, args, .. } if args.is_empty() => out.push_str(&typed_command(name)?),
+                Kind::Group { body, closed: true } => walk(text, body, out)?,
+                Kind::Comment => {}
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+    let mut out = String::new();
+    walk(text, body, &mut out)?;
+    (!out.is_empty()).then_some(out)
+}
+
+/// The text a command of no arguments typesets in a definition's body ([`typed`]).
+fn typed_command(name: &str) -> Option<String> {
+    Some(match name {
+        "nobreakspace" => "\u{a0}".to_owned(),
+        "space" => " ".to_owned(),
+        "thinspace" => "\u{2009}".to_owned(),
+        "relax" => String::new(),
+        _ => logo(name)?.to_owned(),
+    })
 }
 
 /// The names `text` prints: its own when it is a main file (it has `\documentclass`), else those
@@ -706,6 +860,8 @@ struct View<'a> {
     macros: Vec<Macro>,
     /// What it prints (a letter's "encl:"), worked out when a letter needs it.
     names: std::cell::OnceCell<Names>,
+    /// The characters that stand for a text of their own ([`active_chars`]).
+    active: Vec<(char, String)>,
 }
 
 /// The last required argument.
@@ -824,7 +980,10 @@ pub fn inlines_of(b: &Block) -> Vec<&Inline> {
     fn add<'i>(inlines: &'i [Inline], out: &mut Vec<&'i Inline>) {
         for i in inlines {
             out.push(i);
-            if let InlineKind::Note { body: inner, .. } | InlineKind::Link { text: inner, .. } = &i.kind {
+            if let InlineKind::Note { body: inner, .. }
+            | InlineKind::Link { text: inner, .. }
+            | InlineKind::Command { text: inner, kind: CommandKind::Defined | CommandKind::Active, .. } = &i.kind
+            {
                 add(inner, out);
             }
         }
@@ -918,6 +1077,8 @@ pub(crate) fn declared(name: &str, s: Style) -> Option<Style> {
         "upshape" => Style { italic: false, ..s },
         "mdseries" => Style { bold: false, ..s },
         "normalfont" => Style::default(),
+        // microtype's letter spacing: the text is the same.
+        "lsstyle" => s,
         "tiny" => Style { size: -4, ..s },
         "scriptsize" => Style { size: -3, ..s },
         "footnotesize" => Style { size: -2, ..s },
@@ -1216,7 +1377,8 @@ impl<'a> View<'a> {
             }
         }
         let macros = known_macros(text).into_iter().filter(Macro::shown).collect();
-        View { text, titles, senders, letters, theorems, shows_title, macros, names: std::cell::OnceCell::new() }
+        let active = known_active(text);
+        View { text, titles, senders, letters, theorems, shows_title, macros, names: std::cell::OnceCell::new(), active }
     }
 
     /// The argument of the last `\address` or `\signature` (`which`) set before `before`.
@@ -1697,7 +1859,7 @@ impl<'a> View<'a> {
             return self.accent(nodes, i, (letter, range.start + len), *style, out);
         }
         match &n.kind {
-            Kind::Text => out.push(text_inline(&typography(self.src(&range)), *style, range)),
+            Kind::Text => self.text_run(range, *style, out),
             Kind::ParBreak => out.push(Inline { kind: InlineKind::LineBreak, range }),
             Kind::Comment => {
                 // The comment takes its line end, and TeX skips the spaces that start the next line.
@@ -1741,6 +1903,27 @@ impl<'a> View<'a> {
             Kind::Special | Kind::Environment { .. } | Kind::Verbatim { .. } | Kind::Error => out.push(source),
         }
         i + 1
+    }
+
+    /// A run of text: as it reads, each active character it holds ([`active_chars`]) as what it
+    /// typesets, a [`CommandKind::Active`] of its own.
+    fn text_run(&self, range: Range<usize>, style: Style, out: &mut Vec<Inline>) {
+        let src = self.src(&range);
+        let mut from = range.start;
+        for (at, c) in src.char_indices() {
+            let Some((_, shown)) = self.active.iter().find(|(a, _)| *a == c) else { continue };
+            let at = range.start + at;
+            if from < at {
+                out.push(text_inline(&typography(self.src(&(from..at))), style, from..at));
+            }
+            let end = at + c.len_utf8();
+            let text = vec![text_inline(shown, style, at..end)];
+            out.push(Inline { kind: InlineKind::Command { name: c.to_string(), text, kind: CommandKind::Active }, range: at..end });
+            from = end;
+        }
+        if from < range.end || from == range.start {
+            out.push(text_inline(&typography(self.src(&(from..range.end))), style, from..range.end));
+        }
     }
 
     /// An accent command at `nodes[i]` shown as its letter, the source up to `end`: the nodes it
@@ -1864,6 +2047,9 @@ impl<'a> View<'a> {
         {
             return next;
         }
+        if let Some(next) = self.wrapper(nodes, i, name, *style, out) {
+            return next;
+        }
         let kind = match (name, required(args)) {
             // `\marginpar[left]{right}`: the text is the last required argument.
             (note, Some(arg)) if let Some(place) = NotePlace::of(note) => {
@@ -1886,7 +2072,7 @@ impl<'a> View<'a> {
             ("vspace" | "hspace" | "smallskip" | "medskip" | "bigskip" | "noindent" | "vfill" | "centering" | "raggedright" | "raggedleft", _) => {
                 return i + 1;
             }
-            _ => return self.unknown(nodes, i, out),
+            _ => return self.unknown(nodes, i, *style, out),
         };
         out.push(Inline { kind, range });
         i + 1
@@ -1897,6 +2083,17 @@ impl<'a> View<'a> {
     /// call is not whole or gives an argument that is not text.
     fn macro_call(&self, nodes: &[Node], i: usize, m: &Macro, style: Style, out: &mut Vec<Inline>) -> Option<usize> {
         let call = macro_call(self.text, nodes, i, m)?;
+        if let Some(template) = &m.template
+            && let Some(text) = self.through(template, &call, style)
+        {
+            let start = nodes.get(i).map_or(call.name.start, |n| n.range.start);
+            let end = call.args.iter().map(|a| a.range.end).max().unwrap_or(call.name.end);
+            out.push(Inline { kind: InlineKind::Command { name: m.name.clone(), text, kind: CommandKind::Defined }, range: start..end });
+            if let Some(rest) = &call.rest {
+                out.push(text_inline(&typography(self.src(rest)), style, rest.clone()));
+            }
+            return Some(call.next);
+        }
         let mut shown =
             vec![Inline { kind: InlineKind::Chip { kind: ChipKind::Macro, command: m.name.clone(), key: String::new() }, range: call.name.clone() }];
         for (k, a) in call.args.iter().enumerate() {
@@ -1925,21 +2122,162 @@ impl<'a> View<'a> {
         Some(call.next)
     }
 
-    /// A command the view does not know, shown as its source with the groups right after it (its
-    /// arguments, as far as the view can tell).
-    fn unknown(&self, nodes: &[Node], i: usize, out: &mut Vec<Inline>) -> usize {
+    /// The text of a call of a macro through its definition's `template`: what the definition
+    /// adds (spaces, words, punctuation) as text standing for no source, each argument's text
+    /// as its own in the style the definition sets it. `None` when the call leaves out an
+    /// argument the template uses.
+    fn through(&self, template: &[TemplatePart], call: &Call<'_>, style: Style) -> Option<Vec<Inline>> {
+        let mut shown = Vec::new();
+        // What the definition adds stands where the source before it ends.
+        let mut at = call.name.start;
+        for part in template {
+            match part {
+                TemplatePart::Text(s, st) => push_text(&mut shown, s, merge_style(style, *st), at..at),
+                TemplatePart::Arg(k, st) => {
+                    let a = call.args.iter().find(|a| a.index == *k)?;
+                    let inner = merge_style(style, *st);
+                    let one = match a.body {
+                        Some(body) => self.inlines(body, inner),
+                        None => vec![text_inline(typography(self.src(&a.inner)).trim(), inner, a.inner.clone())],
+                    };
+                    for i in one {
+                        match i.kind {
+                            InlineKind::Text { text, style } => push_text(&mut shown, &text, style, i.range),
+                            _ => shown.push(i),
+                        }
+                    }
+                    at = a.range.end;
+                }
+            }
+        }
+        Some(shown)
+    }
+
+    /// A command of a package that typesets the text of its arguments as it is, or in a style the
+    /// view shows (`\bname{…}`, `\textls[…]{…}`, `\foreignlanguage{…}{…}`, `\uline{…}`): the text,
+    /// whatever the view's settings, its options and other arguments left out. Returns the next
+    /// index; `None` when it is not one, or its call is not whole.
+    fn wrapper(&self, nodes: &[Node], i: usize, name: &str, style: Style, out: &mut Vec<Inline>) -> Option<usize> {
+        let (shape, inner) = wrapper(name, style)?;
+        let args =
+            shape.iter().map(|w| MacroArg { optional: *w == Wrapped::Option, text: (*w == Wrapped::Text).then_some(Style::default()) }).collect();
+        let m = Macro { name: name.to_owned(), args, breaks: false, template: None };
+        let call = macro_call(self.text, nodes, i, &m)?;
+        // `\enquote` puts quotation marks around its text.
+        let quoted = name == "enquote";
+        for a in &call.args {
+            if m.args.get(a.index).and_then(|d| d.text).is_none() {
+                continue;
+            }
+            let Some(body) = a.body else { continue };
+            if quoted {
+                out.push(text_inline("\u{201c}", inner, a.range.start..a.range.start));
+            }
+            out.extend(self.inlines_keep_space(body, inner));
+            if quoted {
+                out.push(text_inline("\u{201d}", inner, a.range.end..a.range.end));
+            }
+        }
+        if let Some(rest) = &call.rest {
+            out.push(text_inline(&typography(self.src(rest)), style, rest.clone()));
+        }
+        Some(call.next)
+    }
+
+    /// A command the view does not know, with what comes right after it that may be its
+    /// arguments: options in brackets in the text that touches it, and groups. Shown as its source
+    /// by default ([`InlineKind::Command`]); its text is that of its groups but those known to be
+    /// names, keys or lengths ([`crate::prose::key_groups`]), a space between two.
+    fn unknown(&self, nodes: &[Node], i: usize, style: Style, out: &mut Vec<Inline>) -> usize {
         let Some(n) = nodes.get(i) else { return i + 1 };
+        let Kind::Command { name, args, .. } = &n.kind else {
+            out.push(Inline { kind: InlineKind::Source, range: n.range.clone() });
+            return i + 1;
+        };
+        // Its brace arguments: those the parser took, then the groups after it.
+        let mut groups: Vec<&[Node]> = args.iter().filter(|a| !a.optional).map(|a| a.body.as_slice()).collect();
         let mut end = n.range.end;
         let mut next = i + 1;
-        while let Some(Node { kind: Kind::Group { .. }, range }) = nodes.get(next)
-            && range.start == end
-        {
-            end = range.end;
+        let mut rest = None;
+        loop {
+            match nodes.get(next) {
+                Some(Node { kind: Kind::Group { body, .. }, range }) if range.start == end => {
+                    groups.push(body);
+                    end = range.end;
+                }
+                Some(Node { kind: Kind::Text, range }) if range.start == end => {
+                    let Some(close) = options_end(self.src(range)) else { break };
+                    end = range.start + close;
+                    if end < range.end {
+                        rest = Some(end..range.end);
+                        next += 1;
+                        break;
+                    }
+                }
+                _ => break,
+            }
             next += 1;
         }
-        out.push(Inline { kind: InlineKind::Source, range: n.range.start..end });
+        let mut text: Vec<Inline> = Vec::new();
+        for body in groups.into_iter().skip(crate::prose::key_groups(name)) {
+            let one = self.inlines(body, style);
+            if one.is_empty() {
+                continue;
+            }
+            if let Some(last) = text.last() {
+                let at = last.range.end;
+                text.push(text_inline(" ", style, at..at));
+            }
+            text.extend(one);
+        }
+        out.push(Inline { kind: InlineKind::Command { name: name.clone(), text, kind: CommandKind::Unknown }, range: n.range.start..end });
+        if let Some(rest) = rest {
+            out.push(text_inline(&typography(self.src(&rest)), style, rest));
+        }
         next
     }
+}
+
+/// Where options in brackets that `s` starts with end (after their `]`): on one line, with no
+/// bracket or brace inside.
+fn options_end(s: &str) -> Option<usize> {
+    let inner = s.strip_prefix('[')?;
+    let close = inner.find([']', '[', '\n', '{', '}'])?;
+    (inner.as_bytes().get(close) == Some(&b']')).then_some(close + 2)
+}
+
+/// What an argument of a package's text command ([`wrapper`]) is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wrapped {
+    /// Options in brackets.
+    Option,
+    /// A name or a setting in braces (a language, a colour).
+    Key,
+    /// The text.
+    Text,
+}
+
+/// The arguments of the commands of packages that typeset their text as it is, or in a style the
+/// view shows, and that style from the style around them.
+fn wrapper(name: &str, s: Style) -> Option<(&'static [Wrapped], Style)> {
+    use Wrapped::{Key as K, Option as O, Text as T};
+    Some(match name {
+        // babel-french's names, `\hbox`, amsmath's `\text`, a box's text.
+        "bname" | "hbox" | "text" | "fbox" => (&[T], s),
+        // microtype's letter spacing.
+        "textls" => (&[O, T], s),
+        "foreignlanguage" | "textlang" => (&[O, K, T], s),
+        // ulem's and soul's underlines; their strike-outs and highlights read as the text.
+        "uline" | "uuline" | "uwave" | "ul" => (&[T], Style { underline: true, ..s }),
+        "sout" | "xout" | "st" | "hl" | "so" => (&[T], s),
+        "caps" => (&[T], Style { small_caps: true, ..s }),
+        "enquote" => (&[T], s),
+        "nolinkurl" => (&[T], Style { mono: true, sans: false, ..s }),
+        "textcolor" | "colorbox" => (&[O, K, T], s),
+        "fcolorbox" => (&[O, K, K, T], s),
+        "makebox" | "framebox" => (&[O, O, T], s),
+        _ => return None,
+    })
 }
 
 /// A command the document defines (`\newcommand`, `\NewDocumentCommand`) whose calls the view
@@ -1950,6 +2288,94 @@ pub struct Macro {
     pub args: Vec<MacroArg>,
     /// Its body ends a paragraph (`\par`): a call is a paragraph of its own.
     pub breaks: bool,
+    /// Its body as the view shows a call (#117), when it is simple: text, spaces, `~`, its
+    /// required arguments each used once and in order, groups, and the styles the view shows
+    /// (`#1 \textsc{#2}`). A call is then shown as the definition sets it, not as its name's chip
+    /// and its arguments.
+    pub template: Option<Vec<TemplatePart>>,
+}
+
+/// A part of a [`Macro::template`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TemplatePart {
+    /// Text the definition adds, and its style.
+    Text(String, Style),
+    /// An argument (from 0), and the style it is set in.
+    Arg(usize, Style),
+}
+
+/// The template of a definition's `body` ([`Macro::template`]) for arguments `args`.
+fn template(text: &str, body: &[Node], args: &[MacroArg]) -> Option<Vec<TemplatePart>> {
+    fn walk(text: &str, nodes: &[Node], style: Style, out: &mut Vec<TemplatePart>) -> Option<()> {
+        let mut style = style;
+        // TeX skips the spaces after a control word and at the start of a line after a comment.
+        let mut skip_space = false;
+        let mut i = 0;
+        while let Some(n) = nodes.get(i) {
+            i += 1;
+            let src = text.get(n.range.clone())?;
+            let skip = std::mem::take(&mut skip_space);
+            match &n.kind {
+                Kind::Text => {
+                    let s = if skip { src.trim_start() } else { src };
+                    literal(out, &typography(s), style);
+                }
+                Kind::Comment => skip_space = true,
+                Kind::Special if src == "~" => literal(out, "\u{a0}", style),
+                Kind::Special if src == "#" => {
+                    // `#1`: the digit starts the text after it.
+                    let digit = nodes.get(i).filter(|t| t.kind == Kind::Text && t.range.start == n.range.end)?;
+                    let after = text.get(digit.range.clone())?;
+                    let k = after.chars().next()?.to_digit(10)?.checked_sub(1)?;
+                    out.push(TemplatePart::Arg(k as usize, style));
+                    literal(out, &typography(after.get(1..)?), style);
+                    i += 1;
+                }
+                Kind::ControlSymbol => literal(out, control_symbol(src)?, style),
+                Kind::Group { body, closed: true } => walk(text, body, style, out)?,
+                Kind::Command { name, args, star: false } => {
+                    skip_space = args.is_empty();
+                    if let Some(inner) = styled(name, style) {
+                        let [arg] = args.as_slice() else { return None };
+                        if arg.optional || !arg.closed {
+                            return None;
+                        }
+                        walk(text, &arg.body, inner, out)?;
+                    } else if !args.is_empty() {
+                        return None;
+                    } else if let Some(s) = declared(name, style) {
+                        style = s;
+                    } else if let Some(shown) = logo(name) {
+                        literal(out, shown, style);
+                    } else if !matches!(name.as_str(), "xspace" | "relax" | "ignorespaces" | "unskip" | "nobreak") {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+        }
+        Some(())
+    }
+    fn literal(out: &mut Vec<TemplatePart>, s: &str, style: Style) {
+        if s.is_empty() {
+            return;
+        }
+        if let Some(TemplatePart::Text(last, st)) = out.last_mut()
+            && *st == style
+        {
+            last.push_str(s);
+            return;
+        }
+        out.push(TemplatePart::Text(s.to_owned(), style));
+    }
+    let mut out = Vec::new();
+    walk(text, body, Style::default(), &mut out)?;
+    let used: Vec<usize> = out.iter().filter_map(|p| if let TemplatePart::Arg(k, _) = p { Some(*k) } else { None }).collect();
+    let in_order = used.windows(2).all(|w| w.first() < w.last());
+    let required = used.iter().all(|k| args.get(*k).is_some_and(|a| !a.optional && a.text.is_some()));
+    // Every argument shows: one the body does not use would have no place to be edited.
+    let all = (0..args.len()).all(|k| used.contains(&k));
+    (in_order && required && all && !used.is_empty()).then_some(out)
 }
 
 /// An argument of a [`Macro`].
@@ -2121,7 +2547,8 @@ fn new_command(text: &str, nodes: &[Node], i: usize, args: &[Arg]) -> Option<Mac
         return None;
     }
     let kinds: Vec<bool> = (0..count).map(|k| k == 0 && default).collect();
-    Some(Macro { name, args: analysed(text, body, &kinds), breaks: breaks(text, body) })
+    let args = analysed(text, body, &kinds);
+    Some(Macro { name, template: template(text, body, &args), args, breaks: breaks(text, body) })
 }
 
 /// Whether a definition's body ends a paragraph: `\par` at its top level with only spacing after
@@ -2183,7 +2610,8 @@ fn document_command(text: &str, nodes: &[Node], i: usize) -> Option<Macro> {
     if kinds.len() > 9 {
         return None;
     }
-    Some(Macro { name, args: analysed(text, body, &kinds), breaks: breaks(text, body) })
+    let args = analysed(text, body, &kinds);
+    Some(Macro { name, template: template(text, body, &args), args, breaks: breaks(text, body) })
 }
 
 /// The arguments of a definition whose body is `body`, `optional[k]` for each.

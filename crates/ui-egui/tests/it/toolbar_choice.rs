@@ -15,7 +15,7 @@ const SOURCE: [&str; 12] =
     ["Heading", "Bold", "Italic", "Formula", "References", "Link", "Figure", "Table", "Bulleted List", "Numbered List", "Add Comment", "Symbols…"];
 
 /// The formatted view's, the paragraph style first.
-const FORMATTED: [&str; 17] = [
+const FORMATTED: [&str; 18] = [
     "Body Text, paragraph style",
     "Bold",
     "Italic",
@@ -33,6 +33,8 @@ const FORMATTED: [&str; 17] = [
     "Symbols…",
     "Table",
     "Figure",
+    // Hide Commands (#117).
+    "Hide Commands",
 ];
 
 fn harness_with(prefs: Prefs, width: f32) -> Harness<'static, App> {

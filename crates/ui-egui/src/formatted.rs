@@ -24,7 +24,8 @@ use texcraft_latex::edit::{self, Line, Part};
 use texcraft_latex::names::Names;
 use texcraft_latex::numbers::Number;
 use texcraft_latex::view::{
-    Block, BlockKind, ChipKind, Declared, Field, FrontMatter, Inline, InlineKind, Item, ListKind, NoteKind, NotePlace, Style, TheoremKind,
+    Block, BlockKind, ChipKind, CommandKind, Declared, Field, FrontMatter, Inline, InlineKind, Item, ListKind, NoteKind, NotePlace, Style,
+    TheoremKind,
 };
 use texcraft_preview::figure;
 
@@ -397,6 +398,8 @@ struct Cx<'a> {
     misspelled: &'a [Range<usize>],
     /// The passages review comments are on (#135): their bytes, in order, with their tint.
     comments: &'a [(Range<usize>, Color32)],
+    /// The commands the view does not know are shown as the text of their arguments (#117).
+    hide_commands: bool,
     /// The grammar problems' bytes, in order.
     grammar: &'a [Range<usize>],
     /// The last build's numbers and the bibliography.
@@ -622,6 +625,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         figure_label: None,
         misspelled: &misspelled,
         comments: &comments,
+        hide_commands: app.prefs.hide_commands,
         grammar: &grammar,
         refs: &refs,
         includes: &includes,
@@ -1349,6 +1353,23 @@ struct Builder<'a> {
     /// The reading face's no-break space at this size: its advance, and how far the baseline is
     /// below the middle of its line.
     probe: (f32, f32),
+    /// Commands the view does not know are shown as their text (#117).
+    hide_commands: bool,
+    /// Out: the commands shown as their text.
+    commands: Vec<ShownCommand>,
+}
+
+/// A command shown as its text (#117): a call shown through its definition, or one the view does
+/// not know while the view hides commands.
+struct ShownCommand {
+    /// The characters its text takes in the galley.
+    chars: Range<usize>,
+    /// Its source.
+    range: Range<usize>,
+    /// What it is: a command the view does not know, hidden, has its text marked.
+    kind: CommandKind,
+    /// Its text is white space (an active character typesetting a no-break space).
+    space: bool,
 }
 
 /// White space as single spaces.
@@ -1545,7 +1566,25 @@ impl Builder<'_> {
                 self.pieces.retain(|p| p.chars.start < start);
                 self.pieces.push(Piece { chars: start..self.chars, range, kind: PieceKind::Link(url.clone()), offsets: None, math: None });
             }
-            InlineKind::Source => {
+            InlineKind::Command { text, kind, .. } if *kind != CommandKind::Unknown || self.hide_commands => {
+                let start = self.chars;
+                for i in text {
+                    self.inline(i, outer);
+                }
+                // An active character shown as one character is edited as one: the caret goes
+                // before or after it, Backspace takes it away.
+                if *kind == CommandKind::Active
+                    && self.chars == start + 1
+                    && let Some(p) = self.pieces.last_mut()
+                {
+                    p.offsets = Some(vec![range.start, range.end]);
+                }
+                if self.chars > start {
+                    let space = text.iter().all(|i| matches!(&i.kind, InlineKind::Text { text, .. } if text.chars().all(char::is_whitespace)));
+                    self.commands.push(ShownCommand { chars: start..self.chars, range, kind: *kind, space });
+                }
+            }
+            InlineKind::Source | InlineKind::Command { .. } => {
                 let src = collapse(self.text.get(range.clone()).unwrap_or_default());
                 self.plain.push_str(&src);
                 let font = FontId::new(self.t.code_size * self.size / self.t.reading_size * 0.95, FontFamily::Monospace);
@@ -1585,8 +1624,10 @@ fn plain(text: &str, inlines: &[Inline]) -> String {
             }
             InlineKind::Chip { key, .. } => out.push_str(key),
             InlineKind::Note { .. } => {}
-            InlineKind::Link { text: inner, .. } => out.push_str(&plain(text, inner)),
-            InlineKind::Source => out.push_str(&collapse(text.get(i.range.clone()).unwrap_or_default())),
+            InlineKind::Link { text: inner, .. } | InlineKind::Command { text: inner, kind: CommandKind::Defined | CommandKind::Active, .. } => {
+                out.push_str(&plain(text, inner))
+            }
+            InlineKind::Source | InlineKind::Command { .. } => out.push_str(&collapse(text.get(i.range.clone()).unwrap_or_default())),
         }
     }
     out
@@ -1717,6 +1758,50 @@ fn overlay_words(spec: &str) -> String {
     words.join(" · ")
 }
 
+/// Under the text of the commands the view does not know shown as their text (#117), a dotted
+/// line: what is there is not all the source says.
+fn paint_hidden(ui: &egui::Ui, t: &Tokens, galley: &Galley, commands: &[ShownCommand], origin: Pos2) {
+    for c in commands.iter().filter(|c| c.kind == CommandKind::Unknown) {
+        for r in span_rects(galley, (c.chars.start, c.chars.end)) {
+            let r = r.translate(origin.to_vec2());
+            let y = r.bottom() - 1.5;
+            let dots = egui::Shape::dotted_line(&[pos2(r.left(), y), pos2(r.right(), y)], t.accent, 3.0, 0.75);
+            ui.painter().extend(dots);
+        }
+    }
+}
+
+/// Under the characters the document makes stand for a text of their own (#118), a soft tint, and
+/// in one that typesets a space a small ring: it is not an ordinary space.
+fn paint_active(ui: &egui::Ui, t: &Tokens, galley: &Galley, commands: &[ShownCommand], origin: Pos2) {
+    for c in commands.iter().filter(|c| c.kind == CommandKind::Active) {
+        for r in span_rects(galley, (c.chars.start, c.chars.end)) {
+            let r = r.translate(origin.to_vec2());
+            let glyph = Rect::from_center_size(r.center(), vec2(r.width(), r.height() * 0.6));
+            ui.painter().rect_filled(glyph, 2.0, t.accent_soft);
+            if c.space {
+                ui.painter().circle_stroke(glyph.center(), (r.width() * 0.18).clamp(1.0, 2.5), Stroke::new(1.0, t.accent));
+            }
+        }
+    }
+}
+
+/// What hovering a command shown as its text explains: its source.
+fn command_tip(text: &str, c: &ShownCommand) -> String {
+    const MOST: usize = 240;
+    let mut source = collapse(text.get(c.range.clone()).unwrap_or_default());
+    if let Some((cut, _)) = source.char_indices().nth(MOST) {
+        source.truncate(cut);
+        source.push('…');
+    }
+    match c.kind {
+        CommandKind::Unknown => tl!("Shown as its text: {source}. View › Hide Commands shows the command again.").replace("{source}", &source),
+        CommandKind::Defined => tl!("Shown as its definition sets it: {source}").replace("{source}", &source),
+        CommandKind::Active if c.space => tl!("The character {source}, which this document makes a no-break space.").replace("{source}", &source),
+        CommandKind::Active => tl!("The character {source}, which this document defines: shown as what it typesets.").replace("{source}", &source),
+    }
+}
+
 /// What hovering a piece explains.
 fn piece_tip(kind: &PieceKind, text: &str, range: &Range<usize>, cited: &HashMap<String, String>) -> Option<String> {
     let why = match kind {
@@ -1810,6 +1895,8 @@ fn widths(ui: &egui::Ui, cx: &Cx<'_>, inlines: &[Inline], size: f32) -> (f32, f3
         refs: cx.refs,
         scale: size / cx.body_pt,
         probe: probe(ui, &t, size),
+        hide_commands: cx.hide_commands,
+        commands: Vec::new(),
     };
     for i in inlines {
         b.inline(i, Style::default());
@@ -1843,6 +1930,8 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         refs: cx.refs,
         scale,
         probe: probe(ui, &t, para.size),
+        hide_commands: cx.hide_commands,
+        commands: Vec::new(),
     };
     for i in inlines {
         b.inline(i, Style::default());
@@ -1853,7 +1942,7 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         let format = b.format(Style::default(), para.color);
         b.job.append("", 0.0, format);
     }
-    let (mut job, pieces, plain_text) = (b.job, b.pieces, b.plain);
+    let (mut job, pieces, plain_text, commands) = (b.job, b.pieces, b.plain, b.commands);
     job.wrap.max_width = width;
     job.halign = cx.align;
     let galley = ui.painter().layout_job(job);
@@ -1869,7 +1958,9 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     if ui.is_rect_visible(rect) {
         paint_pieces(ui, &t, &galley, &pieces, origin, para.size);
         paint_tints(ui, &galley, &pieces, origin, cx.comments);
+        paint_active(ui, &t, &galley, &commands, origin);
         ui.painter().galley(origin, Arc::clone(&galley), t.text);
+        paint_hidden(ui, &t, &galley, &commands, origin);
         paint_marks(ui, (t.spelling, false), &galley, &pieces, origin, (cx.text, cx.misspelled));
         paint_marks(ui, (t.grammar, true), &galley, &pieces, origin, (cx.text, cx.grammar));
         paint_chip_icons(ui, &t, &galley, &pieces, origin, para.size);
@@ -1885,7 +1976,12 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
         let src = cx.text.get(p.range.clone()).unwrap_or_default();
         cx.follow = src.split_once('{').map(|(_, k)| k.trim_end_matches('}').trim().to_owned());
     }
-    let r = match hovered.and_then(|p| piece_tip(&p.kind, cx.text, &p.range, &cx.refs.cited)) {
+    let on_command = || {
+        let at = galley.cursor_from_pos(r.hover_pos()? - origin).index.0;
+        let c = commands.iter().filter(|c| c.chars.start <= at && at < c.chars.end).min_by_key(|c| c.chars.len())?;
+        Some(command_tip(cx.text, c))
+    };
+    let r = match hovered.and_then(|p| piece_tip(&p.kind, cx.text, &p.range, &cx.refs.cited)).or_else(on_command) {
         Some(tip) => r.on_hover_text_at_pointer(tip),
         None => r,
     };
@@ -3098,6 +3194,7 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
                 figure_label: None,
                 misspelled: &[],
                 comments: &[],
+                hide_commands: cx.hide_commands,
                 grammar: &[],
                 refs: cx.refs,
                 includes: cx.includes,

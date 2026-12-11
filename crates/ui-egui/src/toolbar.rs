@@ -98,6 +98,8 @@ const FORMATTED: &[&str] = &[
     SEPARATOR,
     "edit.table",
     "edit.figure",
+    SEPARATOR,
+    "view.hide_commands",
 ];
 
 /// The toolbar `bar` shows by default.
@@ -180,6 +182,7 @@ pub(crate) fn icon(id: &str) -> Option<&'static str> {
         "edit.figure" => "image",
         "edit.table" => "table",
         "edit.find" | "edit.replace" => "search",
+        "view.hide_commands" => "eye-off",
         _ => return crate::top_bar::icon_for(id),
     })
 }
