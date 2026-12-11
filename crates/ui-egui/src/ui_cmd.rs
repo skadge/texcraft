@@ -211,6 +211,14 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
     ui("view.logs", "Build Log", "View", None),
+    // The editor toolbar's buttons (#128), an advanced tool: Customize Toolbar… opens their
+    // dialog; `view.toolbar.set {view: "source" | "formatted", items: [id, …]}` sets one toolbar's
+    // buttons in order (a command's id, `separator`, or a menu: `toolbar.heading`,
+    // `toolbar.paragraph_style`, `toolbar.formula`, `toolbar.references`), and reset puts back
+    // the default, of `{view}` or both.
+    ui("view.toolbar.customize", "Customize Toolbar…", "View", None),
+    ui("view.toolbar.set", "Set the Toolbar's Buttons", "View", None),
+    ui("view.toolbar.reset", "Reset the Toolbar", "View", None),
     // The build log's output files: `{"output": "pdf"}` (`build.outputs` lists them). Desktop only,
     // once the file is saved: the build keeps its files in memory.
     ui("view.show_output", "Show Build Output in Folder", "View", None),
@@ -547,6 +555,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.breadcrumbs"),
             C("view.formula_preview"),
             C("view.logs"),
+            C("view.toolbar.customize"),
             S,
             C("view.text_larger"),
             C("view.text_smaller"),
@@ -737,6 +746,8 @@ pub const ADVANCED_COMMANDS: &[&str] = &[
     "edit.subscript",
     "edit.indent_lines",
     "edit.unindent_lines",
+    "view.toolbar.customize",
+    "view.toolbar.reset",
 ];
 
 /// Insert › Environments (#127): an advanced submenu as a whole, though its List has the lists
@@ -898,6 +909,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs_changed = true;
         }
         "view.logs" => app.view.logs = !app.view.logs,
+        "view.toolbar.customize" => crate::toolbar_dialog::open(app, params),
+        "view.toolbar.set" => crate::toolbar::set(app, params),
+        "view.toolbar.reset" => crate::toolbar::reset(app, params),
         "view.checks" => crate::preflight::open(app),
         "view.word_count" => crate::word_count::open(app),
         "view.show_output" => show_output(app, params),

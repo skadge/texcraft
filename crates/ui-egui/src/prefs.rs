@@ -88,6 +88,9 @@ pub struct Prefs {
     /// so the menus stay those of an editor for everyone. Hidden tools keep their shortcuts and
     /// stay in All Commands.
     pub advanced: bool,
+    /// The editor toolbars' buttons the user chose (#128); a toolbar without a list shows its
+    /// default.
+    pub toolbar: Toolbars,
     /// The source shows the headings at the caret above the text (#142).
     pub breadcrumbs: bool,
     /// One level of indentation in the source (#122): as the file indents, a tab, or spaces.
@@ -296,6 +299,7 @@ impl Default for Prefs {
             snippets: None,
             vim: false,
             advanced: false,
+            toolbar: Toolbars::default(),
             breadcrumbs: true,
             indent: Indent::Detect,
             indent_width: 4,
@@ -372,6 +376,34 @@ impl Prefs {
             None => "",
         }
         .to_owned();
+    }
+}
+
+/// The buttons of the editor's toolbars, by command id or toolbar item (`separator`,
+/// `toolbar.formula`), in order (#128): the source's and the formatted view's. `None`: the
+/// toolbar's default ([`crate::toolbar::defaults`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Toolbars {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formatted: Option<Vec<String>>,
+}
+
+impl Toolbars {
+    pub(crate) fn get(&self, bar: crate::toolbar::Bar) -> Option<&Vec<String>> {
+        match bar {
+            crate::toolbar::Bar::Source => self.source.as_ref(),
+            crate::toolbar::Bar::Formatted => self.formatted.as_ref(),
+        }
+    }
+
+    pub(crate) fn set(&mut self, bar: crate::toolbar::Bar, items: Option<Vec<String>>) {
+        match bar {
+            crate::toolbar::Bar::Source => self.source = items,
+            crate::toolbar::Bar::Formatted => self.formatted = items,
+        }
     }
 }
 

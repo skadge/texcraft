@@ -101,6 +101,7 @@ mod system_menu;
 mod tables;
 mod tabs;
 mod text_size;
+mod toolbar_choice;
 mod touch;
 mod unsaved;
 mod updates;
