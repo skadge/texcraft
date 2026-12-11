@@ -54,7 +54,7 @@ impl App {
                     }
                     children.push(item.into());
                 }
-                Entry::Submenu(title, inner) if ui_cmd::submenu_shown(self, title, inner) => {
+                Entry::Submenu(title, inner) if ui_cmd::any_shown(self, inner) => {
                     children.push(Node::submenu(t(title), craft_menu::tidy(self.nodes(inner))));
                 }
                 Entry::Separator => children.push(Node::Separator),

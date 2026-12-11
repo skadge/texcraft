@@ -440,7 +440,7 @@ fn entries(app: &mut App, ui: &mut egui::Ui, list: &[Entry], chosen: &mut Option
                 continue;
             }
             Entry::Command(id) => ui_cmd::in_menus(app, id),
-            Entry::Submenu(title, inner) => ui_cmd::submenu_shown(app, title, inner),
+            Entry::Submenu(_, inner) => ui_cmd::any_shown(app, inner),
             Entry::Recent | Entry::Snippets => true,
             Entry::Rewrite => crate::ai::offered(app),
         };

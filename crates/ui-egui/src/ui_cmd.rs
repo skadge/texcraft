@@ -463,12 +463,13 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("edit.table"),
             Sub(tn!("Formula"), &[C("edit.math_inline"), C("edit.math_display"), C("edit.equation")]),
             Sub(
-                ENVIRONMENTS,
+                tn!("Environments"),
                 &[
                     Sub(tn!("Alignment"), &[C("edit.env.flushleft"), C("edit.env.flushright"), C("edit.env.center")]),
                     Sub(tn!("Quotation"), &[C("edit.env.quote"), C("edit.env.quotation")]),
                     Sub(tn!("Floats"), &[C("edit.env.figure"), C("edit.env.table")]),
-                    Sub(tn!("List"), &[C("edit.itemize"), C("edit.enumerate"), C("edit.env.description")]),
+                    // Bulleted and Numbered List are in Format: a menu holds each command once.
+                    C("edit.env.description"),
                     C("edit.env.verse"),
                     C("edit.env.tabular"),
                     C("edit.env.verbatim"),
@@ -628,7 +629,7 @@ pub(crate) fn menu_entry(app: &App, id: &'static str) -> (&'static str, Result<(
 pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
-        Entry::Submenu(title, inner) => submenu_shown(app, title, inner),
+        Entry::Submenu(_, inner) => any_shown(app, inner),
         Entry::Recent | Entry::Snippets => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
@@ -746,19 +747,21 @@ pub const ADVANCED_COMMANDS: &[&str] = &[
     "edit.subscript",
     "edit.indent_lines",
     "edit.unindent_lines",
+    "edit.reflow",
+    "edit.env.flushleft",
+    "edit.env.flushright",
+    "edit.env.center",
+    "edit.env.quote",
+    "edit.env.quotation",
+    "edit.env.figure",
+    "edit.env.table",
+    "edit.env.description",
+    "edit.env.verse",
+    "edit.env.tabular",
+    "edit.env.verbatim",
     "view.toolbar.customize",
     "view.toolbar.reset",
 ];
-
-/// Insert › Environments (#127): an advanced submenu as a whole, though its List has the lists
-/// Format always offers.
-const ENVIRONMENTS: &str = tn!("Environments");
-
-/// Whether submenu `title` of `entries` is shown here: one with an entry to show, and, for
-/// [`ENVIRONMENTS`], with the advanced tools on.
-pub(crate) fn submenu_shown(app: &App, title: &str, entries: &[Entry]) -> bool {
-    (title != ENVIRONMENTS || app.prefs.advanced) && any_shown(app, entries)
-}
 
 /// Whether `id` is an advanced tool ([`ADVANCED_COMMANDS`]).
 pub fn is_advanced(id: &str) -> bool {
