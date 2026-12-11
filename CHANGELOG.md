@@ -5,6 +5,48 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.0 (2026-12-11)
+
+More of the document reads and edits as text in Formatted mode, tools for long-time LaTeX users behind Show advanced tools, facing pages in the PDF, and a new home: texcraft.online.
+
+### Formatted mode
+
+- **Footnotes, margin notes and endnotes are edited in place** (#119): a double-click on the marker, or Enter, opens the note under its paragraph as text, with its styles shown. Done or Escape goes back after the marker; Edit as LaTeX still opens its source.
+- **Hide Commands** (#117): the eye button at the end of the toolbar, or View › Hide Commands, shows commands the view does not know as the text of their arguments, their source in a tooltip, and hides those that typeset no text (`\setmainfont`, `\setlength`…). Package commands that typeset their text as it is (`\textcolor`, `\fbox`, `\enquote`, `\uline`, `\foreignlanguage`…) always show it, and a command the document defines simply (`\newcommand{\Author}[2]{#1 \textsc{#2}}`) reads as its definition sets it.
+- **Active characters** (#118): a character the document defines, with `\newunicodechar`, `\DeclareUnicodeCharacter` or an active `\def`, shows what it typesets, such as a no-break space.
+- **Commented passages are tinted** in their author's colour (#135), and the caret moving into one shows its comment, as in the source.
+- **Figures move by dragging** their card between blocks (#149), or with Move Figure Up and Down in the image's menu (Shift+F10). Escape cancels a drag; one undo puts a figure back.
+- **Insert a Figure shows thumbnails** of the project's images (#148), and **Add an Image from Your Computer…** copies one into the project and inserts it.
+
+### Tools for long-time LaTeX users
+
+Settings › Editor › Show advanced tools adds them to the menus; every one is also in All Commands.
+
+- **Reflow Paragraph** (Alt+Q) rewraps the caret's paragraph, or the selected lines, to Settings › Editor › Reflow width without changing the PDF (#123). In Vim mode, `gq` and `gw` with any motion, text object, count or Visual selection.
+- **Indentation follows the file** (#122): its tabs, or the number of spaces it indents by; Settings › Editor › Indentation can set a tab or a number of spaces instead. Tab, Shift+Tab, Vim's `>` and `<`, and the new Indent Lines and Unindent Lines use it.
+- **Insert › Environments** wraps the selection in, or inserts, an alignment, a quotation, a figure or table environment, verse, tabular or verbatim (#127). Format › Description List sits after Bulleted and Numbered List.
+- **Customize Toolbar…** (a right click on the toolbar, or View) chooses the source's and Formatted mode's toolbar buttons from every command (#128).
+- **Search › Only Open Files** searches and replaces in the files open in tabs (#125).
+
+### The PDF
+
+- **Facing pages** (#131): Page Layout offers Single Page, Facing Pages as in a printed book (the first page alone on the right), Facing Pages with even pages on the right, and Page Overview, the old Two Pages.
+
+### And also
+
+- **The project's top folder can be a search folder** (#133), for a document in a subfolder that uses a class kept at the top.
+- **A reference's row has a menu** in a `.bib` file's Tabular view (#145): Show in Source, Copy Citation, Duplicate, Delete Reference.
+- **Word Count** fits its rows in a narrow window and counts characters, with and without spaces (#146).
+- **Breadcrumbs** line up with the file's name (#147).
+- **The project's title** no longer covers the menus in a narrow window.
+- **texcraft.online**: the website and guide are at https://texcraft.online, the app at https://app.texcraft.online, the beta at https://beta.texcraft.online, and TeX packages come from texlive.texcraft.online. The old address keeps the 0.35.2 app at `/edit/`, so projects kept in the browser there can be downloaded and opened at the new address.
+
+### Known limits
+
+- Projects kept in the browser stay at the address they were made at: download them from the old address's `/edit/` and open them in the new app.
+- Figures inside other environments, or on slides, do not move by dragging yet.
+- Hide Commands shows a command the document defines with a complex body as its name, as before.
+
 ## 0.35.2 (2026-12-10)
 
 The editor's tools match Overleaf's (docs/ui-parity.md), with tab management, search folders and build fixes.

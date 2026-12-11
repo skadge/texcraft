@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.0" date="2026-12-11" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0</url>
+      <description>
+        <p>Footnotes edited in place, commands hidden behind their text, active characters and commented passages in Formatted mode, figures moved by dragging and picked by thumbnail; Reflow Paragraph and Vim's gq, the file's own indentation, environments, a chosen toolbar and search in open files as advanced tools; facing pages in the PDF; a new home at texcraft.online.</p>
+      </description>
+    </release>
     <release version="0.35.2" date="2026-12-10" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.35.2</url>
       <description>
