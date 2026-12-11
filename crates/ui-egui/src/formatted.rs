@@ -157,6 +157,9 @@ pub(crate) struct Formatted {
     pub slide_focus: Option<usize>,
     /// The first byte of the slide whose handle takes the keyboard next frame.
     pub focus_handle: Option<usize>,
+    /// The first byte of the figure whose image takes the keyboard next frame (moved by the
+    /// keyboard).
+    pub focus_figure: Option<usize>,
     /// A presentation shown as its slide overview (`view.slide_overview`) rather than its cards.
     pub overview: bool,
     /// The overview's selected tile takes the keyboard next frame.
@@ -530,6 +533,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     let shortcuts = ["edit.new_slide", "edit.move_slide_up", "edit.move_slide_down", "edit.hide_slide"].map(|id| app.keys.shortcut_text(id));
     let focus_handle = app.editor.formatted.focus_handle.take();
+    let focus_figure = app.editor.formatted.focus_figure.take();
     let ctx = ui.ctx().clone();
     let doc_id = text_id(path);
     let focused = ctx.memory(|m| m.has_focus(doc_id));
@@ -626,7 +630,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         select: None,
         edit_included: None,
         show_in_pdf: None,
-        slides: slide::Slides { units: units.as_slice(), page, focus_handle, shortcuts, ..slide::Slides::default() },
+        slides: slide::Slides { units: units.as_slice(), page, focus_handle, focus_figure, shortcuts, ..slide::Slides::default() },
     };
     let page = 6.0 * t.unit;
     app.view.cursor = None;
@@ -705,6 +709,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let edit_included = cx.edit_included.take();
     let show_in_pdf = cx.show_in_pdf.take();
     let slide_action = cx.slides.action.take();
+    let figure_move = cx.slides.figure_move.take();
     app.editor.formatted.slide_spots = units.iter().any(|u| u.frame).then(|| {
         let cards = cx.slides.drawn.iter().filter_map(|(k, r)| units.get(*k).filter(|u| u.frame).map(|u| (u.range.clone(), *r))).collect();
         let lines = lines.iter().filter_map(|d| Some((d.response.rect, d.line.span()?.start))).collect();
@@ -766,6 +771,37 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     if let Some(action) = slide_action {
         slide::act(app, path, &text, action);
     }
+    if let Some((at, to, keyboard)) = figure_move {
+        fig::move_figure(app, path, at, to, keyboard);
+    }
+}
+
+/// Whether Move Figure Up (`edit.move_figure_up`) or Down can run: the caret is in a figure at the
+/// top level of the formatted view's file, which is not at that end of it already.
+pub(crate) fn figure_move_enabled(app: &App, id: &str) -> Result<(), String> {
+    let refused = || Err(tl!("Put the caret in a figure in the formatted view, or the keyboard on its image, to move it.").to_owned());
+    let Some(path) = app.session.current() else { return refused() };
+    let Some(c) = app.editor.formatted.cache.as_ref().filter(|c| &c.path == path && app.editor.formatted.shows(path)) else { return refused() };
+    let caret = crate::formatted_edit::caret_byte(app);
+    let Some(k) = texcraft_latex::slides::figure_at(&c.text, &c.units, caret) else { return refused() };
+    let edge = if id == "edit.move_figure_up" { k == 0 } else { k + 1 >= c.units.len() };
+    if edge {
+        return Err(tl!("The figure is at that end already.").to_owned());
+    }
+    Ok(())
+}
+
+/// Move Figure Up or Down: the figure holding the caret over the block before it or under the
+/// block after it (#149), the keyboard on its image after.
+pub(crate) fn figure_move_command(app: &mut App, id: &str) {
+    if let Err(why) = figure_move_enabled(app, id) {
+        app.view.status = Some((why, true));
+        return;
+    }
+    let Some(path) = app.session.current().cloned() else { return };
+    let caret = crate::formatted_edit::caret_byte(app);
+    let to = if id == "edit.move_figure_up" { texcraft_latex::slides::Target::Up } else { texcraft_latex::slides::Target::Down };
+    fig::move_figure(app, &path, caret, to, true);
 }
 
 /// The project's bibliography entries, each key's author and year, made again when the project
