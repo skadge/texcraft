@@ -2,7 +2,7 @@
 
 A release is a tag `vX.Y.Z` on `main`. CI checks it, builds the Linux packages and the browser
 build, uploads them to the project's package registry and makes the GitLab release. Tagging,
-pushing the tag and putting the browser build on Pages are the operator's decisions; agents prepare
+pushing the tag and putting the browser build on TeXCraft's server are the operator's decisions; agents prepare
 the commits only (AGENTS.md rule 4).
 
 ## Checklist
@@ -32,8 +32,9 @@ the commits only (AGENTS.md rule 4).
 9. **Tag** `git tag -a vX.Y.Z -m "TeXCraft X.Y.Z"` and push the tag to `origin` (GitLab). Push it to
    the `github` mirror too if the mirror carries tags.
 10. **Watch the tag's pipeline**, then check the release page and its four links.
-11. **Pages:** the tag's `pages` job puts the browser build at `/edit/` by itself once `web`
-    succeeds. Check that `/edit/` opens the new version, and `/beta/` the beta it should keep, if any.
+11. **Deploy:** the tag's `deploy` job puts the website and the guide at https://texcraft.online and
+    the browser build at https://app.texcraft.online by itself once `web` succeeds. Check that
+    the app opens the new version, and https://beta.texcraft.online the beta it should keep, if any.
 
 ## Betas
 
@@ -49,20 +50,18 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
   decision.
 - **What CI does:** the same jobs as for a release (`check`, the AppImage and the browser build,
   `publish`, the GitLab release, the GitHub pre-release, `mirror`), except the Flatpak, which
-  betas skip to save the runner its long build. `pages` runs by itself and puts the beta's browser
-  build at `/beta/` (https://severin-lemaignan.gitlab.io/texcraft/beta/, served at
-  https://texcraft-893d51.gitlab.io/beta/). `/edit/` keeps the latest release's build, taken from
-  the package registry (`packaging/ci/pages.sh`). A release's deploy keeps the latest beta at
-  `/beta/` while that beta is of a version not yet released. Once the release is out, `/beta/` says
-  there is no beta and links `/edit/`.
+  betas skip to save the runner its long build. `deploy` runs by itself and puts the beta's browser
+  build at https://beta.texcraft.online (`packaging/ci/deploy.sh`); a beta's deploy changes nothing
+  else. A release's deploy keeps the latest beta there while that beta is of a version not yet
+  released. Once the release is out, the beta's address says there is no beta and links the app.
 - **Updates:** a release copy is never offered a beta. A beta is offered the next beta, and the
   release that ends it (`update::offered`).
-- **Kept apart in the browser:** `/edit/` and `/beta/` are on the same site, so the beta keeps its
+- **Kept apart in the browser:** the app and the beta are different sites now; the beta still keeps its
   own IndexedDB database (`texcraft-beta`), its own keys in local and session storage (prefixed
   `texcraft-beta:`), and its own engine cache (`beta-texcraft-engine-…`). Testers sign in once more
   in the beta, and their browser projects there are separate from the release's.
 - **Not kept apart on the desktop:** the beta AppImage uses the release's settings and data.
-- **Signing in to GitLab from `/beta/`** needs `https://texcraft-893d51.gitlab.io/beta/` among the
+- **Signing in to GitLab from the beta** needs `https://beta.texcraft.online/` among the
   redirect URIs of TeXCraft's application on gitlab.com (`texcraft_forge::oauth::GITLAB_CLIENT_ID`).
   The operator adds it once.
 - **Problems:** the Beta badge beside TeXCraft's mark, and Help › Report a Problem…, open a new
@@ -83,7 +82,8 @@ GitHub Actions on the mirror (`.github/workflows/experimental-builds.yml`) build
 | package | `web` | `trunk build --release` in `apps/texcraft-web` (the `web` profile), packed as `texcraft-web-X.Y.Z.tar.gz`. |
 | publish | `publish` | Uploads the three files and `SHA256SUMS` to the generic package registry, package `texcraft`, version `X.Y.Z`. |
 | release | `release` | The GitLab release `TeXCraft X.Y.Z` with the changelog section and links to the uploaded files. |
-| release | `pages` | The site on GitLab Pages: the release's browser build at `/edit/`, a beta's at `/beta/` (see Betas). |
+| release | `deploy` | TeXCraft's server, over SSH with rsync: the website and the guide at texcraft.online, the release's browser build at app.texcraft.online, a beta's at beta.texcraft.online (see Betas and The server). |
+| release | `pages` | By hand, once: the old GitLab Pages address frozen (see The server). |
 
 On `main`, `appimage`, `flatpak` and `web` can be started by hand; their files stay job artifacts
 for 30 days and nothing is uploaded or released. Branches and merge requests run `check` only.
@@ -193,8 +193,30 @@ With the packages from step 8 (or from the release):
   server), open it in a browser: the loading screen shows progress, the editor draws, files can be
   added and dropped, a template makes a project, and Compile builds it in the page (the first build
   of a visit fetches its TeX files). After the
-  `pages` job, the same at the Pages address (a subpath: the build uses relative URLs).
+  `deploy` job, the same at https://app.texcraft.online.
 - **Release page**: the description is the changelog section, and the four links download.
+
+## The server
+
+Since 2026-12-11 (0.36), TeXCraft is served from the operator's server rather than GitLab Pages:
+
+- **Addresses:** https://texcraft.online (the website and the user guide at `/guide/`;
+  `www.texcraft.online` redirects there), https://app.texcraft.online (the release's browser build),
+  https://beta.texcraft.online (the beta's) and https://texlive.texcraft.online (the TeX Live tree
+  the browser build reads, `texcraft_compile::packages`; `texlive.skadge.org` redirects there).
+- **How a deploy gets there:** the `deploy` job runs `packaging/ci/deploy.sh`, which rsyncs over SSH
+  as `texcraft-deploy@maison.guakamole.org` into `/srv/texcraft/{site,app,beta}`. That user's key
+  may only run rsync in `/srv/texcraft` (`rrsync` in its `authorized_keys`). The job reads two
+  project CI variables, both of type File and protected: `DEPLOY_SSH_KEY` (the private key) and
+  `DEPLOY_KNOWN_HOSTS` (the server's host key, from `ssh-keyscan -t ed25519 maison.guakamole.org`).
+  Protected variables reach only protected refs: the tags `v*` are protected.
+- **The server's side** (nginx sites, certificates, the deploy user) is in the operator's server
+  configuration, not here.
+- **The old address** (https://texcraft-893d51.gitlab.io): browser projects are kept per address,
+  so its `/edit/` stays, frozen at 0.35.2, for people to open and download what they made there;
+  its other pages send each visitor on to the new address. The manual `pages` job
+  (`packaging/ci/pages-frozen.sh`) put that up once; it needs running again only if GitLab Pages
+  loses it.
 
 ## Known limits
 
