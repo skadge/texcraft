@@ -1366,6 +1366,8 @@ struct ShownCommand {
     range: Range<usize>,
     /// What it is: a command the view does not know, hidden, has its text marked.
     kind: CommandKind,
+    /// Its text is white space (an active character typesetting a no-break space).
+    space: bool,
 }
 
 /// White space as single spaces.
@@ -1567,8 +1569,17 @@ impl Builder<'_> {
                 for i in text {
                     self.inline(i, outer);
                 }
+                // An active character shown as one character is edited as one: the caret goes
+                // before or after it, Backspace takes it away.
+                if *kind == CommandKind::Active
+                    && self.chars == start + 1
+                    && let Some(p) = self.pieces.last_mut()
+                {
+                    p.offsets = Some(vec![range.start, range.end]);
+                }
                 if self.chars > start {
-                    self.commands.push(ShownCommand { chars: start..self.chars, range, kind: *kind });
+                    let space = text.iter().all(|i| matches!(&i.kind, InlineKind::Text { text, .. } if text.chars().all(char::is_whitespace)));
+                    self.commands.push(ShownCommand { chars: start..self.chars, range, kind: *kind, space });
                 }
             }
             InlineKind::Source | InlineKind::Command { .. } => {
@@ -1611,7 +1622,7 @@ fn plain(text: &str, inlines: &[Inline]) -> String {
             }
             InlineKind::Chip { key, .. } => out.push_str(key),
             InlineKind::Note { .. } => {}
-            InlineKind::Link { text: inner, .. } | InlineKind::Command { text: inner, kind: CommandKind::Defined, .. } => {
+            InlineKind::Link { text: inner, .. } | InlineKind::Command { text: inner, kind: CommandKind::Defined | CommandKind::Active, .. } => {
                 out.push_str(&plain(text, inner))
             }
             InlineKind::Source | InlineKind::Command { .. } => out.push_str(&collapse(text.get(i.range.clone()).unwrap_or_default())),
@@ -1758,6 +1769,21 @@ fn paint_hidden(ui: &egui::Ui, t: &Tokens, galley: &Galley, commands: &[ShownCom
     }
 }
 
+/// Under the characters the document makes stand for a text of their own (#118), a soft tint, and
+/// in one that typesets a space a small ring: it is not an ordinary space.
+fn paint_active(ui: &egui::Ui, t: &Tokens, galley: &Galley, commands: &[ShownCommand], origin: Pos2) {
+    for c in commands.iter().filter(|c| c.kind == CommandKind::Active) {
+        for r in span_rects(galley, (c.chars.start, c.chars.end)) {
+            let r = r.translate(origin.to_vec2());
+            let glyph = Rect::from_center_size(r.center(), vec2(r.width(), r.height() * 0.6));
+            ui.painter().rect_filled(glyph, 2.0, t.accent_soft);
+            if c.space {
+                ui.painter().circle_stroke(glyph.center(), (r.width() * 0.18).clamp(1.0, 2.5), Stroke::new(1.0, t.accent));
+            }
+        }
+    }
+}
+
 /// What hovering a command shown as its text explains: its source.
 fn command_tip(text: &str, c: &ShownCommand) -> String {
     const MOST: usize = 240;
@@ -1769,6 +1795,8 @@ fn command_tip(text: &str, c: &ShownCommand) -> String {
     match c.kind {
         CommandKind::Unknown => tl!("Shown as its text: {source}. View › Hide Commands shows the command again.").replace("{source}", &source),
         CommandKind::Defined => tl!("Shown as its definition sets it: {source}").replace("{source}", &source),
+        CommandKind::Active if c.space => tl!("The character {source}, which this document makes a no-break space.").replace("{source}", &source),
+        CommandKind::Active => tl!("The character {source}, which this document defines: shown as what it typesets.").replace("{source}", &source),
     }
 }
 
@@ -1928,6 +1956,7 @@ fn paragraph(ui: &mut egui::Ui, cx: &mut Cx<'_>, inlines: &[Inline], range: &Ran
     if ui.is_rect_visible(rect) {
         paint_pieces(ui, &t, &galley, &pieces, origin, para.size);
         paint_tints(ui, &galley, &pieces, origin, cx.comments);
+        paint_active(ui, &t, &galley, &commands, origin);
         ui.painter().galley(origin, Arc::clone(&galley), t.text);
         paint_hidden(ui, &t, &galley, &commands, origin);
         paint_marks(ui, (t.spelling, false), &galley, &pieces, origin, (cx.text, cx.misspelled));

@@ -366,3 +366,57 @@ fn a_macro_with_a_simple_body_is_shown_through_its_definition() {
     assert!(commands(swapped).is_empty());
     assert!(inlines(&view(swapped)).iter().any(|i| matches!(&i.kind, InlineKind::Chip { kind: ChipKind::Macro, .. })));
 }
+
+/// What a paragraph of `text` reads as, the text active characters stand for included.
+fn read(text: &str) -> String {
+    let mut out = String::new();
+    for i in inlines(&view(text)) {
+        match &i.kind {
+            InlineKind::Text { text, .. } => out.push_str(text),
+            InlineKind::Command { text: inner, kind: CommandKind::Active, .. } => {
+                inner.iter().for_each(|t| {
+                    if let InlineKind::Text { text, .. } = &t.kind {
+                        out.push_str(text)
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A character the document makes stand for a no-break space reads as one, however it is defined
+/// (#118); one standing for text reads as that text.
+#[test]
+fn active_characters_read_as_what_they_typeset() {
+    let body = "\\begin{document}\na∴b\n\\end{document}";
+    for preamble in [
+        "\\let∴~",
+        "\\let∴=~",
+        "\\newunicodechar{∴}{~}",
+        "\\DeclareUnicodeCharacter{2234}{~}",
+        "\\catcode`\\∴=\\active\n\\def∴{~}",
+        "{\\catcode`\\∴=\\active\\gdef∴{~}}",
+    ] {
+        let text = format!("\\documentclass{{article}}\n{preamble}\n{body}");
+        assert_eq!(read(&text), "a\u{a0}b", "{preamble}");
+        // It stands for its character's bytes.
+        let active = inlines(&view(&text)).into_iter().find(|i| matches!(i.kind, InlineKind::Command { kind: CommandKind::Active, .. })).cloned();
+        assert!(active.is_some_and(|i| text[i.range] == *"∴"), "{preamble}");
+    }
+    assert_eq!(read("\\newunicodechar{→}{-}\n\\begin{document}\na→b\n\\end{document}"), "a-b");
+    // Without a definition, or with one the view cannot show, the character is itself.
+    assert_eq!(read("\\begin{document}\na∴b\n\\end{document}"), "a∴b");
+    assert_eq!(read("\\newunicodechar{→}{\\ensuremath{\\rightarrow}}\n\\begin{document}\na→b\n\\end{document}"), "a→b");
+    // The main file's definitions hold in a file it includes.
+    let main = "\\documentclass{article}\\let∴~\\begin{document}\\input{part}\\end{document}";
+    let declared = std::sync::Arc::new(texcraft_latex::view::Declared::of(main));
+    let part = "Before a∴b.";
+    let blocks = texcraft_latex::view::within(declared, || view(part));
+    assert!(
+        texcraft_latex::view::inlines_of(blocks.first().unwrap_or(&Block { kind: BlockKind::Source, range: 0..0 }))
+            .iter()
+            .any(|i| matches!(i.kind, InlineKind::Command { kind: CommandKind::Active, .. }))
+    );
+}

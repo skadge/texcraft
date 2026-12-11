@@ -54,7 +54,7 @@ fn plain(inlines: &[Inline], out: &mut String) {
     for i in inlines {
         match &i.kind {
             InlineKind::Text { text, .. } => out.push_str(text),
-            InlineKind::Link { text, .. } | InlineKind::Command { text, kind: CommandKind::Defined, .. } => plain(text, out),
+            InlineKind::Link { text, .. } | InlineKind::Command { text, kind: CommandKind::Defined | CommandKind::Active, .. } => plain(text, out),
             InlineKind::LineBreak => out.push(' '),
             _ => {}
         }
