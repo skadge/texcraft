@@ -594,6 +594,23 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         },
     );
     indentation(app, ui, t);
+    setting(
+        ui,
+        t,
+        tl!("Reflow width"),
+        tl!("How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom."),
+        |ui| {
+            let mut width = app.prefs.reflow_width.clamp(crate::prefs::REFLOW_MIN, crate::prefs::REFLOW_MAX);
+            let r = ui
+                .add(egui::DragValue::new(&mut width).range(crate::prefs::REFLOW_MIN..=crate::prefs::REFLOW_MAX).suffix(tl!(" characters")))
+                .accessible_name(tl!("Reflow width"));
+            if r.changed() {
+                app.prefs.reflow_width = width;
+                app.prefs_changed = true;
+            }
+            Some(r)
+        },
+    );
     setting(ui, t, tl!("Show formula preview"), tl!("With the caret in a formula in the source, the formula typeset above it."), |ui| {
         let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.formula_preview));
         if r.changed() {

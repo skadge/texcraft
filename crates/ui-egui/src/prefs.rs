@@ -95,6 +95,8 @@ pub struct Prefs {
     /// How many spaces one level is: with [`Indent::Spaces`], and with [`Indent::Detect`] for a
     /// file that does not indent yet.
     pub indent_width: usize,
+    /// How long Edit › Reflow Paragraph and Vim's `gq` make lines, in characters (#123).
+    pub reflow_width: usize,
     /// The source shows the formula at the caret typeset, above it (#143).
     pub formula_preview: bool,
     /// A wide editor shows the open file's comments in a margin beside the text.
@@ -227,6 +229,7 @@ impl Default for Prefs {
             breadcrumbs: true,
             indent: Indent::Detect,
             indent_width: 4,
+            reflow_width: 65,
             formula_preview: true,
             review_margin: true,
             auto_close: true,
@@ -316,3 +319,7 @@ pub enum Indent {
 
 /// The fewest and the most spaces one level can be.
 pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = 1..=8;
+
+/// The narrowest and widest a reflowed line can be set to.
+pub const REFLOW_MIN: usize = 20;
+pub const REFLOW_MAX: usize = 200;

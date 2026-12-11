@@ -12,6 +12,7 @@ mod lex;
 mod names;
 mod passage;
 mod prose;
+mod reflow;
 mod refs;
 mod slides;
 mod table;

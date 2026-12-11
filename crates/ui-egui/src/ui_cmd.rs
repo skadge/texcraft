@@ -77,6 +77,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // One level of indentation, as Tab and Shift+Tab on selected lines (#122), an advanced tool.
     ui("edit.indent_lines", "Indent Lines", "Edit", None),
     ui("edit.unindent_lines", "Unindent Lines", "Edit", None),
+    // Lines joined and broken again at Settings › Editor › Reflow width (#123), an advanced tool.
+    ui("edit.reflow", "Reflow Paragraph", "Edit", Some("Alt+Q")),
     // Change Case (#124), an advanced tool: the selection's letters, its markup unchanged.
     ui("edit.case.upper", "UPPERCASE", "Edit", Some("Cmd+U")),
     ui("edit.case.lower", "lowercase", "Edit", Some("Cmd+Shift+U")),
@@ -419,6 +421,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             Sub(tn!("Line Comments"), &[C("edit.comment_lines"), C("edit.uncomment_lines"), C("edit.toggle_line_comment")]),
             C("edit.indent_lines"),
             C("edit.unindent_lines"),
+            C("edit.reflow"),
             Sub(tn!("Change Case"), &[C("edit.case.upper"), C("edit.case.lower"), C("edit.case.title"), C("edit.case.sentence")]),
             Rewrite,
             C("edit.ai_edit"),

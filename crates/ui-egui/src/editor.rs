@@ -603,6 +603,14 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
             app.editor.focus = true;
             return true;
         }
+        "edit.reflow" => {
+            source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
+            if !source.reflow() {
+                app.view.status = Some((tl!("Nothing to reflow: these lines already fit Settings › Editor › Reflow width.").to_owned(), false));
+            }
+            app.editor.focus = true;
+            return true;
+        }
         "edit.indent_lines" | "edit.unindent_lines" => {
             let indent = unit_with(app, || texcraft_latex::indent::detect(&app.editor.source.doc.buffer.text()));
             app.editor.source.shift_selected_lines(id == "edit.indent_lines", &indent);
@@ -1670,6 +1678,7 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     app.editor.source.accept_drop = egui::DragAndDrop::has_payload_of_type::<crate::side::ImageDrag>(ui.ctx());
     app.editor.caret_before = app.editor.source.caret();
     let indent = indent_unit(app, ui);
+    app.editor.source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
     let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, &indent));
     crate::review::follow_caret(app, path);
     if let Some(response) = &out.response {
