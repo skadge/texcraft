@@ -11,6 +11,7 @@ mod oauth;
 mod open;
 mod pull;
 mod servers;
+mod site;
 mod word_merge;
 
 use texcraft_forge::fake::{Fake, FakeGitLab};
