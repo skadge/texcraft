@@ -41,19 +41,16 @@
 	AI features are turned off: they are hidden everywhere, and nothing is sent. Turn this on to use them again.	Las funciones de IA están desactivadas: se ocultan en todas partes y no se envía nada. Actívelo para volver a usarlas.
 	AI is off until you connect a model: any OpenAI-compatible endpoint, a server on this computer (llama.cpp, Ollama, vLLM) included. Every change it proposes arrives as a suggested change.	La IA está desactivada hasta que conecte un modelo: cualquier endpoint compatible con OpenAI, incluido un servidor en este ordenador (llama.cpp, Ollama, vLLM). Cada cambio que propone llega como cambio sugerido.
 	Abstract	Resumen
-	Keywords	Palabras clave
 	Accents	Acentos
 	Accept	Aceptar
 	Accept All	Aceptar todo
 	Accept every open suggestion in this file (one undoable edit)	Aceptar todas las sugerencias abiertas de este archivo (una sola edición que se puede deshacer)
 	Accepted by {name} · {text}	Aceptado por {name} · {text}
 	Accepted by {name}, {when}	Aceptado por {name}, {when}
-	Accessibility	Accesibilidad
 	Accessible	Accesible
 	Accessible PDF (PDF/UA)	PDF accesible (PDF/UA)
 	Account	Cuenta
 	Accounts	Cuentas
-	Add	Añadir
 	Add Files to the Project	Añadir archivos al proyecto
 	Add Files…	Añadir archivos…
 	Add Footnote	Añadir nota al pie
@@ -69,7 +66,6 @@
 	Add a comment…	Añadir un comentario…
 	Add it only if you trust where the link comes from: signing in sends you to that server's page, and TeXCraft to its API.	Añádalo solo si confía en el origen del enlace: al iniciar sesión se le envía a la página de ese servidor, y TeXCraft se conecta a su API.
 	Add the Zip as a File	Añadir el zip como archivo
-	Add to Dictionary	Añadir al diccionario
 	Add your server	Añadir su servidor
 	Add {host} for Signing In…	Añadir {host} para iniciar sesión…
 	Added {host}: sign in to it with its Sign In button.	Se ha añadido {host}: inicie sesión con su botón Iniciar sesión.
@@ -92,11 +88,8 @@
 	Answered by AI ({model})	Respondido por IA ({model})
 	Any HTTPS address	Cualquier dirección HTTPS
 	Anyone can see it, and copy it.	Cualquiera puede verlo y copiarlo.
-	Appearance	Apariencia
 	Application ID	ID de aplicación
-	Apply	Aplicar
 	Arabic	Árabe
-	Arrows	Flechas
 	Ask	Preguntar
 	Ask AI	Preguntar a la IA
 	Ask AI to Change This	Pedir a la IA que cambie esto
@@ -118,7 +111,6 @@
 	Blank project	Proyecto en blanco
 	Bleed	Sangrado
 	Body Text	Texto normal
-	Bold	Negrita
 	Booktabs rules	Filetes booktabs
 	Booktabs rules need the booktabs package: add \\usepackage{booktabs} to the preamble of {main}.	Los filetes booktabs necesitan el paquete booktabs: añada \\usepackage{booktabs} al preámbulo de {main}.
 	Branch	Rama
@@ -131,7 +123,6 @@
 	Building the PDF	Generando el PDF
 	Bulleted List	Lista con viñetas
 	CVs	Currículums
-	Cancel	Cancelar
 	Cancel Signing In	Cancelar el inicio de sesión
 	Cancel the AI Request	Cancelar la petición a la IA
 	Cancelled.	Cancelado.
@@ -175,20 +166,17 @@
 	Client ID	ID de cliente
 	Clone address	Dirección de clonación
 	Clone address and token	Dirección de clonación y token
-	Close	Cerrar
 	Close Find	Cerrar búsqueda
 	Close brackets and environments	Cerrar paréntesis y entornos
 	Close the Comparison	Cerrar la comparación
 	Code	Código
 	Column left	Columna a la izquierda
 	Column right	Columna a la derecha
-	Comment	Comentario
 	Comment added.	Comentario añadido.
 	Comment by {name} on “{quote}”{state}	Comentario de {name} sobre «{quote}»{state}
 	Comment resolved	Comentario resuelto
 	Comment {n} of {total}, by {name}: {text}	Comentario {n} de {total}, de {name}: {text}
 	Commented by {name}: {text}	Comentado por {name}: {text}
-	Comments	Comentarios
 	Comments are shown beside the text.	Los comentarios se muestran junto al texto.
 	Comments beside the text are hidden; the Review panel lists them.	Los comentarios junto al texto están ocultos; el panel Revisión los muestra.
 	Commit and Open Merge Request	Hacer commit y abrir merge request
@@ -219,27 +207,21 @@
 	Connect a model first (Settings › AI).	Conecte primero un modelo (Ajustes › IA).
 	Connecting agrees to send the kinds switched on below to the endpoint's address, without asking again.	Al conectar, acepta enviar los tipos activados abajo a la dirección del endpoint, sin volver a preguntar.
 	Connecting agrees to send the kinds switched on below to {address}, without asking again.	Al conectar, acepta enviar los tipos activados abajo a {address}, sin volver a preguntar.
-	Continue	Continuar
 	Copied into this browser	Copiado en este navegador
 	Copied {n} characters from the PDF.	Se han copiado {n} caracteres del PDF.
-	Copy	Copiar
 	Copy Code	Copiar código
 	Copy the Raw Log	Copiar el registro sin procesar
 	Copy the message	Copiar el mensaje
 	Copy the messages shown	Copiar los mensajes mostrados
-	Create	Crear
 	Create Project…	Crear proyecto…
 	Croatian	Croata
 	Crop marks	Marcas de corte
 	Cross-Reference	Referencia cruzada
 	Ctrl+Enter in the question	Ctrl+Enter en la pregunta
 	Ctrl+click to go to it.	Ctrl+clic para ir allí.
-	Cut	Cortar
 	Czech	Checo
 	DOCX Document (.docx)	Documento DOCX (.docx)
 	Danish	Danés
-	Dark	Oscuro
-	Delete	Eliminar
 	Delete Build Files	Eliminar archivos de compilación
 	Delete Thread	Eliminar hilo
 	Delete column	Eliminar columna
@@ -249,16 +231,13 @@
 	Delete {file}?	¿Eliminar {file}?
 	Delete {project}?	¿Eliminar {project}?
 	Delete “{old}”	Eliminar «{old}»
-	Delete…	Eliminar…
 	Delimiters	Delimitadores
 	Delta, capital	Delta mayúscula
 	Describe it	Descríbalo
 	Description (optional)	Descripción (opcional)
 	Desktop app only	Solo en la aplicación de escritorio
 	Displayed Formula	Fórmula destacada
-	Don't Save	No guardar
 	Done	Hecho
-	Download	Descargar
 	Downloaded from TeX Live when you create the project.	Se descarga de TeX Live al crear el proyecto.
 	Downloaded: available offline.	Descargada: disponible sin conexión.
 	Downloading LaTeX packages: {done} of {files}…	Descargando paquetes de LaTeX: {done} de {files}…
@@ -277,7 +256,6 @@
 	Drop to make a new project from the zip file	Suelte para crear un proyecto nuevo a partir del archivo zip
 	Drop to open the folder as a project	Suelte para abrir la carpeta como proyecto
 	Drop to unzip into the project, or to add the zip file	Suelte para descomprimir en el proyecto o para añadir el archivo zip
-	Dutch	Neerlandés
 	Edit	Editar
 	Edit Figure	Editar figura
 	Edit Figure…	Editar figura…
@@ -298,13 +276,10 @@
 	Enter this code on GitHub's page:	Introduzca este código en la página de GitHub:
 	Enter this code on GitLab's page:	Introduzca este código en la página de GitLab:
 	Equation	Ecuación
-	Error	Error
 	Errors	Errores
 	Every file comes back as it was then, and files added since leave the project, as unsaved changes. The next save makes a new version: the history keeps every version.	Cada archivo vuelve a como estaba entonces, y los archivos añadidos después salen del proyecto, como cambios sin guardar. El próximo guardado crea una versión nueva: el historial conserva todas las versiones.
 	Explain	Explicar
 	Explained by AI ({model})	Explicado por IA ({model})
-	Export	Exportar
-	Export As	Exportar como
 	Export the document as PDF or another format	Exportar el documento como PDF u otro formato
 	Exported to {path}.	Exportado a {path}.
 	Exporting as {format}…	Exportando como {format}…
@@ -314,14 +289,10 @@
 	Fetching the template…	Obteniendo la plantilla…
 	Figure	Figura
 	Figure.	Figura.
-	File	Archivo
 	File read with \\{command}: {key}	Archivo leído con \\{command}: {key}
-	Files	Archivos
 	Files of this kind	Archivos de este tipo
-	Find	Buscar
 	Find and replace	Buscar y reemplazar
 	Finnish	Finés
-	Fit	Ajustar
 	Fit Page	Ajustar página
 	Fit Width	Ajustar ancho
 	Back to Fit Page	Volver a Ajustar página
@@ -333,7 +304,6 @@
 	Focus mode: only the text and its PDF. Escape, when no field has the keyboard, leaves it.	Modo concentración: solo el texto y su PDF. Escape, cuando ningún campo tiene el teclado, sale de él.
 	Fold lines {from}–{to}, {what}	Plegar líneas {from}–{to}, {what}
 	Folded lines {from}–{to}, {what}	Líneas {from}–{to} plegadas, {what}
-	Folder	Carpeta
 	Folder not found	Carpeta no encontrada
 	Font size	Tamaño de letra
 	Footnote	Nota al pie
@@ -348,11 +318,9 @@
 	Formula: {text}	Fórmula: {text}
 	Found by AI ({model}).	Encontrado por IA ({model}).
 	Free software under the MIT or Apache 2.0 licence. Icons from Lucide (ISC).	Software libre bajo la licencia MIT o Apache 2.0. Iconos de Lucide (ISC).
-	French	Francés
 	From the document	Del documento
 	From the document ({language})	Del documento ({language})
 	Gamma, capital	Gamma mayúscula
-	German	Alemán
 	Get the Desktop App	Obtener la aplicación de escritorio
 	Git Address	Dirección git
 	Git token	Token de git
@@ -377,26 +345,19 @@
 	Heading 1	Encabezado 1
 	Heading 2	Encabezado 2
 	Heading 3	Encabezado 3
-	Help	Ayuda
 	Here, if it fits	Aquí, si cabe
-	Hide	Ocultar
 	Hide Replace	Ocultar reemplazar
 	Hide What Was Sent	Ocultar lo enviado
 	Hide the comments beside the text	Ocultar los comentarios junto al texto
 	Hide the comments beside the text (the Review panel still lists them)	Ocultar los comentarios junto al texto (el panel Revisión sigue mostrándolos)
 	Hide the token	Ocultar el token
-	History	Historial
 	Homepage URL	URL de la página principal
 	How far the art may run past the page's edges, to be trimmed off; printers often ask for 3 mm.	Cuánto puede sobrepasar el contenido los bordes de la página, para recortarlo después; las imprentas suelen pedir 3 mm.
 	How long typing must stop before an automatic build.	Cuánto tiempo debe pararse la escritura antes de una compilación automática.
 	How the document is typeset: as LuaLaTeX, as pdfLaTeX, or chosen from the document.	Cómo se compone el documento: como LuaLaTeX, como pdfLaTeX o según lo indique el documento.
 	How to change the selection	Cómo cambiar la selección
-	Ignore	Ignorar
-	Image	Imagen
 	Image {name}	Imagen {name}
-	Images	Imágenes
 	Images go into the file itself: stop suggesting to insert one.	Las imágenes van en el propio archivo: dejar de sugerir insertar una.
-	Import	Importar
 	Import a Folder as a Project	Importar una carpeta como proyecto
 	Import a Project	Importar un proyecto
 	Import a Zip File	Importar un archivo zip
@@ -411,7 +372,6 @@
 	Import stopped: the folder it made is removed.	Importación detenida: se ha quitado la carpeta que creó.
 	Imported {name} ({branch}) into {folder}.	{name} ({branch}) importado en {folder}.
 	Imported {name} into {folder}.	{name} importado en {folder}.
-	Import…	Importar…
 	In Selection	En la selección
 	In a file open in the editor, Undo takes back its replacements in one step.	En un archivo abierto en el editor, Deshacer revierte sus reemplazos en un solo paso.
 	In the browser the PDF stays in the page: a web page cannot open a second window of the app.	En el navegador el PDF se queda en la página: una página web no puede abrir una segunda ventana de la aplicación.
@@ -421,7 +381,6 @@
 	Indent Item	Aumentar sangría del elemento
 	Indonesian	Indonesio
 	Inline Formula	Fórmula en línea
-	Insert	Insertar
 	Insert Anyway	Insertar de todos modos
 	Insert a Citation	Insertar una cita
 	Insert a Cross-Reference	Insertar una referencia cruzada
@@ -435,7 +394,6 @@
 	Inserted {command}; it needs \\usepackage{{package}} in the preamble.	{command} insertado; necesita \\usepackage{{package}} en el preámbulo.
 	Inserted {image} in {file}.	{image} insertada en {file}.
 	Inserted {image}, but {main} does not load graphicx: add \\usepackage{graphicx} to its preamble.	{image} insertada, pero {main} no carga graphicx: añada \\usepackage{graphicx} a su preámbulo.
-	Interface language	Idioma de la interfaz
 	Internal	Interno
 	Into	Destino
 	It comes back as unsaved changes. The next save makes a new version: the history keeps every version.	Vuelve como cambios sin guardar. El próximo guardado crea una versión nueva: el historial conserva todas las versiones.
@@ -445,14 +403,11 @@
 	It replaces the application kept for this server until now ({id}).	Sustituye a la aplicación guardada hasta ahora para este servidor ({id}).
 	It typeset, but the preview could not be drawn: {error}	Se compuso, pero no se pudo dibujar la vista previa: {error}
 	It typesets.	Se compone.
-	Italian	Italiano
-	Italic	Cursiva
 	Its files and folders can be added to the project, or the zip file itself.	Se pueden añadir al proyecto sus archivos y carpetas, o el propio archivo zip.
 	Its fix is a suggested change: accept or reject it in the Review panel.	Su corrección es un cambio sugerido: acéptelo o recházelo en el panel Revisión.
 	Its new path in the project	Su nueva ruta en el proyecto
 	Its path in the project, such as chapters/figures	Su ruta en el proyecto, como chapters/figures
 	Its path in the project, such as chapters/intro.tex	Su ruta en el proyecto, como chapters/intro.tex
-	Japanese	Japonés
 	Journals	Revistas
 	Keep Both	Conservar ambos
 	Keep the New Project	Conservar el proyecto nuevo
@@ -460,22 +415,17 @@
 	Keyboard	Teclado
 	Keyboard Shortcuts	Atajos de teclado
 	Keyboard shortcuts	Atajos de teclado
-	Korean	Coreano
-	Label	Etiqueta
 	Label {key}	Etiqueta {key}
-	Labels	Etiquetas
 	Lambda, capital	Lambda mayúscula
 	Leave Confidential unticked: TeXCraft keeps no secret. Tick the scopes api, read_api and read_user.	Deje Confidential sin marcar: TeXCraft no guarda ningún secreto. Marque los ámbitos api, read_api y read_user.
 	Leave Focus Mode	Salir del modo concentración
 	Leave the text as it is	Dejar el texto como está
-	Left	Izquierda
 	Left on GitHub: {files}.	Dejados en GitHub: {files}.
 	Left on GitLab: {files}.	Dejados en GitLab: {files}.
 	Left out: {reasons}.	Omitidos: {reasons}.
 	Let TeXCraft in on GitHub's page, in your browser: TeXCraft is waiting for it.	Autorice a TeXCraft en la página de GitHub, en su navegador: TeXCraft está esperando.
 	Let TeXCraft in on GitLab's page, in your browser: TeXCraft is waiting for it.	Autorice a TeXCraft en la página de GitLab, en su navegador: TeXCraft está esperando.
 	Letters	Letras
-	Light	Claro
 	Light or dark, or as the system is set.	Claro u oscuro, o según el ajuste del sistema.
 	Line number	Número de línea
 	Link	Enlace
@@ -504,7 +454,6 @@
 	Markdown (.md)	Markdown (.md)
 	Marks outside the bleed that show where to trim.	Marcas fuera del sangrado que indican dónde cortar.
 	Match Case	Distinguir mayúsculas
-	Maximize	Maximizar
 	Menu	Menú
 	Menu bar	Barra de menús
 	Menu bar and project	Barra de menús y proyecto
@@ -512,20 +461,16 @@
 	Merged with your changes: {files}.	Fusionado con sus cambios: {files}.
 	Merged {remote} into the project: {files}.	{remote} fusionado en el proyecto: {files}.
 	Message deleted	Mensaje eliminado
-	Minimize	Minimizar
 	Miscellaneous	Varios
 	Misspelled words in the text are underlined; commands, math and verbatim text are skipped.	Las palabras mal escritas del texto se subrayan; se omiten los comandos, las matemáticas y el texto literal.
-	Model	Modelo
 	More Formal	Más formal
 	More actions	Más acciones
 	More formatting	Más formato
 	More projects than are listed: type more of the name to find the others.	Hay más proyectos de los que se muestran: escriba más del nombre para encontrar los demás.
 	Most git servers do not answer web pages, so the browser cannot reach them.	La mayoría de los servidores git no responden a páginas web, así que el navegador no puede llegar a ellos.
-	Move	Mover
 	Move File	Mover archivo
 	Move to…	Mover a…
 	Moved to the trash: {files}.	Movidos a la papelera: {files}.
-	Name	Nombre
 	Name a symbol of the palette by its command, such as \\alpha.	Nombre un símbolo de la paleta por su comando, como \\alpha.
 	Name the build output: pdf, pdfx, synctex or log.	Nombre la salida de compilación: pdf, pdfx, synctex o log.
 	Name This Version	Nombrar esta versión
@@ -539,7 +484,6 @@
 	New branch	Nueva rama
 	New comment	Nuevo comentario
 	Next Match	Coincidencia siguiente
-	Next Page	Página siguiente
 	Next words	Palabras siguientes
 	No PDF yet	Aún no hay PDF
 	No answer: {error}	Sin respuesta: {error}
@@ -560,7 +504,6 @@
 	No recent projects	No hay proyectos recientes
 	No reference was drafted: {error}	No se redactó ninguna referencia: {error}
 	No remote	Sin remoto
-	No results	Sin resultados
 	No review: {error}	Sin revisión: {error}
 	No rewrite: {error}	Sin reescritura: {error}
 	No saved versions yet.	Aún no hay versiones guardadas.
@@ -570,7 +513,6 @@
 	No template matches.	Ninguna plantilla coincide.
 	No words were suggested: {error}	No se sugirió ninguna palabra: {error}
 	No {standard} was written: see the Print messages.	No se generó ningún {standard}: vea los mensajes de Impresión.
-	None	Ninguno
 	None yet: it is made with your first comment, or now.	Aún no hay: se crea con su primer comentario, o ahora.
 	Norwegian	Noruego
 	Not agreed to yet	Aún no aceptado
@@ -608,7 +550,6 @@
 	Only a .tex file can be the main document.	Solo un archivo .tex puede ser el documento principal.
 	Only the first branches are listed: choose Another branch… to type one.	Solo se muestran las primeras ramas: elija Otra rama… para escribir una.
 	Only you, and those you give access to, see it.	Solo usted, y aquellos a quienes dé acceso, pueden verlo.
-	Open	Abrir
 	Open Folder…	Abrir carpeta…
 	Open GitHub's Page	Abrir la página de GitHub
 	Open GitLab's Page	Abrir la página de GitLab
@@ -668,19 +609,16 @@
 	Paragraph Heading	Encabezado de párrafo
 	Paragraph style	Estilo de párrafo
 	Password or token	Contraseña o token
-	Paste	Pegar
 	Pause before building	Pausa antes de compilar
 	Personal access token	Token de acceso personal
 	Phi, capital	Fi mayúscula
 	Pi, capital	Pi mayúscula
 	Polish	Polaco
-	Portuguese	Portugués
 	Portuguese (Brazil)	Portugués (Brasil)
 	Posters	Pósteres
 	Preamble	Preámbulo
 	Present	Presentar
 	Previous Match	Coincidencia anterior
-	Previous Page	Página anterior
 	Private	Privado
 	Project	Proyecto
 	Project Files	Archivos del proyecto
@@ -719,7 +657,6 @@
 	Reading the downloaded LaTeX packages…	Leyendo los paquetes de LaTeX descargados…
 	Ready for print	Listo para imprenta
 	Receiving the history…	Recibiendo el historial…
-	Recent	Recientes
 	Recent projects	Proyectos recientes
 	Redirect URI	URI de redirección
 	Reference (\\{command}) to {key}	Referencia (\\{command}) a {key}
@@ -740,13 +677,10 @@
 	Remove it	Quitarlo
 	Remove the connection, its token and the agreements given	Quitar la conexión, su token y los consentimientos dados
 	Removed {host}.	Se ha quitado {host}.
-	Rename	Cambiar nombre
 	Rename File	Cambiar nombre del archivo
 	Rename Project	Cambiar nombre del proyecto
-	Rename…	Cambiar nombre…
 	Reopened	Reabierto
 	Repeated and redundant words	Palabras repetidas y redundantes
-	Replace	Reemplazar
 	Replace All	Reemplazar todo
 	Replace them with the new ones, keep both (the new ones get another name), or skip the new ones?	¿Reemplazarlos por los nuevos, conservar ambos (los nuevos reciben otro nombre) u omitir los nuevos?
 	Replace with	Reemplazar por
@@ -754,7 +688,6 @@
 	Replace “{old}” with “{new}”	Reemplazar «{old}» por «{new}»
 	Replaced {matches} in {files}.	Reemplazadas {matches} en {files}.
 	Replaced: {n}.	Reemplazados: {n}.
-	Reply	Responder
 	Reply added	Respuesta añadida
 	Reply…	Responder…
 	Reports	Informes
@@ -768,7 +701,6 @@
 	Resolved	Resuelto
 	Resolved by {name} · {text}	Resuelto por {name} · {text}
 	Resolved by {name}, {when}	Resuelto por {name}, {when}
-	Restore	Restaurar
 	Restore This File…	Restaurar este archivo…
 	Restore the Project at This Version…	Restaurar el proyecto en esta versión…
 	Restore the project as it was {when}?	¿Restaurar el proyecto como estaba {when}?
@@ -780,17 +712,13 @@
 	Review This Section	Revisar esta sección
 	Rewrite	Reescribir
 	Rewrite with AI	Reescribir con IA
-	Right	Derecha
 	Row above	Fila arriba
 	Row below	Fila abajo
 	Rules of this kind are checked.	Se comprueban las reglas de este tipo.
-	Russian	Ruso
 	Save automatically	Guardar automáticamente
 	Save the project to GitHub or GitLab to keep it there too, and to sync it.	Guarde el proyecto en GitHub o GitLab para conservarlo también allí y sincronizarlo.
 	Saving…	Guardando…
 	SVG Image (.svg)	Imagen SVG (.svg)
-	Save	Guardar
-	Save As…	Guardar como…
 	Save Build Output As	Guardar salida de compilación como
 	Save PDF As	Guardar PDF como
 	Save Project As	Guardar proyecto como
@@ -813,7 +741,6 @@
 	Saving the project to GitLab…	Guardando el proyecto en GitLab…
 	Scopes	Ámbitos
 	Screen	Pantalla
-	Search	Buscar
 	Search by name or command	Buscar por nombre o comando
 	Search by title, publisher or class	Buscar por título, editorial o clase
 	Search in the project	Buscar en el proyecto
@@ -823,7 +750,6 @@
 	Section	Sección
 	Sections	Secciones
 	See and change the shortcut of every command.	Ver y cambiar el atajo de cada comando.
-	Select All	Seleccionar todo
 	Select some text first.	Seleccione primero algo de texto.
 	Select text and choose Edit › Comment, or turn on Suggest to propose changes.	Seleccione texto y elija Editar › Comentario, o active Sugerir para proponer cambios.
 	Select text in one paragraph and one style to make it a link.	Seleccione texto de un solo párrafo y un solo estilo para convertirlo en enlace.
@@ -834,9 +760,7 @@
 	Server	Servidor
 	Server address	Dirección del servidor
 	Set as Main Document	Establecer como documento principal
-	Settings	Ajustes
 	Shorter	Más corto
-	Show	Mostrar
 	Show Image	Mostrar imagen
 	Show Replace	Mostrar reemplazar
 	Show What Was Sent	Mostrar lo enviado
@@ -876,12 +800,10 @@
 	Slides	Diapositivas
 	Source	Código fuente
 	Source: {text}	Código fuente: {text}
-	Spanish	Español
 	Spelling language	Idioma de la ortografía
 	Standard editing keys, or Vim's modes and commands.	Teclas de edición estándar, o los modos y comandos de Vim.
 	Start Page	Página de inicio
 	Start from a template	Empezar desde una plantilla
-	Stop	Detener
 	Stop Compiling	Detener la compilación
 	Stop Suggesting	Dejar de sugerir
 	Stop at the first error	Detenerse en el primer error
@@ -910,16 +832,13 @@
 	Swedish	Sueco
 	Switch to GitHub	Cambiar a GitHub
 	Switch to GitLab	Cambiar a GitLab
-	Symbols	Símbolos
 	Symbols…	Símbolos…
 	Sync	Sincronizar
 	Synced with {remote}: took in {files}.	Sincronizado con {remote}: se incorporaron {files}.
 	Synced with {remote}: your versions are sent.	Sincronizado con {remote}: sus versiones se han enviado.
 	Syncing…	Sincronizando…
 	SyncTeX data	Datos de SyncTeX
-	System	Sistema
 	System title bar	Barra de título del sistema
-	Table	Tabla
 	Table of {rows} rows and {columns} columns	Tabla de {rows} filas y {columns} columnas
 	Table, shown as source	Tabla, mostrada como código fuente
 	Table, shown as source: {reason}	Tabla, mostrada como código fuente: {reason}
@@ -1049,7 +968,6 @@
 	The work's title or DOI	El título o DOI de la obra
 	The zip file on disk to unzip into the project	El archivo zip del disco que descomprimir en el proyecto
 	The {standard} meets its standard's rules, and the print checks found nothing to fix.	El {standard} cumple las reglas de su estándar y las comprobaciones de impresión no encontraron nada que corregir.
-	Theme	Tema
 	Then tick Enable Device Flow in the app's settings: TeXCraft signs in with a code to enter on the server's page.	Después marque Enable Device Flow en los ajustes de la aplicación: TeXCraft inicia sesión con un código que se introduce en la página del servidor.
 	There are no comments to go to.	No hay comentarios a los que ir.
 	There are no open suggestions in this file.	No hay sugerencias abiertas en este archivo.
@@ -1124,7 +1042,6 @@
 	Unfold lines {from}–{to}, {what}	Desplegar líneas {from}–{to}, {what}
 	Unfolded	Desplegado
 	Unfolded lines {from}–{to}, {what}	Líneas {from}–{to} desplegadas, {what}
-	Unsaved changes	Cambios sin guardar
 	Untitled project	Proyecto sin título
 	Unzip	Descomprimir
 	Unzip into the Project	Descomprimir en el proyecto
@@ -1136,7 +1053,6 @@
 	Up to date with the branch {branch}.	Al día con la rama {branch}.
 	Up to date with {remote}.	Al día con {remote}.
 	up to date, as last synced	al día, según la última sincronización
-	Update	Actualizar
 	Update from GitHub	Actualizar desde GitHub
 	Update from GitLab	Actualizar desde GitLab
 	Updating from GitHub…	Actualizando desde GitHub…
@@ -1152,11 +1068,8 @@
 	Use {name}	Usar {name}
 	User name	Nombre de usuario
 	Version named.	Versión nombrada.
-	Version {version}	Versión {version}
 	Vim	Vim
 	Vim's keys work in the source; here the standard keys edit the text.	Las teclas de Vim funcionan en el código fuente; aquí las teclas estándar editan el texto.
-	Warning	Advertencia
-	Warnings	Advertencias
 	Web Page (.html)	Página web (.html)
 	Weierstrass p	p de Weierstrass
 	What each kind of request tells the model. Names in braces are replaced by what the request sends. Whatever a prompt says, what comes back is checked the same way: a rewrite keeps the selection's LaTeX, made LaTeX is typeset first, and every change is a suggestion.	Lo que cada tipo de petición indica al modelo. Los nombres entre llaves se sustituyen por lo que envía la petición. Diga lo que diga una instrucción, lo que vuelve se comprueba igual: una reescritura conserva el LaTeX de la selección, el LaTeX creado se compone primero y cada cambio es una sugerencia.
@@ -1193,9 +1106,6 @@
 	Your question and the open file, or every text file of the project when you choose it.	Su pregunta y el archivo abierto, o todos los archivos de texto del proyecto si así lo elige.
 	Zip File	Archivo zip
 	Zip files	Archivos zip
-	Zoom	Zoom
-	Zoom In	Acercar
-	Zoom Out	Alejar
 	a \\multicolumn cannot be read	no se puede leer un \\multicolumn
 	a cell holds a {name} environment	una celda contiene un entorno {name}
 	a cell holds another table	una celda contiene otra tabla
@@ -1407,7 +1317,6 @@
 	wide hat	circunflejo ancho
 	wide tilde	tilde ancha
 	xi	xi
-	yesterday	ayer
 	zeta	zeta
 	{a}, {b} and {n} more	{a}, {b} y {n} más
 	{bib} is new: name it in the document's \\bibliography or \\addbibresource to use it.	{bib} es nuevo: nómbrelo en \\bibliography o \\addbibresource del documento para usarlo.
@@ -1626,7 +1535,6 @@ unit	{n} s	{n} s
 @id	edit.unfold_all	Desplegar todo
 @id	figure.edit	Editar figura
 @id	figure.insert	Insertar figura
-@id	file.close	Cerrar archivo
 @id	file.delete	Eliminar
 @id	file.document_outline	Esquema del documento
 @id	file.edit	Editar el texto del archivo
@@ -2265,7 +2173,6 @@ unit	{n} s	{n} s
 	Built in	Integrada
 	Connect an AI model in Settings › AI to explain a build error, rewrite a selection or review a section. Nothing is sent before you connect one.	Conecte un modelo de IA en Ajustes › IA para explicar un error de compilación, reescribir una selección o revisar una sección. No se envía nada antes de conectar uno.
 	Did you know that you can drop a whole project as a zip file on the start page? It becomes a new project.	¿Sabía que puede soltar un proyecto entero como archivo zip en la página de inicio? Se convierte en un proyecto nuevo.
-	Dismiss	Descartar
 	Double-click a place in the PDF to go to the line that wrote it. Edit › Show in PDF goes the other way.	Haga doble clic en un punto del PDF para ir a la línea que lo escribió. Editar › Mostrar en el PDF hace el camino inverso.
 	Downloads when used	Se descarga al usarla
 	Drop an image file on the formatted view, and it becomes a figure with a caption.	Suelte un archivo de imagen en la vista formateada y se convierte en una figura con su leyenda.
@@ -2383,7 +2290,6 @@ unit	{n} s	{n} s
 	In This Project	En este proyecto
 	Keep in This Browser	Conservar en este navegador
 	Keep the changes to {project} in this browser?	¿Conservar los cambios de {project} en este navegador?
-	List	Lista
 	Messages like this are hidden in all projects: Settings › Building shows them again.	Los mensajes de este tipo están ocultos en todos los proyectos: Ajustes › Compilando los vuelve a mostrar.
 	Messages like this are hidden in this project until TeXCraft closes: it has no folder to keep the choice in.	Los mensajes de este tipo están ocultos en este proyecto hasta que TeXCraft se cierre: no tiene carpeta donde guardar la elección.
 	Messages like this are hidden in this project: Settings › Building shows them again.	Los mensajes de este tipo están ocultos en este proyecto: Ajustes › Compilando los vuelve a mostrar.
@@ -2470,7 +2376,6 @@ unit	{n} s	{n} s
 	Asks gitlab.com once a day; nothing about you is sent.	Consulta gitlab.com una vez al día; no se envía nada sobre usted.
 	Asks this site for its version once a day; nothing about you is sent.	Pregunta a este sitio su versión una vez al día; no se envía nada sobre usted.
 	Check Again	Comprobar de nuevo
-	Check for updates	Buscar actualizaciones
 	Checking for updates…	Buscando actualizaciones…
 	Download and Install	Descargar e instalar
 	Download {file}	Descargar {file}
@@ -2481,7 +2386,6 @@ unit	{n} s	{n} s
 	No update is ready to restart into.	No hay ninguna actualización lista para reiniciar.
 	Open the Release Page	Abrir la página de la versión
 	Release Page	Página de la versión
-	Reload	Recargar
 	Reloading loads the new version. The project has unsaved changes: you are asked about them first.	Al recargar se carga la nueva versión. El proyecto tiene cambios sin guardar: se le preguntará por ellos antes.
 	Reloading loads the new version. Your projects are kept in this browser.	Al recargar se carga la nueva versión. Sus proyectos se conservan en este navegador.
 	Restart Now	Reiniciar ahora
@@ -2497,7 +2401,6 @@ unit	{n} s	{n} s
 	The new version is in place. Restart TeXCraft to use it: the old one is kept beside it until the new one starts.	La nueva versión está instalada. Reinicie TeXCraft para usarla: la antigua se conserva al lado hasta que arranque la nueva.
 	The page is about to reload with the new version.	La página está a punto de recargarse con la nueva versión.
 	This copy cannot replace itself (it was built from source, or the release has no file for it): get the new version from the release page.	Esta copia no puede reemplazarse a sí misma (se compiló desde el código fuente o la versión no tiene un archivo para ella): obtenga la nueva versión en la página de la versión.
-	Updates	Actualizaciones
 	Updates come through Flatpak: update TeXCraft in your software centre, or install the release's bundle with: flatpak install --user {file}	Las actualizaciones llegan a través de Flatpak: actualice TeXCraft en su centro de software, o instale el paquete de la versión con: flatpak install --user {file}
 	What's New	Novedades
 	What's new, and how to update	Novedades y cómo actualizar
@@ -2573,7 +2476,6 @@ unit	{n} MB	{n} MB
 	Page break	Salto de página
 	Appendices	Apéndices
 	Title page	Portada
-	Title	Título
 	Pause	Pausa
 	Slides {spec}	Diapositivas {spec}
 	Today's date (\\today): the PDF shows the date it is built on.	La fecha de hoy (\\today): el PDF muestra la fecha en que se compila.
@@ -2835,16 +2737,9 @@ unit	{n} MB	{n} MB
 	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	El color de los botones, las selecciones, los enlaces y el foco del teclado: el del escritorio, al que sigue, el azul de TeXCraft o uno de los nuestros.
 	Desktop	Escritorio
 	TeXCraft	TeXCraft
-	Blue	Azul
 	Teal	Verde azulado
-	Green	Verde
-	Yellow	Amarillo
-	Orange	Naranja
-	Red	Rojo
-	Pink	Rosa
 	Purple	Morado
 	Slate	Pizarra
-	Brown	Marrón
 	A web page cannot read the desktop's accent colour.	Una página web no puede leer el color de acento del escritorio.
 	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	El escritorio no comparte un color de acento: hace falta GNOME 47 o posterior, o KDE Plasma, a través del portal del escritorio.
 	The desktop does not share an accent colour.	El escritorio no comparte un color de acento.
@@ -2863,7 +2758,6 @@ unit	{n} MB	{n} MB
 	Delete the file, as it was deleted there; yours stays in a version	Eliminar el archivo, como allí; el suyo queda en una versión
 	edited	editado
 	Edited	Editado
-	Edit…	Editar…
 	Editing {where}: {keys} when done, Escape to cancel	Editando {where}: {keys} al terminar, Esc para cancelar
 	every conflict in {file} is settled.	todos los conflictos de {file} están resueltos.
 	Every conflict is settled: Sync sends your text with theirs merged in.	Todos los conflictos están resueltos: Sincronizar envía su texto con el otro integrado.
@@ -2948,7 +2842,6 @@ unit	{n} MB	{n} MB
 	Chat	Chat
 	Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one.	Sus mensajes y la conversación hasta ahora, con el archivo abierto o todos los archivos de texto del proyecto, y la selección cuando la hay.
 	Edit with AI…	Editar con IA…
-	Text	Texto
 	a paragraph on why the method needs no training data	un párrafo sobre por qué el método no necesita datos de entrenamiento
 	The model answered in the AI Chat panel.	El modelo respondió en el panel Chat de IA.
 	The model answered the question.	El modelo respondió a la pregunta.
@@ -2970,7 +2863,6 @@ unit	{n} MB	{n} MB
 	New Chat	Nueva conversación
 	No messages yet	Aún no hay mensajes
 	Proposed change in {file}	Cambio propuesto en {file}
-	Quick Actions	Acciones rápidas
 	Remove the selection from the message	Quitar la selección del mensaje
 	Replaces	Sustituye
 	Start a new conversation	Empezar una conversación nueva

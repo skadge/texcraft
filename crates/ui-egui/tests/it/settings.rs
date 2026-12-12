@@ -105,15 +105,16 @@ fn the_search_finds_settings_across_sections_and_they_work_there() {
 #[test]
 fn the_search_ignores_accents_and_knows_the_english() {
     let mut h = harness(egui::vec2(1200.0, 800.0), "fr");
-    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"search": "theme"}));
+    // Labels from TeXCraft's own catalog, so that they are French without craft-i18n too.
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"search": "demarrage"}));
     h.run();
     h.run();
-    assert!(h.query_all_by_label("Thème").next().is_some(), "\"theme\" does not find Thème");
-    assert!(h.query_all_by_label("Langue de l'interface").next().is_none(), "the search is not applied");
-    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"search": "font size"}));
+    assert!(h.query_all_by_label("Afficher les astuces au démarrage").next().is_some(), "\"demarrage\" does not find démarrage");
+    assert!(h.query_all_by_label("Vérifier l'orthographe").next().is_none(), "the search is not applied");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"search": "stop at the first error"}));
     h.run();
     h.run();
-    assert!(h.query_all_by_label("Taille de police").next().is_some(), "the English name does not find the setting");
+    assert!(h.query_all_by_label("S'arrêter à la première erreur").next().is_some(), "the English name does not find the setting");
 }
 
 #[test]

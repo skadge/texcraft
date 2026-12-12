@@ -40,7 +40,6 @@
 	AI features are turned off: they are hidden everywhere, and nothing is sent. Turn this on to use them again.	AI-functies staan uit: ze zijn overal verborgen en er wordt niets verstuurd. Schakel dit in om ze weer te gebruiken.
 	AI is off until you connect a model: any OpenAI-compatible endpoint, a server on this computer (llama.cpp, Ollama, vLLM) included. Every change it proposes arrives as a suggested change.	AI staat uit tot u een model koppelt: elk OpenAI-compatibel endpoint, ook een server op deze computer (llama.cpp, Ollama, vLLM). Elke wijziging die het voorstelt, komt binnen als voorgestelde wijziging.
 	Abstract	Samenvatting
-	Keywords	Trefwoorden
 	Accents	Accenten
 	Accept	Accepteren
 	Accept All	Alles accepteren
@@ -52,7 +51,6 @@
 	Accessible PDF (PDF/UA)	Toegankelijke pdf (PDF/UA)
 	Account	Account
 	Accounts	Accounts
-	Add	Toevoegen
 	Add Files to the Project	Bestanden aan het project toevoegen
 	Add Files…	Bestanden toevoegen…
 	Add Footnote	Voetnoot toevoegen
@@ -69,7 +67,6 @@
 	Add a comment…	Opmerking toevoegen…
 	Add it only if you trust where the link comes from: signing in sends you to that server's page, and TeXCraft to its API.	Voeg hem alleen toe als u de herkomst van de link vertrouwt: aanmelden stuurt u naar de pagina van die server, en TeXCraft naar zijn API.
 	Add the Zip as a File	De zip als bestand toevoegen
-	Add to Dictionary	Aan woordenboek toevoegen
 	Add your server	Uw server toevoegen
 	Add {host} for Signing In…	{host} toevoegen om aan te melden…
 	Added {host}: sign in to it with its Sign In button.	{host} toegevoegd: meld u erbij aan met de knop Aanmelden.
@@ -82,7 +79,6 @@
 	Agree to Send	Akkoord met versturen
 	Agreed: the kinds switched on are sent to {destination} without asking again.	Akkoord: de ingeschakelde soorten worden naar {destination} verstuurd zonder het opnieuw te vragen.
 	Agreement	Congruentie
-	All	Alles
 	All borders	Alle randen
 	All changes saved	Alle wijzigingen opgeslagen
 	Allow Commits on GitLab	Commits op GitLab toestaan
@@ -94,7 +90,6 @@
 	Anyone can see it, and copy it.	Iedereen kan het zien en kopiëren.
 	Appearance	Weergave
 	Application ID	Applicatie-ID
-	Apply	Toepassen
 	Arabic	Arabisch
 	Arrows	Pijlen
 	Ask	Vragen
@@ -118,7 +113,6 @@
 	Blank project	Leeg project
 	Bleed	Afloop
 	Body Text	Platte tekst
-	Bold	Vet
 	Booktabs rules	Booktabs-lijnen
 	Booktabs rules need the booktabs package: add \\usepackage{booktabs} to the preamble of {main}.	Booktabs-lijnen vereisen het pakket booktabs: voeg \\usepackage{booktabs} toe aan de preambule van {main}.
 	Branch	Branch
@@ -131,7 +125,6 @@
 	Building the PDF	De pdf wordt gebouwd
 	Bulleted List	Lijst met opsommingstekens
 	CVs	Cv's
-	Cancel	Annuleren
 	Cancel Signing In	Aanmelden annuleren
 	Cancel the AI Request	AI-verzoek annuleren
 	Cancelled.	Geannuleerd.
@@ -175,7 +168,6 @@
 	Client ID	Client-ID
 	Clone address	Kloonadres
 	Clone address and token	Kloonadres en token
-	Close	Sluiten
 	Close Find	Zoeken sluiten
 	Close brackets and environments	Haakjes en omgevingen sluiten
 	Close the Comparison	Vergelijking sluiten
@@ -219,10 +211,8 @@
 	Connect a model first (Settings › AI).	Koppel eerst een model (Instellingen › AI).
 	Connecting agrees to send the kinds switched on below to the endpoint's address, without asking again.	Met koppelen stemt u ermee in dat de hieronder ingeschakelde soorten naar het adres van het endpoint worden verstuurd, zonder het opnieuw te vragen.
 	Connecting agrees to send the kinds switched on below to {address}, without asking again.	Met koppelen stemt u ermee in dat de hieronder ingeschakelde soorten naar {address} worden verstuurd, zonder het opnieuw te vragen.
-	Continue	Doorgaan
 	Copied into this browser	Gekopieerd naar deze browser
 	Copied {n} characters from the PDF.	{n} tekens gekopieerd uit de pdf.
-	Copy	Kopiëren
 	Copy Code	Code kopiëren
 	Copy the Raw Log	Het onbewerkte log kopiëren
 	Copy the message	De melding kopiëren
@@ -234,12 +224,9 @@
 	Cross-Reference	Kruisverwijzing
 	Ctrl+Enter in the question	Ctrl+Enter in de vraag
 	Ctrl+click to go to it.	Ctrl+klik om ernaartoe te gaan.
-	Cut	Knippen
 	Czech	Tsjechisch
 	DOCX Document (.docx)	DOCX-document (.docx)
 	Danish	Deens
-	Dark	Donker
-	Delete	Verwijderen
 	Delete Build Files	Buildbestanden verwijderen
 	Delete Thread	Discussie verwijderen
 	Delete column	Kolom verwijderen
@@ -249,16 +236,12 @@
 	Delete {file}?	{file} verwijderen?
 	Delete {project}?	{project} verwijderen?
 	Delete “{old}”	“{old}” verwijderen
-	Delete…	Verwijderen…
 	Delimiters	Scheidingstekens
 	Delta, capital	Delta, hoofdletter
 	Describe it	Beschrijven
 	Description (optional)	Beschrijving (optioneel)
 	Desktop app only	Alleen in de desktopapp
 	Displayed Formula	Losstaande formule
-	Don't Save	Niet opslaan
-	Done	Gereed
-	Download	Downloaden
 	Downloaded from TeX Live when you create the project.	Gedownload van TeX Live wanneer u het project aanmaakt.
 	Downloaded: available offline.	Gedownload: offline beschikbaar.
 	Downloading LaTeX packages: {done} of {files}…	LaTeX-pakketten downloaden: {done} van {files}…
@@ -277,8 +260,6 @@
 	Drop to make a new project from the zip file	Loslaten om een nieuw project te maken van het zipbestand
 	Drop to open the folder as a project	Loslaten om de map als project te openen
 	Drop to unzip into the project, or to add the zip file	Loslaten om uit te pakken in het project, of om het zipbestand toe te voegen
-	Dutch	Nederlands
-	Edit	Bewerken
 	Edit Figure	Figuur bewerken
 	Edit Figure…	Figuur bewerken…
 	Edit as Text	Als tekst bewerken
@@ -298,13 +279,10 @@
 	Enter this code on GitHub's page:	Voer deze code in op de pagina van GitHub:
 	Enter this code on GitLab's page:	Voer deze code in op de pagina van GitLab:
 	Equation	Vergelijking
-	Error	Fout
 	Errors	Fouten
 	Every file comes back as it was then, and files added since leave the project, as unsaved changes. The next save makes a new version: the history keeps every version.	Elk bestand komt terug zoals het toen was, en bestanden die sindsdien zijn toegevoegd verlaten het project, als niet-opgeslagen wijzigingen. De volgende keer opslaan maakt een nieuwe versie: de geschiedenis bewaart elke versie.
 	Explain	Uitleggen
 	Explained by AI ({model})	Uitgelegd door AI ({model})
-	Export	Exporteren
-	Export As	Exporteren als
 	Export the document as PDF or another format	Het document exporteren als pdf of een ander formaat
 	Exported to {path}.	Geëxporteerd naar {path}.
 	Exporting as {format}…	Bezig met exporteren als {format}…
@@ -314,11 +292,8 @@
 	Fetching the template…	Het sjabloon wordt opgehaald…
 	Figure	Figuur
 	Figure.	Figuur.
-	File	Bestand
 	File read with \\{command}: {key}	Bestand gelezen met \\{command}: {key}
-	Files	Bestanden
 	Files of this kind	Bestanden van dit soort
-	Find	Zoeken
 	Find and replace	Zoeken en vervangen
 	Finnish	Fins
 	Fit	Passend
@@ -333,9 +308,7 @@
 	Focus mode: only the text and its PDF. Escape, when no field has the keyboard, leaves it.	Focusmodus: alleen de tekst en zijn pdf. Escape verlaat hem, als geen veld het toetsenbord heeft.
 	Fold lines {from}–{to}, {what}	Regels {from}–{to} invouwen, {what}
 	Folded lines {from}–{to}, {what}	Regels {from}–{to} ingevouwen, {what}
-	Folder	Map
 	Folder not found	Map niet gevonden
-	Font size	Lettergrootte
 	Footnote	Voetnoot
 	Footnote: {text}	Voetnoot: {text}
 	For a zip: download the project as a zip on Overleaf, then import it here.	Voor een zip: download het project als zip op Overleaf en importeer het dan hier.
@@ -348,11 +321,9 @@
 	Formula: {text}	Formule: {text}
 	Found by AI ({model}).	Gevonden door AI ({model}).
 	Free software under the MIT or Apache 2.0 licence. Icons from Lucide (ISC).	Vrije software onder de MIT- of Apache 2.0-licentie. Pictogrammen van Lucide (ISC).
-	French	Frans
 	From the document	Uit het document
 	From the document ({language})	Uit het document ({language})
 	Gamma, capital	Gamma, hoofdletter
-	German	Duits
 	Get the Desktop App	De desktopapp downloaden
 	Git Address	Git-adres
 	Git token	Git-token
@@ -377,9 +348,7 @@
 	Heading 1	Kop 1
 	Heading 2	Kop 2
 	Heading 3	Kop 3
-	Help	Help
 	Here, if it fits	Hier, als het past
-	Hide	Verbergen
 	Hide Replace	Vervangen verbergen
 	Hide What Was Sent	Verbergen wat is verstuurd
 	Hide the comments beside the text	De opmerkingen naast de tekst verbergen
@@ -391,12 +360,8 @@
 	How long typing must stop before an automatic build.	Hoe lang het typen moet stoppen voor een automatische build.
 	How the document is typeset: as LuaLaTeX, as pdfLaTeX, or chosen from the document.	Hoe het document wordt gezet: als LuaLaTeX, als pdfLaTeX, of gekozen uit het document.
 	How to change the selection	Hoe de selectie te wijzigen
-	Ignore	Negeren
-	Image	Afbeelding
 	Image {name}	Afbeelding {name}
-	Images	Afbeeldingen
 	Images go into the file itself: stop suggesting to insert one.	Afbeeldingen komen in het bestand zelf: stop met voorstellen er een in te voegen.
-	Import	Importeren
 	Import a Folder as a Project	Een map als project importeren
 	Import a Project	Een project importeren
 	Import a Zip File	Zipbestand importeren
@@ -411,7 +376,6 @@
 	Import stopped: the folder it made is removed.	Import gestopt: de map die hij had gemaakt, is verwijderd.
 	Imported {name} ({branch}) into {folder}.	{name} ({branch}) geïmporteerd in {folder}.
 	Imported {name} into {folder}.	{name} geïmporteerd in {folder}.
-	Import…	Importeren…
 	In Selection	In selectie
 	In a file open in the editor, Undo takes back its replacements in one step.	In een bestand dat in de editor open is, neemt Ongedaan maken de vervangingen in één stap terug.
 	In the browser the PDF stays in the page: a web page cannot open a second window of the app.	In de browser blijft de pdf in de pagina: een webpagina kan geen tweede venster van de app openen.
@@ -421,7 +385,6 @@
 	Indent Item	Item laten inspringen
 	Indonesian	Indonesisch
 	Inline Formula	Formule in de tekst
-	Insert	Invoegen
 	Insert Anyway	Toch invoegen
 	Insert a Citation	Citaat invoegen
 	Insert a Cross-Reference	Kruisverwijzing invoegen
@@ -445,37 +408,29 @@
 	It replaces the application kept for this server until now ({id}).	Het vervangt de applicatie die tot nu toe voor deze server werd bewaard ({id}).
 	It typeset, but the preview could not be drawn: {error}	Het werd gezet, maar het voorbeeld kon niet worden getekend: {error}
 	It typesets.	Het wordt gezet.
-	Italian	Italiaans
-	Italic	Cursief
 	Its files and folders can be added to the project, or the zip file itself.	De bestanden en mappen ervan kunnen aan het project worden toegevoegd, of het zipbestand zelf.
 	Its fix is a suggested change: accept or reject it in the Review panel.	De oplossing is een voorgestelde wijziging: accepteer of wijs die af in het paneel Review.
 	Its new path in the project	Het nieuwe pad in het project
 	Its path in the project, such as chapters/figures	Het pad in het project, zoals chapters/figures
 	Its path in the project, such as chapters/intro.tex	Het pad in het project, zoals chapters/intro.tex
-	Japanese	Japans
 	Journals	Tijdschriften
 	Keep Both	Beide behouden
 	Keep the New Project	Het nieuwe project behouden
 	Kept beside a file of the same name: {n}.	Bewaard naast een bestand met dezelfde naam: {n}.
 	Keyboard	Toetsenbord
-	Keyboard Shortcuts	Sneltoetsen
 	Keyboard shortcuts	Sneltoetsen
 	Korean	Koreaans
-	Label	Label
 	Label {key}	Label {key}
-	Labels	Labels
 	Lambda, capital	Lambda, hoofdletter
 	Leave Confidential unticked: TeXCraft keeps no secret. Tick the scopes api, read_api and read_user.	Laat Confidential uitgevinkt: TeXCraft bewaart geen geheim. Vink de scopes api, read_api en read_user aan.
 	Leave Focus Mode	Focusmodus verlaten
 	Leave the text as it is	De tekst laten zoals hij is
-	Left	Links
 	Left on GitHub: {files}.	Op GitHub gelaten: {files}.
 	Left on GitLab: {files}.	Op GitLab gelaten: {files}.
 	Left out: {reasons}.	Weggelaten: {reasons}.
 	Let TeXCraft in on GitHub's page, in your browser: TeXCraft is waiting for it.	Laat TeXCraft toe op de pagina van GitHub, in uw browser: TeXCraft wacht daarop.
 	Let TeXCraft in on GitLab's page, in your browser: TeXCraft is waiting for it.	Laat TeXCraft toe op de pagina van GitLab, in uw browser: TeXCraft wacht daarop.
 	Letters	Brieven
-	Light	Licht
 	Light or dark, or as the system is set.	Licht of donker, of zoals het systeem is ingesteld.
 	Line number	Regelnummer
 	Link	Link
@@ -504,7 +459,6 @@
 	Markdown (.md)	Markdown (.md)
 	Marks outside the bleed that show where to trim.	Tekens buiten de afloop die aangeven waar moet worden gesneden.
 	Match Case	Hoofdlettergevoelig
-	Maximize	Maximaliseren
 	Menu	Menu
 	Menu bar	Menubalk
 	Menu bar and project	Menubalk en project
@@ -512,20 +466,16 @@
 	Merged with your changes: {files}.	Samengevoegd met uw wijzigingen: {files}.
 	Merged {remote} into the project: {files}.	{remote} samengevoegd in het project: {files}.
 	Message deleted	Melding verwijderd
-	Minimize	Minimaliseren
 	Miscellaneous	Diversen
 	Misspelled words in the text are underlined; commands, math and verbatim text are skipped.	Verkeerd gespelde woorden in de tekst worden onderstreept; commando's, wiskunde en letterlijke tekst worden overgeslagen.
-	Model	Model
 	More Formal	Formeler
 	More actions	Meer acties
 	More formatting	Meer opmaak
 	More projects than are listed: type more of the name to find the others.	Meer projecten dan er worden getoond: typ meer van de naam om de andere te vinden.
 	Most git servers do not answer web pages, so the browser cannot reach them.	De meeste git-servers antwoorden geen webpagina's, dus de browser kan ze niet bereiken.
-	Move	Verplaatsen
 	Move File	Bestand verplaatsen
 	Move to…	Verplaatsen naar…
 	Moved to the trash: {files}.	Naar de prullenbak verplaatst: {files}.
-	Name	Naam
 	Name a symbol of the palette by its command, such as \\alpha.	Noem een symbool van het palet bij zijn commando, zoals \\alpha.
 	Name the build output: pdf, pdfx, synctex or log.	Noem de builduitvoer: pdf, pdfx, synctex of log.
 	Name This Version	Deze versie een naam geven
@@ -539,7 +489,6 @@
 	New branch	Nieuwe branch
 	New comment	Nieuwe opmerking
 	Next Match	Volgende overeenkomst
-	Next Page	Volgende pagina
 	Next words	Volgende woorden
 	No PDF yet	Nog geen pdf
 	No answer: {error}	Geen antwoord: {error}
@@ -560,7 +509,6 @@
 	No recent projects	Geen recente projecten
 	No reference was drafted: {error}	Er is geen referentie ontworpen: {error}
 	No remote	Geen remote
-	No results	Geen resultaten
 	No review: {error}	Geen review: {error}
 	No rewrite: {error}	Niet herschreven: {error}
 	No saved versions yet.	Nog geen opgeslagen versies.
@@ -570,7 +518,6 @@
 	No template matches.	Geen sjabloon komt overeen.
 	No words were suggested: {error}	Er zijn geen woorden voorgesteld: {error}
 	No {standard} was written: see the Print messages.	Er is geen {standard} geschreven: zie de meldingen bij Drukwerk.
-	None	Geen
 	None yet: it is made with your first comment, or now.	Nog geen: deze wordt gemaakt bij uw eerste opmerking, of nu.
 	Norwegian	Noors
 	Not agreed to yet	Nog niet mee ingestemd
@@ -608,7 +555,6 @@
 	Only a .tex file can be the main document.	Alleen een .tex-bestand kan het hoofddocument zijn.
 	Only the first branches are listed: choose Another branch… to type one.	Alleen de eerste branches worden getoond: kies Andere branch… om er een te typen.
 	Only you, and those you give access to, see it.	Alleen u, en wie u toegang geeft, ziet het.
-	Open	Openen
 	Open Folder…	Map openen…
 	Open GitHub's Page	Pagina van GitHub openen
 	Open GitLab's Page	Pagina van GitLab openen
@@ -668,19 +614,16 @@
 	Paragraph Heading	Alineakop
 	Paragraph style	Alineastijl
 	Password or token	Wachtwoord of token
-	Paste	Plakken
 	Pause before building	Pauze voor het bouwen
 	Personal access token	Persoonlijk toegangstoken
 	Phi, capital	Fi, hoofdletter
 	Pi, capital	Pi, hoofdletter
 	Polish	Pools
-	Portuguese	Portugees
 	Portuguese (Brazil)	Portugees (Brazilië)
 	Posters	Posters
 	Preamble	Preambule
 	Present	Presenteren
 	Previous Match	Vorige overeenkomst
-	Previous Page	Vorige pagina
 	Private	Privé
 	Project	Project
 	Project Files	Projectbestanden
@@ -719,7 +662,6 @@
 	Reading the downloaded LaTeX packages…	De gedownloade LaTeX-pakketten worden gelezen…
 	Ready for print	Klaar voor drukwerk
 	Receiving the history…	De geschiedenis wordt ontvangen…
-	Recent	Recent
 	Recent projects	Recente projecten
 	Redirect URI	Omleidings-URI
 	Reference (\\{command}) to {key}	Verwijzing (\\{command}) naar {key}
@@ -740,13 +682,10 @@
 	Remove it	Verwijderen
 	Remove the connection, its token and the agreements given	De koppeling, het token en de gegeven toestemmingen verwijderen
 	Removed {host}.	{host} verwijderd.
-	Rename	Hernoemen
 	Rename File	Bestand hernoemen
 	Rename Project	Project hernoemen
-	Rename…	Hernoemen…
 	Reopened	Heropend
 	Repeated and redundant words	Herhaalde en overbodige woorden
-	Replace	Vervangen
 	Replace All	Alles vervangen
 	Replace them with the new ones, keep both (the new ones get another name), or skip the new ones?	Ze vervangen door de nieuwe, beide behouden (de nieuwe krijgen een andere naam), of de nieuwe overslaan?
 	Replace with	Vervangen door
@@ -768,7 +707,6 @@
 	Resolved	Opgelost
 	Resolved by {name} · {text}	Opgelost door {name} · {text}
 	Resolved by {name}, {when}	Opgelost door {name}, {when}
-	Restore	Herstellen
 	Restore This File…	Dit bestand herstellen…
 	Restore the Project at This Version…	Het project herstellen naar deze versie…
 	Restore the project as it was {when}?	Het project herstellen zoals het was {when}?
@@ -780,7 +718,6 @@
 	Review This Section	Deze sectie laten beoordelen
 	Rewrite	Herschrijven
 	Rewrite with AI	Herschrijven met AI
-	Right	Rechts
 	Row above	Rij erboven
 	Row below	Rij eronder
 	Rules of this kind are checked.	Regels van deze soort worden gecontroleerd.
@@ -789,8 +726,6 @@
 	Save the project to GitHub or GitLab to keep it there too, and to sync it.	Sla het project op in GitHub of GitLab om het daar ook te bewaren en te synchroniseren.
 	Saving…	Bezig met opslaan…
 	SVG Image (.svg)	SVG-afbeelding (.svg)
-	Save	Opslaan
-	Save As…	Opslaan als…
 	Save Build Output As	Builduitvoer opslaan als
 	Save PDF As	Pdf opslaan als
 	Save Project As	Project opslaan als
@@ -812,8 +747,6 @@
 	Saving the project to GitHub…	Het project wordt opgeslagen in GitHub…
 	Saving the project to GitLab…	Het project wordt opgeslagen in GitLab…
 	Scopes	Scopes
-	Screen	Scherm
-	Search	Zoeken
 	Search by name or command	Zoeken op naam of commando
 	Search by title, publisher or class	Zoeken op titel, uitgever of klasse
 	Search in the project	Zoeken in het project
@@ -823,7 +756,6 @@
 	Section	Sectie
 	Sections	Secties
 	See and change the shortcut of every command.	De sneltoets van elk commando bekijken en wijzigen.
-	Select All	Alles selecteren
 	Select some text first.	Selecteer eerst wat tekst.
 	Select text and choose Edit › Comment, or turn on Suggest to propose changes.	Selecteer tekst en kies Bewerken › Opmerking, of zet Voorstellen aan om wijzigingen voor te stellen.
 	Select text in one paragraph and one style to make it a link.	Selecteer tekst in één alinea en één stijl om er een link van te maken.
@@ -834,9 +766,7 @@
 	Server	Server
 	Server address	Serveradres
 	Set as Main Document	Als hoofddocument instellen
-	Settings	Instellingen
 	Shorter	Korter
-	Show	Tonen
 	Show Image	Afbeelding tonen
 	Show Replace	Vervangen tonen
 	Show What Was Sent	Tonen wat is verstuurd
@@ -876,12 +806,10 @@
 	Slides	Dia's
 	Source	Broncode
 	Source: {text}	Broncode: {text}
-	Spanish	Spaans
 	Spelling language	Spellingstaal
 	Standard editing keys, or Vim's modes and commands.	Standaard bewerkingstoetsen, of de modi en commando's van Vim.
 	Start Page	Startpagina
 	Start from a template	Beginnen met een sjabloon
-	Stop	Stoppen
 	Stop Compiling	Compileren stoppen
 	Stop Suggesting	Voorstellen stoppen
 	Stop at the first error	Stoppen bij de eerste fout
@@ -910,16 +838,13 @@
 	Swedish	Zweeds
 	Switch to GitHub	Overschakelen naar GitHub
 	Switch to GitLab	Overschakelen naar GitLab
-	Symbols	Symbolen
 	Symbols…	Symbolen…
 	Sync	Synchroniseren
 	Synced with {remote}: took in {files}.	Gesynchroniseerd met {remote}: overgenomen: {files}.
 	Synced with {remote}: your versions are sent.	Gesynchroniseerd met {remote}: uw versies zijn verzonden.
 	Syncing…	Bezig met synchroniseren…
 	SyncTeX data	SyncTeX-gegevens
-	System	Systeem
 	System title bar	Titelbalk van het systeem
-	Table	Tabel
 	Table of {rows} rows and {columns} columns	Tabel van {rows} rijen en {columns} kolommen
 	Table, shown as source	Tabel, getoond als broncode
 	Table, shown as source: {reason}	Tabel, getoond als broncode: {reason}
@@ -1049,7 +974,6 @@
 	The work's title or DOI	De titel of DOI van het werk
 	The zip file on disk to unzip into the project	Het zipbestand op schijf om in het project uit te pakken
 	The {standard} meets its standard's rules, and the print checks found nothing to fix.	De {standard} voldoet aan de regels van zijn standaard, en de drukwerkcontroles vonden niets te verhelpen.
-	Theme	Thema
 	Then tick Enable Device Flow in the app's settings: TeXCraft signs in with a code to enter on the server's page.	Vink daarna Enable Device Flow aan in de instellingen van de app: TeXCraft meldt zich aan met een code die u op de pagina van de server invoert.
 	There are no comments to go to.	Er zijn geen opmerkingen om naartoe te gaan.
 	There are no open suggestions in this file.	Er zijn geen open voorstellen in dit bestand.
@@ -1124,7 +1048,6 @@
 	Unfold lines {from}–{to}, {what}	Regels {from}–{to} uitvouwen, {what}
 	Unfolded	Uitgevouwen
 	Unfolded lines {from}–{to}, {what}	Regels {from}–{to} uitgevouwen, {what}
-	Unsaved changes	Niet-opgeslagen wijzigingen
 	Untitled project	Naamloos project
 	Unzip	Uitpakken
 	Unzip into the Project	Uitpakken in het project
@@ -1136,7 +1059,6 @@
 	Up to date with the branch {branch}.	Bijgewerkt met de branch {branch}.
 	Up to date with {remote}.	Bijgewerkt met {remote}.
 	up to date, as last synced	bijgewerkt, volgens de laatste synchronisatie
-	Update	Bijwerken
 	Update from GitHub	Bijwerken vanuit GitHub
 	Update from GitLab	Bijwerken vanuit GitLab
 	Updating from GitHub…	Bezig met bijwerken vanuit GitHub…
@@ -1152,11 +1074,8 @@
 	Use {name}	{name} gebruiken
 	User name	Gebruikersnaam
 	Version named.	Versie benoemd.
-	Version {version}	Versie {version}
 	Vim	Vim
 	Vim's keys work in the source; here the standard keys edit the text.	De toetsen van Vim werken in de broncode; hier bewerken de standaardtoetsen de tekst.
-	Warning	Waarschuwing
-	Warnings	Waarschuwingen
 	Web Page (.html)	Webpagina (.html)
 	Weierstrass p	Weierstrass-p
 	What each kind of request tells the model. Names in braces are replaced by what the request sends. Whatever a prompt says, what comes back is checked the same way: a rewrite keeps the selection's LaTeX, made LaTeX is typeset first, and every change is a suggestion.	Wat elke soort verzoek aan het model vertelt. Namen tussen accolades worden vervangen door wat het verzoek verstuurt. Wat een prompt ook zegt, wat terugkomt wordt op dezelfde manier gecontroleerd: een herschrijving behoudt de LaTeX van de selectie, gemaakte LaTeX wordt eerst gezet, en elke wijziging is een voorstel.
@@ -1193,9 +1112,6 @@
 	Your question and the open file, or every text file of the project when you choose it.	Uw vraag en het open bestand, of elk tekstbestand van het project als u dat kiest.
 	Zip File	Zipbestand
 	Zip files	Zipbestanden
-	Zoom	Zoom
-	Zoom In	Inzoomen
-	Zoom Out	Uitzoomen
 	a \\multicolumn cannot be read	een \\multicolumn kan niet worden gelezen
 	a cell holds a {name} environment	een cel bevat een {name}-omgeving
 	a cell holds another table	een cel bevat een andere tabel
@@ -1457,7 +1373,6 @@
 	What is sent, and when: the user guide's AI page	Wat er wordt verzonden en wanneer: de AI-pagina van de gebruikershandleiding
 	{files} was not loaded: a file larger than {limit} stays in the folder, unchanged, and is not part of the build.	{files} is niet geladen: een bestand groter dan {limit} blijft ongewijzigd in de map en hoort niet bij de build.
 	These files were not loaded: {files}. Files larger than {limit} stay in the folder, unchanged, and are not part of the build.	Deze bestanden zijn niet geladen: {files}. Bestanden groter dan {limit} blijven ongewijzigd in de map en horen niet bij de build.
-	Off	Uit
 	Spelling is off.	De spellingcontrole staat uit.
 	Spelling off	Spelling uit
 	spelling language	taal van de spellingcontrole
@@ -2265,7 +2180,6 @@ unit	{n} s	{n} s
 	Built in	Ingebouwd
 	Connect an AI model in Settings › AI to explain a build error, rewrite a selection or review a section. Nothing is sent before you connect one.	Koppel een AI-model in Instellingen › AI om een buildfout uit te leggen, een selectie te herschrijven of een sectie te laten beoordelen. Er wordt niets verstuurd voordat u er een koppelt.
 	Did you know that you can drop a whole project as a zip file on the start page? It becomes a new project.	Wist u dat u een heel project als zipbestand op de startpagina kunt neerzetten? Het wordt een nieuw project.
-	Dismiss	Sluiten
 	Double-click a place in the PDF to go to the line that wrote it. Edit › Show in PDF goes the other way.	Dubbelklik op een plek in de pdf om naar de regel te gaan die die plek schreef. Bewerken › In pdf tonen gaat de andere kant op.
 	Downloads when used	Wordt gedownload bij gebruik
 	Drop an image file on the formatted view, and it becomes a figure with a caption.	Sleep een afbeeldingsbestand naar de opgemaakte weergave, en het wordt een figuur met een bijschrift.
@@ -2383,7 +2297,6 @@ unit	{n} s	{n} s
 	In This Project	In dit project
 	Keep in This Browser	Bewaren in deze browser
 	Keep the changes to {project} in this browser?	De wijzigingen in {project} in deze browser bewaren?
-	List	Lijst
 	Messages like this are hidden in all projects: Settings › Building shows them again.	Meldingen van deze soort zijn verborgen in alle projecten: Instellingen › Bezig met bouwen toont ze weer.
 	Messages like this are hidden in this project until TeXCraft closes: it has no folder to keep the choice in.	Meldingen van deze soort zijn verborgen in dit project tot TeXCraft sluit: het heeft geen map om de keuze in te bewaren.
 	Messages like this are hidden in this project: Settings › Building shows them again.	Meldingen van deze soort zijn verborgen in dit project: Instellingen › Bezig met bouwen toont ze weer.
@@ -2497,7 +2410,6 @@ unit	{n} s	{n} s
 	The new version is in place. Restart TeXCraft to use it: the old one is kept beside it until the new one starts.	De nieuwe versie staat klaar. Herstart TeXCraft om haar te gebruiken: de oude blijft ernaast tot de nieuwe start.
 	The page is about to reload with the new version.	De pagina gaat opnieuw laden met de nieuwe versie.
 	This copy cannot replace itself (it was built from source, or the release has no file for it): get the new version from the release page.	Deze kopie kan zichzelf niet vervangen (ze is vanuit de broncode gebouwd, of de release heeft er geen bestand voor): haal de nieuwe versie van de releasepagina.
-	Updates	Updates
 	Updates come through Flatpak: update TeXCraft in your software centre, or install the release's bundle with: flatpak install --user {file}	Updates komen via Flatpak: werk TeXCraft bij in uw softwarecentrum, of installeer de bundel van de release met: flatpak install --user {file}
 	What's New	Wat is er nieuw
 	What's new, and how to update	Wat er nieuw is, en hoe u bijwerkt
@@ -2574,7 +2486,6 @@ unit	{n} MB	{n} MB
 	Appendices	Bijlagen
 	Title page	Titelpagina
 	Title	Titel
-	Pause	Pauze
 	Slides {spec}	Dia's {spec}
 	Today's date (\\today): the PDF shows the date it is built on.	De datum van vandaag (\\today): de pdf toont de datum waarop hij gemaakt wordt.
 	A new page starts here (\\{command}).	Hier begint een nieuwe pagina (\\{command}).
@@ -2642,7 +2553,6 @@ unit	{n} MB	{n} MB
 	Connected to {host}.	Gekoppeld met {host}.
 	Connected: it is in the list of connections.	Gekoppeld: de verbinding staat in de lijst.
 	Connection	Verbinding
-	Default	Standaard
 	Disconnect	Ontkoppelen
 	Disconnect from {host}?	Ontkoppelen van {host}?
 	Disconnected from {host}.	Ontkoppeld van {host}.
@@ -2668,7 +2578,6 @@ unit	{n} MB	{n} MB
 	Remove Server…	Server verwijderen…
 	Remove {host}?	{host} verwijderen?
 	Self-managed GitLab	Zelfbeheerde GitLab
-	Set as Default	Als standaard instellen
 	Sign In Again	Opnieuw aanmelden
 	Sign in to GitLab or GitHub, add your organisation's server, or keep a token for Overleaf or another git server. Then Import a Project, Sync and Save Project to… reach them without asking again.	Meld u aan bij GitLab of GitHub, voeg de server van uw organisatie toe of bewaar een token voor Overleaf of een andere git-server. Daarna bereiken Een project importeren, Synchroniseren en Project opslaan naar… ze zonder opnieuw te vragen.
 	Sign-ins and tokens are kept in the system's keychain, never in the preferences.	Aanmeldingen en tokens worden bewaard in de sleutelhanger van het systeem, nooit in de voorkeuren.
@@ -2835,16 +2744,8 @@ unit	{n} MB	{n} MB
 	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	De kleur van knoppen, selecties, koppelingen en de toetsenbordfocus: die van het bureaublad, die het volgt, het blauw van TeXCraft of een van de onze.
 	Desktop	Bureaublad
 	TeXCraft	TeXCraft
-	Blue	Blauw
 	Teal	Petrol
-	Green	Groen
-	Yellow	Geel
-	Orange	Oranje
-	Red	Rood
-	Pink	Roze
-	Purple	Paars
 	Slate	Leisteen
-	Brown	Bruin
 	A web page cannot read the desktop's accent colour.	Een webpagina kan de accentkleur van het bureaublad niet lezen.
 	The desktop does not share an accent colour: this needs GNOME 47 or later, or KDE Plasma, through the desktop portal.	Het bureaublad deelt geen accentkleur: daarvoor is GNOME 47 of later nodig, of KDE Plasma, via het bureaubladportaal.
 	The desktop does not share an accent colour.	Het bureaublad deelt geen accentkleur.
@@ -2863,7 +2764,6 @@ unit	{n} MB	{n} MB
 	Delete the file, as it was deleted there; yours stays in a version	Het bestand verwijderen, zoals daar; het uwe blijft in een versie
 	edited	bewerkt
 	Edited	Bewerkt
-	Edit…	Bewerken…
 	Editing {where}: {keys} when done, Escape to cancel	{where} bewerken: {keys} als u klaar bent, Esc om te annuleren
 	every conflict in {file} is settled.	alle conflicten in {file} zijn opgelost.
 	Every conflict is settled: Sync sends your text with theirs merged in.	Alle conflicten zijn opgelost: Synchroniseren stuurt uw tekst met de andere samengevoegd.
@@ -2948,7 +2848,6 @@ unit	{n} MB	{n} MB
 	Chat	Chat
 	Your messages and the conversation so far, with the open file or every text file of the project, and the selection when there is one.	Uw berichten en het gesprek tot nu toe, met het geopende bestand of elk tekstbestand van het project, en de selectie als die er is.
 	Edit with AI…	Bewerken met AI…
-	Text	Tekst
 	a paragraph on why the method needs no training data	een alinea over waarom de methode geen trainingsgegevens nodig heeft
 	The model answered in the AI Chat panel.	Het model heeft geantwoord in het AI-chatpaneel.
 	The model answered the question.	Het model heeft de vraag beantwoord.
@@ -2970,7 +2869,6 @@ unit	{n} MB	{n} MB
 	New Chat	Nieuw gesprek
 	No messages yet	Nog geen berichten
 	Proposed change in {file}	Voorgestelde wijziging in {file}
-	Quick Actions	Snelle acties
 	Remove the selection from the message	De selectie uit het bericht halen
 	Replaces	Vervangt
 	Start a new conversation	Een nieuw gesprek beginnen
