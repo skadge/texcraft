@@ -1058,7 +1058,9 @@ fn package_server(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let help = tl!(
         "The LaTeX packages a document needs and the browser's own TeX files lack are downloaded from this server, once. Off: the build goes on without them."
     );
-    let choices = [tl!("TeXCraft's server"), tl!("Another server"), tl!("Off")];
+    // `default` is the site's server when its texcraft.toml names one.
+    let default = if app.session.site_package_server().is_some() { tl!("This site's server") } else { tl!("TeXCraft's server") };
+    let choices = [default, tl!("Another server"), tl!("Off")];
     let custom = matches!(server, PackageServer::Custom(_)) || app.view.package_server_draft.is_some();
     let shown = match server {
         PackageServer::Off if !custom => 2,

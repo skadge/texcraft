@@ -238,7 +238,7 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn package_server_schema() -> Value {
     json!({"type": "object", "properties": {
-        "server": {"type": "string", "description": format!("Where the browser build downloads the TeX Live packages its own TeX files lack: `default` ({}), `off`, or the https:// address of another mirror with the same layout (by TeX Live year, then snapshot). The desktop build uses retex's own settings.", texcraft_compile::packages::DEFAULT_SERVER)}
+        "server": {"type": "string", "description": format!("Where the browser build downloads the TeX Live packages its own TeX files lack: `default` (the site's, when its texcraft.toml names one; else {}), `off`, or the https:// address of another mirror with the same layout (by TeX Live year, then snapshot). The desktop build uses retex's own settings.", texcraft_compile::packages::DEFAULT_SERVER)}
     }, "additionalProperties": false})
 }
 
@@ -250,7 +250,9 @@ fn package_server(s: &mut Session, p: &Value) -> Result<Value> {
         s.set_package_server(server);
     }
     let server = &s.settings.package_server;
-    Ok(json!({"server": String::from(server.clone()), "url": server.base()}))
+    let used = s.package_server_used();
+    let site = s.site_package_server().map(|v| String::from(v.clone()));
+    Ok(json!({"server": String::from(server.clone()), "url": used.base(), "site": site}))
 }
 
 fn missing_packages_schema() -> Value {

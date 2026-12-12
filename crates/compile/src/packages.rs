@@ -26,8 +26,9 @@
 use std::collections::HashSet;
 
 /// The package server of the browser build: a mirror of TeX Live's tlnet, by year and snapshot,
-/// whose server allows TeXCraft's site to read it. A fork or a self-hosted site sets its own with
-/// `TEXCRAFT_TEXLIVE_REPOSITORY` at build time; a user in Settings › Building.
+/// whose server allows TeXCraft's site to read it. A self-hosted site sets its own in
+/// `texcraft.toml` ([`site_server`]), a fork with `TEXCRAFT_TEXLIVE_REPOSITORY` at build time; a
+/// user in Settings › Building.
 pub const DEFAULT_SERVER: &str = match option_env!("TEXCRAFT_TEXLIVE_REPOSITORY") {
     Some(s) => s,
     None => "https://texlive.texcraft.online/tlnet",
@@ -83,6 +84,15 @@ impl PackageServer {
         }
     }
 
+    /// This choice on a site: `default` stands for the site's server when it names one
+    /// ([`site_server`]).
+    pub fn on_site(&self, site: Option<&PackageServer>) -> PackageServer {
+        match (self, site) {
+            (PackageServer::Default, Some(server)) => server.clone(),
+            _ => self.clone(),
+        }
+    }
+
     /// The server's address, `None` when downloads are off.
     pub fn base(&self) -> Option<&str> {
         match self {
@@ -91,6 +101,29 @@ impl PackageServer {
             PackageServer::Custom(url) => Some(url),
         }
     }
+}
+
+/// The site's package server, from its `texcraft.toml`:
+///
+/// ```toml
+/// [texlive]
+/// repository = "https://texlive.example.org/tlnet"   # or "off"
+/// ```
+///
+/// `None` without a `[texlive]` section; an error when the section cannot be read or its
+/// repository is not a server's address (the site's choice is then not followed).
+pub fn site_server(text: &str) -> Result<Option<PackageServer>, String> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        texlive: Option<Texlive>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Texlive {
+        repository: String,
+    }
+    let file: File = toml::from_str(text).map_err(|e| e.to_string())?;
+    file.texlive.map(|t| PackageServer::parse(&t.repository).map_err(|e| format!("[texlive] repository: {e}"))).transpose()
 }
 
 impl TryFrom<String> for PackageServer {
@@ -436,6 +469,17 @@ impl Downloads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_site_s_server_is_what_default_stands_for_there() {
+        let site = "[forges]\npublic = []\n\n[texlive]\nrepository = \"https://texlive.example.org/tlnet/\"\n";
+        let server = site_server(site).ok().flatten();
+        assert_eq!(server, Some(PackageServer::Custom("https://texlive.example.org/tlnet".to_owned())));
+        assert_eq!(PackageServer::Default.on_site(server.as_ref()).base(), Some("https://texlive.example.org/tlnet"));
+        assert_eq!(PackageServer::Off.on_site(server.as_ref()), PackageServer::Off, "a user's own choice stays theirs");
+        assert_eq!(site_server("[forges]\npublic = []\n"), Ok(None), "no [texlive]: TeXCraft's");
+        assert!(site_server("[texlive]\nrepository = \"ftp://x\"\n").is_err() && site_server("[texlive]\nrepo = \"x\"\n").is_err());
+    }
 
     const ARCHIVE: &str = "/tlnet/20261126/archive/epigraph.tar.xz";
 

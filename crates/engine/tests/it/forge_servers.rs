@@ -318,3 +318,15 @@ fn a_site_whose_file_cannot_be_read_offers_no_forge_at_all() -> Result<(), Strin
     assert!(s.execute("forge.sign_in", &json!({"service": "gitlab"})).is_err());
     Ok(())
 }
+
+#[test]
+fn a_site_s_package_server_is_the_default_one_and_a_user_s_choice_stays_theirs() -> Result<(), String> {
+    use texcraft_compile::packages::{PackageServer, site_server};
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.set_site_package_server(site_server("[texlive]\nrepository = \"https://texlive.example.org/tlnet\"\n")?);
+    let shown = s.execute("build.package_server", &json!({}))?;
+    assert_eq!((shown["server"].as_str(), shown["url"].as_str()), (Some("default"), Some("https://texlive.example.org/tlnet")));
+    s.execute("build.package_server", &json!({"server": "off"}))?;
+    assert_eq!(s.package_server_used(), PackageServer::Off);
+    Ok(())
+}

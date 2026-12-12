@@ -9248,6 +9248,7 @@ dependencies = [
  "texcraft-preview",
  "texcraft-project",
  "texcraft-wasi",
+ "toml 0.9.12+spec-1.1.0",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

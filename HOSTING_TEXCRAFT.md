@@ -126,9 +126,17 @@ files below and one CORS header.
   `Access-Control-Allow-Origin` set to your app's address (nginx:
   `add_header Access-Control-Allow-Origin "https://texcraft.university.edu" always;`). Without it
   the browser refuses the answers, and no package downloads.
-- **Make it the default** by building the browser app with `TEXCRAFT_TEXLIVE_REPOSITORY` set to
-  its address (the release's build uses TeXCraft's). Otherwise, people choose it in Settings ›
-  Building › Package server.
+- **Make it the default** in `texcraft.toml`, beside the app's `index.html`:
+
+  ```toml
+  [texlive]
+  repository = "https://texlive.university.edu/tlnet"   # or "off": no downloads at all
+  ```
+
+  Settings › Building › Package server then calls it "This site's server", and it is what people
+  get unless they chose another server themselves. A `repository` TeXCraft cannot use leaves
+  TeXCraft's mirror, and Settings › Accounts says why. A fork can also change the built-in default
+  with `TEXCRAFT_TEXLIVE_REPOSITORY` at build time.
 
 ## The desktop app on managed computers
 
@@ -150,8 +158,8 @@ On the desktop, git servers that are not forges (Overleaf's, a department's) are
 
 ## What TeXCraft still asks elsewhere
 
-- **The browser app's TeX Live packages** come from TeXCraft's mirror unless you set your own
-  ([above](#tex-live-packages)), which you should for more than a test.
+- **The browser app's TeX Live packages** come from TeXCraft's mirror unless `texcraft.toml` names
+  your own ([above](#tex-live-packages)), which it should for more than a test.
 - **The user guide** (Help › User Guide, F1) opens https://texcraft.online/guide/.
 - **The desktop app's update check** asks gitlab.com for TeXCraft's latest release once a day (the
   GitHub mirror when gitlab.com cannot be reached). People can turn it off in Settings.
