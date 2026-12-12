@@ -165,9 +165,26 @@
       <p>In the browser, the server must accept requests from web pages; many do not. TeXCraft says so when it gets no answer, and the desktop app is then the way.</p>
       <p>On the desktop, servers whose certificates come from your organisation's own certificate authority work when that authority is installed on the computer.</p>
 
-      <h3 id="organisation-file">Servers provided by your organisation <span class="tag">Desktop only</span></h3>
-      <p>An administrator can give everyone the servers, ready to sign in to, with a file named <code>texcraft-forges.toml</code>. TeXCraft reads it at start from the system-wide folder, then from your settings folder (<a href="troubleshooting.html#files">where</a>); the first file to list a server wins.</p>
-      <div class="table-wrap" role="region" aria-label="Where the organisation file goes" tabindex="0">
+      <h3 id="organisation-file">Forges chosen by your organisation</h3>
+      <p>A university or a research institution that runs TeXCraft for its people can choose which forges it offers, with a file named <code>texcraft.toml</code>: its own servers, ready to sign in to, and whether gitlab.com, github.com, or servers people add themselves are offered at all. TeXCraft then offers only those, everywhere: in Import a Project, Save Project to GitLab or GitHub, Link to a Repository, Settings › Accounts and the links that propose a server. A project on another forge cannot be opened, and TeXCraft says which forges it offers.</p>
+<pre><code>[forges]
+public = []                    # which of "gitlab.com" and "github.com"; both when left out
+user_servers = false           # whether people may add servers themselves; true when left out
+
+[[forges.server]]
+name = "University GitLab"     # shown in TeXCraft; the address when left out
+address = "https://git.university.edu"
+service = "gitlab"             # or "github" for a GitHub Enterprise Server
+client_id = "…"                # the application registered for everyone</code></pre>
+      <ul>
+        <li><strong>In the browser</strong>, the file goes beside the web app's <code>index.html</code> on the site that serves it. TeXCraft reads it at each visit.</li>
+        <li><strong>On the desktop</strong>, TeXCraft reads it at start from the system-wide folder, then from your settings folder (<a href="troubleshooting.html#files">where</a>); the first file found is used. The agent tools (<code>texcraft-cli mcp</code>) read the system-wide one.</li>
+        <li>A file that cannot be read (a typo, a key TeXCraft does not know) offers no forge at all, and Settings › Accounts says why: a site that meant to leave a forge out does not offer it by mistake. A server TeXCraft cannot use is left out, and said there too.</li>
+        <li>The servers show as "Provided by your organisation." in Settings › Accounts, under their name, and cannot be removed there.</li>
+        <li>On the desktop, git servers that are not forges, such as Overleaf's, are not affected; gitlab.com and github.com are refused there too when the site leaves them out.</li>
+        <li>The older <code>texcraft-forges.toml</code>, with its <code>[[server]]</code> entries, still adds servers on the desktop.</li>
+      </ul>
+      <div class="table-wrap" role="region" aria-label="Where the site file goes on the desktop" tabindex="0">
       <table>
         <caption>The system-wide folder</caption>
         <thead><tr><th scope="col">System</th><th scope="col">Folder</th></tr></thead>
@@ -178,11 +195,7 @@
         </tbody>
       </table>
       </div>
-<pre><code>[[server]]
-address = "https://git.example.org"
-service = "gitlab"     # or "github" for a GitHub Enterprise Server; gitlab when left out
-client_id = "…"        # the application registered for everyone</code></pre>
-      <p>These servers show as "Provided by your organisation." in Settings › Accounts and cannot be removed there. An entry TeXCraft cannot use is left out, and Settings › Accounts says why.</p>
+      <p>This is the organisation's choice for its TeXCraft, not a lock: it makes sure that this TeXCraft sends people, and their sign-ins, only to the forges chosen.</p>
       <nav class="pager" aria-label="Previous and next page">
         <a class="prev" href="projects.html" rel="prev"><span class="dir">Previous</span> Projects, files and history</a>
         <a class="next" href="review.html" rel="next"><span class="dir">Next</span> Comments and suggestions</a>
