@@ -59,6 +59,7 @@ fn asked(s: &Session, p: &Value) -> Result<Asked> {
     let https = repository_url(&typed)?;
     let user = given_user(p)?;
     let (mut service, instance) = server_of(s, &https);
+    s.git_offered(&instance)?;
     if let Some(named) = p.get("service").and_then(Value::as_str) {
         service = Service::parse(named).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {named:?}."))?;
     }

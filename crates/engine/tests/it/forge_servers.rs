@@ -15,7 +15,6 @@ use texcraft_engine::Session;
 use texcraft_engine::ai::{SecretString, Secrets};
 use texcraft_engine::forge::fake::{FakeGitLab, Script};
 use texcraft_engine::forge::oauth::{self, Clients};
-use texcraft_engine::forge::servers::Server;
 use texcraft_engine::forge::{Request, Sending, Service, Transport};
 
 const SERVER: &str = "https://git.example.org";
@@ -243,8 +242,8 @@ fn github_enterprise_signs_in_with_the_device_flow_on_its_host() -> Result<(), S
 fn the_organisation_s_servers_come_first_and_cannot_be_removed_or_changed() -> Result<(), String> {
     let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
     let mut s = session(&script, &fake, &keychain);
-    let provided = Server::new(SERVER, Service::GitLab, "org-app").map_err(|e| e.to_string())?;
-    s.set_forge_provided_servers(vec![provided], vec!["server 2 (x): bad".to_owned()]);
+    let (site, _) = texcraft_engine::forge::site::parse(&format!("[forges]\n[[forges.server]]\naddress = \"{SERVER}\"\nclient_id = \"org-app\"\n"))?;
+    s.set_forge_site(site, vec!["server 2 (x): bad".to_owned()]);
     assert!(s.forge_servers()[0].provided);
     assert_eq!(s.forge_client_id(SERVER, Service::GitLab).as_deref(), Some("org-app"));
     assert!(s.execute("forge.remove_server", &json!({"address": SERVER})).is_err());
@@ -252,5 +251,70 @@ fn the_organisation_s_servers_come_first_and_cannot_be_removed_or_changed() -> R
     assert!(s.forge_servers_saved().0.is_empty(), "nor is it kept in the user's preferences");
     let accounts = s.execute("forge.accounts", &json!({}))?;
     assert_eq!((accounts["servers"][0]["provided"].as_bool(), accounts["server_problems"][0].as_str()), (Some(true), Some("server 2 (x): bad")));
+    Ok(())
+}
+
+/// A university's site: its own GitLab (`SERVER`), neither gitlab.com nor github.com, and no
+/// server added by users.
+fn university(s: &mut Session) -> Result<(), String> {
+    let (site, _) = texcraft_engine::forge::site::parse(&format!(
+        "[forges]\npublic = []\nuser_servers = false\n[[forges.server]]\nname = \"University GitLab\"\naddress = \"{SERVER}\"\nclient_id = \"uni-app\"\n"
+    ))?;
+    s.set_forge_site(site, Vec::new());
+    Ok(())
+}
+
+fn ids(list: &Value) -> Vec<String> {
+    list.as_array().into_iter().flatten().filter_map(|v| v["id"].as_str().map(str::to_owned)).collect()
+}
+
+#[test]
+fn a_site_s_commands_reach_only_the_forges_it_offers_and_say_which_it_does() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    university(&mut s)?;
+    let host = SERVER.trim_start_matches("https://");
+
+    let refused = s.execute("forge.sign_in", &json!({"service": "github"})).unwrap_err();
+    assert!(refused.contains("does not offer github.com") && refused.contains(host), "{refused}");
+    assert!(s.execute("forge.sign_in", &json!({"service": "gitlab"})).is_err(), "gitlab.com");
+    let opened = s.execute("forge.open", &json!({"url": "https://github.com/owner/paper", "token": "ghp_x"})).unwrap_err();
+    assert!(opened.contains("does not offer github.com"), "{opened}");
+    let added = s.execute("forge.add_server", &json!({"address": "git.elsewhere.org", "client_id": "x"})).unwrap_err();
+    assert!(added.contains("does not let users add servers"), "{added}");
+    assert!(s.forge_servers_saved().0.is_empty());
+
+    // What the interface offers: none of gitlab.com, github.com or adding a server.
+    let add = ids(&s.execute("accounts.list", &json!({}))?["add"]);
+    assert!(!add.iter().any(|k| ["gitlab", "github", "gitlab_server", "github_server"].contains(&k.as_str())), "{add:?}");
+    let sources = ids(&s.execute("import.sources", &json!({}))?["sources"]);
+    assert!(!sources.contains(&"gitlab".to_owned()) && !sources.contains(&"github".to_owned()), "{sources:?}");
+    assert!(sources.contains(&"gitlab_server".to_owned()), "the site's GitLab: {sources:?}");
+    let site = &s.execute("forge.accounts", &json!({}))?["site"];
+    assert_eq!((site["public"].as_array().map(Vec::len), site["user_servers"].as_bool()), (Some(0), Some(false)));
+    assert!(texcraft_engine::cmd::find("forge.save_to_github").is_some_and(|c| (c.enabled)(&s).is_err()), "no GitHub to save to");
+
+    // Nor does git, on the desktop.
+    let folder = std::env::temp_dir().join("texcraft-site-test-never-made");
+    let cloned =
+        s.execute("project.clone", &json!({"url": "https://github.com/owner/paper.git", "folder": folder.display().to_string()})).unwrap_err();
+    assert!(cloned.contains("does not offer github.com") && !folder.exists(), "{cloned}");
+
+    // The site's own server works as before.
+    s.execute("forge.open", &json!({"url": format!("{SERVER}/lab/paper"), "token": ACCESS}))?;
+    Ok(())
+}
+
+#[test]
+fn a_site_whose_file_cannot_be_read_offers_no_forge_at_all() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    s.set_forge_site(
+        texcraft_engine::forge::site::Site::unreadable("texcraft.toml: expected a value"),
+        vec!["texcraft.toml: expected a value".to_owned()],
+    );
+    let why = s.execute("forge.open", &json!({"url": format!("{SERVER}/lab/paper"), "token": ACCESS})).unwrap_err();
+    assert!(why.contains("cannot be read"), "{why}");
+    assert!(s.execute("forge.sign_in", &json!({"service": "gitlab"})).is_err());
     Ok(())
 }

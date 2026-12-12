@@ -98,6 +98,42 @@ mod web {
         Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
 
+    /// The forges the site offers (docs/forges.md, "The site's forges"): its `texcraft.toml`,
+    /// beside the page, read past the browser's cache so that a change applies at the next visit.
+    /// None there (404): what a site without one offers. A file that cannot be read, or an answer
+    /// that is not the file: no forge, and why, so that a site that meant to leave a forge out
+    /// does not offer it because of a typo or a fault.
+    async fn site() -> (texcraft_engine::forge::site::Site, Vec<String>) {
+        use texcraft_engine::forge::site::{self, Site};
+        use wasm_bindgen_futures::JsFuture;
+        let url = site::FILE;
+        let fetched = async {
+            let window = web_sys::window().ok_or("no window")?;
+            let init = web_sys::RequestInit::new();
+            init.set_cache(web_sys::RequestCache::NoCache);
+            let response: web_sys::Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
+                .await
+                .map_err(|e| format!("{url}: {e:?}"))?
+                .dyn_into()
+                .map_err(|_| format!("{url}: no response"))?;
+            // A site that answers every path with its page (a single-page fallback) has no file.
+            let html = response.headers().get("content-type").ok().flatten().is_some_and(|t| t.contains("text/html"));
+            if response.status() == 404 || html {
+                return Ok(None);
+            }
+            if !response.ok() {
+                return Err(format!("{url}: HTTP {}", response.status()));
+            }
+            let text = JsFuture::from(response.text().map_err(|e| format!("{url}: {e:?}"))?).await.map_err(|e| format!("{url}: {e:?}"))?;
+            Ok::<_, String>(Some(text.as_string().unwrap_or_default()))
+        };
+        match fetched.await.and_then(|text| text.map(|t| site::parse(&t).map_err(|e| format!("{url}: {e}"))).transpose()) {
+            Ok(None) => (Site::default(), Vec::new()),
+            Ok(Some((site, problems))) => (site, problems.into_iter().map(|p| format!("{url}: {p}")).collect()),
+            Err(why) => (Site::unreadable(why.clone()), vec![why]),
+        }
+    }
+
     /// Template `id`'s files, from the web build's own site: `templates/<id>/files.txt` lists
     /// them (`cargo xtask templates-site`).
     async fn fetch_template(id: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
@@ -817,6 +853,11 @@ mod web {
                 return;
             };
             let mut session = texcraft_engine::Session::in_browser(&worker_url());
+            let (site, problems) = site().await;
+            for problem in &problems {
+                log::warn!("the site's forges: {problem}");
+            }
+            session.set_forge_site(site, problems);
             // A new version of the site: its version.txt, once a day (docs/ROADMAP.md, A8).
             session.enable_updates(texcraft_engine::update::Install::Browser);
             let (page, returned) = sign_in_return();

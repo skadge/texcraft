@@ -237,47 +237,6 @@ fn server_link(arg: &str) -> Option<&str> {
     pairs.iter().any(|(k, _)| k == "gitlab" || k == "github").then_some(query)
 }
 
-/// The servers an organisation provides (docs/forges.md, "Self-managed servers"): the
-/// `texcraft-forges.toml` of the system-wide folder (`/etc/texcraft`, `/Library/Application
-/// Support/TeXCraft`, `%ProgramData%\TeXCraft`), then of the preferences' folder; the first to
-/// list a server wins. What cannot be read is said in Settings › Accounts.
-fn provided_servers(config: Option<&std::path::Path>) -> (Vec<texcraft_engine::forge::servers::Server>, Vec<String>) {
-    use texcraft_engine::forge::servers;
-    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-    #[cfg(target_os = "macos")]
-    dirs.push("/Library/Application Support/TeXCraft".into());
-    #[cfg(all(unix, not(target_os = "macos")))]
-    dirs.push("/etc/texcraft".into());
-    #[cfg(windows)]
-    if let Some(data) = std::env::var_os("ProgramData") {
-        dirs.push(std::path::PathBuf::from(data).join("TeXCraft"));
-    }
-    dirs.extend(config.map(std::path::Path::to_path_buf));
-    let (mut found, mut problems) = (Vec::<servers::Server>::new(), Vec::new());
-    for dir in dirs {
-        let file = dir.join(servers::CONFIG_FILE);
-        match std::fs::read_to_string(&file) {
-            Ok(text) => match servers::parse_config(&text) {
-                Ok((listed, left_out)) => {
-                    for server in listed {
-                        if !found.iter().any(|s| s.instance == server.instance) {
-                            found.push(server);
-                        }
-                    }
-                    problems.extend(left_out.into_iter().map(|p| format!("{}: {p}", file.display())));
-                }
-                Err(e) => problems.push(format!("{}: {e}", file.display())),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => problems.push(format!("{}: {e}", file.display())),
-        }
-    }
-    for problem in &problems {
-        log::warn!("the organisation's servers: {problem}");
-    }
-    (found, problems)
-}
-
 fn main() -> std::process::ExitCode {
     // Started again as the build worker (retex's `worker`): run that, and nothing of the window.
     if let Some(code) = texcraft_compile::worker_entry() {
@@ -314,8 +273,8 @@ fn run() -> eframe::Result {
     session.set_ai_secrets(Arc::new(texcraft_engine::ai::Keychain));
     // Sign-ins to GitLab and GitHub too, so a restart stays signed in (docs/forges.md, step 4).
     session.set_forge_secrets(Arc::new(texcraft_engine::ai::Keychain));
-    let (provided, problems) = provided_servers(settings.dir());
-    session.set_forge_provided_servers(provided, problems);
+    // The forges the site offers (docs/forges.md, "The site's forges").
+    session.use_computer_site(settings.dir());
     // The daily update check, and the update this kind of install allows (docs/ROADMAP.md, A8).
     session.enable_updates(texcraft_engine::update::Install::detect());
     if let Some(data) = dirs::data_dir() {

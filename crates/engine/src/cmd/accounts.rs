@@ -155,10 +155,14 @@ fn default_schema() -> Value {
     }, "required": ["instance"], "additionalProperties": false})
 }
 
-/// The forges a row can be about: gitlab.com, github.com, then the servers.
+/// The forges a row can be about: gitlab.com and github.com when the site offers them, then the
+/// servers.
 fn forges(s: &Session) -> Vec<(String, Service, Option<servers::Server>)> {
-    let mut out: Vec<(String, Service, Option<servers::Server>)> =
-        [Service::GitLab, Service::GitHub].into_iter().map(|service| (oauth::instance(service).to_owned(), service, None)).collect();
+    let mut out: Vec<(String, Service, Option<servers::Server>)> = [Service::GitLab, Service::GitHub]
+        .into_iter()
+        .filter(|&service| s.forge_site().offers_public(service))
+        .map(|service| (oauth::instance(service).to_owned(), service, None))
+        .collect();
     out.extend(s.forge_servers().into_iter().map(|server| (server.instance.clone(), server.service, Some(server))));
     out
 }
@@ -202,6 +206,7 @@ fn forge_row(s: &Session, instance: &str, service: Service, server: Option<&serv
         "server": server.is_some(),
         "instance": instance,
         "host": host,
+        "name": server.and_then(|v| v.name.clone()),
         "state": state,
         "how": how,
         "user": user,
@@ -270,14 +275,16 @@ fn list(s: &mut Session, _: &Value) -> Result<Value> {
     let sign_in = |service: Service| s.forge_sign_in_unavailable(service).map_or(json!(true), |why| json!(unavailable(service, why)));
     let signing_in = s.forge_signing_in().map(|(service, _)| json!({"service": service.id(), "instance": s.forge_signing_in_instance()}));
     let ghes_why = "browser: GitHub's sign-in does not answer web pages, so a GitHub Enterprise Server needs the desktop app";
-    let add = json!([
-        {"id": "gitlab", "available": true, "sign_in": sign_in(Service::GitLab), "commands": ["forge.sign_in", "accounts.add"]},
-        {"id": "github", "available": true, "sign_in": sign_in(Service::GitHub), "commands": ["forge.sign_in", "accounts.add"]},
-        {"id": "gitlab_server", "available": true, "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]},
-        {"id": "github_server", "available": !browser, "why": browser.then_some(ghes_why), "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]},
-        {"id": "overleaf", "available": !browser, "why": browser.then_some(DESKTOP_ONLY), "commands": ["accounts.add"]},
-        {"id": "git", "available": !browser, "why": browser.then_some(DESKTOP_ONLY), "commands": ["accounts.add"]},
-    ]);
+    let add: Vec<Value> = vec![
+        json!({"id": "gitlab", "available": true, "sign_in": sign_in(Service::GitLab), "commands": ["forge.sign_in", "accounts.add"]}),
+        json!({"id": "github", "available": true, "sign_in": sign_in(Service::GitHub), "commands": ["forge.sign_in", "accounts.add"]}),
+        json!({"id": "gitlab_server", "available": true, "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]}),
+        json!({"id": "github_server", "available": !browser, "why": browser.then_some(ghes_why), "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]}),
+        json!({"id": "overleaf", "available": !browser, "why": browser.then_some(DESKTOP_ONLY), "commands": ["accounts.add"]}),
+        json!({"id": "git", "available": !browser, "why": browser.then_some(DESKTOP_ONLY), "commands": ["accounts.add"]}),
+    ];
+    // Only the kinds the site offers (`texcraft.toml`'s `[forges]`).
+    let add: Vec<Value> = add.into_iter().filter(|kind| kind_offered(s.forge_site(), kind["id"].as_str().unwrap_or_default())).collect();
     Ok(json!({
         "connections": rows(s),
         "default": s.forge_auth.default,
@@ -292,8 +299,29 @@ fn list(s: &mut Session, _: &Value) -> Result<Value> {
     }))
 }
 
-/// The instance and service a token for `kind` (and `host`) is for; none for a git server.
+/// Whether the site offers connections of `kind` (an `accounts.list` `add` id): gitlab.com and
+/// github.com when it lists them; adding a server when users may add servers. A server the site
+/// lists is a row already.
+pub fn kind_offered(site: &texcraft_forge::site::Site, kind: &str) -> bool {
+    match kind {
+        "gitlab" => site.offers_public(Service::GitLab),
+        "github" => site.offers_public(Service::GitHub),
+        "gitlab_server" | "github_server" => site.user_servers(),
+        _ => true,
+    }
+}
+
+/// The instance and service a token for `kind` (and `host`) is for, when the site offers it; none
+/// for a git server.
 fn target(s: &Session, kind: &str, host: Option<&str>) -> Result<(String, Option<Service>)> {
+    let (instance, service) = target_of(s, kind, host)?;
+    if service.is_some() {
+        s.forge_offered(&instance)?;
+    }
+    Ok((instance, service))
+}
+
+fn target_of(s: &Session, kind: &str, host: Option<&str>) -> Result<(String, Option<Service>)> {
     let need_host = || {
         host.map(str::trim).filter(|h| !h.is_empty()).map(str::to_ascii_lowercase).ok_or_else(|| format!("host: give the server's host for {kind}."))
     };

@@ -272,8 +272,11 @@ pub struct Session {
     forge_tokens: std::collections::BTreeMap<String, texcraft_forge::Token>,
     /// The forge operation running in the background.
     forge_task: Option<cmd::forge::Task>,
-    /// How forges are reached: this build's transport, or a fake in tests.
+    /// How forges are reached: this build's transport, or a fake in tests, refusing the forges
+    /// the site does not offer (`set_forge_site`).
     forge_transport: cmd::forge::Connect,
+    /// The same, before the site's guard.
+    forge_transport_unguarded: cmd::forge::Connect,
     /// The files changed since the forge branch's base, at a revision.
     forge_changes: Option<((u64, u64), Vec<texcraft_forge::FileChange>)>,
     /// Why the last pull or commit was refused, when the interface offers a way out.
@@ -386,6 +389,7 @@ impl Session {
             forge_tokens: std::collections::BTreeMap::new(),
             forge_task: None,
             forge_transport: std::sync::Arc::new(texcraft_forge::transport),
+            forge_transport_unguarded: std::sync::Arc::new(texcraft_forge::transport),
             forge_changes: None,
             forge_problem: None,
             forge_auth: cmd::forge_auth::State::default(),

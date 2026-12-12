@@ -239,7 +239,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             menu: &["File"],
             shortcut: None,
             params: || create_schema_for(Service::GitHub),
-            enabled: can_create,
+            enabled: |s| can_create_on(s, Service::GitHub),
             run: |s, p| create(s, &with_service(p, Service::GitHub)),
             changes: true,
         },
@@ -249,7 +249,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             menu: &["File"],
             shortcut: None,
             params: || create_schema_for(Service::GitLab),
-            enabled: can_create,
+            enabled: |s| can_create_on(s, Service::GitLab),
             run: |s, p| create(s, &with_service(p, Service::GitLab)),
             changes: true,
         },
@@ -433,15 +433,37 @@ fn can_create(s: &Session) -> Result<()> {
     Ok(())
 }
 
+/// [`can_create`], on a forge of `service` the site offers: its public one, or a server.
+fn can_create_on(s: &Session, service: Service) -> Result<()> {
+    can_create(s)?;
+    if s.forge_site().offers_public(service) || s.forge_servers().iter().any(|v| v.service == service) {
+        return Ok(());
+    }
+    Err(format!("This TeXCraft's site offers no {} server.", service.name()))
+}
+
 /// The `service` parameter.
 fn service(p: &Value) -> Result<Service> {
     let id = string(p, "service")?;
     Service::parse(id).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {id:?}."))
 }
 
-/// The `instance` parameter, or the service's public one: scheme and host, no `/` at the end.
-fn instance(p: &Value, service: Service) -> Result<String> {
+/// The `instance` parameter, or the service's public one (or, when the site does not offer that,
+/// its first server of `service`): scheme and host, no `/` at the end; refused when the site does
+/// not offer it.
+fn instance(s: &Session, p: &Value, service: Service) -> Result<String> {
+    let instance = instance_given(s, p, service)?;
+    s.forge_offered(&instance)?;
+    Ok(instance)
+}
+
+fn instance_given(s: &Session, p: &Value, service: Service) -> Result<String> {
     match p.get("instance").and_then(Value::as_str).map(str::trim).filter(|i| !i.is_empty()) {
+        None if !s.forge_site().offers_public(service) => Ok(s
+            .forge_servers()
+            .into_iter()
+            .find(|v| v.service == service)
+            .map_or_else(|| texcraft_forge::oauth::instance(service).to_owned(), |v| v.instance)),
         None => Ok(texcraft_forge::oauth::instance(service).to_owned()),
         Some(i) => {
             let i = i.trim_end_matches('/');
@@ -472,7 +494,7 @@ fn write_key(s: &mut Session, p: &Value, instance: &str, service: Service) -> Re
 
 fn owners(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
-    let instance = instance(p, service)?;
+    let instance = instance(s, p, service)?;
     let key = key_at(s, p, &instance, service)?;
     let (connect, sent, clients, slot) = (s.forge_transport.clone(), key.clone(), s.forge_auth_clients(), Renewed::default());
     let (filled, at) = (slot.clone(), instance.clone());
@@ -499,7 +521,7 @@ fn listed_owners(s: &mut Session, owners: Vec<Owner>, key: Key, instance: &str) 
 
 fn available(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
-    let instance = instance(p, service)?;
+    let instance = instance(s, p, service)?;
     let name = string(p, "name")?.trim().to_owned();
     texcraft_forge::create::check_name(&name).map_err(|e| e.to_string())?;
     let owner = p.get("owner").and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()).map(str::to_owned);
@@ -548,7 +570,7 @@ fn create(s: &mut Session, p: &Value) -> Result<Value> {
 pub(super) fn check_repository(s: &mut Session, p: &Value) -> Result<()> {
     idle(s)?;
     let service = service(p)?;
-    let instance = instance(p, service)?;
+    let instance = instance(s, p, service)?;
     texcraft_forge::create::check_name(string(p, "name")?.trim()).map_err(|e| e.to_string())?;
     visibility(p, service)?;
     write_key(s, p, &instance, service).map(|_| ())
@@ -559,7 +581,7 @@ pub(super) fn check_repository(s: &mut Session, p: &Value) -> Result<()> {
 /// `Ok(None)` while it runs in the background.
 pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemplate>) -> Result<Option<Value>> {
     let service = service(p)?;
-    let instance = instance(p, service)?;
+    let instance = instance(s, p, service)?;
     let name = string(p, "name")?.trim().to_owned();
     texcraft_forge::create::check_name(&name).map_err(|e| e.to_string())?;
     let owner = p.get("owner").and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()).map(str::to_owned);

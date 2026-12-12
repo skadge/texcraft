@@ -227,17 +227,20 @@ fn sources(s: &mut Session, _: &Value) -> Result<Value> {
     let desktop_only = "browser: git servers do not answer web pages (no CORS), so a page cannot reach them";
     let unavailable = |id: &str| json!({"id": id, "available": !browser, "why": browser.then_some(desktop_only)});
     let (git_servers, _) = s.git_hosts_saved();
+    let sources: Vec<Value> = vec![
+        json!({"id": "gitlab", "available": true, "account": account(Service::GitLab)}),
+        json!({"id": "github", "available": true, "account": account(Service::GitHub), "token_only": browser}),
+        unavailable("overleaf"),
+        json!({"id": "gitlab_server", "available": true, "servers": servers}),
+        unavailable("git"),
+        json!({"id": "folder", "available": true}),
+        json!({"id": "zip", "available": true}),
+    ];
+    // Only the sources the site offers (`texcraft.toml`'s `[forges]`).
+    let sources: Vec<Value> = sources.into_iter().filter(|v| s.forge_source_offered(v["id"].as_str().unwrap_or_default())).collect();
     Ok(json!({
         "browser": browser,
-        "sources": [
-            {"id": "gitlab", "available": true, "account": account(Service::GitLab)},
-            {"id": "github", "available": true, "account": account(Service::GitHub), "token_only": browser},
-            unavailable("overleaf"),
-            {"id": "gitlab_server", "available": true, "servers": servers},
-            unavailable("git"),
-            {"id": "folder", "available": true},
-            {"id": "zip", "available": true},
-        ],
+        "sources": sources,
         "git_servers": git_servers,
         "clone_limit": texcraft_project::size_words(texcraft_forge::MAX_PROJECT),
     }))
