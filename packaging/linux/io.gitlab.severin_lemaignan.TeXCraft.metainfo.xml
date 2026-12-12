@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.1" date="2026-12-12" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.1</url>
+      <description>
+        <p>The document shown is the one built when it has its own document class; Open Folder beside New Project; spelling suggestions in the browser from SCOWL's English dictionaries; Open Settings beside the search folder offered; retex 2.10.6.</p>
+      </description>
+    </release>
     <release version="0.36.0" date="2026-12-11" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.0</url>
       <description>

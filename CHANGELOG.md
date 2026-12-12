@@ -5,6 +5,28 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.1 (2026-12-12)
+
+Several documents in one project, an easier start page, spelling suggestions in the browser, and retex 2.10.6.
+
+### Building
+
+- **The document shown is the one built** (#151), as in Overleaf: while a `.tex` file with its own `\documentclass` is shown, such as a poster beside a paper, it is built and its PDF shown; any other file builds the main document again. The main document you chose stays marked in the file tree. Save PDF As… waits until the document shown is built, so one document's PDF is never saved as another's.
+- **Open Settings beside the search folder offered** (#152): when a build cannot find a file the project keeps in another folder, the build log's message offers that folder and, when it is not the right one, Settings' search folders.
+- **retex 2.10.6**: `\mathrm` and `\DeclareMathOperator` form ligatures, OpenType math kerns as in LuaTeX, hyperref's links split across lines have their width, a font family named gives its regular weight, and each tcolorbox listing highlighted by minted shows its own code (after Delete Build Files, for a document whose listings all showed the last one).
+
+### Start page
+
+- **Open Folder… beside New Project** (#150), and beside Try an Example before your first project. In the browser it is **Import from Your Computer…**: a folder or a zip file of a project.
+
+### Spelling
+
+- **Spelling in the browser knows today's English and offers spellings** (#153): the browser build and the desktop packages now carry SCOWL's American, British, Canadian and Australian dictionaries. Before, the browser checked against an old word list: "robotics" was misspelled, with nothing to offer.
+
+### Known limits
+
+- Nothing says yet, beside the PDF, that it shows a document other than the main one; the file shown is the one built.
+
 ## 0.36.0 (2026-12-11)
 
 More of the document reads and edits as text in Formatted mode, tools for long-time LaTeX users behind Show advanced tools, facing pages in the PDF, and a new home: texcraft.online.
