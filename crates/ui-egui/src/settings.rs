@@ -604,6 +604,21 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    setting(
+        ui,
+        t,
+        tl!("Show the file map"),
+        tl!(
+            "At the source's right edge, the whole file drawn small, with the part in view, problems, matches, the caret and comments marked. Click it to show that place; drag it to scroll."
+        ),
+        |ui| {
+            let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.file_map));
+            if r.changed() {
+                app.prefs_changed = true;
+            }
+            Some(r)
+        },
+    );
     indentation(app, ui, t);
     setting(
         ui,

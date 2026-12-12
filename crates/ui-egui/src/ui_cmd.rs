@@ -209,6 +209,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
+    ui("view.file_map", "Show File Map", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
     ui("view.hide_commands", "Hide Commands", "View", None),
     ui("view.logs", "Build Log", "View", None),
@@ -555,6 +556,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             C("view.comments"),
             C("view.breadcrumbs"),
+            C("view.file_map"),
             C("view.formula_preview"),
             C("view.hide_commands"),
             C("view.logs"),
@@ -663,6 +665,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.pdf_window" => app.view.pdf_window,
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
+        "view.file_map" => app.prefs.file_map,
         "view.formula_preview" => app.prefs.formula_preview,
         "view.hide_commands" => app.prefs.hide_commands,
         id if id.starts_with("view.pages.") => {
@@ -912,6 +915,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "view.breadcrumbs" => {
             app.prefs.breadcrumbs = !app.prefs.breadcrumbs;
+            app.prefs_changed = true;
+        }
+        "view.file_map" => {
+            app.prefs.file_map = !app.prefs.file_map;
             app.prefs_changed = true;
         }
         "view.hide_commands" => {

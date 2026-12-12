@@ -114,6 +114,10 @@ pub struct Tokens {
     pub drawer_width: f32,
     /// The width of a page's miniature beside the PDF.
     pub thumbnail_width: f32,
+    /// The file map's width at the source's right edge (#156).
+    pub file_map_width: f32,
+    /// How tall one row of the source is drawn in the file map.
+    pub file_map_row: f32,
     /// The grid unit; gaps are multiples of it.
     pub unit: f32,
 }
@@ -242,6 +246,8 @@ impl Tokens {
             narrow_width: 700.0,
             drawer_width: 300.0,
             thumbnail_width: 96.0,
+            file_map_width: 80.0,
+            file_map_row: 2.0,
             unit: 4.0,
         }
     }

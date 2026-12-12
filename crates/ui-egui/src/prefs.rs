@@ -93,6 +93,8 @@ pub struct Prefs {
     pub toolbar: Toolbars,
     /// The source shows the headings at the caret above the text (#142).
     pub breadcrumbs: bool,
+    /// The source shows the file map at its right edge (#156).
+    pub file_map: bool,
     /// One level of indentation in the source (#122): as the file indents, a tab, or spaces.
     pub indent: Indent,
     /// How many spaces one level is: with [`Indent::Spaces`], and with [`Indent::Detect`] for a
@@ -304,6 +306,7 @@ impl Default for Prefs {
             advanced: false,
             toolbar: Toolbars::default(),
             breadcrumbs: true,
+            file_map: true,
             indent: Indent::Detect,
             indent_width: 4,
             reflow_width: 65,

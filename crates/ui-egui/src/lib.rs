@@ -48,6 +48,7 @@ mod insert_pick;
 mod keys;
 pub use keys::CommandKeys;
 mod breadcrumbs;
+mod file_map;
 mod missing_packages;
 mod outside;
 mod pdf_view;

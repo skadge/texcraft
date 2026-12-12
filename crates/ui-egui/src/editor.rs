@@ -1601,6 +1601,7 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     app.editor.caret_before = app.editor.source.caret();
     let indent = indent_unit(app, ui);
     app.editor.source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
+    app.editor.source.file_map = app.prefs.file_map.then(|| path.file_name().to_owned());
     let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, &indent));
     crate::review::follow_caret(app, path);
     if let Some(response) = &out.response {

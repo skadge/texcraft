@@ -421,6 +421,28 @@ pub(crate) struct SourceEditor {
     pub ghost: Option<(usize, String)>,
     /// The selection last put in the primary selection (X11, Wayland), so it goes once it settles.
     primary_sent: Option<(usize, usize)>,
+    /// Draw the file map at the right edge, named for this file (Settings › Editor › Show the file
+    /// map; #156). It hides when the pane is too narrow for it ([`crate::file_map::fits`]).
+    pub file_map: Option<String>,
+    map: MapState,
+}
+
+/// What the file map's blocks were made from: the text's version, the layout's width (its bits)
+/// and theme, and the folds.
+type MapKey = (u64, u32, (egui::Color32, egui::FontId), Vec<(usize, usize)>);
+
+/// The file map's state across frames.
+#[derive(Default)]
+struct MapState {
+    key: Option<MapKey>,
+    /// Its blocks, in the text's points, in order down the text.
+    runs: Vec<crate::file_map::Run<egui::Color32>>,
+    /// The band is being dragged, held this far below its top.
+    grab: Option<f32>,
+    /// The editor's scroll offset the map asked for, applied next frame.
+    pending: Option<f32>,
+    /// The editor's content and view heights, as last drawn.
+    frame: Option<(f32, f32)>,
 }
 
 impl Default for SourceEditor {
@@ -469,6 +491,8 @@ impl Default for SourceEditor {
             announce: None,
             ghost: None,
             primary_sent: None,
+            file_map: None,
+            map: MapState::default(),
         }
     }
 }
@@ -1043,6 +1067,11 @@ impl SourceEditor {
         // The numbers, then the fold markers.
         let gutter = digits * char_w + 13.0 * t.unit;
         let margin = TEXT_MARGIN;
+        // The file map takes the right edge when the text beside it keeps room enough.
+        let whole = ui.available_rect_before_wrap();
+        let map_width = t.file_map_width;
+        let map = self.file_map.is_some() && crate::file_map::fits(whole.width() - gutter - margin.x - 24.0, map_width);
+        let text_rect = if map { whole.with_max_x(whole.right() - map_width) } else { whole };
         let mut scroll = egui::ScrollArea::vertical().id_salt(id.with("scroll")).auto_shrink([false, false]);
         if let Some((mark, into)) = self.anchor.take() {
             // The text as it is now, laid out at last frame's width, gives where that line went.
@@ -1050,7 +1079,7 @@ impl SourceEditor {
             self.doc.buffer.remove_mark(mark);
             if let Some(at) = at {
                 // Not drawn yet at any width (shown formatted until now): the width it will have.
-                let width = if self.layout.width > 0.0 { self.layout.width } else { (ui.available_width() - gutter - margin.x - 24.0).max(40.0) };
+                let width = if self.layout.width > 0.0 { self.layout.width } else { (text_rect.width() - gutter - margin.x - 24.0).max(40.0) };
                 self.lay_out(ui, t, width);
                 let line = self.doc.buffer.char_to_line(at);
                 let top = self.layout.tops.get(line).copied().unwrap_or(0.0) + margin.y;
@@ -1068,55 +1097,70 @@ impl SourceEditor {
             };
             scroll = scroll.vertical_scroll_offset(target.max(0.0));
         }
+        if let Some(offset) = self.map.pending.take() {
+            scroll = scroll.vertical_scroll_offset(offset);
+        }
         // The text's context menu is open (or opens this frame): no problem popup covers it.
         let mut menu_open = false;
-        scroll.show_viewport(ui, |ui, viewport| {
-            // The visible width, less the gutter, the margins and the scroll bar.
-            let width = (viewport.width() - gutter - margin.x - 24.0).max(40.0);
-            self.lay_out(ui, t, width);
-            let height = self.layout.tops.last().copied().unwrap_or(0.0) + margin.y + 40.0;
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height.max(viewport.height())), Sense::hover());
-            ui.ctx().data_mut(|d| d.insert_temp(id.with("view"), (viewport.height(), viewport.min.y)));
-            self.offset = viewport.min.y;
-            let origin = rect.min + vec2(gutter + margin.x, margin.y);
-            let response = ui.interact(rect, id, Sense::click_and_drag());
-            // A finger's drag scrolls; its tap or long press takes the keyboard.
-            let finger = crate::touch::scroll(ui, &response);
-            if response.clicked() || (!finger && (response.drag_started() || response.secondary_clicked())) {
-                response.request_focus();
-            }
-            self.mouse(&response, origin, &ctx, finger);
-            menu_open = response.secondary_clicked() || egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&response));
-            let first = self.line_at_y(viewport.min.y - margin.y);
-            let last = self.line_at_y(viewport.max.y - margin.y);
-            self.view = (first, last.saturating_sub(first).max(1));
-            let area = Area { rect, origin, gutter, lines: (first, last), focused };
-            self.shown = Some((origin, ui.clip_rect()));
-            self.paint(ui, t, &area, markers);
-            self.problem_markers(ui, t, &area, id, markers);
-            self.fold_controls(ui, t, &area, id);
-            if self.accept_drop
-                && response.contains_pointer()
-                && let Some(p) = ctx.pointer_interact_pos()
-            {
-                let at = self.pos_at(p - origin);
-                let line = self.rect_at(at).translate(origin.to_vec2());
-                ui.painter().rect_filled(Rect::from_min_size(line.min, vec2(2.0, line.height())), 0.0, t.accent);
-                if ctx.input(|i| i.pointer.any_released()) {
-                    out.dropped_at = Some(at);
+        // The text in its own part of the pane, the same with the file map or without, so its
+        // scrolling is kept when the map shows or hides.
+        ui.scope_builder(egui::UiBuilder::new().id_salt("text").max_rect(text_rect), |ui| {
+            scroll.show_viewport(ui, |ui, viewport| {
+                // The visible width, less the gutter, the margins and the scroll bar.
+                let width = (viewport.width() - gutter - margin.x - 24.0).max(40.0);
+                self.lay_out(ui, t, width);
+                let height = self.layout.tops.last().copied().unwrap_or(0.0) + margin.y + 40.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height.max(viewport.height())), Sense::hover());
+                ui.ctx().data_mut(|d| d.insert_temp(id.with("view"), (viewport.height(), viewport.min.y)));
+                self.offset = viewport.min.y;
+                self.map.frame = Some((rect.height(), viewport.height()));
+                let origin = rect.min + vec2(gutter + margin.x, margin.y);
+                let response = ui.interact(rect, id, Sense::click_and_drag());
+                // A finger's drag scrolls; its tap or long press takes the keyboard.
+                let finger = crate::touch::scroll(ui, &response);
+                if response.clicked() || (!finger && (response.drag_started() || response.secondary_clicked())) {
+                    response.request_focus();
                 }
-            }
-            let caret = self.rect_at(self.caret()).translate(origin.to_vec2());
-            if std::mem::take(&mut self.reveal) {
-                ui.scroll_to_rect(caret.expand2(vec2(0.0, t.code_line_height)), None);
-            }
-            if focused {
-                self.composer.set_caret(&ctx, caret);
-            }
-            self.caret_screen = (focused && ui.clip_rect().intersects(caret)).then_some(caret);
-            self.accessibility(ui, &response, id, name, origin);
-            out.response = Some(response);
+                self.mouse(&response, origin, &ctx, finger);
+                menu_open = response.secondary_clicked() || egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&response));
+                let first = self.line_at_y(viewport.min.y - margin.y);
+                let last = self.line_at_y(viewport.max.y - margin.y);
+                self.view = (first, last.saturating_sub(first).max(1));
+                let area = Area { rect, origin, gutter, lines: (first, last), focused };
+                self.shown = Some((origin, ui.clip_rect()));
+                self.paint(ui, t, &area, markers);
+                self.problem_markers(ui, t, &area, id, markers);
+                self.fold_controls(ui, t, &area, id);
+                if self.accept_drop
+                    && response.contains_pointer()
+                    && let Some(p) = ctx.pointer_interact_pos()
+                {
+                    let at = self.pos_at(p - origin);
+                    let line = self.rect_at(at).translate(origin.to_vec2());
+                    ui.painter().rect_filled(Rect::from_min_size(line.min, vec2(2.0, line.height())), 0.0, t.accent);
+                    if ctx.input(|i| i.pointer.any_released()) {
+                        out.dropped_at = Some(at);
+                    }
+                }
+                let caret = self.rect_at(self.caret()).translate(origin.to_vec2());
+                if std::mem::take(&mut self.reveal) {
+                    ui.scroll_to_rect(caret.expand2(vec2(0.0, t.code_line_height)), None);
+                }
+                if focused {
+                    self.composer.set_caret(&ctx, caret);
+                }
+                self.caret_screen = (focused && ui.clip_rect().intersects(caret)).then_some(caret);
+                self.accessibility(ui, &response, id, name, origin);
+                out.response = Some(response);
+            })
         });
+        if map {
+            let rect = whole.with_min_x(text_rect.right());
+            ui.advance_cursor_after_rect(rect);
+            self.file_map(ui, t, id, rect, markers, focused);
+        } else {
+            self.map.grab = None;
+        }
         if self.caret_screen.is_none() {
             self.completion = None;
         }
@@ -2813,10 +2857,17 @@ impl SourceEditor {
                 && flashed == line
             {
                 let now = ui.input(|i| i.time);
-                let fade = 1.0 - ((now - since) / FLASH_SECONDS) as f32;
-                if fade > 0.0 {
+                let left = FLASH_SECONDS - (now - since);
+                // With reduced motion it stays whole, then goes at once.
+                let reduced = ui.ctx().global_style().animation_time <= 0.0;
+                let fade = if reduced { 1.0 } else { (left / FLASH_SECONDS) as f32 };
+                if left > 0.0 {
                     painter.rect_filled(band, 0.0, t.search_match.gamma_multiply(fade.clamp(0.0, 1.0)));
-                    ui.ctx().request_repaint();
+                    if reduced {
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+                    } else {
+                        ui.ctx().request_repaint();
+                    }
                 }
             }
             // Commented passages, under everything else; a removed one is a thin mark where it was.
@@ -3068,6 +3119,197 @@ impl SourceEditor {
             self.announce = self.toggle_fold(line);
             ui.ctx().memory_mut(|m| m.request_focus(id));
         }
+    }
+
+    // ----- File map -----
+
+    /// The file map in `rect` (#156): the file drawn small, the band of the part in view, and the
+    /// marks of problems, matches, the caret and comments. A click centres the line clicked and
+    /// flashes it; dragging the band, or the wheel over the map, scrolls. The caret and the
+    /// keyboard stay where they are: the map takes no focus (a pointer's shortcut; the keyboard has
+    /// Go to Line, the outline and the find bar).
+    fn file_map(&mut self, ui: &mut egui::Ui, t: &Tokens, id: egui::Id, rect: Rect, markers: &Markers, focused: bool) {
+        use crate::file_map::Geometry;
+        let Some((content, view)) = self.map.frame else { return };
+        let scale = t.file_map_row / t.code_line_height;
+        let g = Geometry { content, view, offset: self.offset, strip: rect.height(), scale };
+        let margin = TEXT_MARGIN.y;
+        let response = ui.interact(rect, id.with("file map"), Sense::CLICK | Sense::DRAG);
+        let ctx = ui.ctx().clone();
+        let (top, bottom) = g.band();
+        // egui gives up the text's focus on a press elsewhere: the map's press keeps it there.
+        if focused && (response.is_pointer_button_down_on() || response.clicked() || response.drag_stopped()) {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        if let Some(p) = response.interact_pointer_pos() {
+            let y = p.y - rect.top();
+            if response.drag_started() {
+                // Held where it was taken, or by its middle when the press was outside it.
+                self.map.grab = Some(if (top..=bottom).contains(&y) { y - top } else { (bottom - top) / 2.0 });
+            }
+            if response.dragged()
+                && let Some(grab) = self.map.grab
+            {
+                self.map.pending = Some(g.offset_for_band_top(y - grab));
+                ctx.request_repaint();
+            }
+            if response.clicked() {
+                let line = self.line_at_y(g.content_y(y) - margin);
+                let line_top = self.layout.tops.get(line).copied().unwrap_or(0.0);
+                let line_bottom = self.layout.tops.get(line + 1).copied().unwrap_or(line_top);
+                self.map.pending = Some(g.centre_on(margin + (line_top + line_bottom) / 2.0));
+                self.flash = Some((line, ctx.input(|i| i.time)));
+                ctx.request_repaint();
+            }
+        }
+        if !response.dragged() {
+            self.map.grab = None;
+        }
+        if response.hovered() {
+            let wheel = ui.input(|i| i.smooth_scroll_delta.y);
+            if wheel != 0.0 {
+                self.map.pending = Some((self.offset - wheel).clamp(0.0, (content - view).max(0.0)));
+                ctx.request_repaint();
+            }
+        }
+
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0.0, t.surface);
+        // The marks' column at the right edge: comments, then matches, then problems.
+        let lane = 0.75 * t.unit;
+        let marks_left = rect.right() - 4.0 * lane;
+        let text_left = rect.left() + t.unit;
+        self.map_runs(t);
+        let (from, to) = (g.content_y(0.0) - margin, g.content_y(rect.height()) - margin);
+        let mut mesh = egui::Mesh::default();
+        for r in crate::file_map::runs_between(&self.map.runs, from, to) {
+            let x0 = text_left + r.x0 * scale;
+            if x0 >= marks_left - lane {
+                continue;
+            }
+            let x1 = (text_left + r.x1 * scale).min(marks_left - lane);
+            let y0 = rect.top() + g.strip_y(r.y + margin);
+            let h = (r.height * scale * 0.75).max(1.0);
+            mesh.add_colored_rect(Rect::from_min_max(pos2(x0, y0), pos2(x1, y0 + h)), r.color.gamma_multiply(0.7));
+        }
+        painter.add(egui::Shape::mesh(mesh));
+        painter.vline(rect.left(), rect.y_range(), t.hairline());
+
+        // The band of the part in view.
+        let band = Rect::from_min_max(pos2(rect.left() + 1.0, rect.top() + top), pos2(rect.right(), rect.top() + bottom.max(top + 2.0)));
+        let fill = if self.map.grab.is_some() { t.pressed } else { t.hover };
+        painter.rect_filled(band, 0.0, fill);
+        painter.rect_stroke(band, 0.0, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
+
+        // A line's place on the map: the first line of the fold hiding it, if any.
+        let b = &self.doc.buffer;
+        let place = |line: usize| {
+            let line = self.fold_hiding(line).map_or(line, |(start, _, _)| start);
+            let line_top = self.layout.tops.get(line).copied().unwrap_or(0.0);
+            let line_bottom = self.layout.tops.get(line + 1).copied().unwrap_or(line_top);
+            let y = rect.top() + g.strip_y(line_top + margin);
+            (y, (y + (line_bottom - line_top) * scale).max(y + 2.0))
+        };
+        let seen = |y: f32| rect.y_range().contains(y);
+        // The caret's line: a rule across the text.
+        let (caret_y, _) = place(b.char_to_line(self.caret().min(b.len_chars())));
+        if seen(caret_y) {
+            painter.hline(text_left..=marks_left - lane, caret_y, egui::Stroke::new(1.0, t.text));
+        }
+        // Comments, in their author's colour, over their lines.
+        for p in &self.passages {
+            let (y0, _) = place(b.char_to_line(p.start.min(b.len_chars())));
+            let (_, y1) = place(b.char_to_line(p.end.min(b.len_chars())));
+            if y1 >= rect.top() && y0 <= rect.bottom() {
+                painter.rect_filled(Rect::from_min_max(pos2(marks_left, y0), pos2(marks_left + lane, y1)), 0.0, p.color);
+            }
+        }
+        // The find bar's matches; the current one longer, in the accent.
+        let mut last = f32::NEG_INFINITY;
+        for m in &self.matches {
+            let (y, _) = place(b.char_to_line(m.0.min(b.len_chars())));
+            if seen(y) && y - last >= 1.0 {
+                painter.rect_filled(Rect::from_min_size(pos2(marks_left + lane, y), vec2(lane, 2.0)), 0.0, t.text_muted);
+                last = y;
+            }
+        }
+        if let Some(m) = self.current_match {
+            let (y, _) = place(b.char_to_line(m.0.min(b.len_chars())));
+            if seen(y) {
+                painter.rect_filled(Rect::from_min_size(pos2(marks_left, y - 0.5), vec2(2.0 * lane, 3.0)), 0.0, t.accent);
+            }
+        }
+        // Problems, each severity its own shape: a bar for an error, a triangle for a warning, a
+        // dot for a note; the most severe drawn last, on top.
+        let mut problems: Vec<(usize, Severity)> = markers.iter().map(|(line, (s, _))| (*line as usize, *s)).collect();
+        problems.sort_by_key(|(line, s)| (*s, *line));
+        let x = marks_left + 2.0 * lane;
+        let w = rect.right() - x;
+        for (line, severity) in problems {
+            let (y, _) = place(line);
+            if !seen(y) {
+                continue;
+            }
+            let mid = y + 1.0;
+            match severity {
+                Severity::Error => {
+                    painter.rect_filled(Rect::from_min_max(pos2(x, mid - 2.0), pos2(x + w, mid + 2.0)), 0.0, t.error);
+                }
+                Severity::Warning => {
+                    let points = vec![pos2(x, mid), pos2(x + w, mid - w / 2.0), pos2(x + w, mid + w / 2.0)];
+                    painter.add(egui::Shape::convex_polygon(points, t.warning, egui::Stroke::NONE));
+                }
+                Severity::Note | Severity::Hint => {
+                    painter.circle_filled(pos2(x + w / 2.0, mid), w / 4.0, t.note);
+                }
+            }
+        }
+
+        // One node for assistive technology: what it is, and which lines the band covers.
+        let lines = b.len_lines();
+        let (first, count) = self.view;
+        let shown_to = (first + count).min(lines.saturating_sub(1));
+        let name = tf!("File map of {file}", file = self.file_map.as_deref().unwrap_or_default());
+        let value = tf!("Lines {first} to {last} of {count} shown", first = first + 1, last = shown_to + 1, count = lines);
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ScrollBar, true, &name));
+        ctx.accesskit_node_builder(response.id, |node| {
+            node.set_orientation(egui::accesskit::Orientation::Vertical);
+            node.set_value(value);
+        });
+    }
+
+    /// Makes the file map's blocks again when the text, its layout, the theme or the folds
+    /// changed.
+    fn map_runs(&mut self, t: &Tokens) {
+        let folds: Vec<(usize, usize)> = self.folded.iter().map(|(a, b, _)| (*a, *b)).collect();
+        let key = (self.layout.version, self.layout.width.to_bits(), self.layout.theme.clone(), folds);
+        if self.map.key.as_ref() == Some(&key) {
+            return;
+        }
+        let mut runs = Vec::new();
+        for (line, (galley, job)) in self.layout.galleys.iter().zip(&self.layout.jobs).enumerate() {
+            if self.is_hidden(line) {
+                continue;
+            }
+            let top = self.layout.tops.get(line).copied().unwrap_or(0.0);
+            // Each character's colour, from its section of the line's job.
+            let colors: Vec<egui::Color32> = job
+                .sections
+                .iter()
+                .flat_map(|s| job.text.get(s.byte_range.start.0..s.byte_range.end.0).unwrap_or_default().chars().map(|_| s.format.color))
+                .collect();
+            let mut k = 0;
+            for row in &galley.rows {
+                let mut glyphs = Vec::with_capacity(row.row.glyphs.len());
+                for glyph in &row.row.glyphs {
+                    glyphs.push((row.pos.x + glyph.pos.x, glyph.advance_width, glyph.chr.is_whitespace(), colors.get(k).copied().unwrap_or(t.text)));
+                    k += 1;
+                }
+                crate::file_map::add_runs(&mut runs, top + row.pos.y, row.row.size.y.max(1.0), glyphs);
+            }
+        }
+        self.map.runs = runs;
+        self.map.key = Some(key);
     }
 
     // ----- Accessibility -----
