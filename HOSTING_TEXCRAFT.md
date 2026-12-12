@@ -57,6 +57,10 @@ name = "University GitLab"          # shown in TeXCraft; the address when left o
 address = "https://git.university.edu"
 service = "gitlab"                  # or "github" for a GitHub Enterprise Server; `type` works too
 client_id = "…"                     # the application registered for everyone (next section)
+
+# Optional: your own applications on gitlab.com and github.com, in place of TeXCraft's (next section).
+[forges.client_id]
+"gitlab.com" = "…"
 ```
 
 - **In the browser**, put `texcraft.toml` beside the app's `index.html`. The app reads it at each
@@ -102,6 +106,14 @@ the homepage `https://gitlab.com/severin-lemaignan/texcraft`, the callback URL
 `http://127.0.0.1:47321/callback`, and **Enable Device Flow** ticked; its **Client ID** goes in
 `client_id`. Signing in works in the desktop app. In the browser, GitHub
 takes a personal access token instead: its sign-in does not answer web pages.
+
+**gitlab.com and github.com.** TeXCraft's own applications there send people back only to
+TeXCraft's addresses, so on your site signing in to gitlab.com in the browser needs your own
+application: register it on gitlab.com (User Settings › Applications, or your group's) with the
+same fields as above, your app's address as the redirect, and put its Application ID under
+`[forges.client_id]` as `"gitlab.com" = "…"`. Likewise `"github.com" = "…"` names your own OAuth
+App on github.com (with Device Flow enabled), which the desktop app then signs in as. People who
+signed in before keep their sign-in until they sign out.
 
 ## TeX Live packages
 
@@ -168,9 +180,9 @@ On the desktop, git servers that are not forges (Overleaf's, a department's) are
 
 ## Limits
 
-- **gitlab.com and github.com sign-ins** use TeXCraft's own applications on them, registered for
-  TeXCraft's addresses: on another site, signing in to gitlab.com does not work, and people use a
-  personal access token there instead. Your own servers are not affected.
+- **gitlab.com sign-in in the browser** needs your own application there
+  ([`[forges.client_id]`](#signing-in-to-your-forge)): TeXCraft's sends people back only to
+  TeXCraft's addresses. Without one, people use a personal access token.
 - **The Flatpak** does not see the host's `/etc/texcraft/`. Use the AppImage, or the settings
   folder inside the Flatpak's (`~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/config/texcraft/`).
 - **Gitea and Forgejo** are not supported yet

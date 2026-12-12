@@ -12,6 +12,10 @@
 //! address = "https://git.university.edu"
 //! service = "gitlab"               # or "github"; `type` is the same key
 //! client_id = "…"
+//!
+//! [forges.client_id]               # optional: the site's own applications on the public forges
+//! "gitlab.com" = "…"               # instead of TeXCraft's, which redirect only to TeXCraft's
+//! "github.com" = "…"               # own addresses
 //! ```
 //!
 //! - [`parse`] reads the file; [`Site::default`] is what a site without one offers: gitlab.com,
@@ -44,19 +48,33 @@ pub struct Site {
     servers: Vec<Server>,
     /// Why the site's file could not be read: then no forge is offered.
     unreadable: Option<String>,
+    /// The site's own applications on gitlab.com and github.com, by client id.
+    clients: Vec<(Service, String)>,
 }
 
 impl Default for Site {
     /// A site without a file: gitlab.com, github.com, and any server a user adds.
     fn default() -> Self {
-        Self { public: vec![GITLAB_COM.to_owned(), GITHUB_COM.to_owned()], user_servers: true, servers: Vec::new(), unreadable: None }
+        Self {
+            public: vec![GITLAB_COM.to_owned(), GITHUB_COM.to_owned()],
+            user_servers: true,
+            servers: Vec::new(),
+            unreadable: None,
+            clients: Vec::new(),
+        }
     }
 }
 
 impl Site {
     /// A site whose file could not be read, `why`: it offers no forge, and says why.
     pub fn unreadable(why: impl Into<String>) -> Self {
-        Self { public: Vec::new(), user_servers: false, servers: Vec::new(), unreadable: Some(why.into()) }
+        Self { public: Vec::new(), user_servers: false, servers: Vec::new(), unreadable: Some(why.into()), clients: Vec::new() }
+    }
+
+    /// The client id of the site's own application on `service`'s public forge (gitlab.com,
+    /// github.com), when its file names one: signing in there uses it instead of the build's.
+    pub fn client_id(&self, service: Service) -> Option<&str> {
+        self.clients.iter().find(|(s, _)| *s == service).map(|(_, id)| id.as_str())
     }
 
     /// Whether it offers forge `instance` (`https://gitlab.com`, `https://git.example.org`):
@@ -291,7 +309,25 @@ pub fn parse(text: &str) -> Result<(Site, Vec<String>), String> {
             Err(why) => problems.push(format!("server {} ({}): {why}", i + 1, entry.address)),
         }
     }
-    Ok((Site { public, user_servers: forges.user_servers.unwrap_or(true), servers, unreadable: None }, problems))
+    let mut clients = Vec::new();
+    for (name, id) in forges.client_id {
+        let service = match canonical(&name).as_str() {
+            GITLAB_COM => Service::GitLab,
+            GITHUB_COM => Service::GitHub,
+            _ => {
+                problems.push(format!("client_id: {name:?} is not gitlab.com or github.com (a server's own goes in its [[forges.server]])"));
+                continue;
+            }
+        };
+        match servers::check_client_id(&id) {
+            Ok(_) if clients.iter().any(|(s, _)| *s == service) => {
+                problems.push(format!("client_id: {name:?} names the same forge as another; one is kept"))
+            }
+            Ok(id) => clients.push((service, id)),
+            Err(why) => problems.push(format!("client_id: {name:?}: {why}")),
+        }
+    }
+    Ok((Site { public, user_servers: forges.user_servers.unwrap_or(true), servers, unreadable: None, clients }, problems))
 }
 
 #[derive(serde::Deserialize)]
@@ -307,6 +343,9 @@ struct Forges {
     user_servers: Option<bool>,
     #[serde(default)]
     server: Vec<Entry>,
+    /// `[forges.client_id]`.
+    #[serde(default)]
+    client_id: std::collections::BTreeMap<String, String>,
 }
 
 /// One `[[forges.server]]`.

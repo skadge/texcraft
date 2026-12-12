@@ -256,6 +256,26 @@ fn the_organisation_s_servers_come_first_and_cannot_be_removed_or_changed() -> R
 
 /// A university's site: its own GitLab (`SERVER`), neither gitlab.com nor github.com, and no
 /// server added by users.
+#[test]
+fn a_site_s_own_application_on_gitlab_com_is_the_one_signing_in_there_asks_for() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    let (site, problems) =
+        texcraft_engine::forge::site::parse("[forges.client_id]\n\"gitlab.com\" = \"uni-on-gitlab-com\"\n\"git.example.org\" = \"x\"\n")?;
+    assert!(problems.iter().any(|p| p.contains("git.example.org")), "a server's own goes in its entry: {problems:?}");
+    s.set_forge_site(site, problems);
+    // Whichever comes first, the build's applications or the site's file.
+    s.set_forge_clients(Clients { gitlab: "gitlab-com-app".into(), github: "github-com-app".into() });
+
+    let started = s.execute("forge.sign_in", &json!({"service": "gitlab"}))?;
+    let url = started["open"].as_str().ok_or("no page to open")?;
+    let query = oauth::parse_query(url.split_once('?').map(|(_, q)| q).unwrap_or_default());
+    let asked = query.iter().find(|(k, _)| k == "client_id").map(|(_, v)| v.as_str());
+    assert_eq!(asked, Some("uni-on-gitlab-com"), "{url}");
+    assert_eq!(s.forge_client_id("https://github.com", Service::GitHub).as_deref(), Some("github-com-app"), "the build's where the site names none");
+    Ok(())
+}
+
 fn university(s: &mut Session) -> Result<(), String> {
     let (site, _) = texcraft_engine::forge::site::parse(&format!(
         "[forges]\npublic = []\nuser_servers = false\n[[forges.server]]\nname = \"University GitLab\"\naddress = \"{SERVER}\"\nclient_id = \"uni-app\"\n"

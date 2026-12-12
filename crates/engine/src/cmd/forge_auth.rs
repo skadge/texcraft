@@ -94,7 +94,10 @@ pub(crate) struct State {
     grants: BTreeMap<String, Grant>,
     /// Why the store could not be read, when it could not.
     store_error: Option<String>,
+    /// The applications signing in uses: the build's (`own_clients`), with the site's own in
+    /// their place where its file names them.
     clients: Clients,
+    own_clients: Clients,
     /// Where the desktop listens for GitLab's redirect.
     loopback: String,
     /// The browser's page, which GitLab sends back to (none on the desktop).
@@ -135,6 +138,18 @@ pub(crate) struct State {
     pub(super) adding: Option<super::accounts::Adding>,
 }
 
+impl State {
+    /// The applications signing in uses: the site's on gitlab.com and github.com where its file
+    /// names them, the build's otherwise.
+    fn lay_clients(&mut self) {
+        let site = |service| self.site.client_id(service).map(str::to_owned);
+        self.clients = Clients {
+            gitlab: site(Service::GitLab).unwrap_or_else(|| self.own_clients.gitlab.clone()),
+            github: site(Service::GitHub).unwrap_or_else(|| self.own_clients.github.clone()),
+        };
+    }
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
@@ -142,6 +157,7 @@ impl Default for State {
             grants: BTreeMap::new(),
             store_error: None,
             clients: Clients::default(),
+            own_clients: Clients::default(),
             loopback: oauth::LOOPBACK.to_owned(),
             redirect: None,
             second: Duration::from_secs(1),
@@ -866,6 +882,7 @@ impl Session {
     pub fn set_forge_site(&mut self, site: Site, problems: Vec<String>) {
         self.forge_auth.site = Arc::new(site);
         self.forge_auth.site_problems = problems;
+        self.forge_auth.lay_clients();
         self.forge_transport = guarded(&self.forge_auth.site, &self.forge_transport_unguarded);
         for instance in self.forge_auth.site.servers().iter().map(|s| s.instance.clone()).collect::<Vec<_>>() {
             self.load_grant(&instance);
@@ -1058,7 +1075,8 @@ impl Session {
 
     /// Signs in as the applications `clients` names (tests; a build's own are its constants).
     pub fn set_forge_clients(&mut self, clients: Clients) {
-        self.forge_auth.clients = clients;
+        self.forge_auth.own_clients = clients;
+        self.forge_auth.lay_clients();
     }
 
     /// Listens for GitLab's redirect on `addr` instead of `127.0.0.1:47321` (tests: port 0).
