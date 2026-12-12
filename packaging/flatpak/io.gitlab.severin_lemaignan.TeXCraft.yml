@@ -55,6 +55,11 @@ modules:
         # a missing or mismatched face fails the build instead of falling back to egui's.
         CRAFT_FONTS_DIR: /run/build/texcraft/craft-fonts
         CRAFT_FONTS_REQUIRED: '1'
+        # craft-i18n's language data, below: SCOWL's English dictionaries for spelling (#153),
+        # English only; and the catalogs shared by the Crafting Apps.
+        CRAFT_I18N_DIR: /run/build/texcraft/craft-i18n
+        CRAFT_I18N_REQUIRED: '1'
+        CRAFT_PROOF_EMBED: en
     build-commands:
       - cargo --offline fetch --manifest-path Cargo.toml --verbose
       # CI's release pipeline puts the AppImage job's binaries in prebuilt/: they link only glibc
@@ -91,6 +96,7 @@ modules:
           - out
           - tools
           - craft-fonts
+          - craft-i18n
           - dist
           - plan
           - corpus
@@ -105,3 +111,9 @@ modules:
         url: https://github.com/storytold/craft-fonts
         commit: 26a79230872f9b2acd3dd68500677e294350ab94
         dest: craft-fonts
+      # storytold/craft-i18n at a pinned commit (SCOWL's dictionaries, see ATTRIBUTION.md). Keep it
+      # equal to CRAFT_I18N_REV in .gitlab-ci.yml.
+      - type: git
+        url: https://github.com/storytold/craft-i18n
+        commit: c5c3f8d8ebdf281b3e68d09e737fa8a2d0e4856b
+        dest: craft-i18n

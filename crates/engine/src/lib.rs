@@ -199,8 +199,14 @@ pub struct Session {
     builder: Builder,
     next_job: u64,
     last: Option<Outcome>,
+    /// The document each recent build was of, by job (#151: the one built follows the file shown).
+    job_mains: Vec<(u64, ProjectPath)>,
+    /// The document `last`'s files are of.
+    last_of: Option<ProjectPath>,
     /// The PDF of the last build that wrote one, kept when a later build fails.
     pdf: Option<Arc<Vec<u8>>>,
+    /// The document `pdf` is of.
+    pdf_of: Option<ProjectPath>,
     /// The PDF/X written beside `pdf`, when the build that wrote it was a print build, and its
     /// standard; `Err` with why there is none for a print build that wrote none.
     pdfx: Option<PrintPdf>,
@@ -368,7 +374,10 @@ impl Session {
             builder,
             next_job: 1,
             last: None,
+            job_mains: Vec::new(),
+            last_of: None,
             pdf: None,
+            pdf_of: None,
             pdf_output: texcraft_compile::Output::Screen,
             pdfx: None,
             settings: Settings::default(),
@@ -539,7 +548,26 @@ impl Session {
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
         let spec = cmd::find(id).ok_or_else(|| format!("unknown command `{id}`"))?;
         (spec.enabled)(self)?;
-        guard::catch_panic(|| (spec.run)(self, params))?
+        let result = guard::catch_panic(|| (spec.run)(self, params))?;
+        self.follow_current();
+        result
+    }
+
+    /// The document built follows the file shown (#151, as in Overleaf): a `.tex` file with its
+    /// own `\documentclass` is built and shown in the main document's place while it is the
+    /// current file; any other file brings the main document back. A change makes the PDF stale,
+    /// so the next build is of the document now in use.
+    pub fn follow_current(&mut self) {
+        let active = self
+            .current
+            .as_ref()
+            .filter(|p| p.extension() == "tex" && self.project.chosen_main() != Some(*p))
+            .filter(|p| self.project.text(p).is_ok_and(is_document_root))
+            .cloned();
+        if self.project.active() != active.as_ref() {
+            self.project.set_active(active);
+            self.built_revision = None;
+        }
     }
 
     pub fn project(&self) -> &Project {
@@ -641,6 +669,17 @@ impl Session {
 
     /// The PDF to save or export: a print build's PDF/X, or the PDF; and its kind (`screen`,
     /// `PDF/UA`, `PDF/X-4`). A print build that wrote no PDF/X has nothing to save.
+    /// Refuses to save the last build's files while they are of another document than the one
+    /// built now (the file shown changed, #151, and its build has not finished): saving them
+    /// would save the other document's.
+    pub(crate) fn files_of_document_built(&self, pdf: bool) -> Result<()> {
+        let of = if pdf { self.pdf_of.as_ref() } else { self.last_of.as_ref() };
+        match (of, self.project.main()) {
+            (Some(of), Some(now)) if of != now => Err(format!("The last build is of {of}: wait until {now} is built, then save.")),
+            _ => Ok(()),
+        }
+    }
+
     pub fn pdf_to_save(&self) -> Result<(Arc<Vec<u8>>, &'static str)> {
         let pdf = self.pdf.clone().ok_or("There is no PDF yet: compile the project first.")?;
         match &self.pdfx {
@@ -1170,7 +1209,9 @@ impl Session {
         self.dirty = false;
         self.mark_versioned();
         self.last = None;
+        self.last_of = None;
         self.pdf = None;
+        self.pdf_of = None;
         self.pdfx = None;
         self.numbering = numbering::State::default();
         self.saved_outputs.clear();
@@ -1178,6 +1219,8 @@ impl Session {
 
     /// Starts a build of the current sources; returns its job id.
     fn start_build(&mut self) -> Result<u64> {
+        // The file shown may have become a document of its own (or stopped being one) as typed.
+        self.follow_current();
         if self.roots.is_some() {
             // RFC-0015: every path a document names must be checked against the roots, and retex
             // does not yet let its host decide which files a build may read (docs/retex-changes.md, R4).
@@ -1187,6 +1230,10 @@ impl Session {
         self.next_job += 1;
         let suggested = self.settings.with_suggestions.then(|| self.with_suggestions());
         let mut job = Job::from_project(suggested.as_ref().unwrap_or(&self.project), id).ok_or("The project has no main document to build.")?;
+        if self.job_mains.len() >= 8 {
+            self.job_mains.remove(0);
+        }
+        self.job_mains.push((id, job.main.clone()));
         job.options = self.settings.build;
         self.built_engine = job.choose_engine();
         job.project = self.project_key();
@@ -1287,7 +1334,10 @@ impl Session {
         if outcome.pdf.is_some() {
             self.sync = outcome.synctex.as_deref().and_then(|d| sync::Sync::parse(d));
         }
+        let of = self.job_mains.iter().find(|(id, _)| *id == outcome.job).map(|(_, m)| m.clone());
+        self.last_of = of.clone();
         if let Some(pdf) = &outcome.pdf {
+            self.pdf_of = of;
             self.pdf = Some(pdf.clone());
             self.pdf_output = outcome.output;
             self.pdfx = outcome.preflight.as_ref().map(|p| match &p.pdfx {
@@ -1348,6 +1398,11 @@ pub fn apply_edits(text: &str, edits: &[TextEdit]) -> Result<String> {
     }
     out.push_str(&text[at..]);
     Ok(out)
+}
+
+/// Whether a LaTeX source is a document of its own: it has a `\documentclass` outside comments.
+pub fn is_document_root(text: &str) -> bool {
+    text.lines().any(|line| line.split('%').next().unwrap_or("").contains("\\documentclass"))
 }
 
 /// Whether a LaTeX source's `\documentclass` (outside comments) is beamer.

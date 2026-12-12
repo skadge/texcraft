@@ -797,6 +797,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     let mut show_again: Option<String> = None;
     // A folder to add to the project's search folders (a missing file's fix).
     let mut add_search: Option<String> = None;
+    let mut search_settings = false;
     let mut toggle_hidden = false;
     let checks = crate::preflight::short(app);
     let mut open_checks = false;
@@ -955,6 +956,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     CardAction::ShowOnPage(rect) => on_page = Some(rect),
                     CardAction::Copy => copied = Some((diagnostic_text(d), tl!("The message is copied."))),
                     CardAction::AddSearchFolder(folder) => add_search = Some(folder),
+                    CardAction::SearchFolderSettings => search_settings = true,
                     CardAction::Clean | CardAction::None => {}
                 }
             }
@@ -979,6 +981,10 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     }
     if let Some(folder) = add_search {
         add_search_folder(app, &folder);
+    }
+    if search_settings {
+        // "Search folder" finds Add a search folder and each folder listed ("Searched with its subfolders").
+        ui_cmd::run_with(app, "app.settings", &json!({"tab": "building", "search": tl!("Search folder")}));
     }
     if open_checks {
         ui_cmd::run(app, "view.checks");
@@ -1246,6 +1252,8 @@ enum CardAction {
     CancelAi,
     /// Add this folder to the project's search folders.
     AddSearchFolder(String),
+    /// Open Settings at the project's search folders, to choose another folder (#152).
+    SearchFolderSettings,
     /// Delete the build files and compile again.
     Clean,
 }
@@ -1315,9 +1323,17 @@ fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Opti
                         "Add {folder}/ to Search Folders: this project's builds also look there, and in its subfolders (kept in its latexmkrc)",
                         folder = folder
                     );
-                    if widgets::framed_button(ui, t, Some("folder"), &text, &name, true).clicked() {
-                        action = CardAction::AddSearchFolder(folder.to_owned());
-                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if widgets::framed_button(ui, t, Some("folder"), &text, &name, true).clicked() {
+                            action = CardAction::AddSearchFolder(folder.to_owned());
+                        }
+                        // The folder offered may not be the right one: Settings lists them all.
+                        let open = tl!("Open Settings");
+                        let name = tl!("Open Settings: Building › Search folders, to choose another of the project's folders");
+                        if widgets::framed_button(ui, t, Some("settings"), open, name, true).clicked() {
+                            action = CardAction::SearchFolderSettings;
+                        }
+                    });
                 }
                 if let Some(enabled) = clean {
                     let text = tl!("Delete Build Files and Compile");

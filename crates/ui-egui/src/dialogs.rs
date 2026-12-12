@@ -635,6 +635,15 @@ fn about(ui: &mut egui::Ui, t: &Tokens, engine: &str) -> Outcome {
             RichText::new(tl!("Free software under the MIT or Apache 2.0 licence. Icons from Lucide (ISC).")).font(t.small()).color(t.text_muted),
         );
     });
+    // The embedded spelling dictionaries' notice, which their licence asks to go with every copy.
+    if let Some(notice) = texcraft_engine::spelling::dictionary_notice() {
+        ui.add_space(t.unit * 2.0);
+        egui::CollapsingHeader::new(RichText::new(tl!("Spelling dictionaries: SCOWL")).font(t.small())).id_salt("about-scowl").show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(notice).font(t.small()).color(t.text_muted)).selectable(true));
+            });
+        });
+    }
     let mut outcome = Outcome::Open;
     ui.add_space(t.unit * 4.0);
     actions(ui, |ui| {

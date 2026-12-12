@@ -39,6 +39,12 @@ pub trait Dictionary: Send {
     fn suggest(&self, word: &str, lang: &str, max: usize) -> Vec<String>;
 }
 
+/// The copyright and licence notice of the spelling dictionaries the build embeds (SCOWL's English
+/// ones, when it was built with craft-i18n's language data), for About TeXCraft; none without them.
+pub fn dictionary_notice() -> Option<&'static str> {
+    craft_proof::scowl::notice()
+}
+
 /// The suite's proofing library (craft-proof).
 pub struct ProofDictionary;
 

@@ -4,6 +4,7 @@ mod ai;
 mod bib;
 mod browser_sign_ins;
 mod build_options;
+mod built_document;
 mod clone;
 mod command_sweep;
 mod conflicts;

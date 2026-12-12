@@ -346,7 +346,10 @@ fn has_pdf(s: &Session) -> Result<()> {
     if cfg!(target_arch = "wasm32") {
         return Err("Saving to a file is not available in the browser yet.".to_owned());
     }
-    if s.pdf.is_some() { Ok(()) } else { Err("There is no PDF yet: compile the project first.".to_owned()) }
+    if s.pdf.is_none() {
+        return Err("There is no PDF yet: compile the project first.".to_owned());
+    }
+    s.files_of_document_built(true)
 }
 
 fn save_pdf(s: &mut Session, p: &Value) -> Result<Value> {
@@ -373,7 +376,10 @@ fn save_output_schema() -> Value {
 }
 
 fn has_outputs(s: &Session) -> Result<()> {
-    if s.outputs().is_empty() { Err("The last build made no files: compile the project first.".to_owned()) } else { Ok(()) }
+    if s.outputs().is_empty() {
+        return Err("The last build made no files: compile the project first.".to_owned());
+    }
+    s.files_of_document_built(false)
 }
 
 /// Writes one of the last build's files (`build.outputs`) to `path`; in the browser, hands it to

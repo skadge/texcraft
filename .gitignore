@@ -5,6 +5,7 @@ plan/
 /corpus
 .DS_Store
 /craft-fonts
+/craft-i18n
 .claude/settings.local.json
 .cargo-home/
 # Packaging outputs (docs/releasing.md)
