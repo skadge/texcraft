@@ -18,7 +18,10 @@ impl Backend for Mains {
         if let Ok(mut seen) = self.0.lock() {
             seen.push(job.main.as_str().to_owned());
         }
-        Outcome::unavailable(job.id, "")
+        // A PDF, so that the last build's files can be saved.
+        let mut outcome = Outcome::unavailable(job.id, "");
+        outcome.pdf = Some(Arc::new(b"%PDF-1.7".to_vec()));
+        outcome
     }
 }
 
@@ -61,4 +64,32 @@ fn a_file_with_its_own_documentclass_is_built_while_it_is_shown() {
     s.execute("file.set_main", &json!({"path": "poster.tex"})).unwrap();
     s.execute("file.open", &json!({"path": "chapter.tex"})).unwrap();
     assert_eq!(built(&mut s, &seen).as_deref(), Ok("poster.tex"));
+}
+
+#[test]
+fn the_pdf_of_another_document_is_not_saved_as_the_one_shown() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mut s = Session::with_backend(Box::new(Mains(seen.clone())));
+    s.execute("file.new", &json!({"path": "poster.tex"})).unwrap();
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    s.execute("file.write", &json!({"path": "poster.tex", "text": "\\documentclass{beamer}\n"})).unwrap();
+    s.execute("file.set_main", &json!({"path": "main.tex"})).unwrap();
+    s.execute("file.open", &json!({"path": "main.tex"})).unwrap();
+    assert_eq!(built(&mut s, &seen).as_deref(), Ok("main.tex"));
+    let dir = std::env::temp_dir().join(format!("texcraft-built-document-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let to = dir.join("out.pdf");
+    let save = |s: &mut Session| s.execute("build.save_pdf", &json!({"path": to.display().to_string()}));
+    let output = |s: &mut Session| s.execute("build.save_output", &json!({"output": "pdf", "path": to.display().to_string()}));
+    assert!(save(&mut s).is_ok() && output(&mut s).is_ok(), "the main document's PDF was not saved");
+
+    // The poster shown, its build not finished: the main document's PDF is not saved as it.
+    s.execute("file.open", &json!({"path": "poster.tex"})).unwrap();
+    let refused = save(&mut s).unwrap_err();
+    assert!(refused.contains("main.tex") && refused.contains("poster.tex"), "{refused}");
+    assert!(output(&mut s).is_err(), "the main document's files were saved as the poster's");
+    // Once the poster is built, it is.
+    assert_eq!(built(&mut s, &seen).as_deref(), Ok("poster.tex"));
+    assert!(save(&mut s).is_ok() && output(&mut s).is_ok(), "the poster's PDF was not saved once built");
+    let _ = std::fs::remove_dir_all(&dir);
 }

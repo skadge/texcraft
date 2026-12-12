@@ -197,8 +197,14 @@ pub struct Session {
     builder: Builder,
     next_job: u64,
     last: Option<Outcome>,
+    /// The document each recent build was of, by job (#151: the one built follows the file shown).
+    job_mains: Vec<(u64, ProjectPath)>,
+    /// The document `last`'s files are of.
+    last_of: Option<ProjectPath>,
     /// The PDF of the last build that wrote one, kept when a later build fails.
     pdf: Option<Arc<Vec<u8>>>,
+    /// The document `pdf` is of.
+    pdf_of: Option<ProjectPath>,
     /// The PDF/X written beside `pdf`, when the build that wrote it was a print build, and its
     /// standard; `Err` with why there is none for a print build that wrote none.
     pdfx: Option<PrintPdf>,
@@ -344,7 +350,10 @@ impl Session {
             builder,
             next_job: 1,
             last: None,
+            job_mains: Vec::new(),
+            last_of: None,
             pdf: None,
+            pdf_of: None,
             pdf_output: texcraft_compile::Output::Screen,
             pdfx: None,
             settings: Settings::default(),
@@ -625,6 +634,17 @@ impl Session {
 
     /// The PDF to save or export: a print build's PDF/X, or the PDF; and its kind (`screen`,
     /// `PDF/UA`, `PDF/X-4`). A print build that wrote no PDF/X has nothing to save.
+    /// Refuses to save the last build's files while they are of another document than the one
+    /// built now (the file shown changed, #151, and its build has not finished): saving them
+    /// would save the other document's.
+    pub(crate) fn files_of_document_built(&self, pdf: bool) -> Result<()> {
+        let of = if pdf { self.pdf_of.as_ref() } else { self.last_of.as_ref() };
+        match (of, self.project.main()) {
+            (Some(of), Some(now)) if of != now => Err(format!("The last build is of {of}: wait until {now} is built, then save.")),
+            _ => Ok(()),
+        }
+    }
+
     pub fn pdf_to_save(&self) -> Result<(Arc<Vec<u8>>, &'static str)> {
         let pdf = self.pdf.clone().ok_or("There is no PDF yet: compile the project first.")?;
         match &self.pdfx {
@@ -1145,7 +1165,9 @@ impl Session {
         self.dirty = false;
         self.mark_versioned();
         self.last = None;
+        self.last_of = None;
         self.pdf = None;
+        self.pdf_of = None;
         self.pdfx = None;
         self.numbering = numbering::State::default();
         self.saved_outputs.clear();
@@ -1164,6 +1186,10 @@ impl Session {
         self.next_job += 1;
         let suggested = self.settings.with_suggestions.then(|| self.with_suggestions());
         let mut job = Job::from_project(suggested.as_ref().unwrap_or(&self.project), id).ok_or("The project has no main document to build.")?;
+        if self.job_mains.len() >= 8 {
+            self.job_mains.remove(0);
+        }
+        self.job_mains.push((id, job.main.clone()));
         job.options = self.settings.build;
         self.built_engine = job.choose_engine();
         job.project = self.project_key();
@@ -1264,7 +1290,10 @@ impl Session {
         if outcome.pdf.is_some() {
             self.sync = outcome.synctex.as_deref().and_then(|d| sync::Sync::parse(d));
         }
+        let of = self.job_mains.iter().find(|(id, _)| *id == outcome.job).map(|(_, m)| m.clone());
+        self.last_of = of.clone();
         if let Some(pdf) = &outcome.pdf {
+            self.pdf_of = of;
             self.pdf = Some(pdf.clone());
             self.pdf_output = outcome.output;
             self.pdfx = outcome.preflight.as_ref().map(|p| match &p.pdfx {
