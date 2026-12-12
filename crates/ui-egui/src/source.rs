@@ -437,8 +437,11 @@ struct MapState {
     key: Option<MapKey>,
     /// Its blocks, in the text's points, in order down the text.
     runs: Vec<crate::file_map::Run<egui::Color32>>,
-    /// The band is being dragged, held this far below its top.
-    grab: Option<f32>,
+    /// The band is being dragged, held this far below its top, and how far the strip was
+    /// scrolled when the drag began (the pointer moves the band over that drawing).
+    grab: Option<(f32, f32)>,
+    /// How far the strip's own drawing is scrolled ([`crate::file_map::Geometry::follow`]).
+    scrolled: f32,
     /// The editor's scroll offset the map asked for, applied next frame.
     pending: Option<f32>,
     /// The editor's content and view heights, as last drawn.
@@ -3128,11 +3131,23 @@ impl SourceEditor {
     /// flashes it; dragging the band, or the wheel over the map, scrolls. The caret and the
     /// keyboard stay where they are: the map takes no focus (a pointer's shortcut; the keyboard has
     /// Go to Line, the outline and the find bar).
+    /// A line's place on the file map drawn in `rect`, its top and bottom: the first line of the
+    /// fold hiding it, if any.
+    fn map_place(&self, g: &crate::file_map::Geometry, rect: Rect, line: usize) -> (f32, f32) {
+        let line = self.fold_hiding(line).map_or(line, |(start, _, _)| start);
+        let line_top = self.layout.tops.get(line).copied().unwrap_or(0.0);
+        let line_bottom = self.layout.tops.get(line + 1).copied().unwrap_or(line_top);
+        let y = rect.top() + g.strip_y(line_top + TEXT_MARGIN.y);
+        (y, (y + (line_bottom - line_top) * g.scale).max(y + 2.0))
+    }
+
     fn file_map(&mut self, ui: &mut egui::Ui, t: &Tokens, id: egui::Id, rect: Rect, markers: &Markers, focused: bool) {
         use crate::file_map::Geometry;
         let Some((content, view)) = self.map.frame else { return };
         let scale = t.file_map_row / t.code_line_height;
-        let g = Geometry { content, view, offset: self.offset, strip: rect.height(), scale };
+        let mut g = Geometry { content, view, offset: self.offset, strip: rect.height(), scale, scrolled: self.map.scrolled };
+        g.scrolled = g.follow();
+        self.map.scrolled = g.scrolled;
         let margin = TEXT_MARGIN.y;
         let response = ui.interact(rect, id.with("file map"), Sense::CLICK | Sense::DRAG);
         let ctx = ui.ctx().clone();
@@ -3145,12 +3160,13 @@ impl SourceEditor {
             let y = p.y - rect.top();
             if response.drag_started() {
                 // Held where it was taken, or by its middle when the press was outside it.
-                self.map.grab = Some(if (top..=bottom).contains(&y) { y - top } else { (bottom - top) / 2.0 });
+                let grab = if (top..=bottom).contains(&y) { y - top } else { (bottom - top) / 2.0 };
+                self.map.grab = Some((grab, g.scrolled));
             }
             if response.dragged()
-                && let Some(grab) = self.map.grab
+                && let Some((grab, scrolled)) = self.map.grab
             {
-                self.map.pending = Some(g.offset_for_band_top(y - grab));
+                self.map.pending = Some(Geometry { scrolled, ..g }.offset_for_band_top(y - grab));
                 ctx.request_repaint();
             }
             if response.clicked() {
@@ -3182,18 +3198,31 @@ impl SourceEditor {
         self.map_runs(t);
         let (from, to) = (g.content_y(0.0) - margin, g.content_y(rect.height()) - margin);
         let mut mesh = egui::Mesh::default();
+        // Rows on whole pixels of the screen, a pixel apart: a row straddling two pixels as the
+        // strip scrolls by fractions would blur the drawing into grey.
+        let ppp = ctx.pixels_per_point();
+        let snap = |y: f32| (y * ppp).round() / ppp;
         for r in crate::file_map::runs_between(&self.map.runs, from, to) {
             let x0 = text_left + r.x0 * scale;
             if x0 >= marks_left - lane {
                 continue;
             }
             let x1 = (text_left + r.x1 * scale).min(marks_left - lane);
-            let y0 = rect.top() + g.strip_y(r.y + margin);
-            let h = (r.height * scale * 0.75).max(1.0);
+            let y0 = snap(rect.top() + g.strip_y(r.y + margin));
+            let h = ((r.height * scale * ppp).round() - 1.0).max(1.0) / ppp;
             mesh.add_colored_rect(Rect::from_min_max(pos2(x0, y0), pos2(x1, y0 + h)), r.color.gamma_multiply(0.7));
         }
         painter.add(egui::Shape::mesh(mesh));
         painter.vline(rect.left(), rect.y_range(), t.hairline());
+        // The selection (#158), over the lines it takes, in the text's selection colour.
+        for r in self.doc.selection.ranges().iter().filter(|r| r.start() != r.end()) {
+            let b = &self.doc.buffer;
+            let line = |at: usize| b.char_to_line(at.min(b.len_chars()));
+            let (y0, y1) = (self.map_place(&g, rect, line(r.start())).0, self.map_place(&g, rect, line(r.end())).1);
+            if y1 >= rect.top() && y0 <= rect.bottom() {
+                painter.rect_filled(Rect::from_min_max(pos2(text_left, y0), pos2(marks_left - lane, y1)), 0.0, t.selection);
+            }
+        }
 
         // The band of the part in view.
         let band = Rect::from_min_max(pos2(rect.left() + 1.0, rect.top() + top), pos2(rect.right(), rect.top() + bottom.max(top + 2.0)));
@@ -3201,15 +3230,8 @@ impl SourceEditor {
         painter.rect_filled(band, 0.0, fill);
         painter.rect_stroke(band, 0.0, egui::Stroke::new(1.0, t.control_border), egui::StrokeKind::Inside);
 
-        // A line's place on the map: the first line of the fold hiding it, if any.
         let b = &self.doc.buffer;
-        let place = |line: usize| {
-            let line = self.fold_hiding(line).map_or(line, |(start, _, _)| start);
-            let line_top = self.layout.tops.get(line).copied().unwrap_or(0.0);
-            let line_bottom = self.layout.tops.get(line + 1).copied().unwrap_or(line_top);
-            let y = rect.top() + g.strip_y(line_top + margin);
-            (y, (y + (line_bottom - line_top) * scale).max(y + 2.0))
-        };
+        let place = |line: usize| self.map_place(&g, rect, line);
         let seen = |y: f32| rect.y_range().contains(y);
         // The caret's line: a rule across the text.
         let (caret_y, _) = place(b.char_to_line(self.caret().min(b.len_chars())));

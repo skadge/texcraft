@@ -11,7 +11,8 @@
 
 /// Where the text is on the strip. Lengths are in points; `content`, `view` and `offset` are the
 /// editor's (the scrolled content's height, the view's height and how far it is scrolled), `strip`
-/// is the strip's height, and `scale` is how many strip points one point of text takes.
+/// is the strip's height, `scale` is how many strip points one point of text takes, and
+/// `scrolled` is how far the strip's own drawing is scrolled (its state, kept by [`Self::follow`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Geometry {
     pub content: f32,
@@ -19,6 +20,7 @@ pub(crate) struct Geometry {
     pub offset: f32,
     pub strip: f32,
     pub scale: f32,
+    pub scrolled: f32,
 }
 
 impl Geometry {
@@ -32,12 +34,21 @@ impl Geometry {
         (self.content * self.scale - self.strip).max(0.0)
     }
 
-    /// How far the strip's own drawing is scrolled: when the file drawn small is taller than the
-    /// strip, it scrolls in proportion to the editor, so its top shows at the file's top and its
-    /// end at the file's end.
+    /// How far the strip's own drawing is scrolled, within what it can scroll (none when the file
+    /// drawn small fits).
     pub fn strip_offset(&self) -> f32 {
-        let max = self.max_offset();
-        if max <= 0.0 { 0.0 } else { self.over() * (self.offset / max).clamp(0.0, 1.0) }
+        self.scrolled.clamp(0.0, self.over())
+    }
+
+    /// The strip's scroll that keeps the band in the strip, moving as little as it can: the
+    /// drawing stays still while the band moves within it, so a click moves the band to the point
+    /// clicked, under the pointer, and the drawing does not slide away (#159); it follows when the
+    /// band would leave the strip (the text scrolled by other means).
+    pub fn follow(&self) -> f32 {
+        let top = self.offset * self.scale;
+        let height = self.view.min(self.content).max(0.0) * self.scale;
+        let lowest = if height >= self.strip { top } else { top + height - self.strip };
+        self.scrolled.clamp(lowest, top).clamp(0.0, self.over())
     }
 
     /// The strip's y (from its top) of the content's `y`.
@@ -64,19 +75,13 @@ impl Geometry {
         (y - self.view / 2.0).clamp(0.0, self.max_offset())
     }
 
-    /// The editor's offset that puts the band's top at the strip's `top`: dragging the band. The
-    /// band moves less than the pointer would on a strip that scrolls too, so the offset is found
-    /// from how far the band moves per point scrolled.
+    /// The editor's offset that puts the band's top at the strip's `top` (dragging the band), the
+    /// strip scrolled as it is.
     pub fn offset_for_band_top(&self, top: f32) -> f32 {
-        let max = self.max_offset();
-        if max <= 0.0 {
-            return 0.0;
+        if self.scale <= 0.0 {
+            return self.offset.clamp(0.0, self.max_offset());
         }
-        let per_point = self.scale - self.over() / max;
-        if per_point <= f32::EPSILON {
-            return self.offset;
-        }
-        (top / per_point).clamp(0.0, max)
+        ((top + self.strip_offset()) / self.scale).clamp(0.0, self.max_offset())
     }
 }
 
@@ -130,7 +135,14 @@ mod tests {
     use super::*;
 
     fn geometry(content: f32, view: f32, offset: f32) -> Geometry {
-        Geometry { content, view, offset, strip: view, scale: 0.1 }
+        Geometry { content, view, offset, strip: view, scale: 0.1, scrolled: 0.0 }.followed()
+    }
+
+    impl Geometry {
+        /// As drawn: the strip scrolled to keep the band in it.
+        fn followed(self) -> Self {
+            Self { scrolled: self.follow(), ..self }
+        }
     }
 
     #[test]
@@ -150,6 +162,25 @@ mod tests {
             // Dragging the band to where it is keeps the offset.
             assert!((g.offset_for_band_top(g.band().0) - offset).abs() < 0.5, "the band's own top moves the view from {offset}");
         }
+    }
+
+    /// #159: a click centres the point clicked; the drawing stays where it is, so the band comes
+    /// under the pointer, and the pointer stays over the same part of the file.
+    #[test]
+    fn a_click_moves_the_band_under_the_pointer_not_the_drawing() {
+        let before = Geometry { scrolled: 1_000.0, ..geometry(40_000.0, 400.0, 10_000.0) }.followed();
+        let clicked = 300.0;
+        let target = before.content_y(clicked);
+        let after = Geometry { offset: before.centre_on(target), ..before }.followed();
+        assert_eq!(after.strip_offset(), before.strip_offset(), "the drawing slid under the pointer");
+        let (top, bottom) = after.band();
+        assert!(top <= clicked && clicked <= bottom, "the band is not under the pointer: {top}..{bottom}");
+        assert!((after.content_y(clicked) - target).abs() < 0.01, "the pointer is over another part of the file");
+
+        // The text scrolled far by other means: the drawing follows, the band stays in the strip.
+        let far = Geometry { offset: 30_000.0, ..after }.followed();
+        let (top, bottom) = far.band();
+        assert!(top >= -0.01 && bottom <= far.strip + 0.01, "the band left the strip: {top}..{bottom}");
     }
 
     #[test]
