@@ -60,6 +60,12 @@ fn git_reaches_any_server_but_the_public_forges_a_site_leaves_out() -> Result<()
     let uni = university()?;
     assert!(!uni.offers_git("https://github.com/owner/paper.git") && !uni.offers_git("https://www.gitlab.com/g/p"));
     assert!(uni.offers_git("https://git.overleaf.com/abc123"), "a git server is not a forge");
+
+    let (no_overleaf, _) = site::parse("[forges]\noverleaf = false\n")?;
+    assert!(!no_overleaf.offers_overleaf() && !no_overleaf.offers_git("https://git.overleaf.com/abc123"));
+    assert!(no_overleaf.refusal("https://git.overleaf.com/abc123").contains("Overleaf"), "the refusal names it");
+    assert!(no_overleaf.offers_git("https://git.department.org/paper.git") && no_overleaf.offers("https://gitlab.com"), "only Overleaf");
+    assert!(!Site::unreadable("line 2").offers_overleaf(), "a file that cannot be read offers no Overleaf either");
     Ok(())
 }
 

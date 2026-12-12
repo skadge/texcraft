@@ -170,6 +170,7 @@
 <pre><code>[forges]
 public = []                    # which of "gitlab.com" and "github.com"; both when left out
 user_servers = false           # whether people may add servers themselves; true when left out
+overleaf = false               # whether Overleaf is offered (import, sync); true when left out
 
 [[forges.server]]
 name = "University GitLab"     # shown in TeXCraft; the address when left out
@@ -182,7 +183,7 @@ client_id = "…"                # the application registered for everyone</code
         <li>A file that cannot be read (a typo, a key TeXCraft does not know) offers no forge at all, and Settings › Accounts says why: a site that meant to leave a forge out does not offer it by mistake. A server TeXCraft cannot use is left out, and said there too.</li>
         <li>A <code>[forges.client_id]</code> section, with <code>"gitlab.com" = "…"</code> or <code>"github.com" = "…"</code>, names the site's own application there: signing in to gitlab.com or github.com then uses it instead of TeXCraft's, whose sign-in sends people back only to TeXCraft's addresses (<a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md#signing-in-to-your-forge">Hosting TeXCraft</a>).</li>
         <li>The servers show as "Provided by your organisation." in Settings › Accounts, under their name, and cannot be removed there.</li>
-        <li>On the desktop, git servers that are not forges, such as Overleaf's, are not affected; gitlab.com and github.com are refused there too when the site leaves them out.</li>
+        <li>On the desktop, git servers that are not forges, such as a department's, are not affected; gitlab.com and github.com are refused there too when the site leaves them out, and Overleaf's when the file says <code>overleaf = false</code>, which also takes Overleaf out of Import a Project and Settings › Accounts.</li>
         <li>The older <code>texcraft-forges.toml</code>, with its <code>[[server]]</code> entries, still adds servers on the desktop.</li>
       </ul>
       <div class="table-wrap" role="region" aria-label="Where the site file goes on the desktop" tabindex="0">

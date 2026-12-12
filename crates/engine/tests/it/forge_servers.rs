@@ -276,6 +276,27 @@ fn a_site_s_own_application_on_gitlab_com_is_the_one_signing_in_there_asks_for()
     Ok(())
 }
 
+#[test]
+fn a_site_without_overleaf_neither_imports_from_it_nor_syncs_with_it() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    let (site, _) = texcraft_engine::forge::site::parse("[forges]\noverleaf = false\n")?;
+    s.set_forge_site(site, Vec::new());
+
+    let add = ids(&s.execute("accounts.list", &json!({}))?["add"]);
+    assert!(!add.contains(&"overleaf".to_owned()) && add.contains(&"git".to_owned()), "{add:?}");
+    let sources = ids(&s.execute("import.sources", &json!({}))?["sources"]);
+    assert!(!sources.contains(&"overleaf".to_owned()) && sources.contains(&"gitlab".to_owned()), "{sources:?}");
+    assert_eq!(s.execute("forge.accounts", &json!({}))?["site"]["overleaf"].as_bool(), Some(false));
+    let token = s.execute("accounts.add", &json!({"kind": "overleaf", "token": "olp_x"})).unwrap_err();
+    assert!(token.contains("Overleaf"), "{token}");
+
+    let folder = std::env::temp_dir().join("texcraft-site-overleaf-never-made");
+    let cloned = s.execute("project.clone", &json!({"url": "https://git.overleaf.com/abc123", "folder": folder.display().to_string()})).unwrap_err();
+    assert!(cloned.contains("does not offer Overleaf") && !folder.exists(), "{cloned}");
+    Ok(())
+}
+
 fn university(s: &mut Session) -> Result<(), String> {
     let (site, _) = texcraft_engine::forge::site::parse(&format!(
         "[forges]\npublic = []\nuser_servers = false\n[[forges.server]]\nname = \"University GitLab\"\naddress = \"{SERVER}\"\nclient_id = \"uni-app\"\n"

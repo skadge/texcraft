@@ -6,6 +6,7 @@
 //! [forges]
 //! public = ["gitlab.com"]          # which of gitlab.com and github.com; both when left out
 //! user_servers = false             # whether users may add servers themselves; true when left out
+//! overleaf = false                 # whether Overleaf is offered (import, sync); true when left out
 //!
 //! [[forges.server]]
 //! name = "University GitLab"       # optional
@@ -50,7 +51,12 @@ pub struct Site {
     unreadable: Option<String>,
     /// The site's own applications on gitlab.com and github.com, by client id.
     clients: Vec<(Service, String)>,
+    /// Whether Overleaf's git server is offered: importing from Overleaf, and syncing with it.
+    overleaf: bool,
 }
+
+/// Overleaf's git server, which projects on Overleaf are cloned from and synced with.
+pub const OVERLEAF_GIT: &str = "https://git.overleaf.com";
 
 impl Default for Site {
     /// A site without a file: gitlab.com, github.com, and any server a user adds.
@@ -61,6 +67,7 @@ impl Default for Site {
             servers: Vec::new(),
             unreadable: None,
             clients: Vec::new(),
+            overleaf: true,
         }
     }
 }
@@ -68,7 +75,12 @@ impl Default for Site {
 impl Site {
     /// A site whose file could not be read, `why`: it offers no forge, and says why.
     pub fn unreadable(why: impl Into<String>) -> Self {
-        Self { public: Vec::new(), user_servers: false, servers: Vec::new(), unreadable: Some(why.into()), clients: Vec::new() }
+        Self { public: Vec::new(), user_servers: false, servers: Vec::new(), unreadable: Some(why.into()), clients: Vec::new(), overleaf: false }
+    }
+
+    /// Whether it offers Overleaf: importing a project from it, and syncing with one.
+    pub fn offers_overleaf(&self) -> bool {
+        self.unreadable.is_none() && self.overleaf
     }
 
     /// The client id of the site's own application on `service`'s public forge (gitlab.com,
@@ -104,10 +116,14 @@ impl Site {
     }
 
     /// Whether git may reach the server at `url` (a clone, a remote, a push): every server but
-    /// gitlab.com and github.com when the site does not offer them. A git server is not a forge
-    /// (Overleaf's, a department's), and the site lists only forges.
+    /// gitlab.com and github.com when the site does not offer them, and Overleaf's when it does
+    /// not offer Overleaf. Another git server is not a forge (a department's), and the site lists
+    /// only forges.
     pub fn offers_git(&self, url: &str) -> bool {
         let instance = canonical(url);
+        if instance == OVERLEAF_GIT {
+            return self.offers_overleaf();
+        }
         !is_public(&instance) || (self.unreadable.is_none() && self.public.contains(&instance))
     }
 
@@ -145,6 +161,9 @@ impl Site {
             return format!(
                 "No forge can be reached: this TeXCraft's site configuration (texcraft.toml) cannot be read ({why}). Tell its administrator."
             );
+        }
+        if canonical(instance) == OVERLEAF_GIT {
+            return "This TeXCraft does not offer Overleaf: its site leaves it out.".to_owned();
         }
         let host = servers::host_of(&canonical(instance)).to_owned();
         let offered = self.offered_names();
@@ -327,7 +346,17 @@ pub fn parse(text: &str) -> Result<(Site, Vec<String>), String> {
             Err(why) => problems.push(format!("client_id: {name:?}: {why}")),
         }
     }
-    Ok((Site { public, user_servers: forges.user_servers.unwrap_or(true), servers, unreadable: None, clients }, problems))
+    Ok((
+        Site {
+            public,
+            user_servers: forges.user_servers.unwrap_or(true),
+            servers,
+            unreadable: None,
+            clients,
+            overleaf: forges.overleaf.unwrap_or(true),
+        },
+        problems,
+    ))
 }
 
 #[derive(serde::Deserialize)]
@@ -341,6 +370,7 @@ struct File {
 struct Forges {
     public: Option<Vec<String>>,
     user_servers: Option<bool>,
+    overleaf: Option<bool>,
     #[serde(default)]
     server: Vec<Entry>,
     /// `[forges.client_id]`.

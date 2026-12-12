@@ -717,6 +717,7 @@ fn accounts(s: &mut Session, _: &Value) -> Result<Value> {
         "site": {
             "public": public,
             "user_servers": s.forge_auth.site.user_servers(),
+            "overleaf": s.forge_auth.site.offers_overleaf(),
             "unreadable": s.forge_auth.site.unreadable_why(),
         },
     }))
@@ -917,6 +918,7 @@ impl Session {
             "github" => site.offers_public(Service::GitHub),
             "gitlab_server" => site.user_servers() || listed(Service::GitLab),
             "github_server" => site.user_servers() || listed(Service::GitHub),
+            "overleaf" => site.offers_overleaf(),
             _ => true,
         }
     }

@@ -50,6 +50,8 @@ Enterprise Server a person adds. A site chooses otherwise with a file named `tex
 public = []
 # Whether people may add a server themselves (Settings › Accounts, or a link); true when left out.
 user_servers = false
+# Whether Overleaf is offered: importing a project from it, and syncing with one; true when left out.
+overleaf = false
 
 # The site's own servers: as many [[forges.server]] as needed.
 [[forges.server]]
@@ -74,6 +76,10 @@ client_id = "…"                     # the application registered for everyone 
   at all, and Settings › Accounts says why. A typo never quietly offers a forge you left out. A
   server TeXCraft cannot use (an `http://` address, a missing `client_id`) is left out, and said
   there too.
+- **Without Overleaf** (`overleaf = false`), Import a Project and Settings › Accounts show no
+  Overleaf, and a project linked to Overleaf neither pulls from it nor pushes to it: TeXCraft says
+  the site leaves Overleaf out. (Overleaf is reached only from the desktop app: the browser
+  cannot reach its git server.)
 - **People see** the site's servers in Settings › Accounts as "Provided by your organisation.",
   under their `name`, and cannot remove them.
 
@@ -165,8 +171,9 @@ The desktop app then looks in each person's settings folder; the first file foun
 The older `texcraft-forges.toml`, with `[[server]]` entries (`address`, `service`, `client_id`),
 still adds servers.
 
-On the desktop, git servers that are not forges (Overleaf's, a department's) are not affected by
-`[forges]`; gitlab.com and github.com are refused there too when the site leaves them out.
+On the desktop, git servers that are not forges (a department's) are not affected by `[forges]`;
+gitlab.com and github.com are refused there too when the site leaves them out, and Overleaf's
+when `overleaf = false`.
 
 ## What TeXCraft still asks elsewhere
 

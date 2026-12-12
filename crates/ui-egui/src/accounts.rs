@@ -580,14 +580,15 @@ impl Kind {
     }
 
     /// Whether the site offers it (`texcraft.toml`'s `[forges]`): gitlab.com and github.com when it
-    /// lists them, adding a server when users may. A card it does not offer is not shown.
+    /// lists them, adding a server when users may, Overleaf unless it leaves it out. A card it does not offer is not shown.
     fn offered(self, app: &App) -> bool {
         let site = app.session.forge_site();
         match self {
             Kind::GitLab => site.offers_public(Service::GitLab),
             Kind::GitHub => site.offers_public(Service::GitHub),
             Kind::GitLabServer | Kind::GitHubServer => site.user_servers(),
-            Kind::Overleaf | Kind::Git => true,
+            Kind::Overleaf => site.offers_overleaf(),
+            Kind::Git => true,
         }
     }
 

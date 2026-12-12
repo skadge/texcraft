@@ -307,16 +307,19 @@ pub fn kind_offered(site: &texcraft_forge::site::Site, kind: &str) -> bool {
         "gitlab" => site.offers_public(Service::GitLab),
         "github" => site.offers_public(Service::GitHub),
         "gitlab_server" | "github_server" => site.user_servers(),
+        "overleaf" => site.offers_overleaf(),
         _ => true,
     }
 }
 
-/// The instance and service a token for `kind` (and `host`) is for, when the site offers it; none
-/// for a git server.
+/// The instance and service a token for `kind` (and `host`) is for, when the site offers it (a
+/// forge, or Overleaf's git server); none for a git server.
 fn target(s: &Session, kind: &str, host: Option<&str>) -> Result<(String, Option<Service>)> {
     let (instance, service) = target_of(s, kind, host)?;
     if service.is_some() {
         s.forge_offered(&instance)?;
+    } else {
+        s.git_offered(&instance)?;
     }
     Ok((instance, service))
 }
