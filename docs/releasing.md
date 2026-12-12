@@ -90,10 +90,13 @@ for 30 days and nothing is uploaded or released. Branches and merge requests run
 
 The packages embed the interface faces from storytold/craft-fonts (cloned inside the jobs at the
 pinned commit) and the interface translations: until TeXCraft's cutover to storytold/craft-i18n,
-its catalogs are `i18n/<locale>.tsv` in this repository, so every build embeds them and no job
-clones craft-i18n for them. Setting `CRAFT_I18N_DIR` (absolute) to a craft-i18n checkout adds its
-shared catalogs (`locales/<locale>/common.tsv`); `CRAFT_I18N_REQUIRED=1` makes a missing checkout
-an error, for when the cutover moves the catalogs there.
+its catalogs are `i18n/<locale>.tsv` in this repository, so every build embeds them. The `appimage`
+and `web` jobs (and the Flatpak manifest) also check out storytold/craft-i18n at `CRAFT_I18N_REV`
+(`CRAFT_I18N_DIR`, with `CRAFT_I18N_REQUIRED=1`, which makes a missing checkout an error): its
+language data gives spelling SCOWL's English dictionaries (`CRAFT_PROOF_EMBED=en`, English only;
+without them, as in `check`, English falls back to an old word list that lacks many words, #153),
+whose notice About TeXCraft shows, and its shared catalogs (`locales/<locale>/common.tsv`)
+translate the strings every Crafting App shares.
 
 ## Pinned downloads
 

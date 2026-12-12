@@ -38,6 +38,11 @@ variables:
   # storytold/craft-fonts for the packages. Keep it equal to the commit in
   # packaging/flatpak/io.gitlab.severin_lemaignan.TeXCraft.yml.
   CRAFT_FONTS_REV: 26a79230872f9b2acd3dd68500677e294350ab94
+  # storytold/craft-i18n for the packages: SCOWL's English dictionaries for spelling (without them
+  # English falls back to an old word list that lacks many words and offers few spellings, #153)
+  # and the catalogs shared by the Crafting Apps. `check` builds without it. Keep it equal to the
+  # commit in packaging/flatpak/io.gitlab.severin_lemaignan.TeXCraft.yml.
+  CRAFT_I18N_REV: c5c3f8d8ebdf281b3e68d09e737fa8a2d0e4856b
   # The tools the package jobs download, each pinned by version and SHA-256. An empty SHA-256 stops
   # the job and prints the download's checksum, to be checked against the release page and pinned
   # here (packaging/ci/fetch-pinned.sh).
@@ -89,6 +94,12 @@ variables:
   - git init -q craft-fonts
   - git -C craft-fonts fetch -q --depth 1 https://github.com/storytold/craft-fonts "$CRAFT_FONTS_REV"
   - git -C craft-fonts checkout -q FETCH_HEAD
+
+# craft-i18n at CRAFT_I18N_REV, for builds that embed its language data and shared catalogs.
+.fetch-i18n: &fetch-i18n
+  - git init -q craft-i18n
+  - git -C craft-i18n fetch -q --depth 1 https://github.com/storytold/craft-i18n "$CRAFT_I18N_REV"
+  - git -C craft-i18n checkout -q FETCH_HEAD
 
 # The package jobs: on a release tag, and by hand in a pipeline started by hand on the default
 # branch (without blocking it). They wait for `check` (stage order).
@@ -168,7 +179,7 @@ release-notes:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
 # The AppImage, built on Debian 12 so that it runs on glibc 2.36 and newer (the job prints the
-# oldest glibc the binaries need). The faces are embedded; translations are not (English only).
+# oldest glibc the binaries need). The faces and SCOWL's English dictionaries are embedded.
 appimage:
   stage: package
   image: rust:1.95-bookworm
@@ -181,11 +192,15 @@ appimage:
   variables:
     CRAFT_FONTS_DIR: "$CI_PROJECT_DIR/craft-fonts"
     CRAFT_FONTS_REQUIRED: "1"
+    CRAFT_I18N_DIR: "$CI_PROJECT_DIR/craft-i18n"
+    CRAFT_I18N_REQUIRED: "1"
+    CRAFT_PROOF_EMBED: en
   before_script:
     - *persist
     - *desktop-deps
     - apt-get install -y -qq --no-install-recommends desktop-file-utils binutils
     - *fetch-fonts
+    - *fetch-i18n
     - mkdir -p tools
     - packaging/ci/fetch-pinned.sh "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA256" tools/appimagetool.AppImage
     - packaging/ci/fetch-pinned.sh "$APPIMAGE_RUNTIME_URL" "$APPIMAGE_RUNTIME_SHA256" tools/runtime-x86_64
@@ -302,6 +317,9 @@ web:
   variables:
     CRAFT_FONTS_DIR: "$CI_PROJECT_DIR/craft-fonts"
     CRAFT_FONTS_REQUIRED: "1"
+    CRAFT_I18N_DIR: "$CI_PROJECT_DIR/craft-i18n"
+    CRAFT_I18N_REQUIRED: "1"
+    CRAFT_PROOF_EMBED: en
     RUSTUP_HOME: "$CI_PROJECT_DIR/.rustup-home"
   before_script:
     - *persist
@@ -309,6 +327,7 @@ web:
     # curl and tar fetch and unpack wasi-sdk.
     - apt-get install -y -qq --no-install-recommends curl ca-certificates gcc libc6-dev git xz-utils tar brotli
     - *fetch-fonts
+    - *fetch-i18n
     - rustup show active-toolchain || rustup toolchain install
     - rustup target add wasm32-unknown-unknown
     # cargo install puts trunk in $CARGO_HOME/bin, the project's .cargo-home (cached), not the
