@@ -197,6 +197,14 @@ Releases are on the [releases page](https://gitlab.com/severin-lemaignan/texcraf
 
 **Experimental Windows and macOS builds** are attached to the same releases on the [GitHub mirror](https://github.com/skadge/texcraft/releases): a zip for Windows (x86_64) and an app for macOS (Apple Silicon). They are not signed: Windows asks before running it the first time (More info › Run anyway), and on macOS open it with a right-click › Open the first time. Elsewhere, build it from source as shown in [Quick start](#quick-start).
 
+## Hosting TeXCraft
+
+A university, a research institution or anyone else can run TeXCraft's browser app for their own
+people: it is a folder of static files. [HOSTING_TEXCRAFT.md](HOSTING_TEXCRAFT.md) explains how to
+serve it, how to choose the forges it offers (`texcraft.toml`: your own GitLab, with or without
+gitlab.com and github.com), how to register it on your forge, how to host the TeX Live packages it
+downloads, and how to set up the desktop app on managed computers.
+
 ## License and credits
 
 TeXCraft is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Copyright (c) 2026 the TeXCraft contributors. Required notices are in [NOTICE](NOTICE).

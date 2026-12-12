@@ -1,0 +1,170 @@
+# Hosting TeXCraft
+
+This is for a university, a research institution or anyone else who runs TeXCraft for their own
+people: the browser app on their own web server, the forges it offers, the TeX Live packages it
+downloads, and the desktop app on managed computers.
+
+TeXCraft needs no server code. The browser app is a folder of static files: the typesetting
+engine runs in the page, and projects stay in each person's browser or on the forges they choose.
+
+## Contents
+
+- [The browser app](#the-browser-app)
+- [Choosing the forges: `texcraft.toml`](#choosing-the-forges-texcrafttoml)
+- [Signing in to your forge](#signing-in-to-your-forge)
+- [TeX Live packages](#tex-live-packages)
+- [The desktop app on managed computers](#the-desktop-app-on-managed-computers)
+- [What TeXCraft still asks elsewhere](#what-texcraft-still-asks-elsewhere)
+- [Limits](#limits)
+
+## The browser app
+
+1. **Download** `texcraft-web-X.Y.Z.tar.gz` and `SHA256SUMS-web` from the
+   [releases page](https://gitlab.com/severin-lemaignan/texcraft/-/releases), and check the
+   archive: `sha256sum -c SHA256SUMS-web`.
+2. **Unpack** it: `tar xzf texcraft-web-X.Y.Z.tar.gz` gives a folder `web/`. Put its contents at
+   the root of a site, or in any folder of one: the files use relative addresses.
+3. **Serve them over HTTPS** with any static web server. Serve `.wasm` files as
+   `application/wasm`. Each file has compressed copies beside it (`.br` and `.gz`); let the server
+   send them to browsers that accept them (nginx: `gzip_static on;`, and `brotli_static on;` with
+   the Brotli module).
+4. **Let browsers revalidate** `index.html`, `version.txt` and `texcraft.toml` (no long
+   `max-age`), so that an update and a change of the forges reach people at their next visit.
+
+**Updating** is replacing the files with a newer release's. The app compares its version with
+`version.txt` beside it once a day, and offers to reload.
+
+**Keep the address.** A browser keeps each person's projects per site address: at a new address
+the app starts empty, and the projects stay behind at the old one. If the address has to change,
+keep the old one serving the app for a while, so that people can download their projects
+(File › Download Project as Zip) and bring them over.
+
+## Choosing the forges: `texcraft.toml`
+
+By default TeXCraft offers gitlab.com, github.com, and any self-managed GitLab or GitHub
+Enterprise Server a person adds. A site chooses otherwise with a file named `texcraft.toml`:
+
+```toml
+[forges]
+# Which of "gitlab.com" and "github.com" to offer; both when the line is left out.
+public = []
+# Whether people may add a server themselves (Settings › Accounts, or a link); true when left out.
+user_servers = false
+
+# The site's own servers: as many [[forges.server]] as needed.
+[[forges.server]]
+name = "University GitLab"          # shown in TeXCraft; the address when left out
+address = "https://git.university.edu"
+service = "gitlab"                  # or "github" for a GitHub Enterprise Server; `type` works too
+client_id = "…"                     # the application registered for everyone (next section)
+```
+
+- **In the browser**, put `texcraft.toml` beside the app's `index.html`. The app reads it at each
+  visit. No file (a 404, or the server's own page answered instead) means the defaults.
+- **TeXCraft offers only those forges, everywhere**: in Import a Project, Save Project to GitLab
+  or GitHub, Link to a Repository, Settings › Accounts and links that propose a server. A project
+  on another forge cannot be opened, and TeXCraft says which forges it offers.
+- **The engine enforces it**, not only the interface: no request goes to a forge the site does not
+  offer, from any command, the agent tools included.
+- **A file that cannot be read** (not valid TOML, or a key TeXCraft does not know) offers no forge
+  at all, and Settings › Accounts says why. A typo never quietly offers a forge you left out. A
+  server TeXCraft cannot use (an `http://` address, a missing `client_id`) is left out, and said
+  there too.
+- **People see** the site's servers in Settings › Accounts as "Provided by your organisation.",
+  under their `name`, and cannot remove them.
+
+This is the site's choice for its TeXCraft, not a lock: it makes sure that this TeXCraft sends
+people, and their sign-ins, only to the forges you chose. Another copy of TeXCraft is not bound by
+it.
+
+## Signing in to your forge
+
+For people to sign in to your forge with their account (rather than with a personal access
+token), register TeXCraft there once, as an application for everyone.
+
+**A self-managed GitLab** (Admin Area › Applications › New application):
+
+| Field | Value |
+|---|---|
+| Name | `TeXCraft` |
+| Redirect URIs | Your app's address, and the same with `/` at the end (`https://texcraft.university.edu` and `https://texcraft.university.edu/`); for the desktop app also `http://127.0.0.1:47321/callback` |
+| Confidential | **Unticked**: TeXCraft runs on people's computers and can keep no secret |
+| Scopes | `api`, `read_api`, `read_user` |
+
+Put the **Application ID** it gives in `client_id`. It is not a secret.
+
+**In the browser** the forge must also answer requests from the app's page (CORS). TeXCraft checks
+the server when one is added, and says so when it gets no answer. Settings › Accounts › Add a
+Connection… › GitLab Server runs the same check, which is a quick way to test your server.
+
+**A GitHub Enterprise Server** (Settings › Developer settings › OAuth Apps): the name `TeXCraft`,
+the homepage `https://gitlab.com/severin-lemaignan/texcraft`, the callback URL
+`http://127.0.0.1:47321/callback`, and **Enable Device Flow** ticked; its **Client ID** goes in
+`client_id`. Signing in works in the desktop app. In the browser, GitHub
+takes a personal access token instead: its sign-in does not answer web pages.
+
+## TeX Live packages
+
+The browser app carries a small TeX tree. A document that needs another package downloads it, while
+it builds, from a TeX Live mirror: by default TeXCraft's, `https://texlive.texcraft.online/tlnet`.
+Each package is checked against TeX Live's signed database, so the mirror is not trusted with
+what runs. People can choose another mirror, or none, in Settings › Building › Package server.
+
+**Host your own mirror for real use.** TeXCraft's mirror is a small server, kept for trying
+TeXCraft and for its own site: use it to test your installation, but if you expect many people to
+use your TeXCraft, please host a mirror yourself, close to them. It is a plain web server with the
+files below and one CORS header.
+
+- **Its layout** is TeX Live's `tlnet` by year, then by dated snapshot:
+  `<server>/<year>/<snapshot>/` holds `tlpkg/texlive.tlpdb.xz`, `tlpkg/texlive.tlpdb.sha512`,
+  `tlpkg/texlive.tlpdb.sha512.asc` and `archive/<package>.tar.xz`, as a CTAN mirror's
+  `systems/texlive/tlnet/` does. Copy a CTAN mirror's tlnet into a new dated folder (rsync), and
+  keep the folders already published as they are: people's browsers keep the database of the
+  snapshot they started with, and ask for its archives there. A snapshot never changes once published.
+  `<server>/<year>/current` is a text file whose first line names the newest snapshot (`20261126`).
+- **It must answer the app's page** (CORS): every file is sent with
+  `Access-Control-Allow-Origin` set to your app's address (nginx:
+  `add_header Access-Control-Allow-Origin "https://texcraft.university.edu" always;`). Without it
+  the browser refuses the answers, and no package downloads.
+- **Make it the default** by building the browser app with `TEXCRAFT_TEXLIVE_REPOSITORY` set to
+  its address (the release's build uses TeXCraft's). Otherwise, people choose it in Settings ›
+  Building › Package server.
+
+## The desktop app on managed computers
+
+The desktop app (and `texcraft-cli mcp`, the tools for agents) reads `texcraft.toml` at start, from
+the system-wide folder:
+
+| System | Folder |
+|---|---|
+| Linux and other Unix systems | `/etc/texcraft/` |
+| macOS | `/Library/Application Support/TeXCraft/` |
+| Windows | `%ProgramData%\TeXCraft\` |
+
+The desktop app then looks in each person's settings folder; the first file found is used.
+The older `texcraft-forges.toml`, with `[[server]]` entries (`address`, `service`, `client_id`),
+still adds servers.
+
+On the desktop, git servers that are not forges (Overleaf's, a department's) are not affected by
+`[forges]`; gitlab.com and github.com are refused there too when the site leaves them out.
+
+## What TeXCraft still asks elsewhere
+
+- **The browser app's TeX Live packages** come from TeXCraft's mirror unless you set your own
+  ([above](#tex-live-packages)), which you should for more than a test.
+- **The user guide** (Help › User Guide, F1) opens https://texcraft.online/guide/.
+- **The desktop app's update check** asks gitlab.com for TeXCraft's latest release once a day (the
+  GitHub mirror when gitlab.com cannot be reached). People can turn it off in Settings.
+  The browser app asks only its own site (`version.txt`).
+- **AI features** are off until a person connects their own model provider, on the desktop only.
+
+## Limits
+
+- **gitlab.com and github.com sign-ins** use TeXCraft's own applications on them, registered for
+  TeXCraft's addresses: on another site, signing in to gitlab.com does not work, and people use a
+  personal access token there instead. Your own servers are not affected.
+- **The Flatpak** does not see the host's `/etc/texcraft/`. Use the AppImage, or the settings
+  folder inside the Flatpak's (`~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/config/texcraft/`).
+- **Gitea and Forgejo** are not supported yet
+  ([#155](https://github.com/skadge/texcraft/issues/155)).
+- **The web server** cannot be used to share projects between people: they share through a forge.

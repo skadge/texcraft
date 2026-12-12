@@ -376,7 +376,7 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
   (`texcraft 'https://…?gitlab=…&client_id=…'`). A dialog asks first ("Add a Server from a Link?",
   saying which application, and what it replaces): a link cannot add one silently. Once added, the
   link's project opens in the Open dialog. The query is taken out of the address bar.
-- **The site's forges** (#154): an organisation that runs TeXCraft for its people chooses the
+- **The site's forges** (#154; for hosts: [HOSTING_TEXCRAFT.md](../HOSTING_TEXCRAFT.md)): an organisation that runs TeXCraft for its people chooses the
   forges it offers in `texcraft.toml` (`texcraft_forge::site`):
 
   ```toml
