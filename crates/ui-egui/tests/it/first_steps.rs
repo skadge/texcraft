@@ -10,6 +10,7 @@ use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
 use texcraft_engine::library::Library;
 use texcraft_ui_egui::App;
+use texcraft_ui_egui::Pick;
 use texcraft_ui_egui::prefs::Prefs;
 
 fn day(y: i32, m: u32, d: u32) -> chrono::NaiveDate {
@@ -253,4 +254,45 @@ fn the_browser_points_to_the_desktop_app_and_the_desktop_does_not() {
     let desk = start_page(desktop(), Prefs::default(), day(2026, 11, 28));
     assert!(desk.query_by_role_and_label(Role::Button, "Get the Desktop App").is_none(), "the desktop app offers itself");
     assert!(!texcraft_ui_egui::ui_cmd::in_menus(desk.state(), "help.desktop_app"), "the desktop's Help menu offers the desktop app");
+}
+
+/// Where the first button `label` is.
+fn button(h: &Harness<'_, App>, label: &str) -> egui::Rect {
+    h.get_all_by_role_and_label(Role::Button, label).next().map(|n| n.rect()).unwrap_or(egui::Rect::NOTHING)
+}
+
+/// Whether a button `label` is on the same row as `of`, right after it.
+fn beside(h: &Harness<'_, App>, label: &str, of: egui::Rect) -> bool {
+    h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).any(|r| (r.center().y - of.center().y).abs() < 2.0 && r.left() > of.right())
+}
+
+#[test]
+fn opening_a_project_on_this_computer_is_beside_new_project_and_the_example() {
+    // The desktop: Open Folder… right after New Project, and beside Try an Example.
+    let mut h = start_page(desktop(), Prefs::default(), day(2026, 11, 26));
+    assert!(beside(&h, "Open Folder…", button(&h, "New Project")), "Open Folder… is not beside New Project");
+    assert!(beside(&h, "Open Folder…", button(&h, "Try an Example")), "Open Folder… is not offered beside Try an Example");
+    if let Some(n) = h.get_all_by_role_and_label(Role::Button, "Open Folder…").next() {
+        n.click();
+    }
+    run(&mut h);
+    assert_eq!(dialog(&mut h), "prompt", "Open Folder… does not ask for the folder");
+
+    // The browser: Import from Your Computer…, a folder or a zip file, through their pickers.
+    let mut h = start_page(browser(), Prefs::default(), day(2026, 11, 26));
+    assert!(h.query_by_role_and_label(Role::Button, "Open Folder…").is_none(), "the browser offers to open a folder in place");
+    assert!(beside(&h, "Import from Your Computer…", button(&h, "New Project")), "it is not beside New Project");
+    assert!(beside(&h, "Import from Your Computer…", button(&h, "Try an Example")), "it is not beside Try an Example");
+    for (entry, pick) in [("Import a Zip File…", Pick::ImportProjectZip), ("Import a Folder…", Pick::ImportProjectFolder)] {
+        if let Some(n) = h.get_all_by_role_and_label(Role::Button, "Import from Your Computer…").next() {
+            n.click();
+        }
+        run(&mut h);
+        h.get_by_role_and_label(Role::Button, entry).click();
+        run(&mut h);
+        assert!(h.state_mut().take_picks().iter().any(|p| p.pick == pick), "{entry} does not show its picker");
+        // Back to the start page, from the Import dialog the picker was shown over.
+        h.key_press(egui::Key::Escape);
+        run(&mut h);
+    }
 }

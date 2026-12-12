@@ -444,13 +444,12 @@ fn header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
         if !narrow {
             // At the row's end, in reading order (the keyboard meets New Project first).
-            let buttons = buttons(app, t, true);
+            let buttons = buttons(app, t);
             widgets::right_aligned(ui, "start-buttons", |ui| {
                 ui.spacing_mut().item_spacing.x = t.unit * 2.0;
                 for (id, button) in buttons {
-                    if ui.add(button).clicked() {
-                        chosen = Some(id);
-                    }
+                    let r = ui.add(button);
+                    chosen = chosen.or(pressed(id, &r));
                 }
             });
         }
@@ -458,21 +457,31 @@ fn header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if narrow {
         // A phone: each button as wide as the page, so none is cut off at its edges.
         ui.add_space(t.unit * 4.0);
-        for (id, button) in buttons(app, t, true) {
-            if ui.add_sized(vec2(ui.available_width(), 40.0), button).clicked() {
-                chosen = Some(id);
-            }
+        for (id, button) in buttons(app, t) {
+            let r = ui.add_sized(vec2(ui.available_width(), 40.0), button);
+            chosen = chosen.or(pressed(id, &r));
         }
     }
     run_button(app, chosen);
 }
 
-/// Runs the start page's button `id`.
-fn run_button(app: &mut App, id: Option<&'static str>) {
-    match id {
+/// What a start page button asks for.
+#[derive(Clone, Copy)]
+enum Choice {
+    /// A command, or [`NEW`].
+    Command(&'static str),
+    /// Import a Project straight at its Folder or Zip File card (`project.import_dialog`'s
+    /// `source`), which shows its picker.
+    FromComputer(&'static str),
+}
+
+/// Runs the start page's button chosen.
+fn run_button(app: &mut App, choice: Option<Choice>) {
+    match choice {
         // A blank project or a template, from the gallery.
-        Some(NEW) => app.open_gallery(),
-        Some(id) => crate::ui_cmd::run(app, id),
+        Some(Choice::Command(NEW)) => app.open_gallery(),
+        Some(Choice::Command(id)) => crate::ui_cmd::run(app, id),
+        Some(Choice::FromComputer(source)) => crate::ui_cmd::run_with(app, "project.import_dialog", &serde_json::json!({ "source": source })),
         None => {}
     }
 }
@@ -480,10 +489,44 @@ fn run_button(app: &mut App, id: Option<&'static str>) {
 /// The start page's New Project button, which opens the gallery rather than running a command.
 const NEW: &str = "";
 
-/// The start page's buttons with their commands, the main one first: New Project, Import… (Import
-/// a Project: GitLab, GitHub, Overleaf, a git address, a folder or a zip), and on the desktop, with
-/// `open`, Open Folder… (in the browser the projects are listed below: there are no folders).
-fn buttons(app: &App, t: &Tokens, open: bool) -> Vec<(&'static str, egui::Button<'static>)> {
+/// The browser's Import from Your Computer… button, a menu of a folder or a zip file.
+const FROM_COMPUTER: &str = "start.from_computer";
+
+/// What button `id`, shown as `r`, asks for: its command when clicked, or for Import from Your
+/// Computer… the entry chosen in its menu.
+fn pressed(id: &'static str, r: &egui::Response) -> Option<Choice> {
+    if id != FROM_COMPUTER {
+        return r.clicked().then_some(Choice::Command(id));
+    }
+    let mut chosen = None;
+    egui::Popup::menu(r).show(|ui| {
+        ui.set_min_width(180.0);
+        for (source, label) in [("folder", tl!("Import a Folder…")), ("zip", tl!("Import a Zip File…"))] {
+            if ui.button(label).clicked() {
+                chosen = Some(Choice::FromComputer(source));
+                ui.close();
+            }
+        }
+    });
+    chosen
+}
+
+/// The button that opens a project already on this computer: Open Folder… on the desktop; in the
+/// browser, which keeps its projects itself, Import from Your Computer… (a folder or a zip file).
+fn open_button(app: &App, t: &Tokens) -> (&'static str, egui::Button<'static>) {
+    if app.session.library().is_some() {
+        let b = egui::Button::image_and_text(icons::image("upload", t.icon_size, t.text), tl!("Import from Your Computer…"));
+        (FROM_COMPUTER, b.min_size(vec2(0.0, 34.0)))
+    } else {
+        let b = egui::Button::image_and_text(icons::image("folder-open", t.icon_size, t.text), tl!("Open Folder…"));
+        ("project.open", b.min_size(vec2(0.0, 34.0)))
+    }
+}
+
+/// The start page's buttons with their commands, the main one first: New Project, the way to open
+/// a project on this computer ([`open_button`]), and Import… (Import a Project: GitLab, GitHub,
+/// Overleaf, a git address, a folder or a zip).
+fn buttons(app: &App, t: &Tokens) -> Vec<(&'static str, egui::Button<'static>)> {
     let new = egui::Button::image_and_text(
         icons::image("file-plus", t.icon_size, t.on_accent),
         RichText::new(tl!("New Project")).color(t.on_accent).font(t.strong()),
@@ -492,15 +535,10 @@ fn buttons(app: &App, t: &Tokens, open: bool) -> Vec<(&'static str, egui::Button
     .stroke(egui::Stroke::NONE)
     .min_size(vec2(0.0, 34.0));
     let import = egui::Button::image_and_text(icons::image("import", t.icon_size, t.text), tl!("Import…")).min_size(vec2(0.0, 34.0));
-    let mut all = vec![(NEW, new), ("project.import_dialog", import)];
-    if open && app.session.library().is_none() {
-        let open = egui::Button::image_and_text(icons::image("folder-open", t.icon_size, t.text), tl!("Open Folder…")).min_size(vec2(0.0, 34.0));
-        all.push(("project.open", open));
-    }
-    all
+    vec![(NEW, new), open_button(app, t), ("project.import_dialog", import)]
 }
 
-/// The wide page's right column: New Project and Import…, then a blank project, the example and
+/// The wide page's right column: the start page's buttons, then a blank project, the example and
 /// the templates, scrolled on their own.
 fn new_column(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.horizontal(|ui| widgets::section_title(ui, t, tl!("Start a new project")));
@@ -508,10 +546,9 @@ fn new_column(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut chosen = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = t.unit * 2.0;
-        for (id, button) in buttons(app, t, false) {
-            if ui.add(button).clicked() {
-                chosen = Some(id);
-            }
+        for (id, button) in buttons(app, t) {
+            let r = ui.add(button);
+            chosen = chosen.or(pressed(id, &r));
         }
     });
     run_button(app, chosen);
@@ -631,20 +668,12 @@ fn projects_title(app: &App) -> &'static str {
 fn projects(app: &mut App, ui: &mut egui::Ui, t: &Tokens, scroll: bool) {
     let in_browser = app.session.library().is_some();
     let all = entries(app);
-    let mut open = false;
     ui.horizontal(|ui| {
         widgets::section_title(ui, t, projects_title(app));
         if !all.is_empty() {
             ui.label(RichText::new(crate::i18n::number(all.len() as f64, 0)).font(t.small()).color(t.text_muted));
         }
-        // The wide page's header has no buttons: opening a folder is here, by the projects.
-        if scroll && !in_browser {
-            widgets::right_aligned(ui, "open-folder", |ui| open = widgets::text_button(ui, t, tl!("Open Folder…"), true).clicked());
-        }
     });
-    if open {
-        crate::ui_cmd::run(app, "project.open");
-    }
     ui.add_space(t.unit * 2.0);
     if in_browser {
         storage(app, ui, t);
@@ -1035,7 +1064,7 @@ fn row(
 
 /// No projects yet: what to do first, with the example one click away.
 fn first_visit(app: &mut App, ui: &mut egui::Ui, t: &Tokens, in_browser: bool) {
-    let mut try_it = false;
+    let mut chosen = None;
     let frame =
         egui::Frame::new().stroke(egui::Stroke::new(1.0, t.control_border)).corner_radius(t.corner_large()).inner_margin(egui::Margin::same(16));
     frame.show(ui, |ui| {
@@ -1044,20 +1073,24 @@ fn first_visit(app: &mut App, ui: &mut egui::Ui, t: &Tokens, in_browser: bool) {
         ui.horizontal(|ui| ui.label(RichText::new(none).font(t.strong())));
         ui.add_space(t.unit);
         let what = if in_browser {
-            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, or drop a zip file of a project here.")
+            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or bring a project from your computer, as a folder or a zip file; you can also drop it here.")
         } else {
-            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, Import… for a project you have elsewhere, or drop a folder or zip file here.")
+            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or open a project's folder on this computer; you can also drop a folder or zip file here.")
         };
         ui.horizontal_wrapped(|ui| ui.label(RichText::new(what).color(t.text_muted)));
         ui.add_space(t.unit * 3.0);
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = t.unit * 2.0;
             let button = egui::Button::image_and_text(icons::image("book-open", t.icon_size, t.text), tl!("Try an Example")).min_size(vec2(0.0, 34.0));
-            try_it = ui.add(button).clicked();
+            if ui.add(button).clicked() {
+                chosen = Some(Choice::Command("help.example"));
+            }
+            let (id, button) = open_button(app, t);
+            let r = ui.add(button);
+            chosen = chosen.or(pressed(id, &r));
         });
     });
-    if try_it {
-        crate::ui_cmd::run(app, "help.example");
-    }
+    run_button(app, chosen);
 }
 
 enum CardAction {
