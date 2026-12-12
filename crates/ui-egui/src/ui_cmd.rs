@@ -1144,7 +1144,9 @@ pub fn in_menus(app: &App, id: &str) -> bool {
         "project.download_zip" | "help.desktop_app" => app.session.library().is_some(),
         "forge.commit" | "forge.pull" => app.session.forge().is_some(),
         "project.sync" => crate::sync::has_remote(app),
-        "forge.save_to_github" | "forge.save_to_gitlab" | "git.add_remote" => app.session.forge().is_none(),
+        "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),
+        "forge.save_to_gitlab" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitLab),
+        "git.add_remote" => app.session.forge().is_none(),
         id if AI_COMMANDS.contains(&id) => crate::ai::offered(app),
         id if is_advanced(id) => app.prefs.advanced,
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" | "view.slide_overview" => {

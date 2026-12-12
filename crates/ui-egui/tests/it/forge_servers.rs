@@ -191,3 +191,43 @@ fn the_gitlab_page_offers_to_add_an_unknown_server_and_comes_back_to_the_project
     assert!(h.query_by_label("Import from GitLab").is_some(), "the GitLab page is not back");
     assert!(h.query_by_role_and_label(Role::Button, "Add git.example.org for Signing In…").is_some(), "the address typed is not kept");
 }
+
+/// The window under a university's site: its own GitLab (`SERVER`), neither gitlab.com nor
+/// github.com, and no server added by users.
+fn university_harness() -> Result<Harness<'static, App>, String> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.set_forge_clients(Clients { gitlab: "gl-client".into(), github: "gh-client".into() });
+    let (site, _) = texcraft_engine::forge::site::parse(&format!(
+        "[forges]\npublic = []\nuser_servers = false\n[[forges.server]]\nname = \"University GitLab\"\naddress = \"{SERVER}\"\nclient_id = \"uni-app\"\n"
+    ))?;
+    s.set_forge_site(site, Vec::new());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    Ok(h)
+}
+
+fn button_names(h: &Harness<'_, App>) -> Vec<String> {
+    h.query_all_by_role(Role::Button).map(|n| n.accesskit_node().label().unwrap_or_default()).collect()
+}
+
+#[test]
+fn a_site_s_dialogs_offer_only_its_forges() -> Result<(), String> {
+    let mut h = university_harness()?;
+    let public = |names: &[String]| names.iter().any(|n| n == "GitHub" || n == "GitLab" || n.starts_with("GitHub,") || n.starts_with("GitLab,"));
+    ui_cmd::run_with(h.state_mut(), "project.import_dialog", &json!({}));
+    h.run();
+    let import = button_names(&h);
+    assert!(!public(&import), "Import offers gitlab.com or github.com: {import:?}");
+    assert!(import.iter().any(|n| n.starts_with("GitLab Server, University GitLab")), "the site's server, by its name: {import:?}");
+    ui_cmd::run_with(h.state_mut(), "app.add_connection", &json!({}));
+    h.run();
+    let add = button_names(&h);
+    assert!(!public(&add) && !add.iter().any(|n| n.starts_with("GitLab Server") || n.starts_with("GitHub Enterprise")), "{add:?}");
+    assert!(!texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_github"), "File › Save Project to GitHub…");
+    Ok(())
+}

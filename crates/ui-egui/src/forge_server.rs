@@ -117,6 +117,12 @@ pub(crate) fn propose(app: &mut App, query: &str) -> bool {
                 .replace("{host}", server.host());
             app.view.status = Some((why, true));
         }
+        // The site lets users add no server: the link cannot add one.
+        _ if !app.session.forge_site().user_servers() => {
+            let why = tl!("This link proposes to add {host}, but this TeXCraft's site does not let users add servers: ask its administrator.")
+                .replace("{host}", server.host());
+            app.view.status = Some((why, true));
+        }
         known => {
             let replaces = known.map(|k| k.client_id);
             app.view.dialog = Some(Dialog::ForgeProposal(ProposalForm { server: proposal.server, project: proposal.project, replaces }));
