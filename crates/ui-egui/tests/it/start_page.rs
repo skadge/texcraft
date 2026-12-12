@@ -56,16 +56,21 @@ fn a_phone_s_start_page_shows_its_buttons_whole_the_main_one_first() {
 #[test]
 fn a_wide_start_page_reads_its_buttons_in_order_and_reports_no_build() {
     let h = harness(egui::vec2(1400.0, 900.0)).unwrap();
-    // Each the first time it is met: with no projects, Open Folder… is offered again beside the
-    // example.
-    let mut buttons: Vec<(String, f32)> = Vec::new();
-    for (n, left) in h.query_all_by_role(Role::Button).map(|n| (name(&n), n.rect().left())) {
-        if (n == "New Project" || n == "Import…" || n.starts_with("Open ")) && !buttons.iter().any(|b| b.0 == n) {
-            buttons.push((n, left));
-        }
-    }
-    assert_eq!(buttons.len(), 3, "{buttons:?}");
-    assert!(buttons.windows(2).all(|w| w[0].1 < w[1].1), "the reading order is not left to right: {buttons:?}");
+    // The start page's buttons, in reading order: New Project, the Open Folder… beside it (with no
+    // projects, another is offered beside the example), then Import…, on that row or the next.
+    let all: Vec<(String, egui::Rect)> = h.query_all_by_role(Role::Button).map(|n| (name(&n), n.rect())).collect();
+    let new = all.iter().position(|(n, _)| n == "New Project").expect("no New Project");
+    let row = all[new].1;
+    let open =
+        all.iter().position(|(n, r)| n == "Open Folder…" && (r.center().y - row.center().y).abs() < 2.0).expect("no Open Folder… beside New Project");
+    let import = all.iter().position(|(n, _)| n == "Import…").expect("no Import…");
+    assert!(new < open && open < import, "the reading order is not New Project, Open Folder…, Import…: {all:?}");
+    let (o, i) = (all[open].1, all[import].1);
+    assert!(o.left() > row.right(), "Open Folder… is not after New Project: {all:?}");
+    assert!(
+        i.top() >= o.bottom() || ((i.center().y - o.center().y).abs() < 2.0 && i.left() > o.right()),
+        "Import… is not after Open Folder…: {all:?}"
+    );
     // No project, no build: the status bar does not speak of one.
     assert!(h.query_by_label_contains("compiled").is_none() && h.query_by_label_contains("Compiled").is_none(), "the start page reports a build");
 }

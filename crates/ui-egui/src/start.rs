@@ -544,8 +544,9 @@ fn new_column(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.horizontal(|ui| widgets::section_title(ui, t, tl!("Start a new project")));
     ui.add_space(t.unit * 3.0);
     let mut chosen = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = t.unit * 2.0;
+    // Wrapped: three buttons in a longer language may not fit the column's width on one line.
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(t.unit * 2.0, t.unit * 2.0);
         for (id, button) in buttons(app, t) {
             let r = ui.add(button);
             chosen = chosen.or(pressed(id, &r));
