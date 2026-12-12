@@ -169,6 +169,9 @@ impl Contents {
 pub struct Project {
     files: BTreeMap<ProjectPath, Contents>,
     main: Option<ProjectPath>,
+    /// A document of its own compiled in the main document's place for now (the file shown, when
+    /// it has its own `\documentclass`); never kept.
+    active: Option<ProjectPath>,
     /// Files of the project's folder too large to load, with their sizes in bytes: they stay in
     /// the folder, untouched by saving, and are not built.
     not_loaded: BTreeMap<ProjectPath, u64>,
@@ -258,6 +261,9 @@ impl Project {
         if self.main.as_ref() == Some(path) {
             self.main = self.files.keys().find(|p| p.extension() == "tex").cloned();
         }
+        if self.active.as_ref() == Some(path) {
+            self.active = None;
+        }
         Ok(removed)
     }
 
@@ -269,13 +275,34 @@ impl Project {
         if self.main.as_ref() == Some(from) {
             self.main = Some(to.clone());
         }
+        if self.active.as_ref() == Some(from) {
+            self.active = Some(to.clone());
+        }
         self.files.insert(to, contents);
         Ok(())
     }
 
-    /// The document that is compiled.
+    /// The document that is compiled: the one in use for now ([`Self::set_active`]), else the
+    /// main document.
     pub fn main(&self) -> Option<&ProjectPath> {
+        self.active.as_ref().or(self.main.as_ref())
+    }
+
+    /// The main document, chosen or found: the one compiled when no other is in use, and the one
+    /// kept with the project.
+    pub fn chosen_main(&self) -> Option<&ProjectPath> {
         self.main.as_ref()
+    }
+
+    /// The document compiled in the main document's place, if any.
+    pub fn active(&self) -> Option<&ProjectPath> {
+        self.active.as_ref()
+    }
+
+    /// Compiles `path` in the main document's place for now, or the main document again with
+    /// `None`; a file not in the project, or the main document itself, means `None`.
+    pub fn set_active(&mut self, path: Option<ProjectPath>) {
+        self.active = path.filter(|p| self.files.contains_key(p) && self.main.as_ref() != Some(p));
     }
 
     /// Makes the main document `main.tex` when there is one, else the first `.tex` file with
@@ -295,6 +322,7 @@ impl Project {
             return Err(Error::NoSuchFile(path.to_string()));
         }
         self.main = Some(path.clone());
+        self.active = None;
         Ok(())
     }
 }

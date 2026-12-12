@@ -338,7 +338,7 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
             let inside = format!("{dir}/");
             let project = app.session.project();
             let files = project.paths().filter(|p| p.as_str().starts_with(&inside)).count();
-            let main = project.main().is_some_and(|m| m.as_str().starts_with(&inside));
+            let main = project.chosen_main().is_some_and(|m| m.as_str().starts_with(&inside));
             let name = dir.rsplit('/').next().unwrap_or(&dir);
             let mut message = match files {
                 0 => tl!("The empty folder is removed.").to_owned(),
@@ -455,7 +455,7 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             folder(app, ui, sub, &path, depth + 1, folding, action);
         }
     }
-    let main = app.session.project().main();
+    let main = app.session.project().chosen_main();
     let current = app.session.current();
     for path in &node.files {
         let is_main = main == Some(path);

@@ -155,7 +155,7 @@ impl Library {
     pub fn save(&mut self, name: &str, project: &Project, review: BTreeMap<String, String>, saved: i64, forge: Option<texcraft_forge::Link>) {
         let stored = Stored {
             files: project.files().map(|(p, c)| (p.as_str().to_owned(), c.as_bytes().to_vec())).collect(),
-            main: project.main().map(|m| m.as_str().to_owned()),
+            main: project.chosen_main().map(|m| m.as_str().to_owned()),
             saved,
             review,
             history: Versions::default(),

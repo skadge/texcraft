@@ -1,0 +1,64 @@
+//! The document built follows the file shown (#151): a file with its own `\documentclass` is
+//! built in the main document's place while it is shown; any other file brings the main back.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::json;
+use texcraft_compile::{Backend, Job, Outcome};
+use texcraft_engine::Session;
+
+/// Records the main document of the jobs it is given.
+struct Mains(Arc<Mutex<Vec<String>>>);
+
+impl Backend for Mains {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        if let Ok(mut seen) = self.0.lock() {
+            seen.push(job.main.as_str().to_owned());
+        }
+        Outcome::unavailable(job.id, "")
+    }
+}
+
+/// Builds, and gives the main document the build was given.
+fn built(s: &mut Session, seen: &Arc<Mutex<Vec<String>>>) -> Result<String, String> {
+    s.execute("build.compile", &json!({"wait": true}))?;
+    seen.lock().map_err(|e| e.to_string())?.last().cloned().ok_or_else(|| "no build".to_owned())
+}
+
+#[test]
+fn a_file_with_its_own_documentclass_is_built_while_it_is_shown() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mut s = Session::with_backend(Box::new(Mains(seen.clone())));
+    for path in ["chapter.tex", "poster.tex"] {
+        s.execute("file.new", &json!({"path": path})).unwrap();
+    }
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\begin{document}\\input{chapter}\\end{document}\n"}))
+        .unwrap();
+    s.execute("file.write", &json!({"path": "chapter.tex", "text": "% \\documentclass{article} in a comment\nText.\n"})).unwrap();
+    s.execute("file.write", &json!({"path": "poster.tex", "text": "\\documentclass{beamer}\n\\begin{document}\\end{document}\n"})).unwrap();
+    s.execute("file.set_main", &json!({"path": "main.tex"})).unwrap();
+
+    s.execute("file.open", &json!({"path": "main.tex"})).unwrap();
+    assert_eq!(built(&mut s, &seen).as_deref(), Ok("main.tex"));
+
+    // The poster, a document of its own: built in the main document's place, the PDF stale.
+    s.execute("file.open", &json!({"path": "poster.tex"})).unwrap();
+    assert!(s.is_stale(), "showing another document did not ask for a build");
+    assert_eq!(built(&mut s, &seen).as_deref(), Ok("poster.tex"));
+    let status = s.execute("project.inspect", &json!({})).unwrap();
+    assert_eq!((status["main"].as_str(), status["built"].as_str()), (Some("main.tex"), Some("poster.tex")), "{status}");
+
+    // A file of the main document (its `\documentclass` only in a comment): the main again.
+    s.execute("file.open", &json!({"path": "chapter.tex"})).unwrap();
+    assert!(s.is_stale());
+    assert_eq!(built(&mut s, &seen).as_deref(), Ok("main.tex"));
+
+    // Setting the main document keeps it, whatever is shown.
+    s.execute("file.open", &json!({"path": "poster.tex"})).unwrap();
+    s.execute("file.set_main", &json!({"path": "poster.tex"})).unwrap();
+    s.execute("file.open", &json!({"path": "chapter.tex"})).unwrap();
+    assert_eq!(built(&mut s, &seen).as_deref(), Ok("poster.tex"));
+}

@@ -504,7 +504,26 @@ impl Session {
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
         let spec = cmd::find(id).ok_or_else(|| format!("unknown command `{id}`"))?;
         (spec.enabled)(self)?;
-        guard::catch_panic(|| (spec.run)(self, params))?
+        let result = guard::catch_panic(|| (spec.run)(self, params))?;
+        self.follow_current();
+        result
+    }
+
+    /// The document built follows the file shown (#151, as in Overleaf): a `.tex` file with its
+    /// own `\documentclass` is built and shown in the main document's place while it is the
+    /// current file; any other file brings the main document back. A change makes the PDF stale,
+    /// so the next build is of the document now in use.
+    pub fn follow_current(&mut self) {
+        let active = self
+            .current
+            .as_ref()
+            .filter(|p| p.extension() == "tex" && self.project.chosen_main() != Some(*p))
+            .filter(|p| self.project.text(p).is_ok_and(is_document_root))
+            .cloned();
+        if self.project.active() != active.as_ref() {
+            self.project.set_active(active);
+            self.built_revision = None;
+        }
     }
 
     pub fn project(&self) -> &Project {
@@ -1134,6 +1153,8 @@ impl Session {
 
     /// Starts a build of the current sources; returns its job id.
     fn start_build(&mut self) -> Result<u64> {
+        // The file shown may have become a document of its own (or stopped being one) as typed.
+        self.follow_current();
         if self.roots.is_some() {
             // RFC-0015: every path a document names must be checked against the roots, and retex
             // does not yet let its host decide which files a build may read (docs/retex-changes.md, R4).
@@ -1304,6 +1325,11 @@ pub fn apply_edits(text: &str, edits: &[TextEdit]) -> Result<String> {
     }
     out.push_str(&text[at..]);
     Ok(out)
+}
+
+/// Whether a LaTeX source is a document of its own: it has a `\documentclass` outside comments.
+pub fn is_document_root(text: &str) -> bool {
+    text.lines().any(|line| line.split('%').next().unwrap_or("").contains("\\documentclass"))
 }
 
 /// Whether a LaTeX source's `\documentclass` (outside comments) is beamer.

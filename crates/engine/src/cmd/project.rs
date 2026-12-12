@@ -586,7 +586,9 @@ fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
     let not_loaded: Vec<Value> = s.project.not_loaded().map(|(p, bytes)| json!({"path": p.as_str(), "bytes": bytes})).collect();
     Ok(json!({
         "folder": s.dir.as_ref().map(|d| d.display().to_string()),
-        "main": s.project.main().map(|p| p.to_string()),
+        "main": s.project.chosen_main().map(|p| p.to_string()),
+        // The document built and shown, when the file shown is a document of its own (#151).
+        "built": s.project.main().map(|p| p.to_string()),
         "files": files,
         "not_loaded": not_loaded,
         "open": s.open.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
