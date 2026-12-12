@@ -9,6 +9,7 @@ User-visible names are checked under standards/naming.md before they ship. Other
 | Build Log | The list of messages of a build | Plain descriptive words |
 | Outline | The section list | Plain descriptive words |
 | Source, Formatted (planned) | The two ways the editor shows a file: as source, or with sections, emphasis, lists, formulas, figures and tables shown formatted | Plain descriptive words; other editors' names for this mode are not used |
+| File map | The strip at the source's right edge that draws the whole file small, with the part in view and marks (Settings › Editor › Show the file map, View › Show File Map; #156) | Plain descriptive words; other editors' names for such a strip are not used |
 | User Guide | The help pages (Help › User Guide, `docs/guide/`) | Plain descriptive words |
 | DOCX Document (.docx), PPTX Presentation (.pptx) | Export formats in the PDF pane's Export menu | File format names (standards/naming.md rule 3 and its "name the file it writes" row); the word-processor and slide products those files open in are not named (UX review, 2026-11-26) |
 | Import a Project, Import… | The dialog that brings a project in from elsewhere (File › Import a Project…, the start page) | Plain descriptive words |

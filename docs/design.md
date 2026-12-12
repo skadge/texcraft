@@ -105,6 +105,7 @@ Faces come from storytold/craft-fonts through the optional `CRAFT_FONTS_DIR`: In
   | Rail | 48 px wide, 36 px buttons |
   | File rows | 26 px |
   | Page thumbnails | 96 px wide |
+  | File map | 80 px wide, 2 px per row of text |
 
 - Icons are 16 px in toolbars and rows and 18 px on the rail. All are from the Lucide set, drawn with a 1.75 px stroke and tinted with `text_muted`, or with `text` when active.
 - Menus and popovers float on `raised` with a 1 px `separator` border and a soft shadow (0 6 20 px, black at 14 % light, 40 % dark).
@@ -142,6 +143,7 @@ Faces come from storytold/craft-fonts through the optional `CRAFT_FONTS_DIR`: In
   - Tabs, then the editor toolbar (Source/Formatted switch, formatting buttons).
   - The editor has a gutter with line numbers and markers for errors and warnings.
   - The current line has a soft band.
+  - The file map (`file_map_width`) at the source's right edge, on `surface` with a `separator` hairline on its left: the text drawn small as blocks in their syntax colours, softened; the part in view as a band of `hover` (`pressed` while dragged) outlined in `control_border`; and a column of marks at its edge: comments in their author's colour, find matches in `text_muted` (the current one longer, in `accent`), problems as a bar (`error`), a triangle (`warning`) or a dot (`note`), and the caret's line as a rule in `text`. It is for the pointer and takes no focus; it hides when the text beside it would keep less than four times its width.
 - **Preview pane.**
   - A round Compile button with a menu segment: automatic build, build options, clearing build files. With the automatic build on it is Auto-Compile, outlined in the neutral style with turning arrows (a spinner while it builds): the accent stays for an action to take.
   - The log button with its count, and Download.
