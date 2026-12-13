@@ -274,6 +274,7 @@ fn target(s: &Session, p: &Value, push: bool) -> Result<Target> {
     })?;
     let https = https_url(&url)?;
     let (service, instance) = server_of(s, &https);
+    s.git_offered(&instance)?;
     let ssh = texcraft_gitwire::system::is_ssh(&url);
     Ok(Target { remote, branch, url, https, service, instance, ssh })
 }

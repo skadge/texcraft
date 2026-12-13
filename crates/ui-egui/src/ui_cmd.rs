@@ -214,6 +214,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
+    ui("view.file_map", "Show File Map", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
     ui("view.hide_commands", "Hide Commands", "View", None),
     ui("view.logs", "Build Log", "View", None),
@@ -563,6 +564,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             ),
             C("view.comments"),
             C("view.breadcrumbs"),
+            C("view.file_map"),
             C("view.formula_preview"),
             C("view.hide_commands"),
             C("view.logs"),
@@ -671,6 +673,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.pdf_window" => app.view.pdf_window,
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
+        "view.file_map" => app.prefs.file_map,
         "view.formula_preview" => app.prefs.formula_preview,
         "view.hide_commands" => app.prefs.hide_commands,
         id if id.starts_with("view.pages.") => {
@@ -937,6 +940,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.breadcrumbs = !app.prefs.breadcrumbs;
             app.prefs_changed = true;
         }
+        "view.file_map" => {
+            app.prefs.file_map = !app.prefs.file_map;
+            app.prefs_changed = true;
+        }
         "view.hide_commands" => {
             app.prefs.hide_commands = !app.prefs.hide_commands;
             app.prefs_changed = true;
@@ -1175,7 +1182,9 @@ pub fn in_menus(app: &App, id: &str) -> bool {
         "project.download_zip" | "help.desktop_app" => app.session.library().is_some(),
         "forge.commit" | "forge.pull" => app.session.forge().is_some(),
         "project.sync" => crate::sync::has_remote(app),
-        "forge.save_to_github" | "forge.save_to_gitlab" | "git.add_remote" => app.session.forge().is_none(),
+        "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),
+        "forge.save_to_gitlab" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitLab),
+        "git.add_remote" => app.session.forge().is_none(),
         id if AI_COMMANDS.contains(&id) => crate::ai::offered(app),
         id if is_advanced(id) => app.prefs.advanced,
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" | "view.slide_overview" => {

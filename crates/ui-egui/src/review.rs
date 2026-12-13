@@ -437,8 +437,9 @@ pub(crate) fn toggle_margin(app: &mut App) {
     app.view.status = Some((message.to_owned(), false));
 }
 
-/// Shows the source editor, with the margin at its right when the pane is wide enough, the user did
-/// not hide the margin, and the file has threads or a comment being written.
+/// Shows the source editor or the formatted view, with the margin at its right when the pane is
+/// wide enough, the user did not hide the margin, and the file has threads or a comment being
+/// written.
 pub(crate) fn with_margin<T>(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, show: impl FnOnce(&mut App, &mut egui::Ui) -> T) -> T {
     announce_changes(app);
     app.editor.source.passages = passages(app, path);
@@ -455,6 +456,40 @@ pub(crate) fn with_margin<T>(app: &mut App, ui: &mut egui::Ui, path: &ProjectPat
     let out = ui.scope_builder(UiBuilder::new().max_rect(text_rect), |ui| show(app, ui)).inner;
     ui.scope_builder(UiBuilder::new().max_rect(margin_rect).accessibility_label(tl!("Comments")), |ui| margin(app, ui, margin_rect, path));
     out
+}
+
+/// Where character `at` of the text `path` shows (the view's, suggestions applied) is on screen:
+/// in the formatted view when it shows the file (#157), else in the source editor.
+fn spot(app: &App, path: &ProjectPath, at: usize) -> Option<Rect> {
+    match crate::formatted::spots(app, path) {
+        Some(spots) => spots.rect_at(byte_of(app, at)),
+        None => app.editor.source.screen_rect(at),
+    }
+}
+
+/// The end of the line character `at` is on, on screen: where the line to its card starts.
+fn line_end_spot(app: &App, path: &ProjectPath, at: usize) -> Option<Rect> {
+    match crate::formatted::spots(app, path) {
+        Some(spots) => spots.row_end_at(byte_of(app, at)),
+        None => {
+            let b = &app.editor.source.doc.buffer;
+            app.editor.source.screen_rect(b.line_end(b.char_to_line(at.min(b.len_chars()))))
+        }
+    }
+}
+
+/// The part of the text shown, on screen.
+fn shown_rect(app: &App, path: &ProjectPath) -> Option<Rect> {
+    match crate::formatted::spots(app, path) {
+        Some(spots) => Some(spots.shown()),
+        None => app.editor.source.shown().map(|(_, shown)| shown),
+    }
+}
+
+/// Character `at` of the editor's text as a byte, which the formatted view counts in.
+fn byte_of(app: &App, at: usize) -> usize {
+    let b = &app.editor.source.doc.buffer;
+    b.char_to_byte(at.min(b.len_chars()))
 }
 
 /// The filter, as a segmented switch.
@@ -529,7 +564,11 @@ fn margin(app: &mut App, ui: &mut egui::Ui, rect: Rect, path: &ProjectPath) {
     items.sort_by_key(|(at, _)| *at);
     let clip = area;
     for (at, thread) in items {
-        let passage = app.editor.source.screen_rect(at);
+        let passage = spot(app, path, at);
+        // The line leaves the passage's line after its last character, never across its text.
+        let end = thread.map_or(at, |th| crate::suggest::to_view_end(app, path, th.anchor.end).max(at));
+        let after = line_end_spot(app, path, end);
+        let shown = shown_rect(app, path);
         let want = passage.map_or(bottom, |r| r.top() - 4.0);
         let top = want.max(bottom);
         let mut child = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(pos2(x, top), vec2(width, 4000.0))));
@@ -544,17 +583,12 @@ fn margin(app: &mut App, ui: &mut egui::Ui, rect: Rect, path: &ProjectPath) {
         };
         // The line from the passage to its card.
         if let Some(p) = passage {
-            // The line leaves the passage's line after its last character, never across its text.
-            let end = thread.map_or(at, |th| crate::suggest::to_view_end(app, path, th.anchor.end).max(at));
-            let b = &app.editor.source.doc.buffer;
-            let line_end = b.line_end(b.char_to_line(end.min(b.len_chars())));
-            let after = app.editor.source.screen_rect(line_end);
             let y = after.map_or(p.center().y, |r| r.center().y);
             let to = pos2(card.left(), card.top() + 16.0);
             let stroke = if selected { Stroke::new(1.25, colour) } else { Stroke::new(1.0, blend(t.frame, t.separator)) };
-            let left = app.editor.source.shown().map_or(rect.left(), |(_, shown)| shown.left());
+            let left = shown.map_or(rect.left(), |shown| shown.left());
             let painter = ui.painter().with_clip_rect(Rect::from_min_max(pos2(left, area.top()), area.max));
-            if selected && let Some((_, shown)) = app.editor.source.shown() {
+            if selected && let Some(shown) = shown {
                 let from = after.map_or(text_right, |r| r.right() + t.unit);
                 if y > shown.top() && y < shown.bottom() {
                     painter.line_segment([pos2(from + 2.0, y), pos2(text_right, y)], Stroke::new(1.0, colour.gamma_multiply(0.6)));

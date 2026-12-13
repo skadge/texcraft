@@ -222,6 +222,7 @@ enum Act {
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
     let browser = in_browser(app);
+    let overleaf = app.session.forge_site().offers_overleaf();
     let conns = connections(app);
     let now = ctx.input(|i| i.time);
     let parent = parent(app);
@@ -238,7 +239,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let mut acts = Vec::new();
     let shown = crate::sheet::show(ctx, &t, "texcraft-gallery", 866.0, leave, |ui| {
         let Some(step) = app.gallery.place_step.as_mut() else { return };
-        let info = Info { browser, narrow, now, parent: parent.as_ref(), phase, downloading: downloading.as_deref(), running };
+        let info = Info { browser, overleaf, narrow, now, parent: parent.as_ref(), phase, downloading: downloading.as_deref(), running };
         draw(ui, &t, step, &conns, &info, &mut acts);
     });
     if shown.back {
@@ -259,6 +260,8 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
 /// What the step shows that comes from the window, gathered before it is drawn.
 struct Info<'a> {
     browser: bool,
+    /// Whether the site offers Overleaf (`texcraft.toml`).
+    overleaf: bool,
     narrow: bool,
     now: f64,
     parent: Option<&'a PathBuf>,
@@ -579,8 +582,10 @@ fn draw(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connection
             None => acts.push(Act::Add),
         }
     }
-    ui.add_space(t.unit);
-    ui.label(RichText::new(tl!("To start on Overleaf, create the project there, then Import it.")).font(t.small()).color(t.text_muted));
+    if info.overleaf {
+        ui.add_space(t.unit);
+        ui.label(RichText::new(tl!("To start on Overleaf, create the project there, then Import it.")).font(t.small()).color(t.text_muted));
+    }
     ui.add_space(t.unit * 4.0);
     let mut ready = false;
     let mut enter = false;

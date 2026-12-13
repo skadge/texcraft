@@ -171,6 +171,7 @@ pub(super) fn check(s: &mut Session, p: &Value, typed: &str) -> Result<Value> {
     }
     let https = repository_url(typed)?;
     let (service, instance) = server_of(s, &https);
+    s.git_offered(&instance)?;
     let kind = host_kind(s, &https);
     let user = given_user(p)?;
     let key = match given_token(p)? {
@@ -256,6 +257,7 @@ pub(super) fn clone(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let user = given_user(p)?;
     let (mut service, instance) = server_of(s, &https);
+    s.git_offered(&instance)?;
     if let Some(named) = p.get("service").and_then(Value::as_str) {
         service = Service::parse(named).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {named:?}."))?;
     }

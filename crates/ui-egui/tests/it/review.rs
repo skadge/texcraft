@@ -131,6 +131,34 @@ fn the_formatted_view_follows_the_caret_into_a_commented_passage() {
     assert!(said.contains("Two?"), "the caret in the passage did not say its comment: {said:?}");
 }
 
+/// #157: the formatted view shows the comments beside the text too, each card beside its passage.
+#[test]
+fn the_formatted_view_shows_the_comments_beside_their_passages() {
+    let filler = "A paragraph between the two.\n\n".repeat(8);
+    let text = format!("First words here.\n\n{filler}Second words here.\n");
+    let second = text.find("Second").unwrap_or_default();
+    let mut h = harness(&text).unwrap();
+    for (start, text) in [(0, "One?"), (second, "Two?")] {
+        let params = json!({"path": "main.tex", "start": start, "end": start + 6, "text": text});
+        let made = h.state_mut().control("engine.execute", &json!({"command": "review.comment", "params": params}));
+        assert_eq!(made["ok"], true, "{made}");
+    }
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run();
+    h.run();
+    assert!(h.query_by_label_contains("Comment by Ada on “Second").is_some(), "no card in the margin");
+    // The cards' messages, where the cards are.
+    let first = h.query_by_label("One?").map(|n| n.rect()).expect("no card for the first passage");
+    let last = h.query_by_label("Two?").map(|n| n.rect()).expect("no card for the second passage");
+    let passage = h.query_by_label_contains("Second words here").map(|n| n.rect()).expect("the second paragraph is not shown");
+    assert!(last.left() > passage.right(), "the card is not beside the text: {last:?} {passage:?}");
+    // Stacked under the first card, it would stand well above its paragraph; beside it, its
+    // message comes under the card's header, from the passage's line down.
+    assert!(first.bottom() < passage.top(), "the first card is not at the top: {first:?}");
+    assert!(last.top() >= passage.top(), "the second card is not lowered to its passage: {last:?} {passage:?}");
+}
+
 fn status(h: &mut Harness<'_, App>) -> String {
     h.state_mut().control("ui.inspect", &json!({}))["result"]["status"]["text"].as_str().unwrap_or_default().to_owned()
 }

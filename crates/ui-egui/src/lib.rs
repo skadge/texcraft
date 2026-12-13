@@ -51,6 +51,7 @@ mod live;
 mod live_people;
 pub use keys::CommandKeys;
 mod breadcrumbs;
+mod file_map;
 mod missing_packages;
 mod outside;
 mod pdf_view;
@@ -1261,16 +1262,21 @@ impl App {
         self.view.draft = self.session.draft_pdf().cloned();
         self.auto_compile(ctx);
         self.warm_up_when_idle(ctx);
+        // While a shortcut is being chosen, the keys pressed are for the Keyboard Shortcuts
+        // dialog only: none of them runs a command, Vim's or the window's (#160).
+        let choosing = self.choosing_shortcuts();
         // Vim's own Ctrl keys go to the editor before the window's shortcuts see them.
-        editor::claim_keys(self, ctx);
-        conflicts::claim_keys(self, ctx);
-        if self.alt.tapped(ctx) {
-            ui_cmd::run(self, "view.menu_bar");
+        if !choosing {
+            editor::claim_keys(self, ctx);
+            conflicts::claim_keys(self, ctx);
+            if self.alt.tapped(ctx) {
+                ui_cmd::run(self, "view.menu_bar");
+            }
         }
         self.system_menu_clicks(ctx);
         // Ctrl+F in Settings is its search, not the editor's.
         settings::claim_keys(self, ctx);
-        for key in self.keys.dispatch(ctx) {
+        for key in if choosing { Vec::new() } else { self.keys.dispatch(ctx) } {
             // A command with parameters (a snippet's shortcut) comes as `id {json}`.
             match craft_keymap::CommandRef::parse_key(&key) {
                 Some(c) if !c.params.is_null() => ui_cmd::run_with(self, &c.id, &c.params),
@@ -1390,6 +1396,12 @@ impl App {
 
     /// Focus mode: Escape leaves it when nothing had the keyboard (in the standard bindings, the
     /// first Escape leaves the editor, the second focus mode) and nothing else is open to close.
+    /// Whether the Keyboard Shortcuts dialog is open: the keys pressed then are for it, and run no
+    /// command (#160).
+    pub(crate) fn choosing_shortcuts(&self) -> bool {
+        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts))
+    }
+
     fn escape_focus_mode(&mut self, ctx: &egui::Context) {
         if !self.view.focus_mode
             || self.start

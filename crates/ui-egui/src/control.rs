@@ -93,6 +93,8 @@ impl App {
             "focus_mode": self.view.focus_mode,
             // The formatted view shows the commands it does not know as their text (#117).
             "hide_commands": self.prefs.hide_commands,
+            // The source's file map (#156): the setting; it hides in a pane too narrow for it.
+            "file_map": self.prefs.file_map,
             "pdf_window": self.view.pdf_window,
             // A narrow window (a phone) shows one of the editor and the PDF, as tabs.
             "narrow": self.view.narrow,

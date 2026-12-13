@@ -417,6 +417,8 @@ fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut Histo
                 ("git.add_remote", "link", tl!("Link to a Repository…")),
             ]
         };
+        // Saving to a forge the site does not offer is not shown (`texcraft.toml`'s `[forges]`).
+        let commands: Vec<&(&str, &str, &str)> = commands.iter().filter(|(id, ..)| crate::ui_cmd::in_menus(app, id)).collect();
         for (id, icon, label) in commands {
             let can = texcraft_engine::cmd::find(id).map_or(Ok(()), |c| (c.enabled)(&app.session));
             let name = match (*id, counts.as_ref()) {

@@ -221,6 +221,7 @@ fn kept<'a>(s: &'a Session, instance: &str, who: &Who) -> Option<&'a Listed<Proj
 fn projects(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
     let instance = instance_of(p, service)?;
+    s.forge_offered(&instance)?;
     let query = query(p);
     let key = key_at(s, p, &instance, service)?;
     let who = Who::of(&key);
@@ -268,7 +269,9 @@ fn found_projects(s: &mut Session, found: Found, service: Service, instance: &st
 fn branches(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
     let instance = instance_of(p, service)?;
+    s.forge_offered(&instance)?;
     let address = project_address(p, service, &instance)?;
+    s.forge_offered(&address.instance)?;
     let key = key_at(s, p, &address.instance, service)?;
     if background(p) && s.forge_lookups.branches.running.is_some() {
         s.forge_lookups.branches.wanted = Some(p.clone());

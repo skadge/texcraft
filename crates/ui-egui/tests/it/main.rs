@@ -27,6 +27,7 @@ mod export_menu;
 mod facing_pages;
 mod figure_move;
 mod figure_picker;
+mod file_map;
 mod find;
 mod first_steps;
 mod focus_mode;

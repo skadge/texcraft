@@ -120,10 +120,18 @@ pub(crate) fn restore(app: &mut App, kept: &Value) {
     form.share = kept["share"] == true;
 }
 
+/// Whether the site offers saving to `service` at all: its public forge, or a server of it.
+pub(crate) fn offered(app: &App, service: Service) -> bool {
+    !servers(app, service).is_empty()
+}
+
 /// The connections of `service` the dialog offers, which can all create repositories: the
-/// default first, then its public server and those added.
+/// default first, then its public server (when the site offers it) and those added.
 fn servers(app: &App, service: Service) -> Vec<String> {
-    let mut out = vec![texcraft_engine::forge::oauth::instance(service).to_owned()];
+    let mut out = Vec::new();
+    if app.session.forge_site().offers_public(service) {
+        out.push(texcraft_engine::forge::oauth::instance(service).to_owned());
+    }
     out.extend(app.session.forge_servers().into_iter().filter(|s| s.service == service).map(|s| s.instance));
     if let Some((default, _)) = app.session.default_connection().filter(|(_, s)| *s == service)
         && let Some(at) = out.iter().position(|i| *i == default)

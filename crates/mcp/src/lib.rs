@@ -79,6 +79,8 @@ impl Tools for TexTools {
 pub fn serve(roots: AutomationRoots, templates: Option<std::path::PathBuf>) -> std::io::Result<()> {
     eprintln!("texcraft mcp: files confined to {}", roots.describe());
     let mut session = Session::new();
+    // The forges the site offers: agents reach no other (docs/forges.md, "The site's forges").
+    session.use_computer_site(None);
     if let Some(dir) = templates {
         session.set_template_store(dir);
     }

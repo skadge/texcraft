@@ -168,12 +168,55 @@ pub(crate) struct Formatted {
     /// Where the slides of the file shown were drawn last frame (their source and their card),
     /// and the lines in them (their first byte): an image dropped on a slide goes in it.
     slide_spots: Option<SlideSpots>,
+    /// Where the lines of the file shown were drawn last, for the comments beside the text (#157).
+    spots: Option<Spots>,
     /// The slide (its file and unit) the PDF last followed the caret to: the PDF moves when the
     /// caret goes to another slide, not as it moves in one.
     followed: Option<(ProjectPath, usize)>,
     /// The overview's selected tile comes into view next frame, the keyboard staying where it is
     /// (a page of the PDF clicked).
     overview_reveal: bool,
+}
+
+/// The lines of the file shown as last drawn, and the part of the view shown: where a source
+/// offset is on screen, for the comments beside the text (#157).
+pub(crate) struct Spots {
+    path: ProjectPath,
+    lines: Vec<(Line, Arc<Galley>, Pos2)>,
+    shown: Rect,
+}
+
+impl Spots {
+    /// Where byte `byte` of the source is drawn: a character's height at its place in the line
+    /// that shows it; none when no line drawn shows it (a figure, a formula, a part folded away).
+    pub(crate) fn rect_at(&self, byte: usize) -> Option<Rect> {
+        self.placed(byte).map(|(_, r, origin)| r.translate(origin.to_vec2()))
+    }
+
+    /// The end of the row byte `byte` is drawn in: a line from there to the margin crosses no
+    /// text.
+    pub(crate) fn row_end_at(&self, byte: usize) -> Option<Rect> {
+        let (galley, r, origin) = self.placed(byte)?;
+        let row = galley.rows.iter().map(|row| row.rect()).find(|row| row.min.y <= r.center().y && r.center().y <= row.max.y)?;
+        Some(Rect::from_x_y_ranges(row.right()..=row.right(), r.y_range()).translate(origin.to_vec2()))
+    }
+
+    /// The line drawing byte `byte`, where in its galley, and the galley's origin on screen.
+    fn placed(&self, byte: usize) -> Option<(&Galley, Rect, Pos2)> {
+        let (line, galley, origin) = self.lines.iter().find(|(l, ..)| l.span().is_some_and(|s| s.start <= byte && byte <= s.end))?;
+        let at = line.view_at(byte)?;
+        Some((galley, galley.pos_from_cursor(egui::text::CCursor::new(at)), *origin))
+    }
+
+    /// The part of the view shown, on screen.
+    pub(crate) fn shown(&self) -> Rect {
+        self.shown
+    }
+}
+
+/// Where the lines of `path` were drawn last in the formatted view, while it shows that file.
+pub(crate) fn spots<'a>(app: &'a App, path: &ProjectPath) -> Option<&'a Spots> {
+    app.editor.formatted.spots.as_ref().filter(|s| &s.path == path && app.editor.formatted.shows(path))
 }
 
 /// The slides as last drawn, for a drop.
@@ -724,6 +767,11 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         SlideSpots { path: path.clone(), cards, lines }
     });
     app.editor.formatted.slide_focus = cx.slides.handle_focus;
+    app.editor.formatted.spots = Some(Spots {
+        path: path.clone(),
+        lines: lines.iter().filter(|d| !d.phantom).map(|d| (d.line.clone(), Arc::clone(&d.galley), d.origin)).collect(),
+        shown: scrolled.inner_rect,
+    });
     app.region(crate::Region::Editor, if lines.is_empty() { first.unwrap_or(doc_id) } else { doc_id });
     // Escape on a table's toolbar gives the keyboard back to the cell.
     let e = &mut app.editor.formatted.editing;

@@ -27,6 +27,8 @@ const WIDTH: f32 = 640.0;
 struct Row {
     instance: String,
     host: String,
+    /// The name the site's file gives a server it provides.
+    name: Option<String>,
     /// `gitlab`, `github`, `overleaf` or `git`.
     service: String,
     /// A forge (gitlab.com, github.com, a server), not another git server.
@@ -54,6 +56,7 @@ impl Row {
         Some(Row {
             instance: text("instance")?,
             host: text("host")?,
+            name: text("name").filter(|n| !n.is_empty()),
             service: text("service")?,
             forge: v["kind"] == "forge",
             server: v["server"] == true,
@@ -81,15 +84,17 @@ impl Row {
             (true, false, "gitlab") => Service::GitLab.name().to_owned(),
             (true, false, _) => Service::GitHub.name().to_owned(),
             (false, _, "overleaf") => texcraft_engine::GitHosting::Overleaf.name().to_owned(),
-            _ => self.host.clone(),
+            _ => self.name.clone().unwrap_or_else(|| self.host.clone()),
         }
     }
 
     /// The line under the title: the address, or what kind of server it is.
     fn address(&self) -> String {
+        // A server the site names: its host too, as the title no longer says it.
+        let kind = |words: &str| if self.name.is_some() { format!("{} · {words}", self.host) } else { words.to_owned() };
         match (self.forge, self.server, self.service.as_str()) {
-            (true, true, "gitlab") => tl!("Self-managed GitLab").to_owned(),
-            (true, true, _) => tl!("GitHub Enterprise Server").to_owned(),
+            (true, true, "gitlab") => kind(tl!("Self-managed GitLab")),
+            (true, true, _) => kind(tl!("GitHub Enterprise Server")),
             (false, _, "git") => tl!("Git server over HTTPS").to_owned(),
             _ => self.host.clone(),
         }
@@ -574,6 +579,19 @@ impl Kind {
         matches!(self, Kind::GitLab | Kind::GitHub | Kind::GitLabServer | Kind::GitHubServer)
     }
 
+    /// Whether the site offers it (`texcraft.toml`'s `[forges]`): gitlab.com and github.com when it
+    /// lists them, adding a server when users may, Overleaf unless it leaves it out. A card it does not offer is not shown.
+    fn offered(self, app: &App) -> bool {
+        let site = app.session.forge_site();
+        match self {
+            Kind::GitLab => site.offers_public(Service::GitLab),
+            Kind::GitHub => site.offers_public(Service::GitHub),
+            Kind::GitLabServer | Kind::GitHubServer => site.user_servers(),
+            Kind::Overleaf => site.offers_overleaf(),
+            Kind::Git => true,
+        }
+    }
+
     fn look(self) -> Look<'static> {
         let (title, icon, brand) = match self {
             Kind::GitLab => (Service::GitLab.name(), "brand-gitlab", true),
@@ -642,8 +660,8 @@ impl Form {
 /// Opens Add a Connection, at `kind`'s page if given.
 pub(crate) fn open_add(app: &mut App, kind: Option<Kind>) {
     let mut form = Form::new(Page::Grid);
-    form.focus_card = Some(Kind::GitLab);
-    match kind {
+    form.focus_card = Kind::ALL.into_iter().find(|k| k.offered(app));
+    match kind.filter(|k| k.offered(app)) {
         Some(k) => choose(app, form, k),
         None => app.view.dialog = Some(Dialog::Connection(Box::new(form))),
     }
@@ -756,7 +774,7 @@ enum Did {
 pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
     let browser = browser(app);
-    let lines: Vec<(Kind, Line)> = Kind::ALL.iter().map(|k| (*k, line(app, *k, browser))).collect();
+    let lines: Vec<(Kind, Line)> = Kind::ALL.iter().filter(|k| k.offered(app)).map(|k| (*k, line(app, *k, browser))).collect();
     let view = match &app.view.dialog {
         Some(Dialog::Connection(f)) => match f.page {
             Page::Forge(service) => Some(crate::forge::sign_in_view(app, service, texcraft_engine::forge::oauth::instance(service))),

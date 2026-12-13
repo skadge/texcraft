@@ -83,7 +83,7 @@ pub(crate) fn run(app: &mut App, params: &Value) {
 
 /// The cards, the default connection's first, then Import's order.
 pub(super) fn order(app: &App) -> Vec<Source> {
-    let mut sources: Vec<Source> = Source::ALL.iter().copied().filter(|s| s.online()).collect();
+    let mut sources: Vec<Source> = Source::ALL.iter().copied().filter(|s| s.online() && s.offered(app)).collect();
     if let Some(default) = super::default_source(app)
         && let Some(at) = sources.iter().position(|s| *s == default)
     {

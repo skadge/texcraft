@@ -44,17 +44,25 @@ pub struct Server {
     /// Listed by the organisation's file, not by the user.
     #[serde(skip)]
     pub provided: bool,
+    /// The name the site's file gives it (`University GitLab`), if any.
+    #[serde(skip)]
+    pub name: Option<String>,
 }
 
 impl Server {
     /// A server of `service` at `address` (as typed) with `client_id`, both checked.
     pub fn new(address: &str, service: Service, client_id: &str) -> Result<Self> {
-        Ok(Self { instance: parse_instance(address)?, service, client_id: check_client_id(client_id)?, provided: false })
+        Ok(Self { instance: parse_instance(address)?, service, client_id: check_client_id(client_id)?, provided: false, name: None })
     }
 
     /// The host, as users name the server.
     pub fn host(&self) -> &str {
         host_of(&self.instance)
+    }
+
+    /// What to call it: the name the site's file gives it, or its host.
+    pub fn label(&self) -> &str {
+        self.name.as_deref().unwrap_or_else(|| self.host())
     }
 }
 

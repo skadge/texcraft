@@ -26,6 +26,7 @@ pub mod members;
 pub mod merge;
 pub mod oauth;
 pub mod servers;
+pub mod site;
 mod sync;
 pub mod task;
 

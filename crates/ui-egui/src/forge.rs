@@ -160,6 +160,7 @@ fn unavailable_words(service: Service, why: SignInUnavailable) -> &'static str {
         }
         SignInUnavailable::Browser => tl!("In the browser, GitHub needs a personal access token: GitHub's sign-in does not answer web pages."),
         SignInUnavailable::UnknownServer => tl!("TeXCraft has no application on this server yet: add it to sign in, or use a personal access token."),
+        SignInUnavailable::NotOffered => tl!("This TeXCraft's site does not offer this forge."),
     }
 }
 

@@ -381,21 +381,51 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
   (`texcraft 'https://…?gitlab=…&client_id=…'`). A dialog asks first ("Add a Server from a Link?",
   saying which application, and what it replaces): a link cannot add one silently. Once added, the
   link's project opens in the Open dialog. The query is taken out of the address bar.
-- **Servers provided by an organisation** (desktop): `texcraft-forges.toml`, read at start from
-  the system-wide folder (`/etc/texcraft/` on Linux and other Unixes,
-  `/Library/Application Support/TeXCraft/` on macOS, `%ProgramData%\TeXCraft\` on Windows), then
-  from the preferences' folder; the first file to list a server wins:
+- **The site's forges** (#154; for hosts: [HOSTING_TEXCRAFT.md](../HOSTING_TEXCRAFT.md)): an organisation that runs TeXCraft for its people chooses the
+  forges it offers in `texcraft.toml` (`texcraft_forge::site`):
 
   ```toml
-  [[server]]
-  address = "https://git.example.org"
-  service = "gitlab"     # or "github" for a GitHub Enterprise Server; gitlab when left out
-  client_id = "…"        # the application registered for everyone (Admin › Applications)
+  [forges]
+  public = []                    # which of gitlab.com and github.com; both when left out
+  user_servers = false           # whether users may add servers; true when left out
+
+  [[forges.server]]
+  name = "University GitLab"     # optional; shown instead of the host
+  address = "https://git.university.edu"
+  service = "gitlab"             # or "github"; `type` is the same key
+  client_id = "…"                # the application registered for everyone (Admin › Applications)
   ```
 
-  Those servers show as "Provided by your organisation." and cannot be removed or given another id
-  in the interface (nor by `forge.add_server`). An entry that cannot be a server is left out and
-  said in Settings › Accounts.
+  - **Where it is read.** The browser fetches it from beside its page at start, past the cache
+    (`texcraft-web`'s `site()`): a 404, or an HTML answer (a single-page fallback), is no file. The
+    desktop reads the first `texcraft.toml` of the system-wide folder (`/etc/texcraft/`,
+    `/Library/Application Support/TeXCraft/`, `%ProgramData%\TeXCraft\`), then of the preferences'
+    folder (`Session::use_computer_site`); `texcraft-cli mcp` reads the system-wide one. The older
+    `texcraft-forges.toml` (`[[server]]` entries) still adds servers on the desktop.
+  - **No file** offers what TeXCraft always did: gitlab.com, github.com and any server a user adds.
+    **A file that cannot be read** (not TOML, an unknown key) offers no forge at all
+    (`Site::unreadable`), and Settings › Accounts says why; a server or a public forge in it that
+    cannot be one is left out and said there.
+  - **The engine enforces it**, not only the interface. `Session::set_forge_site` wraps the forge
+    transport (`Site::guard`), so no request reaches a forge the site does not offer, whatever
+    sends it; the commands also check first and say which forges the site offers
+    (`Session::forge_offered`): `forge.sign_in`, `forge.open`, `forge.projects`,
+    `forge.branches`, the forge commands of `git.check_remote` and `git.add_remote`, `forge.owners`,
+    `forge.name_available` and `forge.create_repository` (whose default server is the site's first
+    of the service when it leaves the public one out), and `accounts.add`. `forge.check_server`
+    and `forge.add_server` refuse a server the site does not list when users may add none. Desktop
+    git (clone, remotes, push and pull) refuses gitlab.com and github.com when the site leaves them
+    out (`Site::offers_git`); other git servers are not forges, and are not affected.
+  - **The interface offers only what it allows**: `import.sources` and `accounts.list`'s `add`
+    leave out what the site does not offer, and so do the Import and Link to a Repository cards,
+    Add a Connection's, the Save Project to GitLab or GitHub menu items, the History panel's
+    buttons and the Save dialog's connections; a link that proposes a server says the site lets
+    users add none. `forge.accounts` reports the site (`public`, `user_servers`, `unreadable`).
+    The site's servers show as "Provided by your organisation." under their name, and cannot be
+    removed or given another id in the interface (nor by `forge.add_server`).
+  - It is the site's policy, not a security boundary: another copy of TeXCraft is not bound by it.
+    Limits: the Flatpak does not see the host's `/etc/texcraft/`; GitHub in the browser still
+    takes a personal access token.
 - **Private certificate authorities** (desktop): the forges' HTTPS trusts the system's certificate
   store (rustls-native-certs) beside the bundled Mozilla roots (webpki-root-certs), so a server
   whose certificate comes from the organisation's own authority, installed on its computers, is

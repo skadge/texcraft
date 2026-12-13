@@ -89,6 +89,11 @@ impl Source {
         }
     }
 
+    /// Whether the site offers it (`texcraft.toml`'s `[forges]`): a card it does not is not shown.
+    pub(crate) fn offered(self, app: &App) -> bool {
+        app.session.forge_source_offered(self.id())
+    }
+
     fn online(self) -> bool {
         !matches!(self, Source::Folder | Source::Zip)
     }
@@ -337,20 +342,23 @@ pub(crate) fn run_forge_open(app: &mut App, params: &Value) {
 /// gitlab.com's, github.com's, or the GitLab Server card for a GitLab server.
 fn default_source(app: &App) -> Option<Source> {
     let (instance, service) = app.session.default_connection()?;
-    match service {
+    let source = match service {
         _ if instance == texcraft_engine::forge::oauth::instance(service) => {
             Some(if service == Service::GitLab { Source::GitLab } else { Source::GitHub })
         }
         Service::GitLab => Some(Source::GitLabServer),
         // GitHub Enterprise servers are not in this dialog (docs/design/import-dialog.md).
         Service::GitHub => None,
-    }
+    };
+    source.filter(|s| s.offered(app))
 }
 
 /// Opens Import a Project, at `source` if given, `address` filled in; the grid opens with the
 /// default connection's card focused.
 pub(crate) fn open_at(app: &mut App, source: Option<Source>, address: &str) {
-    let first = default_source(app).unwrap_or(Source::GitLab);
+    let first = default_source(app).or_else(|| Source::ALL.into_iter().find(|s| s.offered(app))).unwrap_or(Source::Folder);
+    // A card the site does not offer opens the grid instead.
+    let source = source.filter(|s| s.offered(app));
     let mut form =
         ImportForm { page: Page::Grid, focus_card: Some(first), focus_field: false, into: Into::default(), remember: true, error: None, link: None };
     app.view.dialog = None;
@@ -382,7 +390,7 @@ pub(crate) fn back_from_server(app: &mut App, mut form: Box<ImportForm>) {
     app.view.dialog = Some(Dialog::Import(form));
 }
 
-/// The GitLab servers added: instance, host, signed in.
+/// The GitLab servers added: instance, name (the site's, or the host), signed in.
 fn gitlab_servers(app: &App) -> Vec<(String, String, bool)> {
     app.session
         .forge_servers()
@@ -390,7 +398,7 @@ fn gitlab_servers(app: &App) -> Vec<(String, String, bool)> {
         .filter(|s| s.service == Service::GitLab)
         .map(|s| {
             let signed = app.session.forge_signed_in_at(&s.instance).is_some();
-            (s.instance.clone(), s.host().to_owned(), signed)
+            (s.instance.clone(), s.label().to_owned(), signed)
         })
         .collect()
 }
@@ -520,6 +528,8 @@ struct Info {
     /// The forge page's server is one TeXCraft has no application on.
     unknown: bool,
     servers: Vec<(String, String, bool)>,
+    /// The site lets users add servers (`texcraft.toml`'s `[forges]`).
+    user_servers: bool,
     /// A credential is known for Overleaf's git server, or for the Git page's.
     known: bool,
     /// Where new folders go by default.
@@ -604,7 +614,7 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         Some(Dialog::Import(form)) => (form.link.is_some(), form.link.as_ref().is_some_and(|l| l.running())),
         _ => (false, false),
     };
-    let order: Vec<Source> = if linked { link::order(app) } else { Source::ALL.to_vec() };
+    let order: Vec<Source> = if linked { link::order(app) } else { Source::ALL.into_iter().filter(|s| s.offered(app)).collect() };
     Info {
         browser,
         narrow: crate::sheet::narrow(ctx, &app.tokens),
@@ -613,6 +623,7 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         view,
         unknown,
         servers,
+        user_servers: app.session.forge_site().user_servers(),
         known,
         parent,
         kept: app.session.git_token_kept(),
@@ -1720,8 +1731,8 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source,
     }
     let address = row(ui, t, narrow, tl!("Project"), |ui, label| {
         let field = crate::forge_pick::project_field(ui, t, f, label);
-        other_service(ui, t, f, acts);
-        if info.unknown && !f.address.trim().is_empty() && !(f.service == Service::GitHub && info.browser) {
+        other_service(ui, t, f, info, acts);
+        if info.unknown && info.user_servers && !f.address.trim().is_empty() && !(f.service == Service::GitHub && info.browser) {
             let host = texcraft_engine::forge::servers::host_of(&crate::forge::instance_of_form(f)).to_owned();
             let text = tl!("TeXCraft cannot sign in to {host} yet: add the server once, and sign in to it as to gitlab.com. Until then, use a personal access token.").replace("{host}", &host);
             ui.label(RichText::new(text).font(t.small()).color(t.text_muted));
@@ -1759,7 +1770,7 @@ fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, label: egui::
                 chosen = Some(s.0.clone());
             }
         }
-        if ui.selectable_label(false, tl!("Add a Server…")).clicked() {
+        if info.user_servers && ui.selectable_label(false, tl!("Add a Server…")).clicked() {
             acts.push(Act::AddServer);
         }
     });
@@ -1772,8 +1783,9 @@ fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, label: egui::
     }
 }
 
-/// An address on the other public forge than the page's: Switch to it, address kept.
-fn other_service(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, acts: &mut Vec<Act>) {
+/// An address on the other public forge than the page's: Switch to it, address kept; or, when
+/// the site does not offer that forge, say so.
+fn other_service(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, info: &Info, acts: &mut Vec<Act>) {
     let text = f.address.trim();
     let names_host = text.contains("://") || text.starts_with("git@") || text.split('/').next().is_some_and(|first| first.contains('.'));
     let Ok(known) = texcraft_engine::forge::Address::parse(text) else { return };
@@ -1789,10 +1801,16 @@ fn other_service(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, acts: &mut Vec
     };
     // No suggestions over the way to the other service's page.
     f.picker.open = false;
+    let offered = info.lines.iter().any(|(s, _)| *s == source);
+    let said = if offered {
+        said.to_owned()
+    } else {
+        tl!("This TeXCraft's site does not offer {host}.").replace("{host}", texcraft_engine::forge::servers::host_of(&known.instance))
+    };
     ui.horizontal_wrapped(|ui| {
-        let l = ui.label(RichText::new(said).font(t.small()).color(t.text_muted));
-        crate::status::announce(ui, &l, said);
-        if ui.small_button(button).clicked() {
+        let l = ui.label(RichText::new(&said).font(t.small()).color(t.text_muted));
+        crate::status::announce(ui, &l, &said);
+        if offered && ui.small_button(button).clicked() {
             acts.push(Act::Switch(source, text.to_owned()));
         }
     });

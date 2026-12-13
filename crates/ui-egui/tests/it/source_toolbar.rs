@@ -68,7 +68,8 @@ fn at_the_default_split_most_groups_show_and_the_rest_are_in_more() {
             assert!(!(o.width() > 1.0 && o.height() > 1.0), "{a} overlaps {b}");
         }
     }
-    let pane = h.get_by_label("main.tex source").rect();
+    // The pane's right edge: the file map's, beside the text, when it shows.
+    let pane = h.query_by_label("File map of main.tex").unwrap_or_else(|| h.get_by_label("main.tex source")).rect();
     assert!(all.iter().all(|(_, r)| r.right() <= pane.right() + 1.0), "a button reaches past the editor pane");
     if names.len() < BUTTONS.len() {
         h.get_by_role_and_label(Role::Button, "More formatting").click();

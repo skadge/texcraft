@@ -227,6 +227,7 @@ fn forge_address(p: &Value) -> Result<Address> {
 /// repository gets the project's files as its first commit when linking), then compares or links.
 fn read_branch(s: &mut Session, p: &Value, add: Option<texcraft_forge::Choices>) -> Result<Value> {
     let address = forge_address(p)?;
+    s.forge_offered(&address.instance)?;
     let key = super::forge::key_at(s, p, &address.instance, address.service)?;
     if add.is_some()
         && let Key::Grant(grant, _) = &key

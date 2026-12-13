@@ -105,7 +105,9 @@ pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
     let builder = egui::ViewportBuilder::default().with_title(title).with_inner_size([720.0, 900.0]).with_min_inner_size([320.0, 240.0]);
     let builder = craft_window::policy::apply(builder, &app.window_frame());
     let closed = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(WINDOW), builder, |ui, _class| {
-        for id in app.keys.dispatch(ui.ctx()) {
+        // None while a shortcut is being chosen (#160).
+        let ids = if app.choosing_shortcuts() { Vec::new() } else { app.keys.dispatch(ui.ctx()) };
+        for id in ids {
             ui_cmd::run(app, &id);
         }
         let frame = egui::Frame::new().fill(app.tokens.frame);

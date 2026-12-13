@@ -302,6 +302,7 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
         None => None,
     };
     let address = Address::parse_as(string(p, "url")?, service).map_err(|e| e.to_string())?;
+    s.forge_offered(&address.instance)?;
     let key = key_for(s, p, &address)?;
     let remember = p.get("remember").and_then(Value::as_bool).unwrap_or(false);
     let branch = p.get("ref").and_then(Value::as_str).map(str::trim).filter(|b| !b.is_empty()).map(str::to_owned);
@@ -627,7 +628,8 @@ fn status(s: &mut Session, _: &Value) -> Result<Value> {
 impl Session {
     /// Reaches forges through the transports `connect` makes, instead of the network (tests).
     pub fn set_forge_transport(&mut self, connect: impl Fn() -> Box<dyn texcraft_forge::Transport> + Send + Sync + 'static) {
-        self.forge_transport = std::sync::Arc::new(connect);
+        self.forge_transport_unguarded = std::sync::Arc::new(connect);
+        self.forge_transport = super::forge_auth::guarded(self.forge_auth.site_arc(), &self.forge_transport_unguarded);
     }
 
     /// The forge branch the project is linked to (C5).

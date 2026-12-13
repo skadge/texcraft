@@ -34,6 +34,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use texcraft_forge::oauth::{self, Clients, Grant, Pkce};
 use texcraft_forge::servers::{self, Probed, Registration, Server};
+use texcraft_forge::site::Site;
 use texcraft_forge::task::Pending;
 use texcraft_forge::{Service, Token};
 
@@ -71,6 +72,8 @@ pub enum Unavailable {
     Browser,
     /// A server TeXCraft has no application on: it is added first (Settings › Accounts).
     UnknownServer,
+    /// A forge the site does not offer (`texcraft.toml`'s `[forges]`).
+    NotOffered,
 }
 
 /// A sign-in running in the background.
@@ -96,7 +99,10 @@ pub(crate) struct State {
     grants: BTreeMap<String, Grant>,
     /// Why the store could not be read, when it could not.
     store_error: Option<String>,
+    /// The applications signing in uses: the build's (`own_clients`), with the site's own in
+    /// their place where its file names them.
     clients: Clients,
+    own_clients: Clients,
     /// Where the desktop listens for GitLab's redirect.
     loopback: String,
     /// The browser's page, which GitLab sends back to (none on the desktop).
@@ -107,9 +113,10 @@ pub(crate) struct State {
     signing_out: Option<(Service, Pending<()>)>,
     /// The servers the user added, kept in the preferences.
     servers: Vec<Server>,
-    /// The servers the organisation's file lists, and what in it could not be read.
-    provided: Vec<Server>,
-    provided_problems: Vec<String>,
+    /// The forges the site offers (`texcraft.toml`, read by the shell), and what in its file
+    /// could not be read.
+    site: Arc<Site>,
+    site_problems: Vec<String>,
     /// Goes up when `servers` changes, so the shell keeps them.
     revision: u64,
     /// A server being checked (`forge.check_server` in the background).
@@ -139,6 +146,18 @@ pub(crate) struct State {
     resume: Option<Value>,
 }
 
+impl State {
+    /// The applications signing in uses: the site's on gitlab.com and github.com where its file
+    /// names them, the build's otherwise.
+    fn lay_clients(&mut self) {
+        let site = |service| self.site.client_id(service).map(str::to_owned);
+        self.clients = Clients {
+            gitlab: site(Service::GitLab).unwrap_or_else(|| self.own_clients.gitlab.clone()),
+            github: site(Service::GitHub).unwrap_or_else(|| self.own_clients.github.clone()),
+        };
+    }
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
@@ -146,14 +165,15 @@ impl Default for State {
             grants: BTreeMap::new(),
             store_error: None,
             clients: Clients::default(),
+            own_clients: Clients::default(),
             loopback: oauth::LOOPBACK.to_owned(),
             redirect: None,
             second: Duration::from_secs(1),
             task: None,
             signing_out: None,
             servers: Vec::new(),
-            provided: Vec::new(),
-            provided_problems: Vec::new(),
+            site: Arc::new(Site::default()),
+            site_problems: Vec::new(),
             revision: 0,
             checking: None,
             git_hosts: Vec::new(),
@@ -361,6 +381,7 @@ pub(super) fn unavailable(service: Service, why: Unavailable) -> String {
             format!("This build has no {} application yet, so it cannot sign in: use a personal access token instead.", service.name())
         }
         Unavailable::Browser => "In the browser, GitHub needs a personal access token: GitHub's sign-in does not answer web pages.".to_owned(),
+        Unavailable::NotOffered => format!("This TeXCraft's site does not offer {}.", servers::host_of(oauth::instance(service))),
     }
 }
 
@@ -387,6 +408,7 @@ pub(super) fn stop_sign_in(s: &mut Session) {
 fn sign_in(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
     let instance = instance_of(p, service)?;
+    s.forge_offered(&instance)?;
     if let Some(why) = s.forge_sign_in_unavailable_at(service, &instance) {
         return Err(unavailable(service, why));
     }
@@ -595,6 +617,7 @@ fn probed_json(s: &Session, probed: &Probed) -> Value {
 fn check_server(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
     let instance = servers::parse_instance(super::string(p, "address")?).map_err(|e| e.to_string())?;
+    s.forge_user_server_allowed(&instance)?;
     let connect = s.forge_transport.clone();
     let browser = s.forge_in_browser();
     let make = move || async move { servers::probe(&*connect(), &instance, service, browser).await };
@@ -615,9 +638,10 @@ fn check_server(s: &mut Session, p: &Value) -> Result<Value> {
 fn add_server(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
     let server = Server::new(super::string(p, "address")?, service, super::string(p, "client_id")?).map_err(|e| e.to_string())?;
-    if s.forge_auth.provided.iter().any(|o| o.instance == server.instance) {
+    if s.forge_auth.site.servers().iter().any(|o| o.instance == server.instance) {
         return Err(format!("{} is provided by your organisation, with its own application: it cannot be changed here.", server.host()));
     }
+    s.forge_user_server_allowed(&server.instance)?;
     let instance = server.instance.clone();
     s.forge_auth.servers.retain(|o| o.instance != instance);
     s.forge_auth.servers.push(server);
@@ -629,7 +653,7 @@ fn add_server(s: &mut Session, p: &Value) -> Result<Value> {
 /// Removes a server the user added, signing out of it.
 fn remove_server(s: &mut Session, p: &Value) -> Result<Value> {
     let instance = servers::parse_instance(super::string(p, "address")?).map_err(|e| e.to_string())?;
-    if s.forge_auth.provided.iter().any(|o| o.instance == instance) {
+    if s.forge_auth.site.servers().iter().any(|o| o.instance == instance) {
         return Err(format!("{} is provided by your organisation: it cannot be removed here.", servers::host_of(&instance)));
     }
     let before = s.forge_auth.servers.len();
@@ -673,6 +697,7 @@ fn server_json(s: &Session, server: &Server) -> Value {
     json!({
         "instance": server.instance,
         "service": server.service.id(),
+        "name": server.name,
         "client_id": server.client_id,
         "provided": server.provided,
         "signed_in": s.forge_auth.grants.get(&server.instance).map(account_json),
@@ -700,6 +725,11 @@ fn accounts(s: &mut Session, _: &Value) -> Result<Value> {
         }
         v
     });
+    let public: Vec<&str> = [Service::GitLab, Service::GitHub]
+        .into_iter()
+        .filter(|&v| s.forge_auth.site.offers_public(v))
+        .map(|v| servers::host_of(oauth::instance(v)))
+        .collect();
     Ok(json!({
         "accounts": s.forge_auth.grants.values().map(account_json).collect::<Vec<_>>(),
         "sign_in": available,
@@ -707,7 +737,13 @@ fn accounts(s: &mut Session, _: &Value) -> Result<Value> {
         "kept": s.forge_sign_in_kept(),
         "store_error": s.forge_auth.store_error,
         "servers": s.forge_servers().iter().map(|server| server_json(s, server)).collect::<Vec<_>>(),
-        "server_problems": s.forge_auth.provided_problems,
+        "server_problems": s.forge_auth.site_problems,
+        "site": {
+            "public": public,
+            "user_servers": s.forge_auth.site.user_servers(),
+            "overleaf": s.forge_auth.site.offers_overleaf(),
+            "unreadable": s.forge_auth.site.unreadable_why(),
+        },
     }))
 }
 
@@ -865,26 +901,88 @@ impl Session {
         (&self.forge_auth.servers, self.forge_auth.revision)
     }
 
-    /// The servers an organisation's file lists (`texcraft-forges.toml`, read by the shell), and
-    /// what in it could not be read. They come before the user's, and cannot be removed.
-    pub fn set_forge_provided_servers(&mut self, servers: Vec<Server>, problems: Vec<String>) {
-        self.forge_auth.provided = servers.into_iter().map(|s| Server { provided: true, ..s }).collect();
-        self.forge_auth.provided_problems = problems;
-        for instance in self.forge_auth.provided.iter().map(|s| s.instance.clone()).collect::<Vec<_>>() {
+    /// The forges the site offers (`texcraft.toml`'s `[forges]`, read by the shell), and what in
+    /// its file could not be read. Its servers come before the user's, and cannot be removed; no
+    /// request reaches a forge it does not offer.
+    pub fn set_forge_site(&mut self, site: Site, problems: Vec<String>) {
+        self.forge_auth.site = Arc::new(site);
+        self.forge_auth.site_problems = problems;
+        self.forge_auth.lay_clients();
+        self.forge_transport = guarded(&self.forge_auth.site, &self.forge_transport_unguarded);
+        for instance in self.forge_auth.site.servers().iter().map(|s| s.instance.clone()).collect::<Vec<_>>() {
             self.load_grant(&instance);
         }
     }
 
-    /// Every server signing in reaches besides gitlab.com and github.com: the organisation's,
-    /// then the user's (one the organisation lists too is the organisation's).
-    pub fn forge_servers(&self) -> Vec<Server> {
-        let provided = &self.forge_auth.provided;
-        provided.iter().chain(self.forge_auth.servers.iter().filter(|s| !provided.iter().any(|o| o.instance == s.instance))).cloned().collect()
+    /// Reads this computer's site (`texcraft.toml`, then the older `texcraft-forges.toml`) from
+    /// the system-wide folder, then from `config` (the preferences' folder) when given; what cannot
+    /// be read is logged and said in Settings › Accounts.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn use_computer_site(&mut self, config: Option<&std::path::Path>) {
+        let (site, problems) = texcraft_forge::site::load(&texcraft_forge::site::folders(config));
+        for problem in &problems {
+            log::warn!("the site's forges: {problem}");
+        }
+        self.set_forge_site(site, problems);
     }
 
-    /// What the organisation's file has that could not be read.
+    /// The forges the site offers.
+    pub fn forge_site(&self) -> &Site {
+        &self.forge_auth.site
+    }
+
+    /// Whether the site offers a project source or connection of kind `id` (`import.sources`,
+    /// `accounts.list`'s `add`): `gitlab` and `github` when it offers gitlab.com and github.com;
+    /// `gitlab_server` and `github_server` when it lists such a server or users may add one.
+    pub fn forge_source_offered(&self, id: &str) -> bool {
+        let site = &self.forge_auth.site;
+        let listed = |service: Service| self.forge_servers().iter().any(|v| v.service == service);
+        match id {
+            "gitlab" => site.offers_public(Service::GitLab),
+            "github" => site.offers_public(Service::GitHub),
+            "gitlab_server" => site.user_servers() || listed(Service::GitLab),
+            "github_server" => site.user_servers() || listed(Service::GitHub),
+            "overleaf" => site.offers_overleaf(),
+            _ => true,
+        }
+    }
+
+    /// Whether the site offers forge `instance`; if not, why, in words.
+    pub fn forge_offered(&self, instance: &str) -> Result<()> {
+        if self.forge_auth.site.offers(instance) { Ok(()) } else { Err(self.forge_auth.site.refusal(instance)) }
+    }
+
+    /// Whether git may reach the server at `url` (clone, remote, push, pull); if not, why.
+    pub fn git_offered(&self, url: &str) -> Result<()> {
+        if self.forge_auth.site.offers_git(url) { Ok(()) } else { Err(self.forge_auth.site.refusal(url)) }
+    }
+
+    /// Whether the user may add server `instance` here: not when the site lets users add none.
+    fn forge_user_server_allowed(&self, instance: &str) -> Result<()> {
+        if self.forge_auth.site.user_servers() || self.forge_auth.site.servers().iter().any(|o| o.instance == instance) {
+            return Ok(());
+        }
+        Err(match self.forge_auth.site.unreadable_why() {
+            Some(_) => self.forge_auth.site.refusal(instance),
+            None => "This TeXCraft's site does not let users add servers: ask its administrator to list the one you need.".to_owned(),
+        })
+    }
+
+    /// Every server signing in reaches besides gitlab.com and github.com: the site's, then the
+    /// user's that the site offers (one the site lists too is the site's).
+    pub fn forge_servers(&self) -> Vec<Server> {
+        let site = &self.forge_auth.site;
+        let provided = site.servers();
+        provided
+            .iter()
+            .chain(self.forge_auth.servers.iter().filter(|s| !provided.iter().any(|o| o.instance == s.instance) && site.offers(&s.instance)))
+            .cloned()
+            .collect()
+    }
+
+    /// What the site's file has that could not be read.
     pub fn forge_server_problems(&self) -> &[String] {
-        &self.forge_auth.provided_problems
+        &self.forge_auth.site_problems
     }
 
     /// The client id signing in to `instance` for `service` uses: this build's for gitlab.com and
@@ -1003,7 +1101,8 @@ impl Session {
 
     /// Signs in as the applications `clients` names (tests; a build's own are its constants).
     pub fn set_forge_clients(&mut self, clients: Clients) {
-        self.forge_auth.clients = clients;
+        self.forge_auth.own_clients = clients;
+        self.forge_auth.lay_clients();
     }
 
     /// Listens for GitLab's redirect on `addr` instead of `127.0.0.1:47321` (tests: port 0).
@@ -1067,6 +1166,9 @@ impl Session {
     /// Why signing in to `instance` for `service` is not offered here, if it is not: no
     /// application there, or GitHub in the browser.
     pub fn forge_sign_in_unavailable_at(&self, service: Service, instance: &str) -> Option<Unavailable> {
+        if !self.forge_auth.site.offers(instance) {
+            return Some(Unavailable::NotOffered);
+        }
         if self.forge_client_id(instance, service).is_none() {
             return Some(if instance == oauth::instance(service) { Unavailable::NoApplication } else { Unavailable::UnknownServer });
         }
@@ -1149,5 +1251,18 @@ impl Session {
     /// dialog it was left from, `forge.sign_in {resume}`), once: taking it forgets it.
     pub fn take_forge_resume(&mut self) -> Option<Value> {
         self.forge_auth.resume.take()
+    }
+}
+
+/// `connect`, refusing every request to a forge `site` does not offer.
+pub(crate) fn guarded(site: &Arc<Site>, connect: &super::forge::Connect) -> super::forge::Connect {
+    let (site, connect) = (Arc::clone(site), Arc::clone(connect));
+    Arc::new(move || site.guard(connect()))
+}
+
+impl State {
+    /// The forges the site offers.
+    pub(crate) fn site_arc(&self) -> &Arc<Site> {
+        &self.site
     }
 }

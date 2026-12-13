@@ -213,6 +213,8 @@ pub struct Session {
     /// The kind of PDF `pdf` is.
     pdf_output: texcraft_compile::Output,
     pub settings: Settings,
+    /// The site's package server (`texcraft.toml`'s `[texlive]`), which `default` stands for.
+    site_packages: Option<texcraft_compile::packages::PackageServer>,
     roots: Option<file_access::AutomationRoots>,
     /// The language server, over the project's text files.
     language: language::Language,
@@ -274,8 +276,11 @@ pub struct Session {
     forge_tokens: std::collections::BTreeMap<String, texcraft_forge::Token>,
     /// The forge operation running in the background.
     forge_task: Option<cmd::forge::Task>,
-    /// How forges are reached: this build's transport, or a fake in tests.
+    /// How forges are reached: this build's transport, or a fake in tests, refusing the forges
+    /// the site does not offer (`set_forge_site`).
     forge_transport: cmd::forge::Connect,
+    /// The same, before the site's guard.
+    forge_transport_unguarded: cmd::forge::Connect,
     /// The files changed since the forge branch's base, at a revision.
     forge_changes: Option<((u64, u64), Vec<texcraft_forge::FileChange>)>,
     /// Why the last pull or commit was refused, when the interface offers a way out.
@@ -381,6 +386,7 @@ impl Session {
             pdf_output: texcraft_compile::Output::Screen,
             pdfx: None,
             settings: Settings::default(),
+            site_packages: None,
             roots: None,
             language: language::Language::new(None),
             sync: None,
@@ -410,6 +416,7 @@ impl Session {
             forge_tokens: std::collections::BTreeMap::new(),
             forge_task: None,
             forge_transport: std::sync::Arc::new(texcraft_forge::transport),
+            forge_transport_unguarded: std::sync::Arc::new(texcraft_forge::transport),
             forge_changes: None,
             forge_problem: None,
             forge_auth: cmd::forge_auth::State::default(),
@@ -458,8 +465,9 @@ impl Session {
     #[cfg(target_arch = "wasm32")]
     pub fn warm_up_engine(&mut self, packages: &texcraft_compile::packages::PackageServer) {
         let formats = self.warm_up_order();
+        let packages = packages.on_site(self.site_packages.as_ref());
         if let Builder::Web(w) = &mut self.builder {
-            w.warm_up(packages, &formats);
+            w.warm_up(&packages, &formats);
         }
     }
 
@@ -830,6 +838,22 @@ impl Session {
         }
     }
 
+    /// The site's package server (`texcraft.toml`'s `[texlive]`, read by the browser's shell):
+    /// the server `default` stands for, there.
+    pub fn set_site_package_server(&mut self, server: Option<texcraft_compile::packages::PackageServer>) {
+        self.site_packages = server;
+    }
+
+    /// The site's package server, when it names one.
+    pub fn site_package_server(&self) -> Option<&texcraft_compile::packages::PackageServer> {
+        self.site_packages.as_ref()
+    }
+
+    /// The package server builds use: the setting, with `default` standing for the site's.
+    pub fn package_server_used(&self) -> texcraft_compile::packages::PackageServer {
+        self.settings.package_server.on_site(self.site_packages.as_ref())
+    }
+
     /// Where the browser build downloads missing TeX Live packages from; a change builds again,
     /// so a document that lacked a package can get it.
     pub fn set_package_server(&mut self, server: texcraft_compile::packages::PackageServer) {
@@ -993,7 +1017,7 @@ impl Session {
         job.options = self.settings.build;
         job.choose_engine();
         job.project = self.project_key();
-        job.packages = self.settings.package_server.clone();
+        job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
         Ok(job)
     }
@@ -1237,7 +1261,7 @@ impl Session {
         job.options = self.settings.build;
         self.built_engine = job.choose_engine();
         job.project = self.project_key();
-        job.packages = self.settings.package_server.clone();
+        job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
         self.built_revision = Some(self.revision);
         self.built_review = self.review.revision;
