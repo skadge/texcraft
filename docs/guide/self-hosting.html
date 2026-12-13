@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Run TeXCraft for your organisation: the browser app on your own web server, the forges and the TeX Live mirror it uses, and the desktop app on managed computers.">
+  <title>Hosting TeXCraft · TeXCraft User Guide</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="site">
+    <p class="brand"><a href="index.html">TeXCraft <span>User Guide</span></a></p>
+    <ul class="site-links">
+      <li><a href="https://app.texcraft.online/">Open in the browser</a></li>
+      <li><a href="https://texcraft.online/">Website</a></li>
+      <li><a href="index.html#download">Download</a></li>
+      <li><a href="https://gitlab.com/severin-lemaignan/texcraft">Source</a></li>
+    </ul>
+  </header>
+  <div class="layout">
+    <nav class="guide-nav" aria-label="Guide">
+      <ul>
+        <li><a href="index.html">Overview</a></li>
+        <li><a href="getting-started.html">Getting started</a></li>
+        <li><a href="writing.html">Writing</a></li>
+        <li><a href="building.html">Building and exporting</a></li>
+        <li><a href="projects.html">Projects, files and history</a></li>
+        <li><a href="forges.html">GitLab and GitHub</a></li>
+        <li><a href="review.html">Comments and suggestions</a></li>
+        <li><a href="ai.html">AI assistance</a></li>
+        <li><a href="keyboard.html">Keyboard and accessibility</a></li>
+        <li><a href="settings.html">Settings</a></li>
+        <li><a href="agents.html">Agents and automation</a></li>
+        <li><a href="self-hosting.html" aria-current="page">Hosting TeXCraft</a></li>
+        <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <main id="main" tabindex="-1">
+      <h1>Hosting TeXCraft</h1>
+      <p class="lead">For a university, a lab or anyone who runs TeXCraft for their own people: the browser app on your own web server, the forges it offers, the TeX Live packages it downloads, and the desktop app on managed computers. Every detail, with the configuration file's keys, is in <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md">HOSTING_TEXCRAFT.md</a>.</p>
+
+      <h2 id="browser">The browser app on your server</h2>
+      <p>TeXCraft needs no server code. The browser app is a folder of static files: the typesetting engine runs in the page, and projects stay in each person's browser or on the forges they choose. Your server only hands out the files.</p>
+      <ol>
+        <li><strong>Download</strong> <code>texcraft-web-X.Y.Z.tar.gz</code> and <code>SHA256SUMS</code> from the <a href="https://github.com/skadge/texcraft/releases">releases page</a>, and check the archive: <code>sha256sum --ignore-missing -c SHA256SUMS</code>.</li>
+        <li><strong>Unpack</strong> it (<code>tar xzf texcraft-web-X.Y.Z.tar.gz</code> gives a folder <code>web/</code>) and put its contents at the root of a site or in any folder of one.</li>
+        <li><strong>Serve the files over HTTPS</strong> with any static web server, <code>.wasm</code> files as <code>application/wasm</code>. Each file has compressed copies beside it (<code>.br</code>, <code>.gz</code>) for the server to send.</li>
+        <li><strong>Let browsers revalidate</strong> <code>index.html</code>, <code>version.txt</code> and <code>texcraft.toml</code> (no long <code>max-age</code>), so that updates and changes of settings reach people at their next visit.</li>
+      </ol>
+      <p><strong>Updating</strong> is replacing the files with a newer release's; the app notices within a day and offers to reload. <strong>Keep the address:</strong> a browser keeps each person's projects per site address, so at a new address the app starts empty. If it must change, keep the old one serving for a while so that people can download their projects (<span class="ui">File › Download Project as Zip</span>).</p>
+
+      <h2 id="settings">Your choices: <code>texcraft.toml</code></h2>
+      <p>A file named <code>texcraft.toml</code>, beside the app's <code>index.html</code>, sets what your TeXCraft offers:</p>
+      <pre><code>[forges]
+public = []              # which of "gitlab.com" and "github.com" to offer
+user_servers = false     # whether people may add a server themselves
+overleaf = false         # whether Overleaf import and sync are offered
+
+[[forges.server]]
+name = "University GitLab"
+address = "https://git.university.edu"
+service = "gitlab"       # or "github" for a GitHub Enterprise Server
+client_id = "…"          # the application registered for everyone
+
+[texlive]
+repository = "https://texlive.university.edu/tlnet"</code></pre>
+      <ul>
+        <li><strong>Only the forges you choose</strong> are offered, everywhere in TeXCraft, and the engine itself refuses the others, for agents too. Your servers show in <span class="ui">Settings › Accounts</span> as provided by your organisation.</li>
+        <li><strong>A file TeXCraft cannot read</strong> (a typo, an unknown key) offers no forge at all, and Settings › Accounts says why: a mistake never quietly offers a forge you left out.</li>
+        <li><strong>Signing in</strong> with a forge account needs TeXCraft registered there once, as a public (not confidential) application whose redirect is your app's address; its ID goes in <code>client_id</code>. For gitlab.com in the browser, register your own application there and name it under <code>[forges.client_id]</code>. The steps are in <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md#signing-in-to-your-forge">HOSTING_TEXCRAFT.md</a>.</li>
+      </ul>
+
+      <h2 id="texlive">TeX Live packages</h2>
+      <p>The browser app downloads the packages a document needs from a TeX Live mirror, by default TeXCraft's own small server. Each package is checked against TeX Live's signed database, so the mirror is not trusted with what runs. For more than a test, please host a mirror yourself, close to your users: a plain web server holding dated copies of TeX Live's <code>tlnet</code>, sending an <code>Access-Control-Allow-Origin</code> header for your app's address. Name it in <code>[texlive]</code>, as above; <code>repository = "off"</code> turns the downloads off. The layout is in <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md#tex-live-packages">HOSTING_TEXCRAFT.md</a>.</p>
+
+      <h2 id="desktop">The desktop app on managed computers</h2>
+      <p>The desktop app reads the same <code>texcraft.toml</code> at start, from a system-wide folder:</p>
+      <div class="table-wrap" role="region" aria-label="Where the desktop app reads texcraft.toml" tabindex="0">
+      <table>
+        <caption>Where the desktop app reads <code>texcraft.toml</code></caption>
+        <thead><tr><th scope="col">System</th><th scope="col">Folder</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Linux</th><td><code>/etc/texcraft/</code> (the Flatpak too, from 0.36.3)</td></tr>
+          <tr><th scope="row">macOS</th><td><code>/Library/Application Support/TeXCraft/</code></td></tr>
+          <tr><th scope="row">Windows</th><td><code>%ProgramData%\TeXCraft\</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h2 id="elsewhere">What TeXCraft still asks elsewhere</h2>
+      <ul>
+        <li>The TeX Live packages, from TeXCraft's mirror unless you name your own.</li>
+        <li>This guide (<span class="ui">Help › User Guide</span>), at texcraft.online.</li>
+        <li>The desktop app's daily update check, which people can turn off in Settings. The browser app asks only its own site.</li>
+        <li>An AI model, only once a person connects their own provider, on the desktop.</li>
+      </ul>
+      <p>Projects are not shared through your web server: people share them through a forge.</p>
+
+      <nav class="pager" aria-label="Previous and next page">
+        <a class="prev" href="agents.html" rel="prev"><span class="dir">Previous</span> Agents and automation</a>
+        <a class="next" href="troubleshooting.html" rel="next"><span class="dir">Next</span> Troubleshooting</a>
+      </nav>
+    </main>
+  </div>
+  <footer class="site">
+    <p>Describes TeXCraft 0.12.0 and the changes made since. What changed in each release is in the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md">changelog</a>.</p>
+    <p><a href="https://gitlab.com/severin-lemaignan/texcraft/-/edit/main/docs/guide/self-hosting.html">Edit this page</a> · <a href="https://gitlab.com/severin-lemaignan/texcraft/-/issues">Report a problem</a> · The guide is licensed MIT OR Apache-2.0, like TeXCraft.</p>
+  </footer>
+</body>
+</html>

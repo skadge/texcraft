@@ -193,7 +193,7 @@ The project's website is [texcraft.online](https://texcraft.online/).
 
 **In the browser:** [app.texcraft.online](https://app.texcraft.online/), nothing to install. The engine runs in the page; projects stay in your browser.
 
-Releases are on the [releases page](https://gitlab.com/severin-lemaignan/texcraft/-/releases): an AppImage and a Flatpak bundle for Linux (x86_64), and the browser build. What changed is in [CHANGELOG.md](CHANGELOG.md).
+Releases are on the [releases page](https://github.com/skadge/texcraft/releases): an AppImage and a Flatpak bundle for Linux (x86_64), and the browser build. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 **Experimental Windows and macOS builds** are attached to the same releases on the [GitHub mirror](https://github.com/skadge/texcraft/releases): a zip for Windows (x86_64) and an app for macOS (Apple Silicon). They are not signed: Windows asks before running it the first time (More info › Run anyway), and on macOS open it with a right-click › Open the first time. Elsewhere, build it from source as shown in [Quick start](#quick-start).
 

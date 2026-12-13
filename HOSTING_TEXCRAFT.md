@@ -19,9 +19,9 @@ engine runs in the page, and projects stay in each person's browser or on the fo
 
 ## The browser app
 
-1. **Download** `texcraft-web-X.Y.Z.tar.gz` and `SHA256SUMS-web` from the
-   [releases page](https://gitlab.com/severin-lemaignan/texcraft/-/releases), and check the
-   archive: `sha256sum -c SHA256SUMS-web`.
+1. **Download** `texcraft-web-X.Y.Z.tar.gz` and `SHA256SUMS` from the
+   [releases page](https://github.com/skadge/texcraft/releases), and check the
+   archive: `sha256sum --ignore-missing -c SHA256SUMS`.
 2. **Unpack** it: `tar xzf texcraft-web-X.Y.Z.tar.gz` gives a folder `web/`. Put its contents at
    the root of a site, or in any folder of one: the files use relative addresses.
 3. **Serve them over HTTPS** with any static web server. Serve `.wasm` files as

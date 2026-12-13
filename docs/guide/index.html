@@ -33,6 +33,7 @@
         <li><a href="keyboard.html">Keyboard and accessibility</a></li>
         <li><a href="settings.html">Settings</a></li>
         <li><a href="agents.html">Agents and automation</a></li>
+        <li><a href="self-hosting.html">Hosting TeXCraft</a></li>
         <li><a href="troubleshooting.html">Troubleshooting</a></li>
       </ul>
     </nav>
@@ -76,14 +77,14 @@
         <dt>In the browser</dt>
         <dd>Open <a href="https://app.texcraft.online/">app.texcraft.online</a>. Nothing to install; the engine runs in the page and your projects stay in your browser. The first visit downloads the TeX files LaTeX needs, which takes about 20 seconds; later builds take a moment.</dd>
         <dt>Linux</dt>
-        <dd>An AppImage and a Flatpak bundle (x86_64) are on the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/releases">releases page</a>.
+        <dd>An AppImage and a Flatpak bundle (x86_64) are on the <a href="https://github.com/skadge/texcraft/releases">releases page</a>.
           <ul>
             <li><strong>AppImage:</strong> make it executable and run it: <code>chmod +x TeXCraft-*.AppImage</code>, then <code>./TeXCraft-*.AppImage</code>. It needs glibc 2.36 or newer (Debian 12, Ubuntu 24.04, Fedora 37 and later) and FUSE 3; without FUSE, run it with <code>--appimage-extract-and-run</code>.</li>
             <li><strong>Flatpak:</strong> <code>flatpak install --user TeXCraft-*.flatpak</code>, then start TeXCraft from your applications menu or with <code>flatpak run io.gitlab.severin_lemaignan.TeXCraft</code>. The Flatpak does not see a TeX Live installed on your system: it keeps its own, downloaded as documents need it, so its first build needs the network.</li>
           </ul>
         </dd>
         <dt>Windows and macOS <span class="tag">Experimental</span></dt>
-        <dd>A zip for Windows (x86_64) and an app for macOS (Apple Silicon) are attached to the releases on the <a href="https://github.com/skadge/texcraft/releases">GitHub mirror</a>. They are not signed: on Windows, the first start asks before running it (<span class="ui">More info › Run anyway</span>); on macOS, open it the first time with a right-click and <span class="ui">Open</span>. They have had little testing, so please report what goes wrong.</dd>
+        <dd>A zip for Windows (x86_64) and an app for macOS (Apple Silicon) are on the same <a href="https://github.com/skadge/texcraft/releases">releases page</a>. They are not signed: on Windows, the first start asks before running it (<span class="ui">More info › Run anyway</span>); on macOS, open it the first time with a right-click and <span class="ui">Open</span>. They have had little testing, so please report what goes wrong.</dd>
         <dt>From source</dt>
         <dd>With Rust installed: <code>git clone https://gitlab.com/severin-lemaignan/texcraft</code>, then <code>cargo run --release -p texcraft</code> in the folder. See the <a href="https://gitlab.com/severin-lemaignan/texcraft#quick-start">README</a>.</dd>
       </dl>
@@ -100,6 +101,7 @@
         <li><a href="keyboard.html">Keyboard and accessibility</a><p>Every shortcut, moving between regions, screen readers.</p></li>
         <li><a href="settings.html">Settings</a><p>Each tab of the Settings dialog.</p></li>
         <li><a href="agents.html">Agents and automation</a><p>The MCP server and the control channel.</p></li>
+        <li><a href="self-hosting.html">Hosting TeXCraft</a><p>The browser app on your own server, your forges and TeX Live mirror.</p></li>
         <li><a href="troubleshooting.html">Troubleshooting</a><p>Build errors, missing packages, where files are kept.</p></li>
       </ul>
 
