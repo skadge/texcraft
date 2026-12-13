@@ -39,7 +39,7 @@
     </nav>
     <main id="main" tabindex="-1">
       <h1>GitLab and GitHub</h1>
-      <p class="lead">TeXCraft works with projects kept on GitLab or GitHub, including your organisation's own GitLab server or GitHub Enterprise Server. It talks to them directly: there is no TeXCraft server in between.</p>
+      <p class="lead">TeXCraft works with projects kept on GitLab or GitHub, including your organisation's own GitLab server or GitHub Enterprise Server, and on a Gitea or Forgejo server. It talks to them directly: there is no TeXCraft server in between.</p>
 
       <p>There are two ways to work with a repository:</p>
       <ul>
@@ -136,7 +136,7 @@
       <p class="not-yet"><strong>Not yet:</strong> SSH itself, other branches than the one checked out, and force pushes. For those, use git alongside TeXCraft: the repository is an ordinary one.</p>
 
       <h2 id="save-to">Save Project to GitHub or GitLab</h2>
-      <p>A project that is on no server yet can get a repository of its own: <span class="ui">File › Save Project to GitLab or GitHub › Save Project to GitHub…</span> or <span class="ui">Save Project to GitLab…</span> (also in the History section while the folder has no remote). The dialog asks for the server, the owner (you, or one of your organisations or groups), the name (suggested from the folder's), who can see it (<span class="ui">Private</span>, the default, or <span class="ui">Public</span>) and an optional description.</p>
+      <p>A project that is on no server yet can get a repository of its own: <span class="ui">File › Save Project Online › Save Project to GitHub…</span>, <span class="ui">Save Project to GitLab…</span> or, once one is added, <span class="ui">Save Project to a Gitea or Forgejo Server…</span> (also in the History section while the folder has no remote). The dialog asks for the server, the owner (you, or one of your organisations or groups), the name (suggested from the folder's), who can see it (<span class="ui">Private</span>, the default, or <span class="ui">Public</span>) and an optional description.</p>
       <ul>
         <li>On the desktop, TeXCraft makes the repository, sets it as the folder's <code>origin</code>, and pushes the whole history. Unsaved changes are saved and committed first.</li>
         <li>In the browser, the files go in as the repository's first commit (the versions kept in the browser stay there), and the project is then linked to it as if opened from it.</li>
@@ -156,18 +156,19 @@
       <p>To stop syncing with a repository, <span class="ui">Unlink…</span> in the History section asks first, then removes the link: neither the project nor the repository changes.</p>
 
       <h2 id="servers">Your organisation's servers</h2>
-      <p>A company's or a university's GitLab, or a GitHub Enterprise Server, works as gitlab.com and github.com do, once TeXCraft is registered on it as an application, by you for yourself or by its administrator for everyone.</p>
+      <p>A company's or a university's GitLab, a GitHub Enterprise Server, or a Gitea or Forgejo server (1.21 or later), works as gitlab.com and github.com do, once TeXCraft is registered on it as an application, by you for yourself or by its administrator for everyone.</p>
       <ol>
-        <li>In <a href="settings.html#accounts">Settings › Accounts</a>, choose <span class="ui">Add a Connection…</span>, then <span class="ui">GitLab Server</span> or <span class="ui">GitHub Enterprise Server</span>, and type the server's address (any page on it will do). The Open dialog offers the same for a project on a server it does not know.</li>
-        <li>TeXCraft checks that the server answers as GitLab or GitHub does, then shows what to register on it, each value with a <span class="ui">Copy</span> button, and a button opening the right page.</li>
-        <li>Paste the <span class="ui">Application ID</span> (on GitHub, the <span class="ui">Client ID</span>) you get, and choose <span class="ui">Add Server</span>. Then sign in with its own Sign In button.</li>
+        <li>In <a href="settings.html#accounts">Settings › Accounts</a>, choose <span class="ui">Add a Connection…</span>, then <span class="ui">GitLab Server</span>, <span class="ui">GitHub Enterprise Server</span> or <span class="ui">Gitea or Forgejo Server</span>, and type the server's address (any page on it will do). The Open dialog offers the same for a project on a server it does not know.</li>
+        <li>TeXCraft checks that the server answers as GitLab, GitHub or Gitea does, then shows what to register on it, each value with a <span class="ui">Copy</span> button, and a button opening the right page.</li>
+        <li>Paste the <span class="ui">Application ID</span> (on GitHub, Gitea and Forgejo, the <span class="ui">Client ID</span>; on Gitea and Forgejo, untick <span class="ui">Confidential client</span>) you get, and choose <span class="ui">Add Server</span>. Then sign in with its own Sign In button.</li>
       </ol>
       <p>A link can propose a server too: <code>https://app.texcraft.online/?gitlab=https://git.example.org/group/project&amp;client_id=…</code>, in the browser, or the same address given to the desktop app when starting it. TeXCraft always asks before adding it.</p>
       <p>In the browser, the server must accept requests from web pages; many do not. TeXCraft says so when it gets no answer, and the desktop app is then the way.</p>
+      <p>On a Gitea or Forgejo server, a commit is refused when a file it changes was changed meanwhile, and TeXCraft takes the new version in and commits again; a commit made meanwhile to other files is not a conflict, and yours goes on top of it. Disconnecting cannot end TeXCraft's access on the server: remove it under the server's <span class="ui">Settings › Applications</span>. It has no internal repositories, and in the browser its administrator must allow your TeXCraft's address (<code>[cors]</code> in its <code>app.ini</code>).</p>
       <p>On the desktop, servers whose certificates come from your organisation's own certificate authority work when that authority is installed on the computer.</p>
 
       <h3 id="organisation-file">Forges chosen by your organisation</h3>
-      <p>A university or a research institution that runs TeXCraft for its people can choose which forges it offers, with a file named <code>texcraft.toml</code>: its own servers, ready to sign in to, and whether gitlab.com, github.com, or servers people add themselves are offered at all. TeXCraft then offers only those, everywhere: in Import a Project, Save Project to GitLab or GitHub, Link to a Repository, Settings › Accounts and the links that propose a server. A project on another forge cannot be opened, and TeXCraft says which forges it offers.</p>
+      <p>A university or a research institution that runs TeXCraft for its people can choose which forges it offers, with a file named <code>texcraft.toml</code>: its own servers, ready to sign in to, and whether gitlab.com, github.com, or servers people add themselves are offered at all. TeXCraft then offers only those, everywhere: in Import a Project, Save Project Online, Link to a Repository, Settings › Accounts and the links that propose a server. A project on another forge cannot be opened, and TeXCraft says which forges it offers.</p>
 <pre><code>[forges]
 public = []                    # which of "gitlab.com" and "github.com"; both when left out
 user_servers = false           # whether people may add servers themselves; true when left out
@@ -176,7 +177,7 @@ overleaf = false               # whether Overleaf is offered (import, sync); tru
 [[forges.server]]
 name = "University GitLab"     # shown in TeXCraft; the address when left out
 address = "https://git.university.edu"
-service = "gitlab"             # or "github" for a GitHub Enterprise Server
+service = "gitlab"             # "github" for a GitHub Enterprise Server, "gitea" for Gitea or Forgejo
 client_id = "…"                # the application registered for everyone</code></pre>
       <ul>
         <li><strong>In the browser</strong>, the file goes beside the web app's <code>index.html</code> on the site that serves it. TeXCraft reads it at each visit.</li>

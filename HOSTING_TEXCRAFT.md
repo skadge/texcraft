@@ -41,8 +41,8 @@ keep the old one serving the app for a while, so that people can download their 
 
 ## Choosing the forges: `texcraft.toml`
 
-By default TeXCraft offers gitlab.com, github.com, and any self-managed GitLab or GitHub
-Enterprise Server a person adds. A site chooses otherwise with a file named `texcraft.toml`:
+By default TeXCraft offers gitlab.com, github.com, and any self-managed GitLab, GitHub
+Enterprise Server, or Gitea or Forgejo server a person adds. A site chooses otherwise with a file named `texcraft.toml`:
 
 ```toml
 [forges]
@@ -57,7 +57,8 @@ overleaf = false
 [[forges.server]]
 name = "University GitLab"          # shown in TeXCraft; the address when left out
 address = "https://git.university.edu"
-service = "gitlab"                  # or "github" for a GitHub Enterprise Server; `type` works too
+service = "gitlab"                  # "github" for a GitHub Enterprise Server, "gitea" for Gitea
+                                    # or Forgejo ("forgejo" works too); `type` works too
 client_id = "…"                     # the application registered for everyone (next section)
 
 # Optional: your own applications on gitlab.com and github.com, in place of TeXCraft's (next section).
@@ -67,8 +68,8 @@ client_id = "…"                     # the application registered for everyone 
 
 - **In the browser**, put `texcraft.toml` beside the app's `index.html`. The app reads it at each
   visit. No file (a 404, or the server's own page answered instead) means the defaults.
-- **TeXCraft offers only those forges, everywhere**: in Import a Project, Save Project to GitLab
-  or GitHub, Link to a Repository, Settings › Accounts and links that propose a server. A project
+- **TeXCraft offers only those forges, everywhere**: in Import a Project, Save Project
+  Online, Link to a Repository, Settings › Accounts and links that propose a server. A project
   on another forge cannot be opened, and TeXCraft says which forges it offers.
 - **The engine enforces it**, not only the interface: no request goes to a forge the site does not
   offer, from any command, the agent tools included.
@@ -106,6 +107,38 @@ Put the **Application ID** it gives in `client_id`. It is not a secret.
 **In the browser** the forge must also answer requests from the app's page (CORS). TeXCraft checks
 the server when one is added, and says so when it gets no answer. Settings › Accounts › Add a
 Connection… › GitLab Server runs the same check, which is a quick way to test your server.
+
+**A Gitea or Forgejo server** (Site Administration › Integrations › Applications, for everyone;
+or a person's own Settings › Applications), version 1.21 or later (Forgejo 1.21 or later):
+
+| Field | Value |
+|---|---|
+| Application name | `TeXCraft` |
+| Redirect URIs | Your app's address, and the same with `/` at the end; for the desktop app also `http://127.0.0.1:47321/callback` |
+| Confidential client | **Unticked** (it is ticked when the form opens): TeXCraft keeps no secret, and signs in with PKCE |
+
+Put the **Client ID** it gives in `client_id`; the secret it shows is not used. Signing in asks for
+the scopes `write:repository`, `read:user` and `read:organization`. A personal access token with
+the same scopes works too.
+
+**In the browser** a Gitea or Forgejo server answers the app's page only when its `app.ini`
+lets it in:
+
+```ini
+[cors]
+ENABLED = true
+ALLOW_DOMAIN = https://texcraft.university.edu
+```
+
+This covers its API and the sign-in's token endpoint (`/login/oauth/access_token`) alike (checked
+on Gitea 1.24 and Forgejo 11). The key is `ALLOW_DOMAIN`; with `ENABLED = true` and no
+`ALLOW_DOMAIN`, any page may use the API.
+
+A commit from TeXCraft goes through Gitea's files API, which commits on top of the branch as it
+is: it refuses the commit when a file it changes was changed meanwhile, and TeXCraft then takes
+the new commits in and tries again, but a commit made meanwhile to other files is not a refusal,
+and TeXCraft's commit goes on top of it (as on GitLab). Signing out cannot end the sign-in on the
+server: people remove TeXCraft under Settings › Applications › Authorized OAuth2 applications.
 
 **A GitHub Enterprise Server** (Settings › Developer settings › OAuth Apps): the name `TeXCraft`,
 the homepage `https://gitlab.com/severin-lemaignan/texcraft`, the callback URL

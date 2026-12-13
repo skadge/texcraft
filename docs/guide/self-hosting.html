@@ -61,7 +61,8 @@ overleaf = false         # whether Overleaf import and sync are offered
 [[forges.server]]
 name = "University GitLab"
 address = "https://git.university.edu"
-service = "gitlab"       # or "github" for a GitHub Enterprise Server
+service = "gitlab"       # "github" for a GitHub Enterprise Server,
+                         # "gitea" for a Gitea or Forgejo server
 client_id = "…"          # the application registered for everyone
 
 [texlive]
@@ -70,6 +71,7 @@ repository = "https://texlive.university.edu/tlnet"</code></pre>
         <li><strong>Only the forges you choose</strong> are offered, everywhere in TeXCraft, and the engine itself refuses the others, for agents too. Your servers show in <span class="ui">Settings › Accounts</span> as provided by your organisation.</li>
         <li><strong>A file TeXCraft cannot read</strong> (a typo, an unknown key) offers no forge at all, and Settings › Accounts says why: a mistake never quietly offers a forge you left out.</li>
         <li><strong>Signing in</strong> with a forge account needs TeXCraft registered there once, as a public (not confidential) application whose redirect is your app's address; its ID goes in <code>client_id</code>. For gitlab.com in the browser, register your own application there and name it under <code>[forges.client_id]</code>. The steps are in <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md#signing-in-to-your-forge">HOSTING_TEXCRAFT.md</a>.</li>
+        <li><strong>A Gitea or Forgejo server</strong> (1.21 or later) answers the browser app only when its <code>app.ini</code> has <code>[cors]</code> with <code>ENABLED = true</code> and <code>ALLOW_DOMAIN</code> set to your app's address. Signing out of it in TeXCraft cannot end the sign-in on the server: people remove TeXCraft under the server's <span class="ui">Settings › Applications</span>.</li>
       </ul>
 
       <h2 id="texlive">TeX Live packages</h2>
