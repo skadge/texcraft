@@ -1,6 +1,6 @@
 # TeXCraft roadmap
 
-**Last updated:** 2026-12-12 · **Current release:** 0.36.1
+**Last updated:** 2026-12-13 · **Current release:** 0.36.2
 
 TeXCraft is a LaTeX editor for the desktop and the browser: a project of files, a source editor and
 the PDF side by side, rebuilt as you type by [retex](https://gitlab.com/severin-lemaignan/retex).
@@ -49,7 +49,7 @@ Each feature has a code (P3, W5…) to refer to it by: in issues, commits and di
 | E15 | ✅ 0.34.0 | Snippets | The user's own pieces of LaTeX with marks for the selection, the caret, numbered fields and the clipboard: Insert › My Snippets, a shortcut each, abbreviations in the completion list, Tab through the fields, Manage Snippets… and New Snippet from Selection… (#83, #85; docs/design/snippets.md). Still to do: import and export, the command palette's entries. |
 | E16 | ✅ 0.35.2 | The tools of Overleaf's editor | docs/ui-parity.md. Its toolbar (Undo and Redo, the heading styles from Body Text to Subparagraph, Symbols, Add Comment, a table's size from a grid), its menus (Format and View, Comment under Insert, Word Count under File), its shortcuts, breadcrumbs and the formula at the caret typeset above it; Settings › Editor › Show advanced tools keeps the menus to these, and adds the rest. |
 | E17 | ✅ 0.36.0 | Tools for long-time LaTeX users | Behind Settings › Editor › Show advanced tools: Reflow Paragraph and Vim's `gq`/`gw` (#123), Indent and Unindent Lines at the file's own indentation (#122), Insert › Environments and Description List (#127), the toolbar's buttons chosen per view (#128), search in the open files only (#125). |
-| E18 | ⬜ | The file map | At the source's right edge, every text file drawn small, with the part in view as a band and marks for problems, find matches, the caret and comments; a click centres that line and flashes it without moving the caret, dragging the band scrolls; Settings › Editor › Show the file map and View › Show File Map, on by default; hidden in a pane too narrow for it (#156). |
+| E18 | ✅ 0.36.2 | The file map | At the source's right edge, every text file drawn small, with the part in view as a band and marks for problems, find matches, the caret, the selection and comments; a click centres that line and flashes it without moving the caret, dragging the band scrolls; Settings › Editor › Show the file map and View › Show File Map, on by default; hidden in a pane too narrow for it (#156). |
 
 ## Formatted view
 

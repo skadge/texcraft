@@ -1,1 +1,0 @@
-- 2026-12-12: **The file map shows the selection (#158).** The selected text is drawn over the lines it takes on the file map, in the text's selection colour, every range of a multiple selection. Checked by eye; it is drawn from the same line places as the comments' marks.

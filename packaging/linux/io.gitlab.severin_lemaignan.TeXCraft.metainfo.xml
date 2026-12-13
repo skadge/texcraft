@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.2" date="2026-12-13" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.2</url>
+      <description>
+        <p>A map of the file beside the source; comments beside the formatted view; keys pressed in the Keyboard Shortcuts dialog no longer run commands; texcraft.toml, for organisations that host TeXCraft: the forges offered, a TeX Live mirror, their own sign-in applications and whether Overleaf is offered.</p>
+      </description>
+    </release>
     <release version="0.36.1" date="2026-12-12" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.1</url>
       <description>

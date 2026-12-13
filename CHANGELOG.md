@@ -5,6 +5,31 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.2 (2026-12-13)
+
+A map of the file beside the source, comments beside the formatted view, and TeXCraft for organisations: a site chooses its forges, its TeX Live mirror and whether Overleaf is offered.
+
+### Editor
+
+- **The file map** (#156, #158, #159): at the source's right edge, the whole file drawn small, with a band over the part in view and marks for errors, warnings and notes (each its own shape), find matches, the caret's line, the selection and comments. Click it to bring that place to the middle of the editor: the line flashes, the caret stays where it was, and the map stays still while the band comes under the pointer. Drag the band, or turn the wheel over the map, to scroll. On by default; turn it off with View › Show File Map or Settings › Editor. It hides when the editor is too narrow.
+- **Comments beside the formatted view** (#157): the margin of comments shows in Formatted mode too, each card beside its passage, as in the source.
+- **Keys pressed in the Keyboard Shortcuts dialog run nothing** (#160): trying a new shortcut no longer also runs the command already bound to it, behind the dialog.
+- With reduced motion, the flash of a line (Go to Line, a jump from the PDF, the file map) holds still and goes at once instead of fading.
+
+### Running TeXCraft for an organisation
+
+- **`texcraft.toml`** (#154): a university or a research institution that hosts TeXCraft, or installs it on its computers, chooses in one file which forges it offers (its own GitLab or GitHub Enterprise servers, ready to sign in to, and whether gitlab.com, github.com or servers people add are offered at all), its own TeX Live mirror for the browser app, its own applications on gitlab.com and github.com, and whether Overleaf is offered. TeXCraft then offers only those, everywhere, and reaches no other. See [HOSTING_TEXCRAFT.md](HOSTING_TEXCRAFT.md).
+
+### Translations
+
+- The strings every Crafting App shares (Cancel, Save, the colours…) now come from craft-i18n's shared catalog; they read the same.
+
+### Known limits
+
+- The Flatpak does not see `/etc/texcraft/`: use the AppImage, or the settings folder inside the Flatpak's.
+- Gitea and Forgejo are not supported yet (#155).
+- A comment on a figure or a display formula in Formatted mode has its card stacked under the one before, not beside it.
+
 ## 0.36.1 (2026-12-12)
 
 Several documents in one project, an easier start page, spelling suggestions in the browser, and retex 2.10.6.
