@@ -28,7 +28,7 @@ Linux; Windows and macOS (experimental); in a browser tab
 Licence  
 MIT or Apache 2.0
 
-*[Caption]* The files and outline, the source and the PDF sit side by side. [light theme: This is the example project that comes with TeXCraft.] [dark theme: This is a paper from retex’s samples, in the dark theme.]
+*[Caption]* The files and outline, the source and the PDF sit side by side; at the source’s right edge, the file map shows the whole file small, and a click there brings that part into view. [light theme: This is the example project that comes with TeXCraft.] [dark theme: This is a paper from retex’s samples, in the dark theme.]
 
 *[Section]* Privacy
 
@@ -98,7 +98,7 @@ Build times measured by the retex project, on its benchmark documents
 Edit either the LaTeX *Source*, or use the *Formatted* view to **compose your document in a visual editor**. Both edit the same file, share one undo history and keep the PDF beside them.
 
 Source  
-A source editor made for LaTeX: **citations and macro completion**; errors, warnings, hints directly in the code with Quick Fixes; folding; several carets; **find across the project** and a document navigator numbered as in the PDF. **Vim key bindings** are one setting away.
+A source editor made for LaTeX: **citations and macro completion**; errors, warnings, hints directly in the code with Quick Fixes; folding; several carets; a **file map** of the whole file beside the text; **find across the project** and a document navigator numbered as in the PDF. **Vim key bindings** are one setting away.
 
 Formatted  
 Headings, paragraphs, lists, figures and captions are shown as they read. A **visual table editor**, with rows, columns, merged cells and booktabs rules; formulas are typeset on the desktop. Each change is written back as a small edit to the LaTeX source.
