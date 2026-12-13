@@ -500,6 +500,25 @@ fn the_keyboard_shortcuts_dialog_keeps_the_keyboard_gives_it_back_and_opens_agai
     assert!(now(&h).in_dialog, "the dialog opens again");
 }
 
+/// #160: in the Keyboard Shortcuts dialog, a key pressed is for the dialog: it runs no command
+/// (focus mode's here, which the same key turns on outside it).
+#[test]
+fn a_shortcut_pressed_in_the_keyboard_shortcuts_dialog_runs_nothing() {
+    let mut h = blank();
+    let from = focus(&mut h, Role::Button, "Compile");
+    let chord = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    run(&mut h, "help.shortcuts");
+    press(&mut h, chord, egui::Key::M);
+    h.run();
+    let shown = inspect(&mut h);
+    assert_eq!(shown["focus_mode"], false, "the shortcut ran behind the dialog");
+    assert_eq!(shown["dialog"], "shortcuts", "the dialog was left: {shown}");
+    escape_closes(&mut h, &from);
+    press(&mut h, chord, egui::Key::M);
+    h.run();
+    assert_eq!(inspect(&mut h)["focus_mode"], true, "the same key outside the dialog does not turn focus mode on");
+}
+
 #[test]
 fn the_forge_commit_dialog_is_walked_and_left_from_the_keyboard() {
     let fake = super::forge::paper();
