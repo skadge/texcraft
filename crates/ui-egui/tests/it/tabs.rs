@@ -81,3 +81,19 @@ fn the_wheel_over_the_tabs_shows_the_next_and_previous_tab() {
     wheel(&mut h, 1.0);
     assert_eq!(shown(&h).as_deref(), Some(order[start].as_str()));
 }
+
+/// The main document's tab is marked, for screen readers as for the eye, and the mark moves with
+/// the choice of main document.
+#[test]
+fn the_main_documents_tab_is_marked() {
+    let mut h = harness();
+    let marked = |h: &Harness<'_, App>, name: &str| {
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, name).accesskit_node().description().is_some_and(|d| d.contains("Main document"))
+    };
+    assert!(h.state_mut().control("engine.execute", &json!({"command": "file.set_main", "params": {"path": "one.tex"}}))["ok"] == json!(true));
+    h.run();
+    assert!(marked(&h, "one.tex") && !marked(&h, "main.tex"), "the main document's tab is not the marked one");
+    assert!(h.state_mut().control("engine.execute", &json!({"command": "file.set_main", "params": {"path": "two.tex"}}))["ok"] == json!(true));
+    h.run();
+    assert!(marked(&h, "two.tex") && !marked(&h, "one.tex"), "the mark did not follow the main document");
+}
