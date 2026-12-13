@@ -227,6 +227,8 @@ pub(crate) struct PdfView {
     pages_layout: Pages,
     /// The pages' miniatures beside them (`view.thumbnails`).
     thumbnails: bool,
+    /// One page (or one spread) at a time, the current one's, rather than all of them (#163).
+    page_at_a_time: bool,
     /// The pages across, last frame.
     columns: usize,
     /// The page the thumbnails last showed as the one in view, to follow it.
@@ -310,6 +312,7 @@ impl Default for PdfView {
             last_fit: Fit::Width,
             pages_layout: Pages::Single,
             thumbnails: false,
+            page_at_a_time: false,
             columns: 1,
             thumbnail_page: None,
             zoom: 1.0,
@@ -518,6 +521,11 @@ impl PdfView {
         self.pages_layout = pages;
     }
 
+    /// Shows one page (or one spread) at a time, or all of them one after the other.
+    pub fn set_page_at_a_time(&mut self, on: bool) {
+        self.page_at_a_time = on;
+    }
+
     /// Whether the pages' miniatures are shown beside them.
     pub fn thumbnails(&self) -> bool {
         self.thumbnails
@@ -674,8 +682,25 @@ impl PdfView {
         let zoom = self.zoom;
         self.columns = columns(rect.width(), widest * zoom, self.fit == Fit::Width, pages_layout, self.sizes.len());
         let pixels = ui.ctx().pixels_per_point() * zoom;
-        let shown: Vec<bool> = (0..self.sizes.len()).map(|i| self.is_shown(i)).collect();
-        let Placed { places, size: total, folds } = layout(&self.sizes, &shown, zoom, pages_layout, self.columns, rect.width());
+        let mut shown: Vec<bool> = (0..self.sizes.len()).map(|i| self.is_shown(i)).collect();
+        // Every page's place, for going from row to row; the ones shown are those of the current
+        // row alone when a page is shown at a time.
+        let all = layout(&self.sizes, &shown, zoom, pages_layout, self.columns, rect.width());
+        let all_shown = shown.clone();
+        if self.page_at_a_time {
+            // A page asked for (a link, the source, a thumbnail) becomes the current one first.
+            let asked = self.scroll_to.or(self.reveal.map(|r| r.0)).or(self.jump.map(|j| j.0)).map(|p| self.shown_page(p));
+            if let Some(page) = asked {
+                self.page = page;
+                self.chosen = true;
+            }
+            let row = all.places.get(self.page).map(|r| r.top());
+            for (i, on) in shown.iter_mut().enumerate() {
+                *on &= all.places.get(i).map(|r| r.top()) == row;
+            }
+        }
+        let Placed { places, size: total, folds } =
+            if self.page_at_a_time { layout(&self.sizes, &shown, zoom, pages_layout, self.columns, rect.width()) } else { all.clone() };
         let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
         if let Some(p) = anchor
             && (zoom - before.0).abs() > f32::EPSILON
@@ -726,7 +751,7 @@ impl PdfView {
             area = go(area, page, top + y * zoom - PAGE_GAP);
         }
         if self.keyboard {
-            area = self.keys(ui, t, area, &places, &shown, wide);
+            area = self.keys(ui, t, area, &all.places, &all_shown, wide);
         }
         let now = ui.input(|i| i.time);
         const MARK_SECONDS: f64 = 1.8;
@@ -758,7 +783,9 @@ impl PdfView {
             // The current page: the one chosen while it is in view, else the first in view.
             let visible: Vec<usize> = (0..places.len()).filter(|i| viewport.intersects(places[*i])).collect();
             self.in_view.clone_from(&visible);
-            if !(self.chosen && visible.contains(&self.page)) {
+            // One page at a time, the current page is the one shown, chosen even when it is not
+            // laid out until the next frame.
+            if !self.page_at_a_time && !(self.chosen && visible.contains(&self.page)) {
                 self.chosen = false;
                 let first = visible.iter().copied().find(|i| places[*i].center().y > viewport.top());
                 if let Some(i) = first.or_else(|| visible.first().copied()) {
@@ -895,7 +922,9 @@ impl PdfView {
             {
                 self.page = page;
                 self.chosen = true;
-                area = area.vertical_scroll_offset((places[page].top() - PAGE_GAP).max(0.0));
+                // One row at a time: the next takes this one's place, from its top.
+                let top = if self.page_at_a_time { 0.0 } else { places[page].top() - PAGE_GAP };
+                area = area.vertical_scroll_offset(top.max(0.0));
                 if wide {
                     area = area.horizontal_scroll_offset((places[page].left() - PAGE_GAP).max(0.0));
                 }
@@ -1285,6 +1314,7 @@ fn columns(width: f32, page: f32, fit_width: bool, pages: Pages, count: usize) -
 
 /// Where the pages go: each page's place, the size of them all, and the folds between facing
 /// pages (each a rectangle of no width, where the two touch).
+#[derive(Clone)]
 struct Placed {
     places: Vec<egui::Rect>,
     size: egui::Vec2,

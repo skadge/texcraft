@@ -252,6 +252,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.pages.facing_even_right", "Facing Pages, Even on the Right", "View", None),
     ui("view.pages.overview", "Page Overview", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
+    ui("view.continuous", "Continuous Pages", "View", None),
     // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
     ui("view.zoom", "Zoom To", "View", None),
     ui("view.present", "Present the PDF", "View", Some("F5")),
@@ -577,6 +578,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                     C("view.pages.overview"),
                     S,
                     C("view.thumbnails"),
+                    C("view.continuous"),
                 ],
             ),
             Sub(tn!("PDF Zoom"), &[C("view.zoom_in"), C("view.zoom_out"), S, C("view.fit_width"), C("view.fit_page"), C("view.actual_size")]),
@@ -672,6 +674,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
             id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) == Some(app.pdf_layout().pages)
         }
         "view.thumbnails" => app.pdf_layout().thumbnails,
+        "view.continuous" => app.pdf_layout().continuous,
         "view.side.files" => app.view.side == Some(Side::Files),
         "view.side.outline" => app.view.side == Some(Side::Outline),
         "view.side.review" => app.view.side == Some(Side::Review),
@@ -704,6 +707,9 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.ai_grammar" => crate::grammar::can_check_with_ai(app),
         "edit.accept_all" | "edit.reject_all" if crate::review::open_suggestions_in_current(app) == 0 => {
             Err(tl!("There are no open suggestions in this file.").to_owned())
+        }
+        "view.continuous" if app.pdf_layout().pages == crate::prefs::Pages::Overview => {
+            Err(tl!("The page overview always shows the pages one after the other.").to_owned())
         }
         "view.pdf_window" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser the PDF stays in the page: a web page cannot open a second window of the app.").to_owned())
@@ -744,6 +750,7 @@ pub const AI_COMMANDS: &[&str] =
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
 pub const ADVANCED_COMMANDS: &[&str] = &[
+    "view.continuous",
     "edit.case.title",
     "edit.case.sentence",
     "edit.part",
@@ -799,12 +806,14 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// `view.pages.*`: how the pages go; `view.thumbnails`: switched, or set by `{"on": bool}`. For
-/// where the PDF is (its own window, or beside the editor).
+/// `view.pages.*`: how the pages go; `view.thumbnails` and `view.continuous`: switched, or set by
+/// `{"on": bool}`. For where the PDF is (its own window, or beside the editor).
 fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
     let mut layout = app.pdf_layout();
     if let Some(pages) = id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) {
         layout.pages = pages;
+    } else if id == "view.continuous" {
+        layout.continuous = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!layout.continuous);
     } else {
         layout.thumbnails = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!layout.thumbnails);
     }
@@ -970,9 +979,12 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),
-        "view.thumbnails" | "view.pages.single" | "view.pages.facing" | "view.pages.facing_even_right" | "view.pages.overview" => {
-            page_layout(app, id, params)
-        }
+        "view.thumbnails"
+        | "view.continuous"
+        | "view.pages.single"
+        | "view.pages.facing"
+        | "view.pages.facing_even_right"
+        | "view.pages.overview" => page_layout(app, id, params),
         "edit.spelling.replace" | "edit.spelling.add" | "edit.spelling.ignore" | "edit.spelling.next" => crate::spell::run(app, id, params),
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),

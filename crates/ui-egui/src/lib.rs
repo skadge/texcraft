@@ -585,6 +585,7 @@ impl App {
         let layout = self.pdf_layout();
         self.pdf.set_thumbnails(layout.thumbnails);
         self.pdf.set_pages_layout(layout.pages);
+        self.pdf.set_page_at_a_time(layout.page_at_a_time());
     }
 
     /// Who draws the title bar (craft-window's policy): the desktop's decision for the app's own

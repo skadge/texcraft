@@ -32,8 +32,13 @@ fn built() -> Harness<'static, App> {
 
 /// The same, the interface in `language`.
 fn built_in(language: &str) -> Harness<'static, App> {
+    built_with(Prefs { auto_compile: false, language: language.to_owned(), ..Prefs::default() })
+}
+
+/// The same, with `prefs`.
+fn built_with(prefs: Prefs) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(Sample));
-    let app = App::with_prefs(s, Prefs { auto_compile: false, language: language.to_owned(), ..Prefs::default() });
+    let app = App::with_prefs(s, prefs);
     let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     ui_cmd::run(harness.state_mut(), "build.compile");
     for _ in 0..400 {
@@ -411,4 +416,35 @@ fn click_page(harness: &mut Harness<'_, App>) {
     harness.step();
     harness.event(button(false));
     settle(harness);
+}
+
+/// #163: in advanced mode, Page Layout has Continuous Pages; unticked, the PDF shows one page at a
+/// time, and Page Down replaces it with the next.
+#[test]
+fn without_continuous_pages_one_page_is_shown_at_a_time() {
+    let mut harness = built();
+    harness.get_by_label("Page Layout").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Continuous Pages").is_none(), "Continuous Pages is offered outside advanced mode");
+    let mut harness = built_with(Prefs { auto_compile: false, advanced: true, ..Prefs::default() });
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    harness.get_by_label("Fit Page").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 2 of 2").is_some(), "at Fit Page the sample's two pages are not both in view");
+
+    harness.get_by_label("Page Layout").click();
+    settle(&mut harness);
+    harness.get_by_label("Continuous Pages").click();
+    settle(&mut harness);
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 1 of 2").is_some(), "the first page is not shown");
+    assert!(harness.query_by_label("Page 2 of 2").is_none(), "the next page shows beside the current one");
+
+    click_page(&mut harness);
+    harness.key_press(egui::Key::PageDown);
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 2 of 2").is_some(), "Page Down did not show the next page");
+    assert!(harness.query_by_label("Page 1 of 2").is_none(), "the first page stays beside the next");
 }
