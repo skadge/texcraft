@@ -6,7 +6,7 @@
 
 A LaTeX editor for the desktop and the browser, with its own TeX engine written in Rust. The PDF sits beside the source and is rebuilt as you type.
 
-[Open the editor in your browser](edit/) [Download for Linux, Windows, macOS](https://gitlab.com/severin-lemaignan/texcraft/-/releases)
+[Open the editor in your browser](edit/) [Download for Linux, Windows, macOS](https://github.com/skadge/texcraft/releases)
 
 Version 0.31.0, released 29 November 2026
 
@@ -223,4 +223,4 @@ The interface works from the keyboard, announces build results to screen readers
 
 TeXCraft is young and changes quickly; the [changelog](https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md) says what each release brought and the [user guide](guide/) explains every part of it.
 
-[Open the editor in your browser](edit/) [Linux downloads](https://gitlab.com/severin-lemaignan/texcraft/-/releases) [Windows and macOS (experimental)](https://github.com/skadge/texcraft/releases)
+[Open the editor in your browser](edit/) [Download for Linux, Windows, macOS](https://github.com/skadge/texcraft/releases)
