@@ -5,6 +5,29 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.3 (2026-12-13)
+
+The PDF from the keyboard, one page at a time if you like; Show in PDF finds a chapter's heading; the main document's tab marked; and the Flatpak reads an organisation's `texcraft.toml`.
+
+### PDF preview
+
+- **Pages from the keyboard** (#164): click a page (or reach it with Tab), then Page Down and Page Up go to the next and previous page, or pair of facing pages, or row of the overview; ↑ and ↓ scroll, and ← and → too when the page is wider than the pane.
+- **One page at a time** (#163): with Show advanced tools on (Settings › Editor), Page Layout has Continuous Pages. Untick it, and Single Page shows the current page alone, the facing layouts the current pair, whatever the zoom; the keys, the page arrows, the thumbnails, links and Show in PDF put another in its place. The page overview stays continuous.
+- **Show in PDF finds a chapter's heading** (retex 2.10.7): an outline entry, Show in PDF or Ctrl+click on a `\chapter` line went to the page before and marked its frame, rule and running head; it now goes to the heading.
+
+### Editor
+
+- **The main document's tab has a star** after its name; screen readers hear "Main document".
+
+### Running TeXCraft for an organisation
+
+- **The Flatpak reads `/etc/texcraft/texcraft.toml`** (#154), from the host, read-only.
+- **The user guide has a Hosting TeXCraft page**, and every download link now goes to the GitHub releases page, which has every platform's files.
+
+### Known limits
+
+- Gitea and Forgejo are not supported yet (#155).
+
 ## 0.36.2 (2026-12-13)
 
 A map of the file beside the source, comments beside the formatted view, and TeXCraft for organisations: a site chooses its forges, its TeX Live mirror and whether Overleaf is offered.

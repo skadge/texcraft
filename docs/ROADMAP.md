@@ -1,6 +1,6 @@
 # TeXCraft roadmap
 
-**Last updated:** 2026-12-13 · **Current release:** 0.36.2
+**Last updated:** 2026-12-13 · **Current release:** 0.36.3
 
 TeXCraft is a LaTeX editor for the desktop and the browser: a project of files, a source editor and
 the PDF side by side, rebuilt as you type by [retex](https://gitlab.com/severin-lemaignan/retex).
@@ -80,6 +80,7 @@ Each feature has a code (P3, W5…) to refer to it by: in issues, commits and di
 | B11 | ✅ 0.16.0 | Hiding messages of a kind | Hide Like This on a warning or note hides its kind (its wording with what is quoted, file names and numbers left out) in this project (`.texcraft/hidden-messages.txt`; for the session in the browser) or in all projects; the log says how many it hides and shows them again, hidden warnings are not counted or marked, Settings › Building lists the kinds with Show Again; `build.hide_messages`, `build.show_messages`, `build.hidden_messages` for agents (issue #21). |
 | B12 | ✅ 0.16.0 | The PDF in hand | Ctrl (Cmd) with the wheel, or a pinch, zooms around the pointer; the middle button drags pages larger than the pane; Save PDF As… (Download PDF in the browser) as a button in the PDF pane and the Export menu's first entry, working in the browser too (issues #18, #19, #22). ✅ 0.36.0: facing pages, as in a printed book or even on the right, beside the page overview (#131). |
 | B13 | 🚧 | Missing packages on the desktop | For the ✅ 0.22.0: Settings › Building › Missing packages (`build.missing_packages`): Download automatically (during the build, from TeX Live's own repository for the year of the installed TeX Live, checked against its signed package list; the status line says so, the log notes each package downloaded), Install them myself (the message names the package and the command that installs it, with a link to the guide), Don't download; until chosen, the first build that lacks a package asks, naming it, and keeps the answer (Not Now asks again next session); the CLI and agents never ask nor download, and their result lists what was missing and how to change the setting (operator's decision, 2026-11-27). Still to do: accessible PDFs and exports, which retex 2.5 builds in TeXCraft's process, where it neither downloads nor finds the downloaded packages. |
+| B14 | ✅ 0.36.3 | Pages from the keyboard, one at a time | Once a page has the keyboard, Page Down and Page Up go through the pages or rows of pages, the arrows scroll (#164); in advanced mode, Continuous Pages off shows one page or spread at a time (#163). |
 
 ## Comments and working together
 
