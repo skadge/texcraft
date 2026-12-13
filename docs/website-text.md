@@ -6,7 +6,7 @@
 
 A LaTeX editor for the desktop and the browser, with its own TeX engine written in Rust. The PDF sits beside the source and is rebuilt as you type.
 
-[Open the editor in your browser](edit/) [Download for Linux, Windows, macOS](https://gitlab.com/severin-lemaignan/texcraft/-/releases)
+[Open the editor in your browser](edit/) [Download for Linux, Windows, macOS](https://github.com/skadge/texcraft/releases)
 
 Version 0.31.0, released 29 November 2026
 
@@ -28,7 +28,34 @@ Linux; Windows and macOS (experimental); in a browser tab
 Licence  
 MIT or Apache 2.0
 
-*[Caption]* The files and outline, the source and the PDF sit side by side. [light theme: This is the example project that comes with TeXCraft.] [dark theme: This is a paper from retex’s samples, in the dark theme.]
+*[Caption]* The files and outline, the source and the PDF sit side by side; at the source’s right edge, the file map shows the whole file small, and a click there brings that part into view. [light theme: This is the example project that comes with TeXCraft.] [dark theme: This is a paper from retex’s samples, in the dark theme.]
+
+*[Section]* Privacy
+
+## A privacy-first online LaTeX editor
+
+Open TeXCraft in a browser tab and write: there is no account to make, and **your project is not stored on our server**.
+
+- **Your files stay in your browser.** Projects, their history and your settings are kept in the browser’s own storage, on your computer. retex typesets in the page itself, so no server reads your text to build the PDF.
+- **The server only serves the app.** It sends the app’s files and, when a document needs a package the app does not carry, that TeX Live package. Those requests name the package, not your text, and each package is checked against TeX Live’s signed list before it is used.
+- **You can host it yourself.** The browser app is a folder of static files with no server code: put it on any web server. A `texcraft.toml` beside it chooses the forges people may use and the TeX Live mirror; [HOSTING_TEXCRAFT.md](https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md) explains it step by step.
+- **The desktop app works offline.** It carries its own TeX tree, uses your TeX Live if you have one, and asks before it downloads a package it lacks. Spelling and English grammar are checked on your computer.
+
+TeXCraft has no analytics and no tracking. Clearing the browser’s data also clears the projects kept in it, so keep a copy: *Download Project as Zip*, or sync the project with a forge.
+
+### What leaves your computer, when you ask
+
+Sync  
+A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Overleaf sync is on the desktop only.
+
+AI  
+Off by default. Once you connect a model, the text each AI feature works on is sent to the provider you chose.
+
+References  
+*Add from DOI or arXiv* sends only the identifier, to doi.org or arXiv.
+
+Updates  
+The desktop app asks gitlab.com for TeXCraft’s latest release once a day; Settings turns this off. The browser app asks only its own site.
 
 *[Section]* The engine
 
@@ -71,12 +98,28 @@ Build times measured by the retex project, on its benchmark documents
 Edit either the LaTeX *Source*, or use the *Formatted* view to **compose your document in a visual editor**. Both edit the same file, share one undo history and keep the PDF beside them.
 
 Source  
-A source editor made for LaTeX: **citations and macro completion**; errors, warnings, hints directly in the code with Quick Fixes; folding; several carets; **find across the project** and a document navigator numbered as in the PDF. **Vim key bindings** are one setting away.
+A source editor made for LaTeX: **citations and macro completion**; errors, warnings, hints directly in the code with Quick Fixes; folding; several carets; a **file map** of the whole file beside the text; **find across the project** and a document navigator numbered as in the PDF. **Vim key bindings** are one setting away.
 
 Formatted  
 Headings, paragraphs, lists, figures and captions are shown as they read. A **visual table editor**, with rows, columns, merged cells and booktabs rules; formulas are typeset on the desktop. Each change is written back as a small edit to the LaTeX source.
 
 *[Caption]* Here the example article is open in the Formatted view. The preamble is folded away; a section kept in its own file is marked where it starts.
+
+*[Section]* Bibliography
+
+## Your BibTeX references, as a table you can edit
+
+A `.bib` file opens in *Source*, as text, or in *Tabular*, which shows its references as a table, with the selected one’s details in a form below it.
+
+- **One row per reference**: its key, authors, title, year, type, and how many times the project cites it. **Sort by any column**, and **search** keys, authors, titles and years as you type.
+- **Edit a reference in its form**: its type, its key and its fields, those its type needs first. **A new key changes the citations** of the old one in your `.tex` files too.
+- **Add references** with *New Reference*, by pasting BibTeX text, or **from a DOI or an arXiv identifier**.
+- **Regenerate Keys** gives references keys made from a pattern such as `{author:lower}{year}`, and updates their citations.
+- **Problems show in the table**: a key cited in the project that no `.bib` file has, a key used twice, an entry that cannot be read.
+
+Every change is a small edit of the `.bib` text, the rest of the file left as you wrote it: undo, the history and git see it as if you had typed it.
+
+*[Caption]* The references of a paper from retex’s samples in the Tabular view. The selected one’s form is below the table; the count at the top says how many the paper cites.
 
 *[Section]* Slides
 
@@ -223,4 +266,4 @@ The interface works from the keyboard, announces build results to screen readers
 
 TeXCraft is young and changes quickly; the [changelog](https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md) says what each release brought and the [user guide](guide/) explains every part of it.
 
-[Open the editor in your browser](edit/) [Linux downloads](https://gitlab.com/severin-lemaignan/texcraft/-/releases) [Windows and macOS (experimental)](https://github.com/skadge/texcraft/releases)
+[Open the editor in your browser](edit/) [Download for Linux, Windows, macOS](https://github.com/skadge/texcraft/releases)
