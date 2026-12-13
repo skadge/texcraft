@@ -1,6 +1,6 @@
 //! Push and pull for project folders (docs/forges.md, step 5): the project's git repository (C8)
 //! and its remotes, over git's smart HTTP protocol (`texcraft-gitwire`), on the desktop. And a new
-//! repository on GitLab or GitHub for a project that has none (Save Project to GitLab or GitHub):
+//! repository on GitLab or GitHub for a project that has none (Save Project Online):
 //! made, set as the folder's `origin`, and the whole history pushed to it; in the browser, where
 //! no git protocol reaches the forges, the files are its first commit and the project is linked
 //! to it as one opened from it.
@@ -225,7 +225,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         },
         CommandSpec {
             id: "forge.create_repository",
-            label: "Save Project to GitLab or GitHub",
+            label: "Save Project Online",
             menu: &[],
             shortcut: None,
             params: create_schema,
@@ -368,7 +368,7 @@ fn has_repository(s: &Session) -> Result<()> {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = s;
-        Err("Git's remotes, push and pull are for project folders on the desktop: in the browser, use Save Project to GitLab or GitHub.".to_owned())
+        Err("Git's remotes, push and pull are for project folders on the desktop: in the browser, use File › Save Project Online.".to_owned())
     }
     #[cfg(not(target_arch = "wasm32"))]
     match &s.history {
@@ -805,9 +805,7 @@ fn remotes(s: &mut Session, _: &Value) -> Result<Value> {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = s;
-        Ok(
-            json!({"repository": false, "remotes": [], "why": "In the browser a project has no git repository: Save Project to GitLab or GitHub links it to one."}),
-        )
+        Ok(json!({"repository": false, "remotes": [], "why": "In the browser a project has no git repository: Save Project Online links it to one."}))
     }
 }
 

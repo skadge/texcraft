@@ -413,7 +413,7 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
     out (`Site::offers_git`); other git servers are not forges, and are not affected.
   - **The interface offers only what it allows**: `import.sources` and `accounts.list`'s `add`
     leave out what the site does not offer, and so do the Import and Link to a Repository cards,
-    Add a Connection's, the Save Project to GitLab or GitHub menu items, the History panel's
+    Add a Connection's, the Save Project Online menu items, the History panel's
     buttons and the Save dialog's connections; a link that proposes a server says the site lets
     users add none. `forge.accounts` reports the site (`public`, `user_servers`, `unreadable`).
     The site's servers show as "Provided by your organisation." under their name, and cannot be

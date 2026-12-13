@@ -1,4 +1,4 @@
-//! Push and pull for project folders, and Save Project to GitLab or GitHub (docs/forges.md, step
+//! Push and pull for project folders, and Save Project Online (docs/forges.md, step
 //! 5), against the fake forge and the git server in memory: no test reaches the network.
 
 use std::path::{Path, PathBuf};

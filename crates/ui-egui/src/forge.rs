@@ -483,7 +483,7 @@ pub(crate) fn instance_of_form(form: &OpenForm) -> String {
 /// Opens the Commit dialog, with the files changed since the base.
 pub(crate) fn ask_commit(app: &mut App) {
     let Some(link) = app.session.forge().cloned() else {
-        let why = tl!("This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.");
+        let why = tl!("This project is not linked to an online repository: use Import a Project… first.");
         app.view.status = Some((why.to_owned(), true));
         return;
     };

@@ -223,7 +223,7 @@ fn idle(s: &Session) -> Result<()> {
 
 fn can_commit(s: &Session) -> Result<()> {
     if s.forge.is_none() {
-        return Err("This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.".to_owned());
+        return Err("This project is not linked to an online repository: use Import a Project… first.".to_owned());
     }
     idle(s)
 }
