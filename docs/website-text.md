@@ -30,6 +30,33 @@ MIT or Apache 2.0
 
 *[Caption]* The files and outline, the source and the PDF sit side by side. [light theme: This is the example project that comes with TeXCraft.] [dark theme: This is a paper from retex’s samples, in the dark theme.]
 
+*[Section]* Privacy
+
+## A privacy-first online LaTeX editor
+
+Open TeXCraft in a browser tab and write: there is no account to make, and **your project is not stored on our server**.
+
+- **Your files stay in your browser.** Projects, their history and your settings are kept in the browser’s own storage, on your computer. retex typesets in the page itself, so no server reads your text to build the PDF.
+- **The server only serves the app.** It sends the app’s files and, when a document needs a package the app does not carry, that TeX Live package. Those requests name the package, not your text, and each package is checked against TeX Live’s signed list before it is used.
+- **You can host it yourself.** The browser app is a folder of static files with no server code: put it on any web server. A `texcraft.toml` beside it chooses the forges people may use and the TeX Live mirror; [HOSTING_TEXCRAFT.md](https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md) explains it step by step.
+- **The desktop app works offline.** It carries its own TeX tree, uses your TeX Live if you have one, and asks before it downloads a package it lacks. Spelling and English grammar are checked on your computer.
+
+TeXCraft has no analytics and no tracking. Clearing the browser’s data also clears the projects kept in it, so keep a copy: *Download Project as Zip*, or sync the project with a forge.
+
+### What leaves your computer, when you ask
+
+Sync  
+A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Overleaf sync is on the desktop only.
+
+AI  
+Off by default. Once you connect a model, the text each AI feature works on is sent to the provider you chose.
+
+References  
+*Add from DOI or arXiv* sends only the identifier, to doi.org or arXiv.
+
+Updates  
+The desktop app asks gitlab.com for TeXCraft’s latest release once a day; Settings turns this off. The browser app asks only its own site.
+
 *[Section]* The engine
 
 ## retex, the new TeX engine at the core of TeXCraft

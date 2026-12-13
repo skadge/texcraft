@@ -21,6 +21,7 @@
       <a class="bar-brand" href="#top"><img src="img/texcraft-icon-1x.webp" alt="" width="24" height="24">TeXCraft</a>
       <nav aria-label="Sections">
         <ul>
+          <li><a href="#privacy">Privacy</a></li>
           <li><a href="#engine">Engine</a></li>
           <li><a href="#editing">Editing</a></li>
           <li><a href="#slides">Slides</a></li>
@@ -74,6 +75,38 @@
         </picture>
         <figcaption>The files and outline, the source and the <abbr>PDF</abbr> sit side by side. <span class="shot-light">This is the example project that comes with TeXCraft.</span><span class="shot-dark">This is a paper from retex’s samples, in the dark theme.</span></figcaption>
       </figure>
+    </section>
+
+    <section class="chapter" id="privacy" aria-labelledby="privacy-h">
+      <div class="chapter-head">
+        <p class="kicker">Privacy</p>
+        <h2 id="privacy-h">A privacy-first online <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor</h2>
+      </div>
+      <div class="chapter-body">
+        <div class="prose">
+          <p>Open TeXCraft in a browser tab and write: there is no account to make, and <strong>your project is not stored on our server</strong>.</p>
+          <ul class="points">
+            <li><strong>Your files stay in your browser.</strong> Projects, their history and your settings are kept in the browser’s own storage, on your computer. retex typesets in the page itself, so no server reads your text to build the <abbr>PDF</abbr>.</li>
+            <li><strong>The server only serves the app.</strong> It sends the app’s files and, when a document needs a package the app does not carry, that <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live package. Those requests name the package, not your text, and each package is checked against <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live’s signed list before it is used.</li>
+            <li><strong>You can host it yourself.</strong> The browser app is a folder of static files with no server code: put it on any web server. A <code>texcraft.toml</code> beside it chooses the forges people may use and the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live mirror; <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md">HOSTING_TEXCRAFT.md</a> explains it step by step.</li>
+            <li><strong>The desktop app works offline.</strong> It carries its own <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> tree, uses your <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live if you have one, and asks before it downloads a package it lacks. Spelling and English grammar are checked on your computer.</li>
+          </ul>
+          <p>TeXCraft has no analytics and no tracking. Clearing the browser’s data also clears the projects kept in it, so keep a copy: <em>Download Project as Zip</em>, or sync the project with a forge.</p>
+        </div>
+        <div class="prose">
+          <h3>What leaves your computer, when you ask</h3>
+          <dl class="spec">
+            <dt>Sync</dt>
+            <dd>A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Overleaf sync is on the desktop only.</dd>
+            <dt><abbr>AI</abbr></dt>
+            <dd>Off by default. Once you connect a model, the text each <abbr>AI</abbr> feature works on is sent to the provider you chose.</dd>
+            <dt>References</dt>
+            <dd><em>Add from DOI or arXiv</em> sends only the identifier, to doi.org or arXiv.</dd>
+            <dt>Updates</dt>
+            <dd>The desktop app asks gitlab.com for TeXCraft’s latest release once a day; Settings turns this off. The browser app asks only its own site.</dd>
+          </dl>
+        </div>
+      </div>
     </section>
 
     <section class="chapter" id="engine" aria-labelledby="engine-h">
