@@ -5,6 +5,25 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.5 (2026-12-13)
+
+TeXCraft starts on Windows with AMD graphics; Gitea and Forgejo servers beside GitLab and GitHub; the command line builds a single .tex file and can download packages.
+
+### Fixes
+
+- **Windows: no crash on start with AMD graphics** (#166). TeXCraft closed at once on some AMD Radeon drivers, in their OpenGL driver. On Windows it now draws with Direct3D 12 or Vulkan only. The environment variable `WGPU_BACKEND` (`dx12`, `vulkan`, `gl`) still chooses; `WGPU_BACKEND=dx12` works around the crash in 0.36.4.
+- **The start page's buttons stay on one row** (#165) with the interface's own typeface, the browser's Import from Your Computer… beside New Project.
+
+### Gitea and Forgejo
+
+- **A Gitea or Forgejo server (1.21 or later) is a third kind of forge** (#155), beside GitLab and GitHub: add it in Settings › Accounts with its OAuth application, then import projects from it, save projects to it (File › Save Project Online), link a project to a repository on it, sync, push and pull, and open pull requests. An organisation lists it in `texcraft.toml` with `service = "gitea"`.
+- Known limits: signing out cannot end the sign-in on the server (Gitea has no way to revoke it; TeXCraft says where to remove it); the browser app needs the server's `[cors]` settings to allow its address; a server under a sub-path is not supported; Gitea has no internal repositories.
+
+### Command line
+
+- **`texcraft-cli compile paper.tex`** builds a file as the main document of its folder, the PDF beside it; the help says what FOLDER is (#166).
+- **`--missing-packages auto`** downloads TeX Live packages that are not installed; without it nothing is downloaded, and the message names the option.
+
 ## 0.36.4 (2026-12-13)
 
 The website at texcraft.online brought up to date; the app is the same as 0.36.3.

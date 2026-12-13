@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.5" date="2026-12-13" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.5</url>
+      <description>
+        <p>No crash on start on Windows with AMD graphics; Gitea and Forgejo servers as a third kind of forge; texcraft-cli builds a single .tex file and can download missing packages.</p>
+      </description>
+    </release>
     <release version="0.36.4" date="2026-12-13" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.4</url>
       <description>
