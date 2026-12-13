@@ -105,6 +105,22 @@ Headings, paragraphs, lists, figures and captions are shown as they read. A **vi
 
 *[Caption]* Here the example article is open in the Formatted view. The preamble is folded away; a section kept in its own file is marked where it starts.
 
+*[Section]* Bibliography
+
+## Your BibTeX references, as a table you can edit
+
+A `.bib` file opens in *Source*, as text, or in *Tabular*, which shows its references as a table, with the selected one’s details in a form below it.
+
+- **One row per reference**: its key, authors, title, year, type, and how many times the project cites it. **Sort by any column**, and **search** keys, authors, titles and years as you type.
+- **Edit a reference in its form**: its type, its key and its fields, those its type needs first. **A new key changes the citations** of the old one in your `.tex` files too.
+- **Add references** with *New Reference*, by pasting BibTeX text, or **from a DOI or an arXiv identifier**.
+- **Regenerate Keys** gives references keys made from a pattern such as `{author:lower}{year}`, and updates their citations.
+- **Problems show in the table**: a key cited in the project that no `.bib` file has, a key used twice, an entry that cannot be read.
+
+Every change is a small edit of the `.bib` text, the rest of the file left as you wrote it: undo, the history and git see it as if you had typed it.
+
+*[Caption]* The references of a paper from retex’s samples in the Tabular view. The selected one’s form is below the table; the count at the top says how many the paper cites.
+
 *[Section]* Slides
 
 ## Make LaTeX presentations fun again

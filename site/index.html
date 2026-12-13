@@ -24,6 +24,7 @@
           <li><a href="#privacy">Privacy</a></li>
           <li><a href="#engine">Engine</a></li>
           <li><a href="#editing">Editing</a></li>
+          <li><a href="#bibliography">Bibliography</a></li>
           <li><a href="#slides">Slides</a></li>
           <li><a href="#output">Output</a></li>
           <li><a href="#templates">Templates</a></li>
@@ -167,6 +168,33 @@
             <img src="img/formatted-article-1x.webp" srcset="img/formatted-article-1x.webp 800w, img/formatted-article-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Formatted view of the example article: its title, abstract and first section shown as set text, the preamble folded into a bar, and an included file marked where it starts, beside the typeset PDF.">
           </picture>
           <figcaption>Here the example article is open in the Formatted view. The preamble is folded away; a section kept in its own file is marked where it starts.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="chapter" id="bibliography" aria-labelledby="bibliography-h">
+      <div class="chapter-head">
+        <p class="kicker">Bibliography</p>
+        <h2 id="bibliography-h">Your BibTeX references, as a table you can edit</h2>
+      </div>
+      <div class="chapter-body wide-figure">
+        <div class="prose">
+          <p>A <code>.bib</code> file opens in <em>Source</em>, as text, or in <em>Tabular</em>, which shows its references as a table, with the selected one’s details in a form below it.</p>
+          <ul class="points">
+            <li><strong>One row per reference</strong>: its key, authors, title, year, type, and how many times the project cites it. <strong>Sort by any column</strong>, and <strong>search</strong> keys, authors, titles and years as you type.</li>
+            <li><strong>Edit a reference in its form</strong>: its type, its key and its fields, those its type needs first. <strong>A new key changes the citations</strong> of the old one in your <code>.tex</code> files too.</li>
+            <li><strong>Add references</strong> with <em>New Reference</em>, by pasting BibTeX text, or <strong>from a DOI or an arXiv identifier</strong>.</li>
+            <li><strong>Regenerate Keys</strong> gives references keys made from a pattern such as <code>{author:lower}{year}</code>, and updates their citations.</li>
+            <li><strong>Problems show in the table</strong>: a key cited in the project that no <code>.bib</code> file has, a key used twice, an entry that cannot be read.</li>
+          </ul>
+          <p>Every change is a small edit of the <code>.bib</code> text, the rest of the file left as you wrote it: undo, the history and git see it as if you had typed it.</p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="img/bib-tabular-1x.avif 800w, img/bib-tabular-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
+            <img src="img/bib-tabular-1x.webp" srcset="img/bib-tabular-1x.webp 800w, img/bib-tabular-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Tabular view of refs.bib: a table of six references with their keys, authors, titles, years, types and how often each is cited, the article Breaking Paragraphs into Lines selected; below it, its form: the type, the key, and the fields an article needs, author, title, journal and year.">
+          </picture>
+          <figcaption>The references of a paper from retex’s samples in the Tabular view. The selected one’s form is below the table; the count at the top says how many the paper cites.</figcaption>
         </figure>
       </div>
     </section>
