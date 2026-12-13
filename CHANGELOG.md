@@ -5,6 +5,17 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.4 (2026-12-13)
+
+The website at texcraft.online brought up to date; the app is the same as 0.36.3.
+
+### Website
+
+- **A privacy-first online LaTeX editor**: a new section on what stays in your browser, what reaches a server, and running TeXCraft on your own.
+- **BibTeX references in the Tabular view**: a new section, with a screenshot, on editing a `.bib` file as a table.
+- **New screenshots** of the editor, with the file map.
+- **Downloads** link to the GitHub releases page, which has every platform's files.
+
 ## 0.36.3 (2026-12-13)
 
 The PDF from the keyboard, one page at a time if you like; Show in PDF finds a chapter's heading; the main document's tab marked; and the Flatpak reads an organisation's `texcraft.toml`.

@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.4" date="2026-12-13" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.4</url>
+      <description>
+        <p>The website brought up to date: privacy, BibTeX references in the Tabular view, new screenshots. The app is the same as 0.36.3.</p>
+      </description>
+    </release>
     <release version="0.36.3" date="2026-12-13" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.3</url>
       <description>
