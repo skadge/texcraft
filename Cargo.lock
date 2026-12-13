@@ -9232,6 +9232,7 @@ dependencies = [
  "craft-atomic",
  "dirs 6.0.0",
  "serde_json",
+ "texcraft-compile",
  "texcraft-engine",
  "texcraft-mcp",
 ]

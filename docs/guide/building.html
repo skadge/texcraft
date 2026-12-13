@@ -160,7 +160,7 @@
       <p>The conversions are retex's: a document using packages the converter does not know comes out simpler than its PDF. Check an export before sending it.</p>
 
       <h2 id="command-line">Building without a window</h2>
-      <p>The command-line tool builds a project folder: <code>texcraft-cli compile FOLDER</code>, or <code>texcraft-cli compile FOLDER --output paper.pdf</code> to choose where the PDF goes. The AppImage is the command-line tool too when run through a link named <code>texcraft-cli</code>. <span class="tag">Desktop only</span></p>
+      <p>The command-line tool builds a project folder: <code>texcraft-cli compile FOLDER</code> (the PDF goes to <code>FOLDER/output.pdf</code>), or <code>texcraft-cli compile FOLDER --output paper.pdf</code> to choose where the PDF goes. Given a file, <code>texcraft-cli compile paper.tex</code> builds it as the main document of its folder, and the PDF goes beside it (<code>paper.pdf</code>). TeX Live packages that are not installed are downloaded only with <code>--missing-packages auto</code> (<code>manual</code> and <code>off</code> do not download, as in Settings › Building). The AppImage is the command-line tool too when run through a link named <code>texcraft-cli</code>. <span class="tag">Desktop only</span></p>
       <nav class="pager" aria-label="Previous and next page">
         <a class="prev" href="writing.html" rel="prev"><span class="dir">Previous</span> Writing</a>
         <a class="next" href="projects.html" rel="next"><span class="dir">Next</span> Projects, files and history</a>
