@@ -407,7 +407,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.sync"),
             C("forge.commit"),
             C("forge.pull"),
-            Sub(tn!("Save Project to GitLab or GitHub"), &[C("forge.save_to_gitlab"), C("forge.save_to_github")]),
+            Sub(tn!("Save Project Online"), &[C("forge.save_to_gitlab"), C("forge.save_to_github"), C("forge.save_to_gitea")]),
             C("git.add_remote"),
         ],
     ),
@@ -1064,6 +1064,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "forge.pull" => crate::forge::pull(app),
         "forge.save_to_github" => crate::forge_save::ask(app, texcraft_engine::forge::Service::GitHub),
         "forge.save_to_gitlab" => crate::forge_save::ask(app, texcraft_engine::forge::Service::GitLab),
+        "forge.save_to_gitea" => crate::forge_save::ask(app, texcraft_engine::forge::Service::Gitea),
         "project.sync" => crate::sync::start(app, json!({})),
         // Link to a Repository (docs/design/add-remote.md): Import's dialog for a repository that
         // exists; `{source, url}` open it at a card. Unlink… asks first.
@@ -1165,6 +1166,7 @@ pub fn in_menus(app: &App, id: &str) -> bool {
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),
         "forge.save_to_gitlab" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitLab),
+        "forge.save_to_gitea" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::Gitea),
         "git.add_remote" => app.session.forge().is_none(),
         id if AI_COMMANDS.contains(&id) => crate::ai::offered(app),
         id if is_advanced(id) => app.prefs.advanced,

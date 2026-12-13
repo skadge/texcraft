@@ -155,9 +155,12 @@ pub(crate) enum SignInAction {
 /// Why signing in to `service` is not offered, in words.
 fn unavailable_words(service: Service, why: SignInUnavailable) -> &'static str {
     match why {
-        SignInUnavailable::NoApplication => {
-            say(service, tl!("This build has no GitLab application yet"), tl!("This build has no GitHub application yet"))
-        }
+        SignInUnavailable::NoApplication => say(
+            service,
+            tl!("This build has no GitLab application yet"),
+            tl!("This build has no GitHub application yet"),
+            tl!("This build has no application on this server yet"),
+        ),
         SignInUnavailable::Browser => tl!("In the browser, GitHub needs a personal access token: GitHub's sign-in does not answer web pages."),
         SignInUnavailable::UnknownServer => tl!("TeXCraft has no application on this server yet: add it to sign in, or use a personal access token."),
         SignInUnavailable::NotOffered => tl!("This TeXCraft's site does not offer this forge."),
@@ -182,7 +185,7 @@ pub(crate) fn sign_in_view(app: &App, service: Service, instance: &str) -> SignI
 pub(crate) fn instance_of(address: &str, service: Service) -> String {
     match texcraft_engine::forge::Address::parse_as(address, Some(service)) {
         Ok(a) => a.instance,
-        Err(_) => texcraft_engine::forge::oauth::instance(service).to_owned(),
+        Err(_) => texcraft_engine::forge::oauth::instance(service).unwrap_or_default().to_owned(),
     }
 }
 
@@ -193,14 +196,19 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
     let service = view.service;
     match (&view.progress, &view.user) {
         (Some(SignInProgress::Code { user_code, verification_uri }), _) => {
-            ui.label(say(service, tl!("Enter this code on GitLab's page:"), tl!("Enter this code on GitHub's page:")));
+            ui.label(say(
+                service,
+                tl!("Enter this code on GitLab's page:"),
+                tl!("Enter this code on GitHub's page:"),
+                tl!("Enter this code on the server's page:"),
+            ));
             let code = ui.label(RichText::new(user_code).font(t.code_font()).size(t.code_size * 1.6).color(t.text));
             code.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {user_code}", tl!("Code"))));
             ui.horizontal(|ui| {
                 if ui.button(tl!("Copy Code")).clicked() {
                     ui.ctx().copy_text(user_code.clone());
                 }
-                if ui.button(say(service, tl!("Open GitLab's Page"), tl!("Open GitHub's Page"))).clicked() {
+                if ui.button(say(service, tl!("Open GitLab's Page"), tl!("Open GitHub's Page"), tl!("Open the Server's Page"))).clicked() {
                     action = Some(SignInAction::Open(verification_uri.clone()));
                 }
                 if ui.button(tl!("Cancel Signing In")).clicked() {
@@ -213,6 +221,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
                 service,
                 tl!("Let TeXCraft in on GitLab's page, in your browser: TeXCraft is waiting for it."),
                 tl!("Let TeXCraft in on GitHub's page, in your browser: TeXCraft is waiting for it."),
+                tl!("Let TeXCraft in on the server's page, in your browser: TeXCraft is waiting for it."),
             ));
             ui.horizontal(|ui| {
                 if ui.button(tl!("Open the Page Again")).clicked() {
@@ -224,24 +233,34 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
             });
         }
         (Some(SignInProgress::Starting), _) => {
-            ui.label(say(service, tl!("Signing in to GitLab…"), tl!("Signing in to GitHub…")));
+            ui.label(say(service, tl!("Signing in to GitLab…"), tl!("Signing in to GitHub…"), tl!("Signing in to the server…")));
         }
         (None, Some((name, username, can_commit))) => {
-            let who = say(service, tl!("Signed in to GitLab as {name} (@{username})."), tl!("Signed in to GitHub as {name} (@{username})."))
-                .replace("{name}", name)
-                .replace("{username}", username);
+            let who = say(
+                service,
+                tl!("Signed in to GitLab as {name} (@{username})."),
+                tl!("Signed in to GitHub as {name} (@{username})."),
+                tl!("Signed in to the server as {name} (@{username})."),
+            )
+            .replace("{name}", name)
+            .replace("{username}", username);
             let can = if *can_commit {
                 tl!("TeXCraft can open and commit.")
             } else {
                 tl!("This sign-in, made by an earlier version, can only read: sign in again to commit.")
             };
             ui.label(format!("{who} {can}"));
-            if settings && ui.button(tl!("Sign Out")).on_hover_text(say(service, tl!("Sign out of GitLab"), tl!("Sign out of GitHub"))).clicked() {
+            if settings
+                && ui
+                    .button(tl!("Sign Out"))
+                    .on_hover_text(say(service, tl!("Sign out of GitLab"), tl!("Sign out of GitHub"), tl!("Sign out of the server")))
+                    .clicked()
+            {
                 action = Some(SignInAction::SignOut { service, instance: view.instance.clone() });
             }
         }
         (None, None) => {
-            let label = say(service, tl!("Sign In with GitLab"), tl!("Sign In with GitHub"));
+            let label = say(service, tl!("Sign In with GitLab"), tl!("Sign In with GitHub"), tl!("Sign In to the Server"));
             let enabled = view.unavailable.is_none();
             let mut r = ui.add_enabled(enabled, egui::Button::new(RichText::new(label).font(t.strong())).min_size(egui::vec2(0.0, 30.0)));
             if let Some(why) = view.unavailable {
@@ -298,28 +317,37 @@ pub(crate) fn act(app: &mut App, action: SignInAction) {
 pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str) {
     let Some(done) = app.run("forge.sign_in", json!({"service": service.id(), "instance": instance})) else { return };
     if let Some(url) = done["navigate"].as_str() {
-        app.view.status = Some((tl!("Going to GitLab to sign in…").to_owned(), false));
+        let going = say(service, tl!("Going to GitLab to sign in…"), tl!("Going to GitHub to sign in…"), tl!("Going to the server to sign in…"));
+        app.view.status = Some((going.to_owned(), false));
         app.ctx.open_url(egui::OpenUrl::same_tab(url));
     } else if let Some(url) = done["open"].as_str() {
-        app.view.status = Some((tl!("Sign in on GitLab's page, in your browser.").to_owned(), false));
+        let page = say(
+            service,
+            tl!("Sign in on GitLab's page, in your browser."),
+            tl!("Sign in on GitHub's page, in your browser."),
+            tl!("Sign in on the server's page, in your browser."),
+        );
+        app.view.status = Some((page.to_owned(), false));
         app.ctx.open_url(egui::OpenUrl::new_tab(url));
     }
 }
 
-/// The browser came back from GitLab with `params` (the page's query: `code` and `state`, or
+/// The browser came back from GitLab or a Gitea server with `params` (the page's query: `code` and `state`, or
 /// `error`): the code is exchanged in the background.
 pub(crate) fn returned(app: &mut App, params: Value) {
     if app.run("forge.sign_in_return", params).is_some() {
-        app.view.status = Some((tl!("Signing in to GitLab…").to_owned(), false));
+        let service = app.session.forge_signing_in().map_or(Service::GitLab, |(s, _)| s);
+        let said = say(service, tl!("Signing in to GitLab…"), tl!("Signing in to GitHub…"), tl!("Signing in to the server…"));
+        app.view.status = Some((said.to_owned(), false));
     }
 }
 
 fn signed_out(app: &mut App, done: &Value) {
     let service = done["service"].as_str().and_then(Service::parse).unwrap_or_default();
-    let mut said = say(service, tl!("Signed out of GitLab."), tl!("Signed out of GitHub.")).to_owned();
+    let mut said = say(service, tl!("Signed out of GitLab."), tl!("Signed out of GitHub."), tl!("Signed out of the server.")).to_owned();
     let mut error = false;
     if done["revoked"] == false {
-        said = format!("{said} {}", tl!("To end TeXCraft's access, remove it on GitHub, under Settings › Applications › Authorized OAuth Apps."));
+        said = format!("{said} {}", revoke_words(service));
     }
     if let Some(w) = done["warning"].as_str() {
         said = format!("{said} {}", crate::i18n::msg(w));
@@ -330,9 +358,14 @@ fn signed_out(app: &mut App, done: &Value) {
 
 fn signed_in(app: &mut App, done: &Value) {
     let service = done["service"].as_str().and_then(Service::parse).unwrap_or_default();
-    let said = say(service, tl!("Signed in to GitLab as {name} (@{username})."), tl!("Signed in to GitHub as {name} (@{username})."))
-        .replace("{name}", done["name"].as_str().unwrap_or_default())
-        .replace("{username}", done["username"].as_str().unwrap_or_default());
+    let said = say(
+        service,
+        tl!("Signed in to GitLab as {name} (@{username})."),
+        tl!("Signed in to GitHub as {name} (@{username})."),
+        tl!("Signed in to the server as {name} (@{username})."),
+    )
+    .replace("{name}", done["name"].as_str().unwrap_or_default())
+    .replace("{username}", done["username"].as_str().unwrap_or_default());
     match done["warning"].as_str() {
         Some(w) => app.view.status = Some((format!("{said} {}", crate::i18n::msg(w)), true)),
         None => app.view.status = Some((said, false)),
@@ -343,14 +376,24 @@ fn signed_in(app: &mut App, done: &Value) {
     }
 }
 
+/// Where to end TeXCraft's access on `service` by hand, when signing out could not.
+pub(crate) fn revoke_words(service: Service) -> &'static str {
+    match service {
+        Service::Gitea => tl!("To end TeXCraft's access, remove it on the server, under Settings › Applications › Authorized OAuth2 applications."),
+        _ => tl!("To end TeXCraft's access, remove it on GitHub, under Settings › Applications › Authorized OAuth Apps."),
+    }
+}
+
 /// How often the branch is checked for new commits, in seconds.
 const CHECK_EVERY: f64 = 120.0;
 
-/// `gitlab`'s words or `github`'s, as `service` is: each a whole sentence, for translators.
-pub(crate) fn say(service: Service, gitlab: &'static str, github: &'static str) -> &'static str {
+/// `gitlab`'s words, `github`'s or a Gitea or Forgejo server's, as `service` is: each a whole
+/// sentence, for translators.
+pub(crate) fn say(service: Service, gitlab: &'static str, github: &'static str, gitea: &'static str) -> &'static str {
     match service {
         Service::GitLab => gitlab,
         Service::GitHub => github,
+        Service::Gitea => gitea,
     }
 }
 
@@ -364,9 +407,9 @@ fn linked(app: &App) -> Service {
 pub(crate) fn label(app: &App, id: &str) -> Option<&'static str> {
     let service = app.session.forge()?.address.service;
     Some(match id {
-        "forge.commit" => say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…")),
-        "forge.pull" => say(service, tl!("Update from GitLab"), tl!("Update from GitHub")),
-        "forge.status" => say(service, tl!("GitLab Status"), tl!("GitHub Status")),
+        "forge.commit" => say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…")),
+        "forge.pull" => say(service, tl!("Update from GitLab"), tl!("Update from GitHub"), tl!("Update from the Server")),
+        "forge.status" => say(service, tl!("GitLab Status"), tl!("GitHub Status"), tl!("Server Status")),
         _ => return None,
     })
 }
@@ -407,6 +450,7 @@ pub(crate) fn ask_open_at(app: &mut App, service: Service, address: &str) {
     let source = match service {
         Service::GitLab => crate::import::Source::GitLab,
         Service::GitHub => crate::import::Source::GitHub,
+        Service::Gitea => crate::import::Source::GiteaServer,
     };
     crate::import::open_at(app, Some(source), address);
 }
@@ -492,7 +536,7 @@ pub(crate) fn ask_commit(app: &mut App) {
 
 /// What the status line says while the branch's new commits are taken in.
 fn updating(service: Service) -> &'static str {
-    say(service, tl!("Updating from GitLab…"), tl!("Updating from GitHub…"))
+    say(service, tl!("Updating from GitLab…"), tl!("Updating from GitHub…"), tl!("Updating from the server…"))
 }
 
 /// Update from the forge: takes in the branch's new commits, in the background.
@@ -602,18 +646,18 @@ pub(crate) fn field(ui: &mut egui::Ui, t: &Tokens, label: &str, value: &mut Stri
 
 /// What the status line says while a project is opened from `service`.
 pub(crate) fn opening(service: Service) -> &'static str {
-    say(service, tl!("Opening the project from GitLab…"), tl!("Opening the project from GitHub…"))
+    say(service, tl!("Opening the project from GitLab…"), tl!("Opening the project from GitHub…"), tl!("Opening the project from the server…"))
 }
 
 /// What the status line says while a commit goes to `service`.
 fn committing(service: Service) -> &'static str {
-    say(service, tl!("Committing to GitLab…"), tl!("Committing to GitHub…"))
+    say(service, tl!("Committing to GitLab…"), tl!("Committing to GitHub…"), tl!("Committing to the server…"))
 }
 
 /// What a token of `service` looks like: GitHub's classic token, the kind that reaches every
 /// repository one can (docs/collaboration.md, decision 16).
 pub(crate) fn token_hint(service: Service) -> &'static str {
-    say(service, "glpat-…", "ghp_…")
+    say(service, "glpat-…", "ghp_…", "")
 }
 
 /// GitHub's page for a new classic token, with the repo scope and its name filled in.
@@ -626,7 +670,13 @@ pub(crate) fn token_note(ui: &mut egui::Ui, t: &Tokens, kept: &str, service: Ser
         github_token_steps(ui, t, kept);
         return;
     }
-    let how = tl!("Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope.");
+    let how = if service == Service::Gitea {
+        tl!(
+            "Make one on the server under Settings › Applications › Access tokens: read and write for repositories, read for your user and organisations."
+        )
+    } else {
+        tl!("Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope.")
+    };
     let text = format!("{how} {kept}");
     ui.label(RichText::new(text.trim_end()).font(t.small()).color(t.text_muted));
 }
@@ -690,12 +740,15 @@ pub(crate) fn sign_in_or_token(
 }
 
 fn commit_form(ui: &mut egui::Ui, t: &Tokens, form: &mut CommitForm, browser: bool, view: &SignInView, action: &mut Option<SignInAction>) -> Outcome {
-    title(ui, t, say(form.service, tl!("Commit to GitLab"), tl!("Commit to GitHub")));
+    title(ui, t, say(form.service, tl!("Commit to GitLab"), tl!("Commit to GitHub"), tl!("Commit to the Server")));
     let to = if form.cannot_push {
         say(
             form.service,
             tl!(
                 "The branch {branch} of {project} does not take your commits: it is protected, or your role cannot push to it. Your changes go to a new branch instead, with a merge request into {branch}."
+            ),
+            tl!(
+                "The branch {branch} of {project} does not take your commits: it is protected, or your access cannot push to it. Your changes go to a new branch instead, with a pull request into {branch}."
             ),
             tl!(
                 "The branch {branch} of {project} does not take your commits: it is protected, or your access cannot push to it. Your changes go to a new branch instead, with a pull request into {branch}."
@@ -731,7 +784,12 @@ fn commit_form(ui: &mut egui::Ui, t: &Tokens, form: &mut CommitForm, browser: bo
         conflicts(ui, t, &mut form.conflicts, !form.to_new_branch, Some(form.service));
     }
     ui.add_space(t.unit * 2.0);
-    let label = say(form.service, tl!("Commit to a new branch and open a merge request"), tl!("Commit to a new branch and open a pull request"));
+    let label = say(
+        form.service,
+        tl!("Commit to a new branch and open a merge request"),
+        tl!("Commit to a new branch and open a pull request"),
+        tl!("Commit to a new branch and open a pull request"),
+    );
     ui.add_enabled(!form.cannot_push, egui::Checkbox::new(&mut form.to_new_branch, label));
     let mut responses = Vec::new();
     if form.to_new_branch {
@@ -784,7 +842,7 @@ fn commit_form(ui: &mut egui::Ui, t: &Tokens, form: &mut CommitForm, browser: bo
     };
     let ready = decided && !form.message.trim().is_empty() && has_key && !needs_write;
     let action = if form.to_new_branch {
-        say(form.service, tl!("Commit and Open Merge Request"), tl!("Commit and Open Pull Request"))
+        say(form.service, tl!("Commit and Open Merge Request"), tl!("Commit and Open Pull Request"), tl!("Commit and Open Pull Request"))
     } else {
         crate::i18n::tc("button", "Commit")
     };
@@ -806,6 +864,9 @@ fn conflicts(ui: &mut egui::Ui, t: &Tokens, rows: &mut [ConflictRow], enabled: b
             ),
             tl!(
                 "The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a pull request, where GitHub shows both."
+            ),
+            tl!(
+                "The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a pull request, where the server shows both."
             ),
         ),
         None => tl!("The remote has new commits that change the same parts of these files. For each, keep your version or take the remote's."),
@@ -839,7 +900,7 @@ fn resolve_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ResolveForm) -> Outcom
     let sync = form.command == "project.sync";
     let heading = match form.service {
         _ if sync => tl!("Sync"),
-        Some(service) => say(service, tl!("Update from GitLab"), tl!("Update from GitHub")),
+        Some(service) => say(service, tl!("Update from GitLab"), tl!("Update from GitHub"), tl!("Update from the Server")),
         None => tl!("Sync"),
     };
     title(ui, t, heading);
@@ -851,10 +912,11 @@ fn resolve_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ResolveForm) -> Outcom
 }
 
 fn merge_request_note(ui: &mut egui::Ui, t: &Tokens, note: &mut MergeRequestNote) -> Outcome {
-    title(ui, t, say(note.service, tl!("Merge Request Opened"), tl!("Pull Request Opened")));
+    title(ui, t, say(note.service, tl!("Merge Request Opened"), tl!("Pull Request Opened"), tl!("Pull Request Opened")));
     let said = say(
         note.service,
         tl!("Your changes are on the new branch {branch}, in merge request !{iid} into {target}. The project now follows {branch}."),
+        tl!("Your changes are on the new branch {branch}, in pull request #{iid} into {target}. The project now follows {branch}."),
         tl!("Your changes are on the new branch {branch}, in pull request #{iid} into {target}. The project now follows {branch}."),
     )
     .replace("{branch}", &note.branch)
@@ -862,7 +924,15 @@ fn merge_request_note(ui: &mut egui::Ui, t: &Tokens, note: &mut MergeRequestNote
     .replace("{target}", &note.target);
     ui.label(said);
     ui.add_space(t.unit * 2.0);
-    let link = ui.hyperlink_to(say(note.service, tl!("Open the merge request on GitLab"), tl!("Open the pull request on GitHub")), &note.url);
+    let link = ui.hyperlink_to(
+        say(
+            note.service,
+            tl!("Open the merge request on GitLab"),
+            tl!("Open the pull request on GitHub"),
+            tl!("Open the pull request on the server"),
+        ),
+        &note.url,
+    );
     if std::mem::take(&mut note.focus) {
         link.request_focus();
     }
@@ -1072,14 +1142,18 @@ pub(crate) fn opened(app: &mut App, done: &Value) {
     app.view.last_edit = Some(0.0);
     app.remember_project();
     let service = done["service"].as_str().and_then(Service::parse).unwrap_or_default();
-    let mut said =
-        say(service, tl!("Opened {project} from GitLab: {files}, branch {branch}."), tl!("Opened {project} from GitHub: {files}, branch {branch}."))
-            .replace("{project}", done["project"].as_str().unwrap_or_default())
-            .replace("{files}", &trn(done["files"].as_u64().unwrap_or(0) as usize, "{n} file", "{n} files"))
-            .replace("{branch}", done["branch"].as_str().unwrap_or_default());
+    let mut said = say(
+        service,
+        tl!("Opened {project} from GitLab: {files}, branch {branch}."),
+        tl!("Opened {project} from GitHub: {files}, branch {branch}."),
+        tl!("Opened {project} from the server: {files}, branch {branch}."),
+    )
+    .replace("{project}", done["project"].as_str().unwrap_or_default())
+    .replace("{files}", &trn(done["files"].as_u64().unwrap_or(0) as usize, "{n} file", "{n} files"))
+    .replace("{branch}", done["branch"].as_str().unwrap_or_default());
     let skipped = names(&done["skipped"]);
     if !skipped.is_empty() {
-        let left = say(service, tl!("Left on GitLab: {files}."), tl!("Left on GitHub: {files}."));
+        let left = say(service, tl!("Left on GitLab: {files}."), tl!("Left on GitHub: {files}."), tl!("Left on the server: {files}."));
         said = format!("{said} {}", left.replace("{files}", &skipped.join(", ")));
     }
     app.view.status = Some((said, false));
@@ -1171,7 +1245,7 @@ pub(crate) fn badge(app: &mut App, ui: &mut egui::Ui) {
         .frame_when_inactive(false)
         .min_size(egui::vec2(0.0, t.toolbar_height - 8.0));
     let response = ui.add(button);
-    let commit = say(link.address.service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"));
+    let commit = say(link.address.service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{text}: {commit}")));
     if response.on_hover_text(commit).clicked() {
         crate::ui_cmd::run(app, "forge.commit");

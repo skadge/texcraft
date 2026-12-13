@@ -101,6 +101,7 @@ pub(super) fn title(source: Option<Source>) -> &'static str {
         Some(Source::GitHub) => tl!("Link to GitHub"),
         Some(Source::Overleaf) => tl!("Link to Overleaf"),
         Some(Source::GitLabServer) => tl!("Link to a GitLab Server"),
+        Some(Source::GiteaServer) => tl!("Link to a Gitea or Forgejo Server"),
         Some(Source::Git) => tl!("Link to a Git Address"),
     }
 }

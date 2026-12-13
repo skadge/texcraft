@@ -4,16 +4,16 @@
 use texcraft_forge::fake::Fake;
 use texcraft_forge::{Choice, Choices, ConflictKind, Error, Link, Loaded, Service, changes, commit, commit_to_new_branch, open, pull};
 
-use crate::{block_on, both, client};
+use crate::{block_on, client, each};
 
 /// Paths and bytes.
 type Files = Vec<(String, Vec<u8>)>;
 
 const TEXT: &[u8] = b"\\documentclass{article}\n\\begin{document}\nOne.\n\nTwo.\n\nThree.\n\\end{document}\n";
 
-/// The project on a fake GitLab and a fake GitHub.
-fn fakes() -> [Fake; 2] {
-    both(&[("main.tex", TEXT), ("intro.tex", b"Intro\n"), ("fig.png", b"\x89PNG\0\x01")])
+/// The project on a fake GitLab, a fake GitHub and a fake Gitea.
+fn fakes() -> [Fake; 3] {
+    each(&[("main.tex", TEXT), ("intro.tex", b"Intro\n"), ("fig.png", b"\x89PNG\0\x01")])
 }
 
 fn opened(fake: &Fake) -> texcraft_forge::Result<Loaded> {
@@ -186,6 +186,7 @@ fn a_conflict_can_go_to_a_new_branch_with_a_merge_request() {
         let page = match fake.address().service {
             Service::GitLab => "merge_requests",
             Service::GitHub => "pull",
+            Service::Gitea => "pulls",
         };
         assert!(mr.web_url.starts_with(&fake.address().instance) && mr.web_url.ends_with(&format!("/{page}/{}", mr.iid)), "{}", mr.web_url);
         // The project follows the new branch, and nothing is left to commit.
@@ -219,7 +220,13 @@ fn a_new_branch_needs_a_new_valid_name() {
         }
         fake.push("taken", &[]);
         let err = block_on(commit_to_new_branch(&client(&fake).unwrap(), &link, &files, "Mine", "taken")).unwrap_err();
-        assert!(matches!(&err, Error::Refused { status: 400 | 422, message, .. } if message.contains("already exists")), "{err:?}");
+        // Gitea answers 409, as its API does (checked on Gitea 1.24).
+        let refused = match &err {
+            Error::Refused { forge: Service::Gitea, status: 409, message } => message.contains("already exists"),
+            Error::Refused { forge: Service::GitLab | Service::GitHub, status: 400 | 422, message } => message.contains("already exists"),
+            _ => false,
+        };
+        assert!(refused, "{err:?}");
         assert!(fake.merge_requests().is_empty());
     }
 }

@@ -1,11 +1,12 @@
 //! What the sync logic needs of a forge: a project and its default branch, a branch's head and
 //! whether the user can commit to it, a commit's tree with its blob ids, a blob's contents, one
-//! commit of several changes, and a request to merge a branch. GitLab ([`GitLab`]) and GitHub
-//! ([`GitHub`]) are forges; [`Client`] is either, as an address says.
+//! commit of several changes, and a request to merge a branch. GitLab ([`GitLab`]), GitHub
+//! ([`GitHub`]) and Gitea or Forgejo ([`Gitea`]) are forges; [`Client`] is any of them, as an
+//! address says.
 
 use std::future::Future;
 
-use crate::{Address, Branch, FileChange, GitHub, GitLab, MergeRequest, ProjectInfo, Result, Service, Token, Transport, TreeEntry};
+use crate::{Address, Branch, FileChange, GitHub, GitLab, Gitea, MergeRequest, ProjectInfo, Result, Service, Token, Transport, TreeEntry};
 
 /// Where a commit goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,14 +48,15 @@ pub trait Forge {
     fn commit(&self, target: Target<'_>, message: &str, changes: &[FileChange], files: &[(String, Vec<u8>)]) -> impl Future<Output = Result<Made>>;
 
     /// Asks for branch `source` to be merged into `target`: a merge request on GitLab, a pull
-    /// request on GitHub.
+    /// request on GitHub and Gitea.
     fn request_merge(&self, source: &str, target: &str, title: &str) -> impl Future<Output = Result<MergeRequest>>;
 }
 
-/// A client of the forge an [`Address`] is on: GitLab or GitHub.
+/// A client of the forge an [`Address`] is on: GitLab, GitHub, or Gitea and Forgejo.
 pub enum Client {
     GitLab(GitLab),
     GitHub(GitHub),
+    Gitea(Gitea),
 }
 
 impl Client {
@@ -63,6 +65,7 @@ impl Client {
         match address.service {
             Service::GitLab => Client::GitLab(GitLab::new(transport, address, token)),
             Service::GitHub => Client::GitHub(GitHub::new(transport, address, token)),
+            Service::Gitea => Client::Gitea(Gitea::new(transport, address, token)),
         }
     }
 }
@@ -72,6 +75,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::address(c),
             Client::GitHub(c) => Forge::address(c),
+            Client::Gitea(c) => Forge::address(c),
         }
     }
 
@@ -79,6 +83,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::project(c).await,
             Client::GitHub(c) => Forge::project(c).await,
+            Client::Gitea(c) => Forge::project(c).await,
         }
     }
 
@@ -86,6 +91,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::branch(c, name).await,
             Client::GitHub(c) => Forge::branch(c, name).await,
+            Client::Gitea(c) => Forge::branch(c, name).await,
         }
     }
 
@@ -93,6 +99,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::tree(c, commit).await,
             Client::GitHub(c) => Forge::tree(c, commit).await,
+            Client::Gitea(c) => Forge::tree(c, commit).await,
         }
     }
 
@@ -100,6 +107,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::blob(c, id).await,
             Client::GitHub(c) => Forge::blob(c, id).await,
+            Client::Gitea(c) => Forge::blob(c, id).await,
         }
     }
 
@@ -107,6 +115,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::commit(c, target, message, changes, files).await,
             Client::GitHub(c) => Forge::commit(c, target, message, changes, files).await,
+            Client::Gitea(c) => Forge::commit(c, target, message, changes, files).await,
         }
     }
 
@@ -114,6 +123,7 @@ impl Forge for Client {
         match self {
             Client::GitLab(c) => Forge::request_merge(c, source, target, title).await,
             Client::GitHub(c) => Forge::request_merge(c, source, target, title).await,
+            Client::Gitea(c) => Forge::request_merge(c, source, target, title).await,
         }
     }
 }

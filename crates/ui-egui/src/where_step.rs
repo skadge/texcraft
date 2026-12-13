@@ -471,7 +471,8 @@ pub(crate) fn run(app: &mut App, params: Value) {
 pub(crate) fn created(app: &mut App, done: &Value) {
     let project = done["project"].as_str().unwrap_or_default().to_owned();
     let service = done["service"].as_str().and_then(Service::parse).unwrap_or_default();
-    let said = say(service, tl!("Created {project} on GitLab."), tl!("Created {project} on GitHub.")).replace("{project}", &project);
+    let said = say(service, tl!("Created {project} on GitLab."), tl!("Created {project} on GitHub."), tl!("Created {project} on the server."))
+        .replace("{project}", &project);
     let keep = app.gallery.place_step.take();
     app.template_project_opened();
     match done["push_error"].as_str() {
@@ -494,7 +495,8 @@ pub(crate) fn created(app: &mut App, done: &Value) {
 pub(crate) fn resent(app: &mut App, _: &Value) {
     let Some(step) = app.gallery.place_step.as_ref() else { return };
     let Some(unsent) = &step.unsent else { return };
-    let said = say(unsent.service, tl!("Created {project} on GitLab."), tl!("Created {project} on GitHub.")).replace("{project}", &unsent.project);
+    let said = say(unsent.service, tl!("Created {project} on GitLab."), tl!("Created {project} on GitHub."), tl!("Created {project} on the server."))
+        .replace("{project}", &unsent.project);
     app.view.status = Some((said, false));
     app.gallery.place_step = None;
     app.gallery.open = false;
@@ -634,7 +636,7 @@ fn cards(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connectio
     };
     let mut items: Vec<(Option<Place>, Look<'_>, Line)> = vec![(Some(Place::Local), local_look, local_line)];
     for c in conns {
-        let public = c.instance == texcraft_engine::forge::oauth::instance(c.service);
+        let public = Some(c.instance.as_str()) == texcraft_engine::forge::oauth::instance(c.service);
         let (title, icon, brand) = match (c.service, public) {
             (Service::GitLab, true) => (Service::GitLab.name(), "brand-gitlab", true),
             (Service::GitHub, true) => (Service::GitHub.name(), "brand-github", true),
@@ -836,6 +838,7 @@ fn owner_row(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connection
                 c.service,
                 tl!("You, or a group in which you can make projects."),
                 tl!("You, or an organisation in which you can make repositories."),
+                tl!("You, or an organisation in which you can make repositories."),
             ),
             Tone::Plain,
         );
@@ -898,8 +901,15 @@ fn footer(ui: &mut egui::Ui, t: &Tokens, step: &WhereStep, conns: &[Connection],
             .unwrap_or_default();
             let text = match (info.downloading, info.phase) {
                 (Some(d), _) => d.to_owned(),
-                (None, Some("push")) => say(service, tl!("Sending the project to GitLab…"), tl!("Sending the project to GitHub…")).to_owned(),
-                (None, _) => say(service, tl!("Making {name} on GitLab…"), tl!("Making {name} on GitHub…")).replace("{name}", step.name.trim()),
+                (None, Some("push")) => say(
+                    service,
+                    tl!("Sending the project to GitLab…"),
+                    tl!("Sending the project to GitHub…"),
+                    tl!("Sending the project to the server…"),
+                )
+                .to_owned(),
+                (None, _) => say(service, tl!("Making {name} on GitLab…"), tl!("Making {name} on GitHub…"), tl!("Making {name} on the server…"))
+                    .replace("{name}", step.name.trim()),
             };
             crate::dialogs::progress(ui, t, &text);
         }
@@ -913,6 +923,7 @@ fn unsent(ui: &mut egui::Ui, t: &Tokens, step: &WhereStep, info: &Info<'_>, acts
         u.service,
         tl!("Created {project} on GitLab, and the project is in {folder}, but sending it did not work: {why}"),
         tl!("Created {project} on GitHub, and the project is in {folder}, but sending it did not work: {why}"),
+        tl!("Created {project} on the server, and the project is in {folder}, but sending it did not work: {why}"),
     )
     .replace("{project}", &u.project)
     .replace("{folder}", &u.folder)
@@ -933,7 +944,16 @@ fn unsent(ui: &mut egui::Ui, t: &Tokens, step: &WhereStep, info: &Info<'_>, acts
             acts.push(Act::Close);
         }
         if info.running {
-            crate::dialogs::progress(ui, t, say(u.service, tl!("Sending the project to GitLab…"), tl!("Sending the project to GitHub…")));
+            crate::dialogs::progress(
+                ui,
+                t,
+                say(
+                    u.service,
+                    tl!("Sending the project to GitLab…"),
+                    tl!("Sending the project to GitHub…"),
+                    tl!("Sending the project to the server…"),
+                ),
+            );
         }
     });
 }

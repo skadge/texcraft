@@ -6,10 +6,14 @@ use texcraft_forge::fake::Fake;
 use texcraft_forge::listing::{Lister, MAX_LISTED, Visibility, find, matching};
 use texcraft_forge::{Address, Error, GITHUB_COM, Service, Token};
 
-use crate::{INSTANCE, PROJECT, TOKEN, block_on, paper};
+use crate::{GITEA, INSTANCE, PROJECT, TOKEN, block_on, paper};
 
 fn lister(fake: &Fake, service: Service) -> texcraft_forge::Result<Lister> {
-    let instance = if service == Service::GitHub { GITHUB_COM } else { INSTANCE };
+    let instance = match service {
+        Service::GitHub => GITHUB_COM,
+        Service::Gitea => GITEA,
+        Service::GitLab => INSTANCE,
+    };
     Ok(Lister::new(fake.transport(), service, instance, Token::new(TOKEN)?))
 }
 
@@ -140,4 +144,26 @@ fn a_rate_limit_says_when_to_try_again_and_a_project_not_reached_says_so() {
     let e = block_on(lister(&fake, Service::GitHub).unwrap().branches(&elsewhere)).unwrap_err();
     assert!(matches!(e, Error::NotFound { .. }), "{e:?}");
     assert!(e.to_string().contains("cannot see it"), "{e}");
+}
+
+#[test]
+fn gitea_lists_the_user_s_repositories_page_after_page_and_searches_the_rest() {
+    let fake = Fake::gitea(GITEA, PROJECT, TOKEN, &[("main.tex", b"x\n")]);
+    fake.set_per_page(2);
+    fake.list("ada/notes", "public", "2026-10-01T08:00:00Z", Some("trunk"));
+    fake.list("lab/thesis", "internal", "2026-09-01T08:00:00Z", None);
+    fake.list_public("someone/handbook");
+    let l = lister(&fake, Service::Gitea).unwrap();
+    let listed = block_on(l.reachable()).unwrap();
+    assert!(fake.requests()[0].starts_with("GET https://git.example.org/api/v1/user/repos?"), "{:?}", fake.requests());
+    let paths: Vec<&str> = listed.items.iter().map(|p| p.path.as_str()).collect();
+    assert_eq!(paths, [PROJECT, "ada/notes", "lab/thesis"], "the second page was not read");
+    assert!(!listed.truncated);
+    let thesis = &listed.items[2];
+    assert_eq!((thesis.visibility, thesis.default_branch.as_deref()), (Visibility::Internal, None), "an empty repository has no branch yet");
+    // Nothing listed matches: the server's search finds what the user can see.
+    let found = block_on(find(&l, Some(listed), "handbook")).unwrap();
+    assert!(found.searched);
+    assert!(fake.requests().last().is_some_and(|r| r.contains("/api/v1/repos/search?q=handbook")), "{:?}", fake.requests());
+    assert_eq!(found.projects.iter().map(|p| p.path.as_str()).collect::<Vec<_>>(), ["someone/handbook"]);
 }

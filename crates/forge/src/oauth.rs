@@ -8,6 +8,13 @@
 //!   and commits, so reading only would mean a second authorization at the first
 //!   commit. A grant from a build that asked to read only (`read_api`) cannot commit
 //!   ([`Grant::can_commit`]); signing in again replaces it. [`revoke`] ends the grant.
+//! - **Gitea and Forgejo**: the same authorization code with PKCE as GitLab, at
+//!   `/login/oauth/authorize` and `/login/oauth/access_token`, with an application registered on
+//!   the server as not confidential (there is no public instance, so no build application).
+//!   Signing in asks for [`GITEA_SCOPES`]. The access token lasts an hour and is renewed with the
+//!   refresh token. The token endpoint answers web pages when the administrator lets the page's
+//!   origin in (`[cors]`), as the API does. There is no endpoint to revoke a grant: signing out
+//!   says to remove TeXCraft on the server ([`GITEA_REVOKE`]).
 //! - **GitHub**: the device flow (RFC 8628), desktop only: [`device_code`] gives a code the user
 //!   enters on github.com, and [`device_flow`] polls until they have. GitHub's token endpoint does
 //!   not answer web pages (no CORS), so the browser keeps the personal access token.
@@ -46,6 +53,9 @@ pub const GITHUB_CLIENT_ID: &str = "Ov23lizhMlYj5u42jscZ";
 /// What a placeholder client id ends with.
 pub const PLACEHOLDER: &str = "_PENDING";
 
+/// Why signing out of a Gitea or Forgejo server cannot revoke the sign-in.
+pub const GITEA_REVOKE: &str = "Gitea and Forgejo give applications no way to end their own sign-ins: remove TeXCraft's access on the server, under Settings › Applications › Authorized OAuth2 applications.";
+
 /// Why signing out of GitHub cannot revoke the token.
 pub const GITHUB_REVOKE: &str = "GitHub lets only the application's server revoke its tokens, and TeXCraft has none: remove TeXCraft's access on GitHub, under Settings › Applications › Authorized OAuth Apps.";
 
@@ -57,6 +67,9 @@ pub const LOOPBACK: &str = "127.0.0.1:47321";
 /// (GitLab's `write_repository` is for git over HTTP only, and `read_api` cannot commit), and who
 /// the user is.
 pub const GITLAB_SCOPES: &[&str] = &["api", "read_user"];
+/// The scopes signing in to Gitea or Forgejo asks for: repositories, to read and commit and open
+/// pull requests; who the user is; and their organisations, where a repository can be made.
+pub const GITEA_SCOPES: &[&str] = &["write:repository", "read:user", "read:organization"];
 /// The scope the GitHub device flow asks for: repositories, to read and commit.
 pub const GITHUB_SCOPE: &str = "repo";
 
@@ -72,7 +85,9 @@ const MAX_JSON: u64 = 1024 * 1024;
 /// A token is renewed this many seconds before it expires.
 const MARGIN: i64 = 60;
 
-/// The applications this build signs in as, by client id.
+/// The applications this build signs in as on gitlab.com and github.com, by client id. Gitea and
+/// Forgejo have no public instance, so no build application: each server has its own
+/// ([`crate::servers`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Clients {
     pub gitlab: String,
@@ -91,6 +106,7 @@ impl Clients {
         match service {
             Service::GitLab => &self.gitlab,
             Service::GitHub => &self.github,
+            Service::Gitea => "",
         }
     }
 
@@ -111,11 +127,22 @@ impl Clients {
 }
 
 /// The public instance of `service`: gitlab.com or github.com, whose applications are this
-/// build's (another instance needs an application of its own: [`crate::servers`]).
-pub fn instance(service: Service) -> &'static str {
+/// build's (another instance needs an application of its own: [`crate::servers`]); none for
+/// Gitea and Forgejo, which have no public instance.
+pub fn instance(service: Service) -> Option<&'static str> {
     match service {
-        Service::GitLab => GITLAB_COM,
-        Service::GitHub => GITHUB_COM,
+        Service::GitLab => Some(GITLAB_COM),
+        Service::GitHub => Some(GITHUB_COM),
+        Service::Gitea => None,
+    }
+}
+
+/// The page where the user lets TeXCraft in, and the token endpoint, of `service` on `instance`:
+/// GitLab's `/oauth/…`, Gitea's `/login/oauth/…`.
+fn endpoints(service: Service, instance: &str) -> (String, String) {
+    match service {
+        Service::Gitea => (format!("{instance}/login/oauth/authorize"), format!("{instance}/login/oauth/access_token")),
+        _ => (format!("{instance}/oauth/authorize"), format!("{instance}/oauth/token")),
     }
 }
 
@@ -182,11 +209,12 @@ pub fn new_state() -> Result<String> {
     Ok(base64url(&random(16)?))
 }
 
-/// The page on `instance` where the user lets TeXCraft in (`/oauth/authorize`): the code comes
-/// back to `redirect` with `state`.
-pub fn authorize_url(instance: &str, client_id: &str, redirect: &str, scopes: &[&str], state: &str, pkce: &Pkce) -> String {
+/// The page on `instance` of `service` (GitLab, Gitea) where the user lets TeXCraft in: the code
+/// comes back to `redirect` with `state`.
+pub fn authorize_url(service: Service, instance: &str, client_id: &str, redirect: &str, scopes: &[&str], state: &str, pkce: &Pkce) -> String {
     format!(
-        "{instance}/oauth/authorize?{}",
+        "{}?{}",
+        endpoints(service, instance).0,
         query(&[
             ("client_id", client_id),
             ("redirect_uri", redirect),
@@ -311,10 +339,12 @@ impl Grant {
     }
 
     /// Whether the token can commit: GitLab's `api` scope; on GitHub, `repo` (a token of a GitHub
-    /// App has no scopes, and its permissions are the app's).
+    /// App has no scopes, and its permissions are the app's); on Gitea, `write:repository`
+    /// (whose token endpoint does not say the scopes: then those asked for, which allow it).
     pub fn can_commit(&self) -> bool {
         match self.service {
             Service::GitLab => self.scopes.iter().any(|s| s == "api"),
+            Service::Gitea => self.scopes.is_empty() || self.scopes.iter().any(|s| s == "write:repository" || s == "all"),
             Service::GitHub => self.scopes.is_empty() || self.scopes.iter().any(|s| s == "repo" || s == "public_repo"),
         }
     }
@@ -432,11 +462,19 @@ fn refusal(service: Service, v: &Value) -> Error {
     }
 }
 
-/// Trades the `code` GitLab sent back to `redirect` for a grant (`grant_type=authorization_code`,
-/// with the PKCE verifier and no client secret).
-pub async fn exchange(transport: &dyn Transport, instance: &str, client_id: &str, code: &Token, redirect: &str, pkce: &Pkce) -> Result<Grant> {
+/// Trades the `code` GitLab or Gitea (`service`) sent back to `redirect` for a grant
+/// (`grant_type=authorization_code`, with the PKCE verifier and no client secret).
+pub async fn exchange(
+    transport: &dyn Transport,
+    service: Service,
+    instance: &str,
+    client_id: &str,
+    code: &Token,
+    redirect: &str,
+    pkce: &Pkce,
+) -> Result<Grant> {
     let request = form_post(
-        format!("{instance}/oauth/token"),
+        endpoints(service, instance).1,
         &[
             ("client_id", client_id),
             ("code", code.0.as_str()),
@@ -445,12 +483,18 @@ pub async fn exchange(transport: &dyn Transport, instance: &str, client_id: &str
             ("code_verifier", pkce.verifier()),
         ],
     );
-    let v = oauth_json(transport, Service::GitLab, request).await?;
-    Grant::of(Service::GitLab, instance, client_id, &v, redirect, Some(pkce), now())
+    let v = oauth_json(transport, service, request).await?;
+    let mut grant = Grant::of(service, instance, client_id, &v, redirect, Some(pkce), now())?;
+    if service == Service::Gitea && grant.scopes.is_empty() {
+        // Gitea's token endpoint does not say the scopes: those asked for were granted.
+        grant.scopes = GITEA_SCOPES.iter().map(|s| (*s).to_owned()).collect();
+    }
+    Ok(grant)
 }
 
 /// A new access token for `grant`, from its refresh token (`grant_type=refresh_token`). GitLab
-/// gives a new refresh token too, and the old one stops working: keep the grant this returns.
+/// and Gitea give a new refresh token too, and the old one may stop working: keep the grant this
+/// returns.
 pub async fn refresh(transport: &dyn Transport, client_id: &str, grant: &Grant) -> Result<Grant> {
     let client_id = grant.client_id(client_id);
     let name = grant.service.name();
@@ -471,7 +515,7 @@ pub async fn refresh(transport: &dyn Transport, client_id: &str, grant: &Grant) 
     if let Some(verifier) = &grant.verifier {
         pairs.push(("code_verifier", verifier.0.as_str()));
     }
-    let request = form_post(format!("{}/oauth/token", grant.instance), &pairs);
+    let request = form_post(endpoints(grant.service, &grant.instance).1, &pairs);
     let v = oauth_json(transport, grant.service, request).await?;
     let mut renewed = Grant::of(grant.service, &grant.instance, client_id, &v, &grant.redirect, None, now())?;
     renewed.verifier = grant.verifier.clone();
@@ -496,18 +540,20 @@ pub async fn fresh(transport: &dyn Transport, clients: &Clients, grant: &Grant, 
 }
 
 /// Revokes `grant` on its forge (`/oauth/revoke`; GitLab revokes the refresh token with it).
-/// GitHub lets only an application with its secret revoke a token: that is refused in words, and
-/// the user removes TeXCraft on GitHub.
+/// GitHub lets only an application with its secret revoke a token, and Gitea has no endpoint for
+/// it: that is refused in words, and the user removes TeXCraft on the forge.
 pub async fn revoke(transport: &dyn Transport, client_id: &str, grant: &Grant) -> Result<()> {
-    if grant.service == Service::GitHub {
-        return Err(Error::SignIn(GITHUB_REVOKE.to_owned()));
+    match grant.service {
+        Service::GitHub => return Err(Error::SignIn(GITHUB_REVOKE.to_owned())),
+        Service::Gitea => return Err(Error::SignIn(GITEA_REVOKE.to_owned())),
+        Service::GitLab => {}
     }
     let client_id = grant.client_id(client_id);
     let request = form_post(format!("{}/oauth/revoke", grant.instance), &[("client_id", client_id), ("token", grant.access.0.as_str())]);
     oauth_json(transport, grant.service, request).await.map(|_| ())
 }
 
-/// Who `grant` signs in as: GitLab's `/api/v4/user`, GitHub's `/user`.
+/// Who `grant` signs in as: GitLab's `/api/v4/user`, GitHub's `/user`, Gitea's `/api/v1/user`.
 pub async fn user(transport: &dyn Transport, grant: &Grant) -> Result<User> {
     token_user(transport, grant.service, &grant.instance, &grant.access).await
 }
@@ -517,6 +563,7 @@ pub async fn user(transport: &dyn Transport, grant: &Grant) -> Result<User> {
 pub async fn token_user(transport: &dyn Transport, service: Service, instance: &str, token: &Token) -> Result<User> {
     let (url, mut headers) = match service {
         Service::GitLab => (format!("{instance}/api/v4/user"), vec![("Accept".to_owned(), "application/json".to_owned())]),
+        Service::Gitea => (format!("{instance}/api/v1/user"), vec![("Accept".to_owned(), "application/json".to_owned())]),
         Service::GitHub => (
             format!("{}/user", github_api(instance)),
             vec![("Accept".to_owned(), "application/vnd.github+json".to_owned()), ("X-GitHub-Api-Version".to_owned(), "2022-11-28".to_owned())],
@@ -528,7 +575,8 @@ pub async fn token_user(transport: &dyn Transport, service: Service, instance: &
     let response = crate::http::check(service, response, "who is signed in")?;
     let v: Value = serde_json::from_slice(&response.body).map_err(|e| Error::Invalid(e.to_string()))?;
     let username = v["username"].as_str().or_else(|| v["login"].as_str()).ok_or_else(|| Error::Invalid("the user has no username".to_owned()))?;
-    let name = v["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(username);
+    // Gitea's full name is `full_name` (its `name`-less user has the login only).
+    let name = v["name"].as_str().or_else(|| v["full_name"].as_str()).filter(|n| !n.trim().is_empty()).unwrap_or(username);
     Ok(User { name: name.to_owned(), username: username.to_owned() })
 }
 
@@ -647,10 +695,10 @@ where
     }
 }
 
-/// The JSON of a pending GitLab sign-in (the browser keeps it across the round trip): its state,
-/// verifier, redirect URI, and the instance it signs in to.
-pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str) -> String {
-    json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "instance": instance}).to_string()
+/// The JSON of a pending GitLab or Gitea sign-in (the browser keeps it across the round trip):
+/// its state, verifier, redirect URI, and the instance and service it signs in to.
+pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str, service: Service) -> String {
+    json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "instance": instance, "service": service.id()}).to_string()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -658,7 +706,7 @@ pub use loopback::Loopback;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod loopback {
-    //! The desktop's end of GitLab's redirect: a listener on the loopback address that takes the
+    //! The desktop's end of the forge's redirect (GitLab's, Gitea's): a listener on the loopback address that takes the
     //! one request the browser makes to the redirect URI, reads the code from it, and answers with
     //! a page that says the user can go back to TeXCraft (RFC 8252, loopback redirection).
 
@@ -681,7 +729,7 @@ mod loopback {
         pub fn bind(addr: &str) -> Result<Self> {
             let listener = TcpListener::bind(addr).map_err(|e| {
                 Error::SignIn(format!(
-                    "TeXCraft cannot wait for GitLab's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token."
+                    "TeXCraft cannot wait for the forge's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token."
                 ))
             })?;
             let port = listener.local_addr().map_err(|e| Error::SignIn(e.to_string()))?.port();
@@ -704,7 +752,7 @@ mod loopback {
                     return Err(cancelled());
                 }
                 if Instant::now() >= end {
-                    return Err(Error::SignIn("Signing in took too long: the browser did not come back from GitLab. Sign in again.".to_owned()));
+                    return Err(Error::SignIn("Signing in took too long: the browser did not come back from the forge. Sign in again.".to_owned()));
                 }
                 match self.listener.accept() {
                     Ok((stream, _)) => {
@@ -713,7 +761,7 @@ mod loopback {
                         }
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(50)),
-                    Err(e) => return Err(Error::SignIn(format!("TeXCraft stopped waiting for GitLab's answer: {e}"))),
+                    Err(e) => return Err(Error::SignIn(format!("TeXCraft stopped waiting for the forge's answer: {e}"))),
                 }
             }
         }
@@ -765,11 +813,11 @@ mod loopback {
             (Some(code), None) if !code.is_empty() => Token::new(code),
             (_, error) => {
                 let why = get("error_description").or(error).unwrap_or("no code came back");
-                Err(Error::SignIn(format!("GitLab did not let TeXCraft in: {why}")))
+                Err(Error::SignIn(format!("The forge did not let TeXCraft in: {why}")))
             }
         };
         let reply = match &outcome {
-            Ok(_) => page("Signed in", "TeXCraft is signed in to GitLab. You can close this tab and go back to TeXCraft."),
+            Ok(_) => page("Signed in", "TeXCraft is signed in. You can close this tab and go back to TeXCraft."),
             Err(e) => page("Not signed in", &format!("{}. You can close this tab.", escape(&e.to_string()))),
         };
         let _ = stream.write_all(reply.as_bytes());

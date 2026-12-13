@@ -173,8 +173,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 fn open_schema() -> Value {
     json!({"type": "object", "properties": {
         "url": {"type": "string", "description": "The project's address: https://gitlab.com/group/project or https://github.com/owner/repository, a page under it, its clone address, or group/project (on gitlab.com, or github.com with service github)."},
-        "service": {"enum": ["gitlab", "github"], "description": "The forge's kind, for an address that does not say it (github.com's are GitHub's, gitlab.com's GitLab's): a bare owner/repository, or a GitHub Enterprise Server. Default: gitlab."},
-        "token": {"type": "string", "description": "A personal access token. GitLab: the read_api scope (api to commit). GitHub: a fine-grained token with Contents read-only (read and write to commit) and Pull requests read and write for new_branch, or a classic token with the repo scope. Kept for this session, and in the store with remember. May be left out when one was given or kept for the same instance, or when signed in to it."},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "The forge's kind, for an address that does not say it (github.com's are GitHub's, gitlab.com's GitLab's): a bare owner/repository, a GitHub Enterprise Server, or a Gitea or Forgejo server (gitea: its address names the server). Default: gitlab."},
+        "token": {"type": "string", "description": "A personal access token. GitLab: the read_api scope (api to commit). GitHub: a fine-grained token with Contents read-only (read and write to commit) and Pull requests read and write for new_branch, or a classic token with the repo scope. Gitea and Forgejo: read:repository (write:repository to commit) and read:user. Kept for this session, and in the store with remember. May be left out when one was given or kept for the same instance, or when signed in to it."},
         "remember": {"type": "boolean", "description": "Keep the token for the instance's host once the project is open, so that later imports, pulls and commits need none: the system's keychain on the desktop, the tab's session storage in the browser. Listed by git.credentials, removed by git.forget_credential. Default: false (this session only)."},
         "ref": {"type": "string", "description": "The branch; the project's default branch if left out."},
         "background": {"type": "boolean", "description": "Return at once; the outcome arrives later, in the window's status line. Default: wait for it (not in the browser, which always works so)."}
@@ -257,7 +257,7 @@ pub(super) fn key_at(s: &Session, p: &Value, instance: &str, service: Service) -
     }
     let name = service.name();
     Err(match s.forge_sign_in_unavailable_at(service, instance) {
-        None if instance == oauth::instance(service) => {
+        None if oauth::instance(service) == Some(instance) => {
             format!("Sign in to {name} (forge.sign_in), or give a personal access token for {instance} (remember keeps it for next time).")
         }
         None => format!(
@@ -298,7 +298,7 @@ fn cancel_open(s: &mut Session, _: &Value) -> Result<Value> {
 
 fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let service = match p.get("service").and_then(Value::as_str) {
-        Some(s) => Some(Service::parse(s).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {s:?}."))?),
+        Some(s) => Some(Service::parse(s).ok_or_else(|| format!("service: say \"gitlab\", \"github\" or \"gitea\", not {s:?}."))?),
         None => None,
     };
     let address = Address::parse_as(string(p, "url")?, service).map_err(|e| e.to_string())?;
@@ -394,7 +394,7 @@ fn skipped_json(skipped: &[Skipped]) -> Value {
 }
 
 fn commit(s: &mut Session, p: &Value) -> Result<Value> {
-    let link = s.forge.clone().ok_or("This project was not opened from GitLab or GitHub.")?;
+    let link = s.forge.clone().ok_or("This project was not opened from a forge (GitLab, GitHub, or a Gitea or Forgejo server).")?;
     let message = string(p, "message")?.trim().to_owned();
     if message.is_empty() {
         return Err("Say what the commit changes: its message cannot be empty.".to_owned());
@@ -452,7 +452,7 @@ pub(super) fn run_commit(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn pull(s: &mut Session, p: &Value) -> Result<Value> {
-    let link = s.forge.clone().ok_or("This project was not opened from GitLab or GitHub.")?;
+    let link = s.forge.clone().ok_or("This project was not opened from a forge (GitLab, GitHub, or a Gitea or Forgejo server).")?;
     let key = key_for(s, p, &link.address)?;
     let choices = s.choices_with_settled(choices(p)?);
     let files = s.forge_files(false)?;

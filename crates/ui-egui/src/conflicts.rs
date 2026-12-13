@@ -67,7 +67,11 @@ pub(crate) fn theirs(source: &Source) -> String {
         Source::Outside => tl!("changed outside TeXCraft").to_owned(),
         Source::Remote { service: Some("overleaf"), .. } => "Overleaf".to_owned(),
         Source::Remote { service: Some(s), place } => {
-            let name = if *s == "github" { "GitHub" } else { "GitLab" };
+            let name = match *s {
+                "github" => "GitHub",
+                "gitea" => tl!("the server"),
+                _ => "GitLab",
+            };
             tl!("{service} ({branch})").replace("{service}", name).replace("{branch}", place)
         }
         Source::Remote { service: None, place } => place.clone(),

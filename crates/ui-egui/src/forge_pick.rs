@@ -313,7 +313,7 @@ fn look_up_branches(app: &mut App) {
 fn qualified(text: &str, server: &str, service: Service) -> String {
     let text = text.trim();
     let bare = !text.contains("://") && !text.starts_with("git@") && !text.split('/').next().is_some_and(|first| first.contains('.'));
-    if bare && server != texcraft_engine::forge::oauth::instance(service) && !server.is_empty() {
+    if bare && Some(server) != texcraft_engine::forge::oauth::instance(service) && !server.is_empty() {
         format!("{server}/{text}")
     } else {
         text.to_owned()
@@ -372,16 +372,16 @@ fn fetch_line(ui: &mut egui::Ui, t: &Tokens, fetch: &Fetch, service: Service) {
         Fetch::Fetching => {
             let text = match service {
                 Service::GitLab => tl!("Fetching your projects…"),
-                Service::GitHub => tl!("Fetching your repositories…"),
+                Service::GitHub | Service::Gitea => tl!("Fetching your repositories…"),
             };
             hint(ui, t, text, Tone::Busy);
         }
         Fetch::Listed { total, shown, truncated } => {
             let text = match (service, total) {
-                (Service::GitHub, Some((n, true))) => {
+                (Service::GitHub | Service::Gitea, Some((n, true))) => {
                     trn(*n, "More than {n} repository: type to find the others", "More than {n} repositories: type to find the others")
                 }
-                (Service::GitHub, Some((n, false))) => trn(*n, "{n} repository", "{n} repositories"),
+                (Service::GitHub | Service::Gitea, Some((n, false))) => trn(*n, "{n} repository", "{n} repositories"),
                 (Service::GitLab, Some((n, _))) => trn(*n, "{n} project", "{n} projects"),
                 (Service::GitLab, None) if *truncated => trn(
                     *shown,
@@ -389,7 +389,7 @@ fn fetch_line(ui: &mut egui::Ui, t: &Tokens, fetch: &Fetch, service: Service) {
                     "Your {n} most recently active projects are listed: type to find the others",
                 ),
                 (Service::GitLab, None) => trn(*shown, "{n} project found", "{n} projects found"),
-                (Service::GitHub, None) => trn(*shown, "{n} repository found", "{n} repositories found"),
+                (Service::GitHub | Service::Gitea, None) => trn(*shown, "{n} repository found", "{n} repositories found"),
             };
             hint(ui, t, &text, Tone::Good);
         }
@@ -560,7 +560,7 @@ pub(crate) fn project_field(ui: &mut egui::Ui, t: &Tokens, form: &mut OpenForm, 
     }
     let example = match form.service {
         Service::GitLab => tl!("Type to find a project, or paste its address"),
-        Service::GitHub => tl!("Type to find a repository, or paste its address"),
+        Service::GitHub | Service::Gitea => tl!("Type to find a repository, or paste its address"),
     };
     // While the list is open the field keeps the keyboard on Escape (which closes the list) and on
     // Up and Down (which move in it); otherwise Escape is the dialog's.
@@ -670,14 +670,14 @@ fn summary(picker: &Picker, service: Service) -> String {
     if picker.fetch == Fetch::Fetching {
         return match service {
             Service::GitLab => tl!("Still fetching your projects…").to_owned(),
-            Service::GitHub => tl!("Still fetching your repositories…").to_owned(),
+            Service::GitHub | Service::Gitea => tl!("Still fetching your repositories…").to_owned(),
         };
     }
     match &picker.projects {
         Projects::Idle => String::new(),
         Projects::NeedsKey => match service {
             Service::GitLab => tl!("Sign in to see your projects, or use a personal access token.").to_owned(),
-            Service::GitHub => tl!("Sign in to see your repositories, or use a personal access token.").to_owned(),
+            Service::GitHub | Service::Gitea => tl!("Sign in to see your repositories, or use a personal access token.").to_owned(),
         },
         Projects::Failed(e) => e.clone(),
         Projects::Shown { items, .. } if items.is_empty() && picker.loading => tl!("Looking for projects…").to_owned(),

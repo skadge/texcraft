@@ -54,13 +54,15 @@ pub(crate) enum Source {
     GitHub,
     Overleaf,
     GitLabServer,
+    GiteaServer,
     Git,
     Folder,
     Zip,
 }
 
 impl Source {
-    const ALL: [Source; 7] = [Source::GitLab, Source::GitHub, Source::Overleaf, Source::GitLabServer, Source::Git, Source::Folder, Source::Zip];
+    const ALL: [Source; 8] =
+        [Source::GitLab, Source::GitHub, Source::Overleaf, Source::GitLabServer, Source::GiteaServer, Source::Git, Source::Folder, Source::Zip];
 
     /// Its id, as `import.sources` and `project.import_dialog` name it.
     pub(crate) fn parse(id: &str) -> Option<Self> {
@@ -69,6 +71,7 @@ impl Source {
             "github" => Source::GitHub,
             "overleaf" => Source::Overleaf,
             "gitlab_server" => Source::GitLabServer,
+            "gitea_server" => Source::GiteaServer,
             "git" => Source::Git,
             "folder" => Source::Folder,
             "zip" => Source::Zip,
@@ -83,6 +86,7 @@ impl Source {
             Source::GitHub => "github",
             Source::Overleaf => "overleaf",
             Source::GitLabServer => "gitlab_server",
+            Source::GiteaServer => "gitea_server",
             Source::Git => "git",
             Source::Folder => "folder",
             Source::Zip => "zip",
@@ -105,6 +109,7 @@ impl Source {
             Source::GitHub => Service::GitHub.name(),
             Source::Overleaf => texcraft_engine::GitHosting::Overleaf.name(),
             Source::GitLabServer => tl!("GitLab Server"),
+            Source::GiteaServer => tl!("Gitea or Forgejo Server"),
             Source::Git => tl!("Git Address"),
             Source::Folder => tl!("Folder"),
             Source::Zip => tl!("Zip File"),
@@ -118,6 +123,7 @@ impl Source {
             Source::GitHub => tl!("Import from GitHub"),
             Source::Overleaf => tl!("Import from Overleaf"),
             Source::GitLabServer => tl!("Import from a GitLab Server"),
+            Source::GiteaServer => tl!("Import from a Gitea or Forgejo Server"),
             Source::Git => tl!("Import from a Git Address"),
             Source::Folder | Source::Zip => tl!("Import a Project"),
         }
@@ -129,17 +135,23 @@ impl Source {
             Source::GitLab => ("brand-gitlab", true),
             Source::GitHub => ("brand-github", true),
             Source::Overleaf => ("brand-overleaf", true),
-            Source::GitLabServer => ("server", false),
+            Source::GitLabServer | Source::GiteaServer => ("server", false),
             Source::Git => ("link", false),
             Source::Folder => ("folder-open", false),
             Source::Zip => ("file-archive", false),
         }
     }
 
+    /// Whether its page picks among the servers added (GitLab's, or Gitea and Forgejo's).
+    fn servers(self) -> bool {
+        matches!(self, Source::GitLabServer | Source::GiteaServer)
+    }
+
     fn service(self) -> Option<Service> {
         match self {
             Source::GitLab | Source::GitLabServer => Some(Service::GitLab),
             Source::GitHub => Some(Service::GitHub),
+            Source::GiteaServer => Some(Service::Gitea),
             _ => None,
         }
     }
@@ -309,19 +321,22 @@ pub(crate) fn run_forge_open(app: &mut App, params: &Value) {
     let source = match service {
         Service::GitLab => Source::GitLab,
         Service::GitHub => Source::GitHub,
+        Service::Gitea => Source::GiteaServer,
     };
     app.guard(crate::dialogs::Next::Import(Some(source), address));
 }
 
 /// The card of the default connection (Settings › Accounts › Set as Default), if it has one:
-/// gitlab.com's, github.com's, or the GitLab Server card for a GitLab server.
+/// gitlab.com's, github.com's, or the GitLab Server card for a GitLab server (the Gitea or
+/// Forgejo Server card for theirs).
 fn default_source(app: &App) -> Option<Source> {
     let (instance, service) = app.session.default_connection()?;
     let source = match service {
-        _ if instance == texcraft_engine::forge::oauth::instance(service) => {
+        _ if Some(instance.as_str()) == texcraft_engine::forge::oauth::instance(service) => {
             Some(if service == Service::GitLab { Source::GitLab } else { Source::GitHub })
         }
         Service::GitLab => Some(Source::GitLabServer),
+        Service::Gitea => Some(Source::GiteaServer),
         // GitHub Enterprise servers are not in this dialog (docs/design/import-dialog.md).
         Service::GitHub => None,
     };
@@ -346,10 +361,17 @@ pub(crate) fn open_at(app: &mut App, source: Option<Source>, address: &str) {
     }
 }
 
-/// Comes back from adding a server (Settings' Add a Server, from the GitLab Server page).
+/// Comes back from adding a server (Settings' Add a Server, from the GitLab Server or Gitea or
+/// Forgejo Server page).
 pub(crate) fn back_from_server(app: &mut App, mut form: Box<ImportForm>) {
-    let servers = gitlab_servers(app);
-    if let Page::Forge(f, Source::GitLabServer) = &mut form.page {
+    let source = match &form.page {
+        Page::Forge(_, source) if source.servers() => *source,
+        _ => Source::GitLabServer,
+    };
+    let servers = servers_of(app, source.service().unwrap_or_default());
+    if let Page::Forge(f, s) = &mut form.page
+        && s.servers()
+    {
         if !servers.iter().any(|(i, ..)| *i == f.instance)
             && let Some((first, ..)) = servers.first()
         {
@@ -358,19 +380,19 @@ pub(crate) fn back_from_server(app: &mut App, mut form: Box<ImportForm>) {
         crate::forge::refresh_use_token(app, f);
         f.picker = crate::forge_pick::Picker::new();
     }
-    if servers.is_empty() && matches!(form.page, Page::Forge(_, Source::GitLabServer)) {
+    if servers.is_empty() && matches!(&form.page, Page::Forge(_, s) if s.servers()) {
         form.page = Page::Grid;
-        form.focus_card = Some(Source::GitLabServer);
+        form.focus_card = Some(source);
     }
     app.view.dialog = Some(Dialog::Import(form));
 }
 
-/// The GitLab servers added: instance, name (the site's, or the host), signed in.
-fn gitlab_servers(app: &App) -> Vec<(String, String, bool)> {
+/// The `service` servers added: instance, name (the site's, or the host), signed in.
+fn servers_of(app: &App, service: Service) -> Vec<(String, String, bool)> {
     app.session
         .forge_servers()
         .into_iter()
-        .filter(|s| s.service == Service::GitLab)
+        .filter(|s| s.service == service)
         .map(|s| {
             let signed = app.session.forge_signed_in_at(&s.instance).is_some();
             (s.instance.clone(), s.label().to_owned(), signed)
@@ -390,11 +412,12 @@ fn choose(app: &mut App, mut form: ImportForm, source: Source, address: &str) {
     form.focus_card = Some(source);
     form.focus_field = true;
     match source {
-        Source::GitLab | Source::GitHub | Source::GitLabServer => {
+        Source::GitLab | Source::GitHub | Source::GitLabServer | Source::GiteaServer => {
             let service = source.service().unwrap_or_default();
-            let public = texcraft_engine::forge::oauth::instance(service).to_owned();
-            let instance = if source == Source::GitLabServer {
-                let servers = gitlab_servers(app);
+            // Gitea and Forgejo have no public instance: their servers only.
+            let public = texcraft_engine::forge::oauth::instance(service).unwrap_or_default().to_owned();
+            let instance = if source.servers() {
+                let servers = servers_of(app, service);
                 let named = texcraft_engine::forge::Address::parse_as(address, Some(service)).ok().map(|a| a.instance);
                 let default = app.session.default_connection().filter(|(i, s)| *s == service && servers.iter().any(|v| v.0 == *i)).map(|(i, _)| i);
                 match named.filter(|i| *i != public).or(default).or_else(|| servers.iter().find(|s| s.2).or(servers.first()).map(|s| s.0.clone())) {
@@ -526,11 +549,12 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
     let browser = in_browser(app);
     let account = |service: Service| {
         app.session
-            .forge_signed_in_at(texcraft_engine::forge::oauth::instance(service))
+            .forge_signed_in_at(texcraft_engine::forge::oauth::instance(service)?)
             .filter(|g| g.service == service)
             .and_then(|g| g.user.as_ref().map(|u| u.username.clone()))
     };
-    let servers = gitlab_servers(app);
+    let gitlab_servers = servers_of(app, Service::GitLab);
+    let gitea_servers = servers_of(app, Service::Gitea);
     let default = default_source(app);
     let line = |source: Source| -> Line {
         let plain = |text: &str| Line { text: text.to_owned(), signed_in: false, unavailable: false };
@@ -545,11 +569,13 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
             Source::Overleaf | Source::Git if browser => off(),
             Source::Overleaf => plain(tl!("Clone address and token")),
             Source::Git => plain(tl!("Any HTTPS address")),
-            Source::GitLabServer => match servers.as_slice() {
-                [] => plain(tl!("Add your server")),
-                [(_, host, _)] => plain(host),
-                list => plain(&crate::i18n::trn(list.len(), "{n} server", "{n} servers")),
-            },
+            Source::GitLabServer | Source::GiteaServer => {
+                match (if source == Source::GitLabServer { &gitlab_servers } else { &gitea_servers }).as_slice() {
+                    [] => plain(tl!("Add your server")),
+                    [(_, host, _)] => plain(host),
+                    list => plain(&crate::i18n::trn(list.len(), "{n} server", "{n} servers")),
+                }
+            }
             Source::Folder if browser => plain(tl!("Copied into this browser")),
             Source::Folder => plain(tl!("Opens it where it is")),
             Source::Zip if browser => plain(tl!("Unzipped into this browser")),
@@ -597,7 +623,10 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         lines: order.iter().map(|s| (*s, marked(*s))).collect(),
         view,
         unknown,
-        servers,
+        servers: match &app.view.dialog {
+            Some(Dialog::Import(form)) if matches!(form.page, Page::Forge(_, Source::GiteaServer)) => gitea_servers,
+            _ => gitlab_servers,
+        },
         user_servers: app.session.forge_site().user_servers(),
         known,
         parent,
@@ -613,7 +642,7 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
 /// A card's line for a service reached with a token (kept, or given in this session) rather than
 /// a sign-in: who it is for, when it was checked.
 pub(crate) fn token_line(app: &App, service: Service) -> Option<Line> {
-    let instance = texcraft_engine::forge::oauth::instance(service);
+    let instance = texcraft_engine::forge::oauth::instance(service)?;
     if !app.session.forge_reaches(instance, service) {
         return None;
     }
@@ -733,7 +762,11 @@ fn perform(app: &mut App, act: Act) {
         }
         Act::AddServer => {
             if let Some(Dialog::Import(form)) = app.view.dialog.take() {
-                crate::forge_server::ask_add(app, Service::GitLab, "", crate::forge_server::Back::Import(form));
+                let service = match &form.page {
+                    Page::Forge(f, _) => f.service,
+                    _ => Service::GitLab,
+                };
+                crate::forge_server::ask_add(app, service, "", crate::forge_server::Back::Import(form));
             }
         }
         Act::TryAgain => start(app),
@@ -975,7 +1008,7 @@ fn begin(app: &mut App, name: String, browser: bool) {
 fn qualified(f: &OpenForm) -> String {
     let text = f.address.trim();
     let bare = !text.contains("://") && !text.starts_with("git@") && !text.split('/').next().is_some_and(|first| first.contains('.'));
-    let public = texcraft_engine::forge::oauth::instance(f.service);
+    let public = texcraft_engine::forge::oauth::instance(f.service).unwrap_or_default();
     if bare && f.instance != public && !f.instance.is_empty() { format!("{}/{text}", f.instance) } else { text.to_owned() }
 }
 
@@ -1658,11 +1691,11 @@ pub(crate) fn folder_field(
     })
 }
 
-/// The GitLab, GitHub and GitLab Server page's fields. Whether Import can run, and whether Enter
+/// The GitLab, GitHub, GitLab Server and Gitea or Forgejo Server page's fields. Whether Import can run, and whether Enter
 /// was pressed in a field.
 fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source, info: &Info, focus: bool, acts: &mut Vec<Act>) -> (bool, bool) {
     let (narrow, now) = (info.narrow, info.now);
-    if source == Source::GitLabServer {
+    if source.servers() {
         row(ui, t, narrow, tl!("Server"), |ui, label| server_choice(ui, f, info, label, acts));
     }
     let mut action = None;
@@ -1709,7 +1742,12 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source,
         other_service(ui, t, f, info, acts);
         if info.unknown && info.user_servers && !f.address.trim().is_empty() && !(f.service == Service::GitHub && info.browser) {
             let host = texcraft_engine::forge::servers::host_of(&crate::forge::instance_of_form(f)).to_owned();
-            let text = tl!("TeXCraft cannot sign in to {host} yet: add the server once, and sign in to it as to gitlab.com. Until then, use a personal access token.").replace("{host}", &host);
+            let text = if f.service == Service::Gitea {
+                tl!("TeXCraft cannot sign in to {host} yet: add the server once, then sign in to it. Until then, use a personal access token.")
+            } else {
+                tl!("TeXCraft cannot sign in to {host} yet: add the server once, and sign in to it as to gitlab.com. Until then, use a personal access token.")
+            }
+            .replace("{host}", &host);
             ui.label(RichText::new(text).font(t.small()).color(t.text_muted));
             if ui.button(tl!("Add {host} for Signing In…").replace("{host}", &host)).clicked() {
                 acts.push(Act::SignIn(SignInAction::AddServer { service: f.service, address: crate::forge::instance_of_form(f) }));
@@ -1732,7 +1770,7 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source,
     (ready, enter)
 }
 
-/// The GitLab Server page's server: a drop-down of the servers added, each with its state, and
+/// The GitLab Server or Gitea or Forgejo Server page's server: a drop-down of the servers added, each with its state, and
 /// Add a Server… last.
 fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, label: egui::Id, acts: &mut Vec<Act>) {
     let state = |signed: bool| if signed { tl!("signed in") } else { tl!("not signed in") };
@@ -1773,6 +1811,8 @@ fn other_service(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, info: &Info, a
     let (said, button, source) = match known.service {
         Service::GitHub => (tl!("This is a GitHub address."), tl!("Switch to GitHub"), Source::GitHub),
         Service::GitLab => (tl!("This is a GitLab address."), tl!("Switch to GitLab"), Source::GitLab),
+        // Neither public instance is Gitea's.
+        Service::Gitea => return,
     };
     // No suggestions over the way to the other service's page.
     f.picker.open = false;
@@ -2004,6 +2044,10 @@ fn git_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut GitPage, info: &Info, focus
             let (said, source) = match host.as_str() {
                 "gitlab" => (tl!("This is a GitLab project: use the GitLab card for its suggestions."), Some(Source::GitLab)),
                 "github" => (tl!("This is a GitHub repository: use the GitHub card for its suggestions."), Some(Source::GitHub)),
+                "gitea" if info.lines.iter().any(|(s, _)| *s == Source::GiteaServer) => (
+                    tl!("This is a Gitea or Forgejo repository: use the Gitea or Forgejo Server card for its suggestions."),
+                    Some(Source::GiteaServer),
+                ),
                 _ => ("", None),
             };
             if let Some(source) = source {

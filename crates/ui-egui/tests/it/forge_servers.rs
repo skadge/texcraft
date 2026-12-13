@@ -231,3 +231,66 @@ fn a_site_s_dialogs_offer_only_its_forges() -> Result<(), String> {
     assert!(!texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_github"), "File › Save Project to GitHub…");
     Ok(())
 }
+
+#[test]
+fn a_gitea_server_is_checked_registered_added_and_signed_in_to_from_settings() {
+    let script = Script::default();
+    script.answer(200, json!({"version": "1.24.7"}));
+    let mut h = harness(&script);
+    ui_cmd::run(h.state_mut(), "app.settings");
+    h.run();
+    h.get_by_label("Accounts").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Add a Connection…").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Gitea or Forgejo Server, Your own or your organisation's server").click();
+    h.run();
+    assert!(h.query_by_label("Add a Gitea or Forgejo Server").is_some(), "the card did not open Gitea's Add a Server dialog");
+
+    type_into(&mut h, "Server address", "git.example.org");
+    h.get_by_role_and_label(Role::Button, "Check Server").click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("git.example.org is a Gitea or Forgejo server").is_some(), "the check's outcome is not said");
+    assert!(h.query_by_role_and_label(Role::Button, "Copy: Redirect URI").is_some(), "no redirect URI to copy");
+    // Gitea's applications ask for their scopes when signing in: none to tick.
+    assert!(h.query_by_role_and_label(Role::Button, "Copy: Scopes").is_none(), "Gitea has no scopes to register");
+    type_into(&mut h, "Client ID", "gitea-app");
+    h.get_by_role_and_label(Role::Button, "Add Server").click();
+    h.run();
+
+    assert!(h.query_by_label("Gitea or Forgejo").is_some(), "the server's row does not say what it is");
+    assert_eq!(h.state().session().forge_client_id(SERVER, texcraft_engine::forge::Service::Gitea).as_deref(), Some("gitea-app"));
+    assert!(texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_gitea"), "File › Save Project Online › Gitea is not offered");
+
+    script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 3600, "token_type": "bearer"}));
+    script.answer(200, json!({"login": "ada", "full_name": "Ada Lovelace"}));
+    h.get_by_role_and_label(Role::Button, "Sign In to the Server: git.example.org").click();
+    h.run();
+    let Some((_, SignInProgress::Browser { url })) = h.state().session().forge_signing_in() else { panic!("not waiting for the browser") };
+    assert!(url.starts_with("https://git.example.org/login/oauth/authorize?"), "{url}");
+    let q = oauth::parse_query(url.split_once('?').map(|(_, q)| q).unwrap_or_default());
+    let get = |k: &str| q.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default();
+    assert_eq!(get("client_id"), "gitea-app");
+    let addr = get("redirect_uri").trim_start_matches("http://").trim_end_matches("/callback").to_owned();
+    if let Ok(mut stream) = std::net::TcpStream::connect(addr) {
+        let _ = write!(stream, "GET /callback?code=c&state={} HTTP/1.1\r\n\r\n", get("state"));
+        let _ = stream.read_to_string(&mut String::new());
+    }
+    settle(&mut h);
+    assert!(h.state().session().forge_signed_in_at(SERVER).is_some(), "not signed in to the server");
+    assert!(h.query_by_label_contains("Signed in to the server as Ada Lovelace").is_some(), "the sign-in names GitLab or GitHub");
+}
+
+#[test]
+fn import_s_gitea_card_adds_a_gitea_server_first_and_save_waits_for_one() {
+    let script = Script::default();
+    let mut h = harness(&script);
+    assert!(!texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_gitea"), "saving to Gitea with no Gitea server added");
+    ui_cmd::run_with(h.state_mut(), "project.import_dialog", &json!({"source": "gitea_server"}));
+    h.run();
+    // No server yet: the Gitea dialog, not GitLab's.
+    assert!(h.query_by_label("Add a Gitea or Forgejo Server").is_some(), "the Gitea card did not ask for its server");
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Gitea or Forgejo Server, Add your server").is_some(), "the Gitea card is not back");
+}

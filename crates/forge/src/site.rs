@@ -11,7 +11,7 @@
 //! [[forges.server]]
 //! name = "University GitLab"       # optional
 //! address = "https://git.university.edu"
-//! service = "gitlab"               # or "github"; `type` is the same key
+//! service = "gitlab"               # or "github", or "gitea" (Forgejo too); `type` is the same key
 //! client_id = "…"
 //!
 //! [forges.client_id]               # optional: the site's own applications on the public forges
@@ -127,9 +127,9 @@ impl Site {
         !is_public(&instance) || (self.unreadable.is_none() && self.public.contains(&instance))
     }
 
-    /// Whether it offers `service`'s public forge (gitlab.com or github.com).
+    /// Whether it offers `service`'s public forge (gitlab.com or github.com); Gitea has none.
     pub fn offers_public(&self, service: Service) -> bool {
-        self.offers(public_instance(service))
+        public_instance(service).is_some_and(|instance| self.offers(instance))
     }
 
     /// Whether users may add servers themselves.
@@ -242,12 +242,9 @@ pub fn load(dirs: &[std::path::PathBuf]) -> (Site, Vec<String>) {
     (site, problems)
 }
 
-/// gitlab.com or github.com.
-fn public_instance(service: Service) -> &'static str {
-    match service {
-        Service::GitLab => GITLAB_COM,
-        Service::GitHub => GITHUB_COM,
-    }
+/// gitlab.com or github.com; none for Gitea.
+fn public_instance(service: Service) -> Option<&'static str> {
+    crate::oauth::instance(service)
 }
 
 fn is_public(instance: &str) -> bool {
@@ -316,7 +313,7 @@ pub fn parse(text: &str) -> Result<(Site, Vec<String>), String> {
     for (i, entry) in forges.server.into_iter().enumerate() {
         let service = match entry.service.as_deref().or(entry.kind.as_deref()) {
             None => Ok(Service::GitLab),
-            Some(s) => Service::parse(s).ok_or_else(|| format!("service is \"gitlab\" or \"github\", not {s:?}")),
+            Some(s) => Service::parse(s).ok_or_else(|| format!("service is \"gitlab\", \"github\" or \"gitea\", not {s:?}")),
         };
         match service.and_then(|service| Server::new(&entry.address, service, &entry.client_id).map_err(|e| e.to_string())) {
             Ok(server) if servers.iter().any(|s: &Server| s.instance == server.instance) => {

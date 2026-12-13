@@ -1,5 +1,6 @@
-//! A new repository on a forge, for a project that has none yet (Save Project to GitHub or
-//! GitLab): where the account can make one (itself, its organisations or groups), the name
+//! A new repository on a forge, for a project that has none yet (Save Project to GitHub,
+//! GitLab, or a Gitea or Forgejo server): where the account can make one (itself, its
+//! organisations or groups), the name
 //! checked, the repository made empty (the desktop then pushes the project's history into it with
 //! git), and in the browser the project's files committed to it as its first commit.
 
@@ -8,7 +9,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::http::check;
-use crate::{Address, ChangeKind, Error, FileChange, GitHub, GitLab, Link, Request, Result, Service, Token, Transport, encode};
+use crate::{Address, ChangeKind, Error, FileChange, GitHub, GitLab, Gitea, Link, Request, Result, Service, Token, Transport, encode};
 
 /// Largest answer read about owners and new repositories.
 const MAX_JSON: u64 = 8 * 1024 * 1024;
@@ -152,7 +153,7 @@ impl Creator {
     async fn send_raw(&self, method: &'static str, url: String, body: Option<Value>) -> Result<crate::Response> {
         let mut headers = vec![("Authorization".to_owned(), self.token.header())];
         match self.service {
-            Service::GitLab => headers.push(("Accept".to_owned(), "application/json".to_owned())),
+            Service::GitLab | Service::Gitea => headers.push(("Accept".to_owned(), "application/json".to_owned())),
             Service::GitHub => {
                 headers.push(("Accept".to_owned(), "application/vnd.github+json".to_owned()));
                 headers.push(("X-GitHub-Api-Version".to_owned(), API_VERSION.to_owned()));
@@ -169,23 +170,37 @@ impl Creator {
         self.transport.send(request).await.map_err(|why| Error::Network { forge: self.service, why })
     }
 
-    /// Where the account can make a repository: itself first, then its organisations (GitHub)
-    /// or the groups in which it is at least a developer (GitLab), by path.
-    pub async fn owners(&self) -> Result<Vec<Owner>> {
-        let api = self.api();
-        let user = self.send("GET", format!("{api}/user"), None, "the signed-in account").await?;
+    /// The signed-in account's name: GitHub's and Gitea's login, GitLab's username.
+    async fn login(&self) -> Result<String> {
+        let user = self.send("GET", format!("{}/user", self.api()), None, "the signed-in account").await?;
         let login = match self.service {
-            Service::GitHub => user["login"].as_str(),
+            Service::GitHub | Service::Gitea => user["login"].as_str(),
             Service::GitLab => user["username"].as_str(),
         };
-        let login = login.ok_or_else(|| Error::Invalid("the account has no name".to_owned()))?;
-        let mut out = vec![Owner { path: login.to_owned(), personal: true, namespace_id: None }];
+        Ok(login.ok_or_else(|| Error::Invalid("the account has no name".to_owned()))?.to_owned())
+    }
+
+    /// Where the account can make a repository: itself first, then its organisations (GitHub,
+    /// Gitea) or the groups in which it is at least a developer (GitLab), by path. On Gitea, an
+    /// organisation whose rules do not let the account make repositories refuses when it is made.
+    pub async fn owners(&self) -> Result<Vec<Owner>> {
+        let api = self.api();
+        let login = self.login().await?;
+        let mut out = vec![Owner { path: login, personal: true, namespace_id: None }];
         let mut others = Vec::new();
         match self.service {
             Service::GitHub => {
                 let orgs = self.send("GET", format!("{api}/user/orgs?per_page=100"), None, "the account's organisations").await?;
                 for org in orgs.as_array().into_iter().flatten() {
                     if let Some(name) = org["login"].as_str() {
+                        others.push(Owner { path: name.to_owned(), personal: false, namespace_id: None });
+                    }
+                }
+            }
+            Service::Gitea => {
+                let orgs = self.send("GET", format!("{api}/user/orgs?limit=50"), None, "the account's organisations").await?;
+                for org in orgs.as_array().into_iter().flatten() {
+                    if let Some(name) = org["username"].as_str().or_else(|| org["name"].as_str()) {
                         others.push(Owner { path: name.to_owned(), personal: false, namespace_id: None });
                     }
                 }
@@ -213,18 +228,11 @@ impl Creator {
         let api = self.api();
         let owner = match owner.map(str::trim).filter(|o| !o.is_empty()) {
             Some(o) => o.to_owned(),
-            None => {
-                let user = self.send("GET", format!("{api}/user"), None, "the signed-in account").await?;
-                let login = match self.service {
-                    Service::GitHub => user["login"].as_str(),
-                    Service::GitLab => user["username"].as_str(),
-                };
-                login.ok_or_else(|| Error::Invalid("the account has no name".to_owned()))?.to_owned()
-            }
+            None => self.login().await?,
         };
         let path = format!("{owner}/{name}");
         let url = match self.service {
-            Service::GitHub => format!("{api}/repos/{}/{}", encode(&owner), encode(name)),
+            Service::GitHub | Service::Gitea => format!("{api}/repos/{}/{}", encode(&owner), encode(name)),
             Service::GitLab => format!("{api}/projects/{}", encode(&path)),
         };
         let response = self.send_raw("GET", url, None).await?;
@@ -236,9 +244,14 @@ impl Creator {
         Ok((true, path))
     }
 
-    /// Makes repository `new`. A name the owner has already is [`Error::NameTaken`].
+    /// Makes repository `new`. A name the owner has already is [`Error::NameTaken`]. Gitea has no
+    /// internal repositories (only its organisations can be limited to signed-in users): one is
+    /// refused.
     pub async fn create(&self, new: &NewRepository) -> Result<Created> {
         check_name(&new.name)?;
+        if self.service == Service::Gitea && new.visibility == Visibility::Internal {
+            return Err(Error::Name("Gitea and Forgejo have no internal repositories: choose private or public.".to_owned()));
+        }
         let api = self.api();
         let owner = new.owner.as_ref().filter(|o| !o.personal);
         let what = format!("making the repository {}", new.name);
@@ -272,14 +285,26 @@ impl Creator {
                 }
                 self.send_raw("POST", format!("{api}/projects"), Some(body)).await?
             }
+            Service::Gitea => {
+                let url = match owner {
+                    Some(o) => format!("{api}/orgs/{}/repos", encode(&o.path)),
+                    None => format!("{api}/user/repos"),
+                };
+                // Made empty: the contents API commits the first files into it (no README needed).
+                let mut body = json!({"name": new.name, "private": new.visibility != Visibility::Public, "auto_init": false});
+                if let Some(d) = new.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                    body["description"] = json!(d.trim());
+                }
+                self.send_raw("POST", url, Some(body)).await?
+            }
         };
-        if matches!(made.status, 400 | 422) && taken(&made.body) {
+        if matches!(made.status, 400 | 409 | 422) && taken(&made.body) {
             let owner = new.owner.as_ref().filter(|o| !o.personal).map(|o| o.path.clone());
             return Err(Error::NameTaken { forge: self.service, name: new.name.clone(), owner });
         }
         let v = self.read(made, &what)?;
         let (path, web, clone) = match self.service {
-            Service::GitHub => (v["full_name"].as_str(), v["html_url"].as_str(), v["clone_url"].as_str()),
+            Service::GitHub | Service::Gitea => (v["full_name"].as_str(), v["html_url"].as_str(), v["clone_url"].as_str()),
             Service::GitLab => (v["path_with_namespace"].as_str(), v["web_url"].as_str(), v["http_url_to_repo"].as_str()),
         };
         let path = path.ok_or_else(|| Error::Invalid("the new repository has no path".to_owned()))?;
@@ -299,6 +324,7 @@ impl Creator {
     /// links the project to it (consuming the creator: its transport goes to the new
     /// repository's client). On GitHub the repository was made with a first commit (its
     /// README), which this one replaces: GitHub's API cannot commit to an empty repository.
+    /// GitLab's and Gitea's commit into the empty one.
     pub async fn first_commit(self, created: &Created, files: &[(String, Vec<u8>)], message: &str) -> Result<Link> {
         let changes: Vec<FileChange> = files.iter().map(|(p, _)| FileChange { path: p.clone(), kind: ChangeKind::Added, from: None }).collect();
         let branch = created.default_branch.clone();
@@ -312,6 +338,7 @@ impl Creator {
                 let client = GitHub::new(self.transport, created.address.clone(), self.token.clone());
                 client.replace_branch(&branch, message, files).await?
             }
+            Service::Gitea => Gitea::new(self.transport, created.address.clone(), self.token.clone()).first_commit(&branch, message, files).await?,
         };
         let ids: BTreeMap<String, String> =
             files.iter().map(|(p, b)| Ok((p.clone(), texcraft_history::store::blob_id(b).map_err(Error::Invalid)?))).collect::<Result<_>>()?;
@@ -328,7 +355,7 @@ impl Creator {
 }
 
 /// Whether a refusal's body says the name is taken: GitHub's "name already exists on this
-/// account", GitLab's "has already been taken".
+/// account", GitLab's "has already been taken", Gitea's "with the same name already exists".
 fn taken(body: &[u8]) -> bool {
     let text = String::from_utf8_lossy(body).to_lowercase();
     text.contains("already exists") || text.contains("already been taken")

@@ -24,7 +24,7 @@ fn tokens(access: &str, refresh: &str, scope: &str) -> Value {
 /// A GitLab grant got by exchanging a code, with `scope`.
 fn signed_in(scope: &str) -> Result<Grant, Error> {
     let script = Script::new(&[(200, tokens("gl-access-1", "gl-refresh-1", scope))]);
-    block_on(oauth::exchange(&script, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &Pkce::from_bytes(&[7; 32])))
+    block_on(oauth::exchange(&script, Service::GitLab, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &Pkce::from_bytes(&[7; 32])))
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn new_verifiers_and_states_are_random_and_long_enough() -> Result<(), Error> {
 #[test]
 fn the_authorize_url_carries_the_request() -> Result<(), Error> {
     let pkce = Pkce::from_bytes(&[1; 32]);
-    let url = oauth::authorize_url(GITLAB_COM, "client-1", REDIRECT, oauth::GITLAB_SCOPES, "st&te", &pkce);
+    let url = oauth::authorize_url(Service::GitLab, GITLAB_COM, "client-1", REDIRECT, oauth::GITLAB_SCOPES, "st&te", &pkce);
     let (page, query) = url.split_once('?').unwrap_or_default();
     assert_eq!(page, "https://gitlab.com/oauth/authorize");
     let q = oauth::parse_query(query);
@@ -67,7 +67,7 @@ fn the_authorize_url_carries_the_request() -> Result<(), Error> {
     // One authorization is enough: a grant of the scopes it asks for can commit (issue #106).
     let asked = field(&q, "scope").unwrap_or_default();
     let script = Script::new(&[(200, tokens("gl-access-1", "gl-refresh-1", asked))]);
-    let grant = block_on(oauth::exchange(&script, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
+    let grant = block_on(oauth::exchange(&script, Service::GitLab, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
     assert!(grant.can_commit(), "signing in asks for {asked}, which cannot commit");
     Ok(())
 }
@@ -76,7 +76,7 @@ fn the_authorize_url_carries_the_request() -> Result<(), Error> {
 fn a_code_is_exchanged_with_the_verifier_and_no_secret() -> Result<(), Error> {
     let script = Script::new(&[(200, tokens("gl-access-1", "gl-refresh-1", "read_api read_user"))]);
     let pkce = Pkce::from_bytes(&[7; 32]);
-    let grant = block_on(oauth::exchange(&script, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
+    let grant = block_on(oauth::exchange(&script, Service::GitLab, GITLAB_COM, "client-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
     let sent = script.requests();
     assert_eq!((sent[0].method, sent[0].url.as_str()), ("POST", "https://gitlab.com/oauth/token"));
     let form = script.form(0);
@@ -338,4 +338,35 @@ mod loopback {
         assert!(matches!(again, Err(Error::SignIn(why)) if why.contains("personal access token")));
         Ok(())
     }
+}
+
+#[test]
+fn a_gitea_sign_in_uses_its_own_endpoints_and_cannot_be_revoked_from_here() -> Result<(), Error> {
+    const GITEA: &str = "https://git.example.org";
+    let pkce = Pkce::from_bytes(&[3; 32]);
+    let url = oauth::authorize_url(Service::Gitea, GITEA, "app-1", REDIRECT, oauth::GITEA_SCOPES, "st", &pkce);
+    assert!(url.starts_with("https://git.example.org/login/oauth/authorize?"), "{url}");
+    // Gitea's answer says no scopes, and lasts an hour.
+    let answer = json!({"access_token": "gt-access", "token_type": "bearer", "expires_in": 3600, "refresh_token": "gt-refresh"});
+    let script = Script::new(&[(200, answer.clone())]);
+    let grant = block_on(oauth::exchange(&script, Service::Gitea, GITEA, "app-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
+    assert_eq!(script.requests()[0].url, "https://git.example.org/login/oauth/access_token");
+    assert_eq!(field(&script.form(0), "code_verifier"), Some(pkce.verifier()));
+    assert!(grant.can_commit() && grant.renewable());
+    // Renewed at the same endpoint, with the application it was got by.
+    let next = Script::new(&[(200, answer)]);
+    block_on(oauth::refresh(&next, "other-app", &grant))?;
+    assert_eq!(next.requests()[0].url, "https://git.example.org/login/oauth/access_token");
+    assert_eq!(field(&next.form(0), "client_id"), Some("app-1"));
+    // No request is made to revoke it: the user is told where to.
+    let none = Script::new(&[]);
+    let Err(Error::SignIn(why)) = block_on(oauth::revoke(&none, "app-1", &grant)) else { panic!("Gitea cannot be revoked from here") };
+    assert!(why.contains("Settings"), "{why}");
+    assert!(none.requests().is_empty());
+    // Who it is: Gitea's full name, or the login when it has none.
+    let user = Script::new(&[(200, json!({"login": "ada", "username": "ada", "full_name": ""}))]);
+    let who = block_on(oauth::user(&user, &grant))?;
+    assert_eq!((who.name.as_str(), who.username.as_str()), ("ada", "ada"));
+    assert_eq!(user.requests()[0].url, "https://git.example.org/api/v1/user");
+    Ok(())
 }

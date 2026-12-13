@@ -371,3 +371,34 @@ fn a_site_s_package_server_is_the_default_one_and_a_user_s_choice_stays_theirs()
     assert_eq!(s.package_server_used(), PackageServer::Off);
     Ok(())
 }
+
+#[test]
+fn a_gitea_server_signs_in_through_the_browser_and_says_where_to_end_it() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    s.set_forge_redirect("https://texcraft.example/");
+    let none = s.execute("forge.sign_in", &json!({"service": "gitea"})).unwrap_err();
+    assert!(none.contains("address"), "Gitea has no public server, so one must be named: {none}");
+    s.execute("forge.add_server", &json!({"address": "forge.example.org", "service": "forgejo", "client_id": "gitea-app"}))?;
+
+    let started = s.execute("forge.sign_in", &json!({"service": "gitea", "instance": "https://forge.example.org"}))?;
+    let url = started["navigate"].as_str().ok_or("no page to go to")?;
+    assert!(url.starts_with("https://forge.example.org/login/oauth/authorize?"), "{url}");
+    let q = query_of(url);
+    assert_eq!(get(&q, "client_id"), "gitea-app");
+    assert!(get(&q, "scope").split(' ').any(|s| s == "write:repository"), "signing in asks to commit: {url}");
+    // Gitea's token answer names no scope.
+    script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 3600, "token_type": "bearer"}));
+    script.answer(200, json!({"login": "ada", "full_name": "Ada"}));
+    s.execute("forge.sign_in_return", &json!({"code": "c", "state": get(&q, "state")}))?;
+    let done = outcome(&mut s)?;
+    assert_eq!((done["service"].as_str(), done["instance"].as_str()), (Some("gitea"), Some("https://forge.example.org")));
+    let urls: Vec<String> = script.requests().iter().map(|r| r.url.clone()).collect();
+    assert_eq!(urls, ["https://forge.example.org/login/oauth/access_token", "https://forge.example.org/api/v1/user"]);
+
+    let out = s.execute("forge.sign_out", &json!({"service": "gitea", "instance": "https://forge.example.org"}))?;
+    assert_eq!(out["revoked"], false, "Gitea cannot end a sign-in from here");
+    assert!(out["revoke"].as_str().is_some_and(|w| w.contains("Settings")), "and the user is told where: {out}");
+    assert_eq!(script.requests().len(), 2, "nothing is sent to end it");
+    Ok(())
+}

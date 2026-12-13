@@ -76,7 +76,8 @@ pub(crate) struct Failed {
 }
 
 /// The kind of server a repository's HTTPS address is on, as the dialog names it: `gitlab`
-/// (gitlab.com and the GitLab servers added), `github`, `overleaf`, or `other`.
+/// (gitlab.com and the GitLab servers added), `github`, `gitea` (the Gitea and Forgejo servers
+/// added), `overleaf`, or `other`.
 pub(crate) fn host_kind(s: &Session, https: &str) -> &'static str {
     if super::super::git::hosting(https).is_some() {
         return "overleaf";
@@ -86,6 +87,7 @@ pub(crate) fn host_kind(s: &Session, https: &str) -> &'static str {
         "github.com" | "www.github.com" => "github",
         "gitlab.com" => "gitlab",
         _ if s.forge_servers().iter().any(|v| v.service == Service::GitLab && v.host().eq_ignore_ascii_case(&host)) => "gitlab",
+        _ if s.forge_servers().iter().any(|v| v.service == Service::Gitea && v.host().eq_ignore_ascii_case(&host)) => "gitea",
         _ => "other",
     }
 }

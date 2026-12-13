@@ -12,7 +12,7 @@ use crate::{Error, Service};
 /// One HTTP request.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Request {
-    /// `GET`, `POST` or `PATCH`.
+    /// `GET`, `POST`, `PATCH` or `DELETE`.
     pub method: &'static str,
     pub url: String,
     pub headers: Vec<(String, String)>,
@@ -163,6 +163,13 @@ mod native {
                     }
                     builder.send(request.body.as_deref().unwrap_or_default())
                 }
+                "DELETE" => {
+                    let mut builder = self.agent.delete(&request.url);
+                    for (k, v) in &request.headers {
+                        builder = builder.header(k, v);
+                    }
+                    builder.call()
+                }
                 _ => {
                     let mut builder = self.agent.get(&request.url);
                     for (k, v) in &request.headers {
@@ -200,9 +207,11 @@ mod web {
     use super::{Request, Response, Sending, Transport};
 
     /// The headers the API's logic reads; the browser lists only those the server exposes.
-    const HEADERS: &[&str] = &["link", "x-next-page", "retry-after", "x-ratelimit-remaining", "x-ratelimit-reset", "content-length", "content-type"];
+    const HEADERS: &[&str] =
+        &["link", "x-next-page", "x-total-count", "retry-after", "x-ratelimit-remaining", "x-ratelimit-reset", "content-length", "content-type"];
 
-    /// The browser's `fetch`, as a CORS request (GitLab's and GitHub's APIs allow any origin).
+    /// The browser's `fetch`, as a CORS request (GitLab's and GitHub's APIs allow any origin; a
+    /// Gitea's the origins its administrator lists, `[cors]`).
     pub struct Fetch;
 
     fn why(e: wasm_bindgen::JsValue) -> String {

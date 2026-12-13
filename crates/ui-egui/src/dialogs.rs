@@ -420,7 +420,7 @@ fn unsaved_buttons(ui: &mut egui::Ui, t: &Tokens, keep: &str, drop: &str, forge:
         }
         // Only for a project opened from a forge: committing sends the changes there.
         if let Some(service) = forge {
-            let label = crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"));
+            let label = crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
             if secondary(ui, label, true).clicked() {
                 commit = true;
             }

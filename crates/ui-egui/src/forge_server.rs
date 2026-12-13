@@ -1,5 +1,5 @@
 //! Adding a self-managed server (docs/forges.md, "Self-managed servers"): the Add a GitLab Server
-//! dialog (and its GitHub Enterprise Server twin) asks for the server's address, checks it
+//! dialog (and its GitHub Enterprise Server and Gitea or Forgejo twins) asks for the server's address, checks it
 //! (`forge.check_server`), shows what to register there with copy buttons, takes the application's
 //! id and adds the server (`forge.add_server`). A link that proposes a server opens the same kind
 //! of dialog, which asks before anything is added.
@@ -132,12 +132,12 @@ pub(crate) fn propose(app: &mut App, query: &str) -> bool {
 }
 
 /// Import a Project on `project`, when there is one: at the GitLab Server card for a GitLab
-/// server's.
+/// server's, the Gitea or Forgejo Server card for a Gitea server's.
 fn open_project(app: &mut App, service: Service, project: Option<String>) {
     if let Some(project) = project {
         match service {
             Service::GitLab => crate::import::open_at(app, Some(crate::import::Source::GitLabServer), &project),
-            Service::GitHub => crate::forge::ask_open_at(app, service, &project),
+            Service::GitHub | Service::Gitea => crate::forge::ask_open_at(app, service, &project),
         }
     }
 }
@@ -255,8 +255,9 @@ fn copy_row(ui: &mut egui::Ui, t: &Tokens, name: &str, value: &str) {
 }
 
 fn server_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ServerForm, open_page: &mut Option<String>) -> Outcome {
-    let gitlab = form.service == Service::GitLab;
-    title(ui, t, if gitlab { tl!("Add a GitLab Server") } else { tl!("Add a GitHub Enterprise Server") });
+    let service = form.service;
+    let gitlab = service == Service::GitLab;
+    title(ui, t, crate::forge::say(service, tl!("Add a GitLab Server"), tl!("Add a GitHub Enterprise Server"), tl!("Add a Gitea or Forgejo Server")));
     let error = |ui: &mut egui::Ui, error: &Option<String>| {
         if let Some(e) = error {
             ui.add_space(t.unit * 2.0);
@@ -265,15 +266,18 @@ fn server_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ServerForm, open_page: 
     };
     match &form.step {
         Step::Address | Step::Checking => {
-            let intro = if gitlab {
+            let intro = crate::forge::say(
+                service,
                 tl!(
                     "Sign in to your organisation's GitLab as to gitlab.com: TeXCraft checks the server, then says what to register there, once (you, or its administrator for everyone)."
-                )
-            } else {
+                ),
                 tl!(
                     "Sign in to your organisation's GitHub Enterprise Server as to github.com: TeXCraft checks the server, then says what to register there, once."
-                )
-            };
+                ),
+                tl!(
+                    "Sign in to a Gitea or Forgejo server, your own or your organisation's: TeXCraft checks the server, then says what to register there, once (you, or its administrator for everyone)."
+                ),
+            );
             ui.label(intro);
             let checking = matches!(form.step, Step::Checking);
             let address = ui.add_enabled_ui(!checking, |ui| field(ui, t, tl!("Server address"), &mut form.address, "https://git.example.org")).inner;
@@ -297,23 +301,28 @@ fn server_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ServerForm, open_page: 
         }
         Step::Register { instance, version, registration } => {
             let host = servers::host_of(instance);
-            let found = match (gitlab, version) {
-                (true, Some(v)) => tl!("{host} is a GitLab server (version {version}).").replace("{version}", v),
-                (true, None) => tl!("{host} is a GitLab server.").to_owned(),
-                (false, Some(v)) => tl!("{host} is a GitHub Enterprise Server (version {version}).").replace("{version}", v),
-                (false, None) => tl!("{host} is a GitHub Enterprise Server.").to_owned(),
+            let found = match (service, version) {
+                (Service::GitLab, Some(v)) => tl!("{host} is a GitLab server (version {version}).").replace("{version}", v),
+                (Service::GitLab, None) => tl!("{host} is a GitLab server.").to_owned(),
+                (Service::GitHub, Some(v)) => tl!("{host} is a GitHub Enterprise Server (version {version}).").replace("{version}", v),
+                (Service::GitHub, None) => tl!("{host} is a GitHub Enterprise Server.").to_owned(),
+                (Service::Gitea, Some(v)) => tl!("{host} is a Gitea or Forgejo server (version {version}).").replace("{version}", v),
+                (Service::Gitea, None) => tl!("{host} is a Gitea or Forgejo server.").to_owned(),
             };
             ui.label(found.replace("{host}", host));
             ui.add_space(t.unit * 2.0);
-            if gitlab {
-                ui.label(tl!(
+            ui.label(crate::forge::say(
+                service,
+                tl!(
                     "Register TeXCraft there as an application: under your avatar, Edit profile › Applications, for yourself; or Admin › Applications, for everyone on the server. Give it:"
-                ));
-            } else {
-                ui.label(tl!(
+                ),
+                tl!(
                     "Register TeXCraft there as an OAuth app: Settings › Developer settings › OAuth Apps › New OAuth App, for yourself; or in an organisation's settings, for its members. Give it:"
-                ));
-            }
+                ),
+                tl!(
+                    "Register TeXCraft there as an OAuth2 application: Settings › Applications, for yourself; or Site Administration › Integrations › Applications, for everyone on the server. Give it:"
+                ),
+            ));
             ui.horizontal_wrapped(|ui| {
                 if ui.button(tl!("Open the Applications Page")).clicked() {
                     *open_page = Some(registration.page.clone());
@@ -329,7 +338,7 @@ fn server_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ServerForm, open_page: 
             if let Some(homepage) = registration.homepage {
                 copy_row(ui, t, tl!("Homepage URL"), homepage);
             }
-            let redirect_name = if gitlab { tl!("Redirect URI") } else { tl!("Authorization callback URL") };
+            let redirect_name = if service == Service::GitHub { tl!("Authorization callback URL") } else { tl!("Redirect URI") };
             for (i, uri) in registration.redirect_uris.iter().enumerate() {
                 let name = if registration.redirect_uris.len() > 1 { format!("{redirect_name} {}", i + 1) } else { redirect_name.to_owned() };
                 copy_row(ui, t, &name, uri);
@@ -342,6 +351,13 @@ fn server_form(ui: &mut egui::Ui, t: &Tokens, form: &mut ServerForm, open_page: 
                     )
                 } else {
                     tl!("Leave Confidential unticked: TeXCraft keeps no secret. Tick the scopes api, read_api and read_user.")
+                };
+                ui.label(RichText::new(note).font(t.small()).color(t.text_muted));
+            } else if service == Service::Gitea {
+                let note = if registration.redirect_uris.len() > 1 {
+                    tl!("Put each redirect URI on a line of its own, and leave Confidential client unticked: TeXCraft keeps no secret.")
+                } else {
+                    tl!("Leave Confidential client unticked: TeXCraft keeps no secret.")
                 };
                 ui.label(RichText::new(note).font(t.small()).color(t.text_muted));
             } else {
@@ -379,6 +395,11 @@ fn proposal_form(ui: &mut egui::Ui, t: &Tokens, form: &ProposalForm) -> Outcome 
         Service::GitHub => {
             tl!(
                 "This link proposes to add the GitHub Enterprise Server {host}, with TeXCraft's application there ({id}), so that you can sign in to it."
+            )
+        }
+        Service::Gitea => {
+            tl!(
+                "This link proposes to add the Gitea or Forgejo server {host}, with TeXCraft's application there ({id}), so that you can sign in to it."
             )
         }
     };

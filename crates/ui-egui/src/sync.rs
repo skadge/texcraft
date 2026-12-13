@@ -67,7 +67,7 @@ impl Partner {
 /// instances, a self-managed server by its host.
 fn forge_partner(address: &texcraft_engine::forge::Address) -> Partner {
     use texcraft_engine::forge::Service;
-    let public = address.instance == texcraft_engine::forge::oauth::instance(address.service);
+    let public = Some(address.instance.as_str()) == texcraft_engine::forge::oauth::instance(address.service);
     match (address.service, public) {
         (Service::GitLab, true) => Partner::new(Service::GitLab.name(), "brand-gitlab"),
         (Service::GitHub, true) => Partner::new(Service::GitHub.name(), "brand-github"),
