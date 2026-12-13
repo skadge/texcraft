@@ -419,8 +419,8 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
     The site's servers show as "Provided by your organisation." under their name, and cannot be
     removed or given another id in the interface (nor by `forge.add_server`).
   - It is the site's policy, not a security boundary: another copy of TeXCraft is not bound by it.
-    Limits: the Flatpak does not see the host's `/etc/texcraft/`; GitHub in the browser still
-    takes a personal access token.
+    Limits: GitHub in the browser still takes a personal access token. The Flatpak reads the
+    host's `/etc/texcraft/` through `--filesystem=host-etc:ro` (at `/run/host/etc/texcraft/`).
 - **Private certificate authorities** (desktop): the forges' HTTPS trusts the system's certificate
   store (rustls-native-certs) beside the bundled Mozilla roots (webpki-root-certs), so a server
   whose certificate comes from the organisation's own authority, installed on its computers, is

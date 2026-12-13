@@ -163,7 +163,7 @@ the system-wide folder:
 
 | System | Folder |
 |---|---|
-| Linux and other Unix systems | `/etc/texcraft/` |
+| Linux and other Unix systems | `/etc/texcraft/` (the Flatpak too, from 0.36.3: it reads the host's `/etc`, read-only) |
 | macOS | `/Library/Application Support/TeXCraft/` |
 | Windows | `%ProgramData%\TeXCraft\` |
 
@@ -190,8 +190,6 @@ when `overleaf = false`.
 - **gitlab.com sign-in in the browser** needs your own application there
   ([`[forges.client_id]`](#signing-in-to-your-forge)): TeXCraft's sends people back only to
   TeXCraft's addresses. Without one, people use a personal access token.
-- **The Flatpak** does not see the host's `/etc/texcraft/`. Use the AppImage, or the settings
-  folder inside the Flatpak's (`~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/config/texcraft/`).
 - **Gitea and Forgejo** are not supported yet
   ([#155](https://github.com/skadge/texcraft/issues/155)).
 - **The web server** cannot be used to share projects between people: they share through a forge.

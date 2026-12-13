@@ -182,14 +182,15 @@ impl Site {
 
 /// The folders a computer's site files are in, most binding first: the system-wide one
 /// (`/etc/texcraft`, `/Library/Application Support/TeXCraft`, `%ProgramData%\TeXCraft`), then
-/// `config` (the preferences' folder), when given.
+/// `config` (the preferences' folder), when given. Inside a Flatpak the host's `/etc` is at
+/// `/run/host/etc` (the manifest's `--filesystem=host-etc:ro`).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn folders(config: Option<&std::path::Path>) -> Vec<std::path::PathBuf> {
     let mut dirs: Vec<std::path::PathBuf> = Vec::new();
     #[cfg(target_os = "macos")]
     dirs.push("/Library/Application Support/TeXCraft".into());
     #[cfg(all(unix, not(target_os = "macos")))]
-    dirs.push("/etc/texcraft".into());
+    dirs.push(if std::path::Path::new("/.flatpak-info").exists() { "/run/host/etc/texcraft" } else { "/etc/texcraft" }.into());
     #[cfg(windows)]
     if let Some(data) = std::env::var_os("ProgramData") {
         dirs.push(std::path::PathBuf::from(data).join("TeXCraft"));
