@@ -725,49 +725,8 @@ impl PdfView {
             let top = places.get(page).map_or(0.0, |r| r.top());
             area = go(area, page, top + y * zoom - PAGE_GAP);
         }
-        // With a page holding the keyboard (#164): Page Down and Page Up go to the next and
-        // previous page, or row of pages (a spread, a row of the overview); the arrows scroll,
-        // left and right when the pages are wider than the pane.
         if self.keyboard {
-            let pressed = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
-            let row_of = |page: usize| places.get(page).map(|r| r.top());
-            let step = |from: usize, down: bool| -> Option<usize> {
-                let here = row_of(from)?;
-                let shown = |i: &usize| shown.get(*i).copied().unwrap_or(false);
-                if down {
-                    (0..places.len()).filter(shown).find(|i| places[*i].top() > here + 0.5)
-                } else {
-                    let above =
-                        (0..places.len()).filter(shown).filter(|i| places[*i].top() < here - 0.5).map(|i| places[i].top()).reduce(f32::max)?;
-                    (0..places.len()).filter(shown).find(|i| (places[*i].top() - above).abs() < 0.5)
-                }
-            };
-            for (key, down) in [(egui::Key::PageDown, true), (egui::Key::PageUp, false)] {
-                if pressed(key)
-                    && let Some(page) = step(self.page, down)
-                {
-                    self.page = page;
-                    self.chosen = true;
-                    area = go(area, page, places[page].top() - PAGE_GAP);
-                }
-            }
-            let line = 3.0 * t.unit * 4.0;
-            let mut by = egui::Vec2::ZERO;
-            for (key, d) in [(egui::Key::ArrowDown, egui::vec2(0.0, line)), (egui::Key::ArrowUp, egui::vec2(0.0, -line))] {
-                if pressed(key) {
-                    by += d;
-                }
-            }
-            if wide {
-                for (key, d) in [(egui::Key::ArrowRight, egui::vec2(line, 0.0)), (egui::Key::ArrowLeft, egui::vec2(-line, 0.0))] {
-                    if pressed(key) {
-                        by += d;
-                    }
-                }
-            }
-            if by != egui::Vec2::ZERO {
-                area = area.scroll_offset((self.offset + by).max(egui::Vec2::ZERO));
-            }
+            area = self.keys(ui, t, area, &places, &shown, wide);
         }
         let now = ui.input(|i| i.time);
         const MARK_SECONDS: f64 = 1.8;
@@ -911,6 +870,55 @@ impl PdfView {
         if let Some(pass) = building.and_then(|b| b.draft) {
             draft_badge(ui, t, rect, pass);
         }
+    }
+
+    /// With a page holding the keyboard (#164): Page Down and Page Up go to the next and previous
+    /// page, or row of pages (a spread, a row of the overview); the arrows scroll, left and right
+    /// when the pages are wider than the pane. `places` are the pages laid out, `shown` those not
+    /// folded away; `wide`, whether they are wider than the pane.
+    fn keys(&mut self, ui: &egui::Ui, t: &Tokens, mut area: egui::ScrollArea, places: &[egui::Rect], shown: &[bool], wide: bool) -> egui::ScrollArea {
+        let pressed = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        let row_of = |page: usize| places.get(page).map(|r| r.top());
+        let step = |from: usize, down: bool| -> Option<usize> {
+            let here = row_of(from)?;
+            let shown = |i: &usize| shown.get(*i).copied().unwrap_or(false);
+            if down {
+                (0..places.len()).filter(shown).find(|i| places[*i].top() > here + 0.5)
+            } else {
+                let above = (0..places.len()).filter(shown).filter(|i| places[*i].top() < here - 0.5).map(|i| places[i].top()).reduce(f32::max)?;
+                (0..places.len()).filter(shown).find(|i| (places[*i].top() - above).abs() < 0.5)
+            }
+        };
+        for (key, down) in [(egui::Key::PageDown, true), (egui::Key::PageUp, false)] {
+            if pressed(key)
+                && let Some(page) = step(self.page, down)
+            {
+                self.page = page;
+                self.chosen = true;
+                area = area.vertical_scroll_offset((places[page].top() - PAGE_GAP).max(0.0));
+                if wide {
+                    area = area.horizontal_scroll_offset((places[page].left() - PAGE_GAP).max(0.0));
+                }
+            }
+        }
+        let line = 3.0 * t.unit * 4.0;
+        let mut by = egui::Vec2::ZERO;
+        for (key, d) in [(egui::Key::ArrowDown, egui::vec2(0.0, line)), (egui::Key::ArrowUp, egui::vec2(0.0, -line))] {
+            if pressed(key) {
+                by += d;
+            }
+        }
+        if wide {
+            for (key, d) in [(egui::Key::ArrowRight, egui::vec2(line, 0.0)), (egui::Key::ArrowLeft, egui::vec2(-line, 0.0))] {
+                if pressed(key) {
+                    by += d;
+                }
+            }
+        }
+        if by != egui::Vec2::ZERO {
+            area = area.scroll_offset((self.offset + by).max(egui::Vec2::ZERO));
+        }
+        area
     }
 
     /// The badge of a slide with several steps, at the top right of page `i` (`page`, on screen):
