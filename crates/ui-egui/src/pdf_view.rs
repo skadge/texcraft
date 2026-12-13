@@ -785,7 +785,7 @@ impl PdfView {
             self.in_view.clone_from(&visible);
             // One page at a time, the current page is the one shown, chosen even when it is not
             // laid out until the next frame.
-            if !self.page_at_a_time && !(self.chosen && visible.contains(&self.page)) {
+            if !(self.page_at_a_time || self.chosen && visible.contains(&self.page)) {
                 self.chosen = false;
                 let first = visible.iter().copied().find(|i| places[*i].center().y > viewport.top());
                 if let Some(i) = first.or_else(|| visible.first().copied()) {
