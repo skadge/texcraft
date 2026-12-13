@@ -366,3 +366,49 @@ fn a_presentations_pdf_has_play_buttons_from_the_start_and_from_the_slide_in_vie
     settle(&mut harness);
     assert!(harness.query_by_label("Page 1 of 2").is_some(), "Play did not start at the first page");
 }
+
+/// #164: with a page holding the keyboard (clicked), Page Down and Page Up go through the pages,
+/// the arrows scroll, left and right too when the page is wider than the pane; the keyboard stays
+/// with the pages as they scroll.
+#[test]
+fn the_keys_move_through_the_pages_once_a_page_has_the_keyboard() {
+    let mut harness = built();
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    click_page(&mut harness);
+    harness.key_press(egui::Key::PageDown);
+    settle(&mut harness);
+    assert!(harness.query_by_label("2 / 2").is_some(), "Page Down did not go to the next page");
+    harness.key_press(egui::Key::PageUp);
+    settle(&mut harness);
+    assert!(harness.query_by_label("1 / 2").is_some(), "Page Up did not come back after the keyboard followed the pages");
+
+    let top = scroll(&mut harness);
+    harness.key_press(egui::Key::ArrowDown);
+    settle(&mut harness);
+    assert!(scroll(&mut harness).y > top.y, "Down did not scroll the page");
+
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    harness.get_by_label("400 %").click();
+    settle(&mut harness);
+    click_page(&mut harness);
+    let before = scroll(&mut harness);
+    harness.key_press(egui::Key::ArrowRight);
+    settle(&mut harness);
+    assert!(scroll(&mut harness).x > before.x, "Right did not scroll a page wider than the pane");
+}
+
+/// A click near the top left of the first page's part in view, in its margin (its middle may be
+/// out of view, and the sample's links are in its text).
+fn click_page(harness: &mut Harness<'_, App>) {
+    let page = harness.get_by_label("Page 1 of 2").rect();
+    let pane = harness.get_by_label("Zoom In").rect();
+    let at = egui::pos2(page.left() + 12.0, page.top().max(pane.bottom() + 40.0) + 12.0);
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    harness.event(egui::Event::PointerMoved(at));
+    harness.event(button(true));
+    harness.step();
+    harness.event(button(false));
+    settle(harness);
+}

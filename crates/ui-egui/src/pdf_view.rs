@@ -273,6 +273,9 @@ pub(crate) struct PdfView {
     offset: egui::Vec2,
     /// The middle button was pressed over the pages and is held: the pointer drags them.
     panning: bool,
+    /// A page had the keyboard last frame: the keys move through the pages (#164), and the
+    /// keyboard follows to the current page when the one that had it leaves the view.
+    keyboard: bool,
     /// When the presentation started (egui time), once drawn.
     presenting_since: Option<f64>,
     /// The pages of each slide of a presentation that has several (its overlays' steps, issue
@@ -330,6 +333,7 @@ impl Default for PdfView {
             unfolded: std::collections::HashSet::new(),
             offset: egui::Vec2::ZERO,
             panning: false,
+            keyboard: false,
         }
     }
 }
@@ -721,6 +725,50 @@ impl PdfView {
             let top = places.get(page).map_or(0.0, |r| r.top());
             area = go(area, page, top + y * zoom - PAGE_GAP);
         }
+        // With a page holding the keyboard (#164): Page Down and Page Up go to the next and
+        // previous page, or row of pages (a spread, a row of the overview); the arrows scroll,
+        // left and right when the pages are wider than the pane.
+        if self.keyboard {
+            let pressed = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+            let row_of = |page: usize| places.get(page).map(|r| r.top());
+            let step = |from: usize, down: bool| -> Option<usize> {
+                let here = row_of(from)?;
+                let shown = |i: &usize| shown.get(*i).copied().unwrap_or(false);
+                if down {
+                    (0..places.len()).filter(shown).find(|i| places[*i].top() > here + 0.5)
+                } else {
+                    let above =
+                        (0..places.len()).filter(shown).filter(|i| places[*i].top() < here - 0.5).map(|i| places[i].top()).reduce(f32::max)?;
+                    (0..places.len()).filter(shown).find(|i| (places[*i].top() - above).abs() < 0.5)
+                }
+            };
+            for (key, down) in [(egui::Key::PageDown, true), (egui::Key::PageUp, false)] {
+                if pressed(key)
+                    && let Some(page) = step(self.page, down)
+                {
+                    self.page = page;
+                    self.chosen = true;
+                    area = go(area, page, places[page].top() - PAGE_GAP);
+                }
+            }
+            let line = 3.0 * t.unit * 4.0;
+            let mut by = egui::Vec2::ZERO;
+            for (key, d) in [(egui::Key::ArrowDown, egui::vec2(0.0, line)), (egui::Key::ArrowUp, egui::vec2(0.0, -line))] {
+                if pressed(key) {
+                    by += d;
+                }
+            }
+            if wide {
+                for (key, d) in [(egui::Key::ArrowRight, egui::vec2(line, 0.0)), (egui::Key::ArrowLeft, egui::vec2(-line, 0.0))] {
+                    if pressed(key) {
+                        by += d;
+                    }
+                }
+            }
+            if by != egui::Vec2::ZERO {
+                area = area.scroll_offset((self.offset + by).max(egui::Vec2::ZERO));
+            }
+        }
         let now = ui.input(|i| i.time);
         const MARK_SECONDS: f64 = 1.8;
         if self.mark.as_ref().is_some_and(|(_, since)| now - since > MARK_SECONDS) {
@@ -737,6 +785,9 @@ impl PdfView {
         let mut toggled = None;
         let shadow = egui::Shadow { offset: [0, 2], blur: 10, spread: 0, color: t.shadow };
         let count = self.sizes.len();
+        let had_keyboard = self.keyboard;
+        let mut keyboard = false;
+        let mut current_id = None;
         area.show_viewport(ui, |ui, viewport| {
             self.offset = viewport.min.to_vec2();
             let (outer, _) = ui.allocate_exact_size(total, egui::Sense::hover());
@@ -773,6 +824,11 @@ impl PdfView {
                 }
                 // Double-click or Ctrl+click: the source of that point. A drag selects text.
                 let r = ui.interact(page, ui.scope_id().with(("pdf-page", i)), egui::Sense::click_and_drag());
+                // A click gives the pages the keyboard, for moving through them (#164).
+                if r.clicked() {
+                    r.request_focus();
+                }
+                keyboard |= r.has_focus();
                 let name = tl!("Page {n} of {count}").replace("{n}", &(i + 1).to_string()).replace("{count}", &count.to_string());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &name));
                 // The current page is the selected one, for screen readers as for the eye.
@@ -825,7 +881,19 @@ impl PdfView {
                 self.page = i;
                 self.chosen = true;
             }
+            current_id = visible.contains(&self.page).then(|| ui.scope_id().with(("pdf-page", self.page)));
         });
+        // The page that had the keyboard left the view: the current one takes it, so the keys go
+        // on moving through the pages.
+        if had_keyboard
+            && !keyboard
+            && ui.memory(|m| m.focused().is_none())
+            && let Some(id) = current_id
+        {
+            ui.memory_mut(|m| m.request_focus(id));
+            keyboard = true;
+        }
+        self.keyboard = keyboard;
         if let Some(start) = toggled
             && !self.unfolded.remove(&start)
         {
