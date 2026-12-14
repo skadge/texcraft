@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.7" date="2026-12-14" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.7</url>
+      <description>
+        <p>Presentations take the whole screen; hovering a command says what it does; Add a Comment works with the margin closed; Toggle Line Comment in the context menu.</p>
+      </description>
+    </release>
     <release version="0.36.6" date="2026-12-14" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.6</url>
       <description>

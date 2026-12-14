@@ -9187,7 +9187,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "chrono",
  "craft-atomic",
@@ -9219,7 +9219,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-buffer"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "ropey",
  "thiserror 2.0.21",
@@ -9227,7 +9227,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-cli"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "craft-atomic",
  "dirs 6.0.0",
@@ -9239,7 +9239,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-compile"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "js-sys",
  "log",
@@ -9257,7 +9257,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-engine"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9296,7 +9296,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-forge"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9319,7 +9319,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-gitwire"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "base64 0.22.1",
  "gix",
@@ -9328,7 +9328,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-history"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "chrono",
  "craft-atomic",
@@ -9338,7 +9338,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-latex"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "retex-bib",
  "retex-lsp",
@@ -9347,7 +9347,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-mcp"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "craft-mcp-server",
  "serde_json",
@@ -9356,7 +9356,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-preview"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "craft-pdf",
  "epaint_default_fonts",
@@ -9369,7 +9369,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-project"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "craft-atomic",
  "serde",
@@ -9378,7 +9378,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-review"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "chrono",
  "serde",
@@ -9389,7 +9389,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-templates"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "log",
  "retex-kpath",
@@ -9402,7 +9402,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-ui-egui"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9434,7 +9434,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-vim"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "regex",
  "texcraft-buffer",
@@ -9442,7 +9442,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-wasi"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -9450,7 +9450,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-web"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "craft-platform",
  "eframe",
@@ -11627,7 +11627,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.36.6"
+version = "0.36.7"
 dependencies = [
  "craft-xtask",
  "png 0.18.1",

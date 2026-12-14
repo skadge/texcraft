@@ -5,6 +5,21 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.7 (2026-12-14)
+
+Presentations take the whole screen; hovering a command says what it does; comments and line comments from a selection work as they should.
+
+### Fixes
+
+- **A presentation takes the whole screen** (#170): in the desktop app the window goes full screen while presenting, over the desktop's bars and docks, and back as it was afterwards.
+- **Add a Comment with the comments margin closed** (#174) now opens the comment beside the selection, without losing the selection or sending the editor back to the top of the file.
+- **No "French spaces" hint on an indented line** (#169): that grammar rule, about two spaces after a full stop, is off; TeX reads any run of spaces as one.
+
+### Editing
+
+- **Hovering a command says what it does** (#173), for about 140 common commands, instead of the package's own definition; the project's own commands still show theirs. The descriptions are in English only for now.
+- **Toggle Line Comment in the context menu** of a selection (#172), to comment out or bring back whole paragraphs.
+
 ## 0.36.6 (2026-12-14)
 
 A fix: a project opened while another was building no longer shows the other project's PDF.
