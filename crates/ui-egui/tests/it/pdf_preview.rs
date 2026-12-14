@@ -471,3 +471,33 @@ fn without_continuous_pages_one_page_is_shown_at_a_time() {
     assert!(harness.query_by_label("Page 2 of 2").is_some(), "Page Down did not show the next page");
     assert!(harness.query_by_label("Page 1 of 2").is_none(), "the first page stays beside the next");
 }
+
+#[test]
+fn the_page_at_the_top_stays_there_when_the_pane_is_resized() {
+    let mut harness = built();
+    // A third of the way down the first page, at the top of the view.
+    let page = harness.get_by_label("Page 1 of 2").rect();
+    harness.hover_at(page.center());
+    settle(&mut harness);
+    let by = page.height() / 3.0;
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -by),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    };
+    harness.event(wheel);
+    settle(&mut harness);
+    let before = (harness.get_by_label("Page 1 of 2").rect(), scroll(&mut harness).y);
+    assert!(before.1 > 10.0, "the wheel did not scroll the pages: {before:?}");
+
+    // The window, and with it the PDF pane, narrower: the pages fitted to its width shrink.
+    harness.set_size(egui::vec2(900.0, 800.0));
+    settle(&mut harness);
+    let after = (harness.get_by_label("Page 1 of 2").rect(), scroll(&mut harness).y);
+    assert!(after.0.height() < before.0.height() - 10.0, "the pages did not shrink: {before:?} then {after:?}");
+    // How far down the first page the top of the view is: the same part of the page.
+    let (down_before, down_after) = (before.1 / before.0.height(), after.1 / after.0.height());
+    assert!((down_after - down_before).abs() < 0.03, "the view moved on the page: {down_before} then {down_after}");
+}

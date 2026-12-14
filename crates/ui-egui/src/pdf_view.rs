@@ -715,6 +715,17 @@ impl PdfView {
                 _ => content,
             };
             area = area.scroll_offset((moved - at).to_vec2().max(egui::Vec2::ZERO));
+        } else if before.0 > 0.0 && ((zoom - before.0).abs() > f32::EPSILON || before.1 != self.columns) {
+            // The pages grew or shrank without a point to keep (the pane resized, a fit chosen):
+            // the page at the top of the view stays there, as far down it as it was (#176).
+            let old = layout(&self.sizes, &shown, before.0, pages_layout, before.1, rect.width()).places;
+            let top = self.offset.y;
+            if let Some(page) = old.iter().rposition(|r| r.top() - PAGE_GAP <= top)
+                && let (Some(o), Some(n)) = (old.get(page), places.get(page))
+            {
+                let y = n.top() + (top - o.top()) / o.height().max(1.0) * n.height();
+                area = area.vertical_scroll_offset(y.max(0.0));
+            }
         }
         // The middle button held down drags the pages, when they are larger than the pane.
         let (middle, pressed, moved) =
