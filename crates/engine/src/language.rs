@@ -219,7 +219,7 @@ impl Language {
 
     /// What the server says about the thing at a line and column, as Markdown.
     pub fn hover(&mut self, path: &ProjectPath, line: usize, column: usize) -> Option<String> {
-        self.server.hover(&self.uri(path), Self::position(line, column)).map(|h| h.markdown)
+        self.server.hover(&self.uri(path), Self::position(line, column)).map(|h| crate::command_help::tidy(&h.markdown))
     }
 
     /// Where the thing at a line and column is defined: a file and a line and column.

@@ -8,6 +8,7 @@
 pub mod ai;
 pub mod browser_secrets;
 pub mod cmd;
+mod command_help;
 pub mod conflicts;
 pub mod describe;
 mod edits;
