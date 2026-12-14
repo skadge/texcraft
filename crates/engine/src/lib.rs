@@ -196,6 +196,9 @@ pub struct Session {
     built_engine: Option<texcraft_compile::engine_choice::Chosen>,
     builder: Builder,
     next_job: u64,
+    /// The first job of the project open now: a build started before it was opened is of
+    /// another project, and its PDF is not this one's.
+    first_job: u64,
     last: Option<Outcome>,
     /// The document each recent build was of, by job (#151: the one built follows the file shown).
     job_mains: Vec<(u64, ProjectPath)>,
@@ -354,6 +357,7 @@ impl Session {
             built_engine: None,
             builder,
             next_job: 1,
+            first_job: 1,
             last: None,
             job_mains: Vec::new(),
             last_of: None,
@@ -774,14 +778,17 @@ impl Session {
     /// next passes run (its references may be undefined). None once the build has ended: then
     /// [`Session::pdf`] is the PDF to show.
     pub fn draft_pdf(&mut self) -> Option<&Draft> {
-        match &mut self.builder {
+        let first = self.first_job;
+        let draft = match &mut self.builder {
             #[cfg(not(target_arch = "wasm32"))]
             Builder::Thread(w) => w.draft(),
             #[cfg(target_arch = "wasm32")]
             Builder::Inline(..) => None,
             #[cfg(target_arch = "wasm32")]
             Builder::Web(w) => w.draft(),
-        }
+        };
+        // A draft of the project open before is not shown as this one's.
+        draft.filter(|d| d.job >= first)
     }
 
     pub fn backend_name(&self) -> String {
@@ -1188,6 +1195,11 @@ impl Session {
         self.touch();
         self.dirty = false;
         self.mark_versioned();
+        // The last project's build, running or waiting, is not this one's: it is stopped where
+        // the engine can stop it, and its outcome is dropped when it arrives.
+        self.stop_build();
+        self.first_job = self.next_job;
+        self.job_mains.clear();
         self.last = None;
         self.last_of = None;
         self.pdf = None;
@@ -1242,20 +1254,29 @@ impl Session {
             #[cfg(target_arch = "wasm32")]
             Builder::Web(w) => w.poll(),
         }?;
+        if outcome.job < self.first_job {
+            return None;
+        }
         Some(self.accept(outcome))
     }
 
     /// Blocks until the running build finishes (CLI and agent tools).
     pub fn wait(&mut self) -> Option<&Outcome> {
-        let outcome = match &mut self.builder {
-            #[cfg(not(target_arch = "wasm32"))]
-            Builder::Thread(w) => w.wait(),
-            #[cfg(target_arch = "wasm32")]
-            Builder::Inline(_, slot) => slot.take(),
-            // A browser can't block: the build's outcome arrives through `poll`.
-            #[cfg(target_arch = "wasm32")]
-            Builder::Web(_) => None,
-        }?;
+        let outcome = loop {
+            let outcome = match &mut self.builder {
+                #[cfg(not(target_arch = "wasm32"))]
+                Builder::Thread(w) => w.wait(),
+                #[cfg(target_arch = "wasm32")]
+                Builder::Inline(_, slot) => slot.take(),
+                // A browser can't block: the build's outcome arrives through `poll`.
+                #[cfg(target_arch = "wasm32")]
+                Builder::Web(_) => None,
+            }?;
+            // A build of the project open before: dropped, and this project's waited for.
+            if outcome.job >= self.first_job {
+                break outcome;
+            }
+        };
         Some(self.accept(outcome))
     }
 
