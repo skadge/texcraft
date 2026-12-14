@@ -1307,7 +1307,7 @@ impl Session {
         self.sync.as_ref()?.source(&self.project, page, x, y)
     }
 
-    /// Where line `line` (from 1) of `path` is in the PDF: rectangles of its first page that has it.
+    /// Where line `line` (from 1) of `path` is in the PDF: one rectangle around its boxes on each page that has it.
     pub fn locate(&self, path: &ProjectPath, line: u32) -> Vec<PageRect> {
         self.sync.as_ref().map(|s| s.locate(&self.project, path, line)).unwrap_or_default()
     }
