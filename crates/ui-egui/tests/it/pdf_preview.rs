@@ -147,6 +147,29 @@ fn a_presentation_goes_through_the_pages_and_escape_leaves_it_where_it_was() {
     assert!(harness.query_by_label("2 / 2").is_some(), "the preview is not at the page presented last");
 }
 
+/// Steps a few frames and says whether one asked the window to be full screen (`on`) or not.
+fn fullscreen_asked(harness: &mut Harness<'_, App>, on: bool) -> bool {
+    let mut asked = false;
+    for _ in 0..4 {
+        harness.step();
+        asked |= harness.output().viewport_output.values().any(|v| v.commands.iter().any(|c| *c == egui::ViewportCommand::Fullscreen(on)));
+    }
+    asked
+}
+
+/// #170: in the desktop window a presentation takes the whole screen, over the desktop's bars,
+/// and leaving it puts the window back.
+#[test]
+fn a_presentation_in_the_desktop_window_is_full_screen_until_it_ends() {
+    let mut harness = built();
+    harness.state_mut().set_desktop_window(true);
+    settle(&mut harness);
+    ui_cmd::run(harness.state_mut(), "view.present");
+    assert!(fullscreen_asked(&mut harness, true), "presenting did not ask for the full screen");
+    harness.key_press(egui::Key::Escape);
+    assert!(fullscreen_asked(&mut harness, false), "leaving the presentation did not put the window back");
+}
+
 #[test]
 fn longer_labels_send_the_pages_and_the_zoom_to_a_row_of_their_own_rather_than_over_export() {
     // The pseudo locale makes every label 40 % longer, as German does.

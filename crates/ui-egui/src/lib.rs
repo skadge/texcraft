@@ -314,6 +314,9 @@ pub struct App {
     desktop_window: bool,
     /// Whether the system's frame was last asked for (`ViewportCommand::Decorations`).
     decorations: Option<bool>,
+    /// While presenting in the desktop window: whether the window was full screen before, to
+    /// put it back as it was when the presentation ends (#170).
+    fullscreen_before: Option<bool>,
     /// Files dropped in the browser, waiting for the shell to read them; and whether the files
     /// the shell reads next were dropped (one image then makes a figure in the formatted view).
     dropped: Vec<egui::DroppedFileHandle>,
@@ -489,6 +492,7 @@ impl App {
             snippet_paste: None,
             desktop_window: false,
             decorations: None,
+            fullscreen_before: None,
             dropped: Vec::new(),
             reading_drop: false,
             drop_at: None,
@@ -809,6 +813,30 @@ impl App {
     /// The date the tip of the day is chosen by, in place of today's (tests).
     pub fn set_today(&mut self, date: chrono::NaiveDate) {
         self.tips.today = Some(date);
+    }
+
+    /// A presentation takes the whole screen, over the desktop's bars and docks, not only the
+    /// window (#170); the window is put back as it was when it ends.
+    fn present_fullscreen(&mut self, ctx: &egui::Context) {
+        if !self.desktop_window {
+            return;
+        }
+        match (self.pdf.presenting().is_some(), self.fullscreen_before) {
+            (true, None) => {
+                let before = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                self.fullscreen_before = Some(before);
+                if !before {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+                }
+            }
+            (false, Some(before)) => {
+                self.fullscreen_before = None;
+                if !before {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Opens what the command line or the desktop names: a project folder, or a file of one (its
@@ -1255,6 +1283,7 @@ impl App {
         snippets::keep(self);
         fields::deliver(self, ctx);
         self.escape_focus_mode(ctx);
+        self.present_fullscreen(ctx);
         // Presentation mode: the PDF's page takes the whole window.
         if self.pdf.presenting().is_some() {
             preview::present(self, ui);
