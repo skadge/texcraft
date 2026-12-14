@@ -5,6 +5,14 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.6 (2026-12-14)
+
+A fix: a project opened while another was building no longer shows the other project's PDF.
+
+### Fixes
+
+- **The PDF beside a project is that project's.** Opening, creating or importing a project while the previous one was still building let that build finish into the new project: its PDF was shown beside an unrelated source, saved by Save PDF, and made the browser project's thumbnail. The previous project's build is now stopped, and whatever it still produces is ignored.
+
 ## 0.36.5 (2026-12-13)
 
 TeXCraft starts on Windows with AMD graphics; Gitea and Forgejo servers beside GitLab and GitHub; the command line builds a single .tex file and can download packages.
