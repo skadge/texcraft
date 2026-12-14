@@ -1448,6 +1448,8 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
     ];
     if app.editor.source.selected().is_some() || kept.is_some() {
         entries.push(Some(("edit.comment", tl!("Add a Comment"))));
+        // `%` at the start of the selected lines, or taken away (#172).
+        entries.push(Some(("edit.toggle_line_comment", tl!("Toggle Line Comment"))));
     }
     if app.editor.source.on_problem() {
         entries.push(Some(("edit.quick_fix", tl!("Quick Fix"))));
@@ -1555,12 +1557,15 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
         crate::ui_cmd::run_with(app, id, &params);
     }
     if let Some(id) = chosen {
-        if !matches!(id, "edit.comment" | "edit.ai_edit") {
-            app.editor.focus = true;
-        } else if let Some((start, end)) = kept
+        // The selection as the menu opened, for the entries that act on it.
+        if matches!(id, "edit.comment" | "edit.ai_edit" | "edit.toggle_line_comment")
+            && let Some((start, end)) = kept
             && app.editor.source.selected().is_none()
         {
             app.editor.source.select(start, end);
+        }
+        if !matches!(id, "edit.comment" | "edit.ai_edit") {
+            app.editor.focus = true;
         }
         crate::ui_cmd::run(app, id);
     }
