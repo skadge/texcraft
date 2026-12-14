@@ -182,6 +182,9 @@ mod harper {
             let mut group = LintGroup::new_curated(FstDictionary::curated(), to_harper(dialect));
             // TeXCraft's own spelling checks words; Harper's would say the same twice.
             group.config.set_rule_enabled("SpellCheck", false);
+            // Its "French spaces", a run of spaces before a sentence, are one space to TeX, and
+            // it flagged a line's indent as one (#169).
+            group.config.set_rule_enabled("NoFrenchSpaces", false);
             Self { dialect, group }
         }
 
