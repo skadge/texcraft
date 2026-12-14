@@ -162,3 +162,38 @@ fn the_formatted_view_shows_the_comments_beside_their_passages() {
 fn status(h: &mut Harness<'_, App>) -> String {
     h.state_mut().control("ui.inspect", &json!({}))["result"]["status"]["text"].as_str().unwrap_or_default().to_owned()
 }
+
+/// #174: Add a Comment on a selection far down a file, with no margin shown yet: the margin
+/// opens with the comment being written beside the selection, which stays selected and in view.
+#[test]
+fn a_comment_started_far_down_a_file_without_a_margin_shows_beside_its_selection() {
+    let text: String = (1..=200).map(|n| format!("Line {n} of a long file.\n")).collect();
+    let mut h = harness(&text).unwrap();
+    h.run();
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::End);
+    for _ in 0..12 {
+        h.key_press(egui::Key::ArrowUp);
+    }
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::End);
+    h.run();
+    let line = |h: &mut Harness<'_, App>| h.state_mut().control("ui.inspect", &json!({}))["result"]["cursor"]["line"].as_u64();
+    let before = line(&mut h);
+    assert!(before.is_some_and(|l| l > 150), "the caret did not go down the file: {before:?}");
+    ui_cmd::run(h.state_mut(), "edit.comment");
+    h.run();
+    h.run();
+    h.run();
+    let field = h.get_by_role_and_label(Role::MultilineTextInput, "Comment").rect();
+    assert!(field.top() >= 0.0 && field.bottom() <= 800.0, "the comment being written is out of view: {field:?}");
+    assert_eq!(line(&mut h), before, "the editor lost its place");
+    h.get_by_role_and_label(Role::MultilineTextInput, "Comment").type_text("Why?");
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Comment").click();
+    h.run();
+    h.run();
+    let threads = h.state_mut().session().review().threads().to_vec();
+    assert_eq!(threads.len(), 1, "no comment was made");
+    assert!(threads[0].anchor.quote.exact.starts_with("Line 189"), "the comment is not on the selection: {:?}", threads[0].anchor.quote.exact);
+}

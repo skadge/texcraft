@@ -447,13 +447,16 @@ pub(crate) fn with_margin<T>(app: &mut App, ui: &mut egui::Ui, path: &ProjectPat
     app.review.wide = full.width() >= MARGIN_MIN_PANE;
     let composing = app.review.composer.as_ref().is_some_and(|c| &c.path == path);
     let any = app.session.review().threads().iter().any(|t| t.anchor.path == path.as_str());
+    // The text is drawn in a scope of the same id with or without the margin, so that the
+    // margin opening (Add a Comment, #174) keeps the editor's scroll and selection.
+    let text = |rect: Rect| UiBuilder::new().id_salt("text-beside-margin").max_rect(rect);
     if !in_margin(app) || !(composing || any) {
-        return show(app, ui);
+        return ui.scope_builder(text(full), |ui| show(app, ui)).inner;
     }
     let split = full.right() - MARGIN_WIDTH;
     let text_rect = Rect::from_min_max(full.min, pos2(split, full.bottom()));
     let margin_rect = Rect::from_min_max(pos2(split, full.top()), full.max);
-    let out = ui.scope_builder(UiBuilder::new().max_rect(text_rect), |ui| show(app, ui)).inner;
+    let out = ui.scope_builder(text(text_rect), |ui| show(app, ui)).inner;
     ui.scope_builder(UiBuilder::new().max_rect(margin_rect).accessibility_label(tl!("Comments")), |ui| margin(app, ui, margin_rect, path));
     out
 }
