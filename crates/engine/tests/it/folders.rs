@@ -86,3 +86,27 @@ fn a_folder_deleted_takes_its_files_and_tabs_and_nothing_else() -> R {
     assert!(empty_folders(&s).is_empty());
     Ok(())
 }
+
+/// A folder renamed takes every file in it, at any depth, with the file shown and its empty
+/// folders; a folder whose name only starts the same stays, and a name taken is refused (#180).
+#[test]
+fn a_folder_renamed_takes_its_files_and_the_tab_shown() -> R {
+    let mut s = session();
+    for path in ["chapters/one.tex", "chapters/parts/two.tex", "chapters2/three.tex", "notes/a.tex"] {
+        s.execute("file.new", &json!({"path": path}))?;
+    }
+    s.execute("file.new_folder", &json!({"path": "chapters/empty"}))?;
+    s.execute("file.write", &json!({"path": "chapters/parts/two.tex", "text": "two"}))?;
+    s.execute("file.open", &json!({"path": "chapters/parts/two.tex"}))?;
+    assert!(s.execute("file.rename_folder", &json!({"from": "chapters", "to": "notes"})).is_err(), "renamed over a folder");
+    assert!(s.execute("file.rename_folder", &json!({"from": "chapters", "to": "chapters/inner"})).is_err(), "moved into itself");
+    let done = s.execute("file.rename_folder", &json!({"from": "chapters", "to": "parts/book"}))?;
+    assert_eq!(done["renamed"].as_array().map(Vec::len), Some(2), "{done}");
+    let paths: Vec<&str> = s.project().paths().map(|p| p.as_str()).collect();
+    assert!(paths.iter().all(|p| !p.starts_with("chapters/")), "{paths:?}");
+    assert!(paths.contains(&"parts/book/parts/two.tex") && paths.contains(&"chapters2/three.tex"), "{paths:?}");
+    assert_eq!(s.execute("file.read", &json!({"path": "parts/book/parts/two.tex"}))?["text"], "two");
+    assert_eq!(s.current().map(|p| p.as_str()), Some("parts/book/parts/two.tex"), "the tab shown did not follow");
+    assert_eq!(empty_folders(&s), vec!["parts/book/empty".to_owned()]);
+    Ok(())
+}

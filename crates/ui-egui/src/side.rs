@@ -276,6 +276,7 @@ enum Action {
     /// A folder, and whether it is open.
     Toggle(String, bool),
     DeleteFolder(String),
+    RenameFolder(String),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
@@ -364,6 +365,18 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 params: json!({"path": dir}),
             }));
         }
+        Some(Action::RenameFolder(dir)) => {
+            let from = dir.clone();
+            app.view.dialog = Some(Dialog::Prompt(Prompt {
+                title: tl!("Rename Folder"),
+                label: tl!("Its new path in the project; the files in it move with it"),
+                value: dir,
+                action: tl!("Rename"),
+                command: "file.rename_folder",
+                params: Box::new(move |to| json!({"from": from, "to": to})),
+                focus: true,
+            }));
+        }
         Some(Action::Toggle(dir, open)) => {
             app.view.folders.insert(dir, !open);
         }
@@ -447,6 +460,9 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
                 *action = Some(Action::NewIn("file.new_folder", path.clone()));
             }
             ui.separator();
+            if crate::top_bar::item(ui, &t, Some("pencil"), tl!("Rename Folder…"), None, Ok(())) {
+                *action = Some(Action::RenameFolder(path.clone()));
+            }
             if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete Folder…"), None, Ok(())) {
                 *action = Some(Action::DeleteFolder(path.clone()));
             }

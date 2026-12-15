@@ -166,3 +166,26 @@ fn a_folder_is_deleted_from_its_menu_after_asking() -> Result<(), String> {
     assert!(h.query_by_role_and_label(Role::TreeItem, "figures").is_none(), "the folder is still in the tree");
     Ok(())
 }
+
+/// A folder's menu renames it, the files in it moving with it (#180).
+#[test]
+fn a_folder_is_renamed_from_its_menu_with_its_files() -> Result<(), String> {
+    let mut h = harness(&["figures/a.png", "figures/plots/b.png", "plot.png"])?;
+    h.get_by_role_and_label(Role::TreeItem, "figures").focus();
+    h.run_steps(10);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+    h.run_steps(10);
+    h.get_by_label("Rename Folder…").click();
+    h.run_steps(10);
+    let field = "Its new path in the project; the files in it move with it";
+    h.get_by_label(field).focus();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_label(field).type_text("images");
+    h.run_steps(10);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(10);
+    assert!(has(&mut h, "images/a.png") && has(&mut h, "images/plots/b.png"), "the folder's files did not move");
+    assert!(!has(&mut h, "figures/a.png") && has(&mut h, "plot.png"));
+    assert!(h.query_by_role_and_label(Role::TreeItem, "images").is_some(), "the renamed folder is not in the tree");
+    Ok(())
+}
