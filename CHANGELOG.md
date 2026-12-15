@@ -5,6 +5,33 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.36.8 (2026-12-15)
+
+Git sync says what it sends and follows git used outside TeXCraft; one place for comments, the margin; folders can be renamed; the PDF holds still and keeps the keyboard.
+
+### Git and Sync
+
+- **A version holds only what git was told to track** (#179). In a repository TeXCraft did not make, a file found in the folder that git does not track stays out of every version until you add it with git; a file you make in TeXCraft is added to git when first saved. `.gitignore` is always respected, and the version's message names only what it holds.
+- **Sync's counts and banner follow git used outside TeXCraft** (#177): after a `git pull` in a terminal, "changes to send", History's arrows and the "Every conflict is settled" banner update within seconds.
+- **Hovering Sync says what it would send** (#178): the changes, the versions to receive, and the files git does not track (never sent). Agents get it from `project.sync_summary`.
+
+### Comments and files
+
+- **One place for comments: the margin beside the text** (#175). The Review button (Ctrl/Cmd+J) shows or hides it, also beside a file with no comments yet; its "…" menu has Comments in All Files, and Accept All, Reject All and Show suggestions in the PDF while there are suggestions. The left Review panel is used only when the editor is too narrow for a margin. The "Show comments beside the text" setting is gone.
+- **Rename Folder…** in a folder's menu in the file tree (#180): the files inside move with it, their tabs and comments following. Paths written in your files (`\input{…}`) are not changed.
+
+### PDF
+
+- **The PDF holds still when its pane is resized** (#176): the page at the top of the view stays there.
+- **Show in PDF marks one box around the line** (#171), not each piece of it.
+- **The arrows and Page Up/Down keep working** (#183): the arrow keys no longer move the keyboard to the buttons above the pages.
+
+### Fixes
+
+- **A missing image is one message**, the error with its help, not also a warning (#182).
+- **No grammar hints on paths in option lists** such as `\begin{refsection}[chapters/03_intro/refs.bib]` (#181).
+- **retex 2.10.8**: Arabic justified with kashidas keeps its right-to-left order.
+
 ## 0.36.7 (2026-12-14)
 
 Presentations take the whole screen; hovering a command says what it does; comments and line comments from a selection work as they should.
