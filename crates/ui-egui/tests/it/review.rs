@@ -76,14 +76,49 @@ fn the_margin_of_comments_can_be_hidden_and_shown_again() {
     ui_cmd::run(h.state_mut(), "view.comments");
     h.run();
     assert!(h.query_by_label_contains("Comment by Ada").is_some(), "the View command did not show it again");
-    // Hidden again, it comes back from the Review panel (#94).
+    // Hidden again, the Review button shows it again (#94), and not the Review panel beside it
+    // too (#175: one place for the comments).
     h.get_by_role_and_label(Role::Button, "Hide the comments beside the text").click();
     h.run();
     ui_cmd::run(h.state_mut(), "view.side.review");
     h.run();
-    h.get_by_role_and_label(Role::CheckBox, "Show comments beside the text").click();
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_some(),
+        "the Review button did not show the margin again"
+    );
+    assert_ne!(side(&mut h), "review", "the Review panel opened beside the margin");
+    // The Review button hides it again.
+    ui_cmd::run(h.state_mut(), "view.side.review");
     h.run();
-    assert!(h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_some(), "the Review panel did not show the margin again");
+    assert!(h.query_by_label_contains("Comment by Ada").is_none(), "the Review button did not hide the margin");
+}
+
+fn side(h: &mut Harness<'static, App>) -> String {
+    let inspect = h.state_mut().control("ui.inspect", &json!({}));
+    inspect["result"]["side"].as_str().unwrap_or_default().to_owned()
+}
+
+/// #175: the Review button opens the margin beside a file with no comments yet, saying how to
+/// add one; its … menu lists every file's comments in the side panel.
+#[test]
+fn the_review_button_opens_the_margin_beside_a_file_without_comments() {
+    let mut h = harness("one two three\n").unwrap();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_none(), "a margin without comments shows unasked");
+    ui_cmd::run(h.state_mut(), "view.side.review");
+    h.run();
+    assert!(h.query_by_label("No comments in this file").is_some(), "the Review button did not open the margin");
+    assert_ne!(side(&mut h), "review", "the Review panel opened too");
+    // Its Add a Comment starts one on the selection.
+    ui_cmd::run(h.state_mut(), "edit.select_all");
+    h.get_by_role_and_label(Role::Button, "Add a Comment").click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::MultilineTextInput, "Comment").is_some(), "Add a Comment wrote no comment");
+    h.get_by_label("More review actions").click();
+    h.run();
+    h.get_by_label("Comments in All Files").click();
+    h.run();
+    assert_eq!(side(&mut h), "review", "the list of every file's comments did not open");
 }
 
 #[test]

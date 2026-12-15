@@ -103,6 +103,11 @@ pub(crate) struct ReviewView {
     caret: Option<(ProjectPath, usize)>,
     /// The editor pane was wide enough for the margin last frame.
     wide: bool,
+    /// The margin was asked for (the Review button, View › Comments): shown even beside a file
+    /// with no comments yet, so one can be added (#175).
+    margin_open: bool,
+    /// The margin was shown last frame.
+    pub(crate) margin_shown: bool,
     /// Select this thread's passage once its file is shown.
     reveal: Option<Id>,
     /// Give the keyboard to this thread's reply field next frame.
@@ -420,11 +425,12 @@ pub(crate) fn announce_changes(app: &mut App) {
     app.review.seen = Some((revision, now));
 }
 
-/// Shows or hides the margin of comments (the View command; the margin's own button hides it, the
-/// Review panel's Show comments beside the text shows it again). The
-/// comments stay in the Review panel, and a comment being written moves there with the margin.
+/// Shows or hides the margin of comments (View › Comments, the margin's own ×). Shown, it stays
+/// beside a file with no comments yet; a comment being written moves to the Review panel when it
+/// is hidden.
 pub(crate) fn toggle_margin(app: &mut App) {
     app.prefs.review_margin = !app.prefs.review_margin;
+    app.review.margin_open = app.prefs.review_margin;
     app.prefs_changed = true;
     if app.review.composer.is_some() && !in_margin(app) {
         app.view.side = Some(crate::Side::Review);
@@ -432,9 +438,40 @@ pub(crate) fn toggle_margin(app: &mut App) {
     let message = if app.prefs.review_margin {
         tl!("Comments are shown beside the text.")
     } else {
-        tl!("Comments beside the text are hidden; the Review panel lists them and shows them again.")
+        tl!("Comments beside the text are hidden; the Review button shows them again.")
     };
     app.view.status = Some((message.to_owned(), false));
+}
+
+/// The Review button and View › Side Panel › Review (#175): the comments beside the text, shown
+/// or hidden, when the editor has room for them; else the Review panel, the list of every file's
+/// comments.
+pub(crate) fn toggle(app: &mut App) {
+    if !app.review.wide {
+        app.view.side = if app.view.side == Some(crate::Side::Review) { None } else { Some(crate::Side::Review) };
+        return;
+    }
+    let shown = app.review.margin_shown;
+    if shown == app.prefs.review_margin {
+        toggle_margin(app);
+    } else {
+        // The margin is on, but hidden beside a file without comments: open it there.
+        app.review.margin_open = true;
+    }
+    // One place for the comments: the margin, not the panel too.
+    if app.view.side == Some(crate::Side::Review) && app.review.composer.as_ref().is_none_or(|_| in_margin(app)) {
+        app.view.side = None;
+    }
+}
+
+/// Whether the comments are on view: in the margin or the Review panel (the Review button's state).
+pub(crate) fn on_view(app: &App) -> bool {
+    app.view.side == Some(crate::Side::Review) || (app.review.wide && app.review.margin_shown)
+}
+
+/// Opens the Review panel: every file's comments, listed (the margin's … menu).
+pub(crate) fn list_all(app: &mut App) {
+    app.view.side = Some(crate::Side::Review);
 }
 
 /// Shows the source editor or the formatted view, with the margin at its right when the pane is
@@ -450,7 +487,8 @@ pub(crate) fn with_margin<T>(app: &mut App, ui: &mut egui::Ui, path: &ProjectPat
     // The text is drawn in a scope of the same id with or without the margin, so that the
     // margin opening (Add a Comment, #174) keeps the editor's scroll and selection.
     let text = |rect: Rect| UiBuilder::new().id_salt("text-beside-margin").max_rect(rect);
-    if !in_margin(app) || !(composing || any) {
+    app.review.margin_shown = in_margin(app) && (composing || any || app.review.margin_open);
+    if !app.review.margin_shown {
         return ui.scope_builder(text(full), |ui| show(app, ui)).inner;
     }
     let split = full.right() - MARGIN_WIDTH;
@@ -531,19 +569,32 @@ fn margin(app: &mut App, ui: &mut egui::Ui, rect: Rect, path: &ProjectPath) {
         // The counts are in the status bar and the file tree: the narrow margin keeps the filter.
         filter_bar(app, ui, "review-margin-filter");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if open_suggestions_in_current(app) > 0 {
-                let more = widgets::icon_button(ui, &t, "ellipsis", tl!("Suggestions in this file"), true);
-                crate::widgets::keyboard_menu(ui, &more);
-                egui::Popup::menu(&more).show(|ui| {
-                    ui.set_min_width(180.0);
-                    ui.vertical(|ui| all_buttons(app, ui));
-                });
-            }
             let hide = ui.add(egui::Button::image(icons::image("x", t.icon_size, t.text_muted)).frame_when_inactive(false));
             hide.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Hide the comments beside the text")));
-            if hide.on_hover_text(tl!("Hide the comments beside the text (the Review panel still lists them)")).clicked() {
+            if hide.on_hover_text(tl!("Hide the comments beside the text (the Review button shows them again)")).clicked() {
                 toggle_margin(app);
             }
+            // What the Review panel offered beside the list (#175): every file's comments, and
+            // the suggestions' tools.
+            let more = widgets::icon_button(ui, &t, "ellipsis", tl!("More review actions"), true);
+            crate::widgets::keyboard_menu(ui, &more);
+            egui::Popup::menu(&more).show(|ui| {
+                ui.set_min_width(220.0);
+                ui.vertical(|ui| {
+                    if ui.add(egui::Button::new(tl!("Comments in All Files")).frame_when_inactive(false)).clicked() {
+                        crate::ui_cmd::run(app, "view.review_list");
+                        ui.close();
+                    }
+                    if open_suggestions_in_current(app) > 0 {
+                        ui.separator();
+                        all_buttons(app, ui);
+                    }
+                    if app.session.review().threads().iter().any(|th| th.is_open() && th.is_suggestion()) {
+                        ui.separator();
+                        crate::suggest::pdf_switch(app, ui);
+                    }
+                });
+            });
         });
     });
     ui.painter().hline(rect.x_range(), header.bottom(), Stroke::new(1.0, t.separator));
@@ -565,6 +616,17 @@ fn margin(app: &mut App, ui: &mut egui::Ui, rect: Rect, path: &ProjectPath) {
         items.push((at, None));
     }
     items.sort_by_key(|(at, _)| *at);
+    if items.is_empty() {
+        // Opened beside a file with no comments yet: how to add one.
+        let room = Rect::from_min_max(pos2(x, bottom), pos2(x + width, area.bottom()));
+        ui.scope_builder(UiBuilder::new().max_rect(room).layout(Layout::top_down(Align::Min)), |ui| {
+            ui.label(RichText::new(tl!("No comments in this file")).font(t.strong()).color(t.text));
+            ui.label(RichText::new(tl!("Select some text, then add a comment on it.")).font(t.small()).color(t.text_muted));
+            if ui.add(egui::Button::new(RichText::new(tl!("Add a Comment")).font(t.small()))).clicked() {
+                crate::ui_cmd::run(app, "edit.comment");
+            }
+        });
+    }
     let clip = area;
     for (at, thread) in items {
         let passage = spot(app, path, at);
@@ -607,8 +669,9 @@ fn margin(app: &mut App, ui: &mut egui::Ui, rect: Rect, path: &ProjectPath) {
     apply(app, actions);
 }
 
-/// The Review panel (the rail's Review section): every thread of the project the filter shows, by
-/// file, with the composer when the margin has no room for it.
+/// The Review panel: every thread of the project the filter shows, by file, with the composer when
+/// the margin has no room for it. The Review button opens it when the editor is too narrow for the
+/// margin; the margin's … menu lists every file's comments in it (#175).
 pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     ui.spacing_mut().item_spacing = vec2(1.5 * t.unit, t.unit);
@@ -619,15 +682,6 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add_space(t.unit * 2.0);
         filter_bar(app, ui, "review-panel-filter");
-    });
-    // The margin's own × hides it; this shows it again (#94).
-    ui.horizontal(|ui| {
-        ui.add_space(t.unit * 2.0);
-        let mut on = app.prefs.review_margin;
-        let r = ui.checkbox(&mut on, tl!("Show comments beside the text"));
-        if r.on_hover_text(tl!("In the source, when the editor is wide enough.")).changed() {
-            toggle_margin(app);
-        }
     });
     if open_suggestions_in_current(app) > 0 {
         ui.horizontal(|ui| {
