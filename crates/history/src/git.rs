@@ -241,12 +241,23 @@ impl History {
         Ok(before)
     }
 
+    /// The index as on disk now, read again: gix's shared copy (`index_or_empty`) is reloaded
+    /// only when the file's time changed, so an index written in the same tick, by TeXCraft's own
+    /// `add` or `git add`, was missed, and a file just added was taken for one never added (#179).
+    fn fresh_index(&self) -> Result<gix::index::File> {
+        if self.repo.index_path().exists() {
+            git!("The repository's index cannot be read", self.repo.open_index())
+        } else {
+            Ok(gix::index::File::from_state(gix::index::State::new(self.repo.object_hash()), self.repo.index_path()))
+        }
+    }
+
     /// The files of `snapshot` git does not track yet that the ignore rules leave out (a commit
     /// leaves them out) and, `only_added`, in someone else's repository every one git was not
     /// told to add (`git add`, or TeXCraft's [`History::add`] for a file made in it): a file
     /// found in the folder that its owner never added is not TeXCraft's to version (#179).
     fn left_out_of(&self, snapshot: &Snapshot, before: &BTreeMap<BString, (EntryMode, ObjectId)>, only_added: bool) -> Result<BTreeSet<String>> {
-        let index = git!("The repository's index cannot be read", self.repo.index_or_empty())?;
+        let index = self.fresh_index()?;
         let mut excludes = git!(
             "The repository's ignore rules cannot be read",
             self.repo.excludes(&index, None, gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped)
@@ -282,12 +293,12 @@ impl History {
     pub fn add(&self, paths: &[String]) -> Result<Vec<String>> {
         let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
         let before = self.tree_files(head_tree)?;
-        let index = git!("The repository's index cannot be read", self.repo.index_or_empty())?;
+        let index = self.fresh_index()?;
         let mut excludes = git!(
             "The repository's ignore rules cannot be read",
             self.repo.excludes(&index, None, gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped)
         )?;
-        let mut state: gix::index::File = (**index).clone();
+        let mut state = index;
         let mut added = Vec::new();
         for path in paths {
             if before.contains_key(path.as_bytes().as_bstr()) {
