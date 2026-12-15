@@ -427,6 +427,28 @@ fn the_keys_move_through_the_pages_once_a_page_has_the_keyboard() {
     assert!(scroll(&mut harness).x > before.x, "Right did not scroll a page wider than the pane");
 }
 
+/// #183: the arrows and Page Up and Down are the pages' keys while a page has the keyboard;
+/// egui's moving of the keyboard to the widget in the arrow's direction (the page buttons above)
+/// does not take it from them, however often they are pressed.
+#[test]
+fn the_arrows_keep_the_keyboard_on_the_pages() {
+    let mut harness = built();
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    click_page(&mut harness);
+    for key in [egui::Key::ArrowUp, egui::Key::ArrowUp, egui::Key::ArrowLeft, egui::Key::ArrowDown, egui::Key::ArrowUp, egui::Key::ArrowRight] {
+        harness.key_press(key);
+        settle(&mut harness);
+    }
+    for _ in 0..3 {
+        harness.key_press(egui::Key::PageUp);
+        settle(&mut harness);
+    }
+    harness.key_press(egui::Key::PageDown);
+    settle(&mut harness);
+    assert!(harness.query_by_label("2 / 2").is_some(), "Page Down did nothing after the arrows: the pages lost the keyboard");
+}
+
 /// A click near the top left of the first page's part in view, in its margin (its middle may be
 /// out of view, and the sample's links are in its text).
 fn click_page(harness: &mut Harness<'_, App>) {

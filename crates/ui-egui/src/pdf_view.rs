@@ -278,6 +278,9 @@ pub(crate) struct PdfView {
     /// A page had the keyboard last frame: the keys move through the pages (#164), and the
     /// keyboard follows to the current page when the one that had it leaves the view.
     keyboard: bool,
+    /// The page that held the keyboard last: when it scrolls out of view, egui may still give it
+    /// the focus though it is not drawn (#183).
+    keyboard_page: Option<egui::Id>,
     /// When the presentation started (egui time), once drawn.
     presenting_since: Option<f64>,
     /// The pages of each slide of a presentation that has several (its overlays' steps, issue
@@ -337,6 +340,7 @@ impl Default for PdfView {
             offset: egui::Vec2::ZERO,
             panning: false,
             keyboard: false,
+            keyboard_page: None,
         }
     }
 }
@@ -825,7 +829,14 @@ impl PdfView {
                 if r.clicked() {
                     r.request_focus();
                 }
-                keyboard |= r.has_focus();
+                if r.has_focus() {
+                    keyboard = true;
+                    self.keyboard_page = Some(r.id);
+                    // The arrows are the pages' (they scroll), not egui's moves to the control in
+                    // their direction, which took the keyboard from the pages (#183).
+                    let keys = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+                    ui.memory_mut(|m| m.set_focus_lock_filter(r.id, keys));
+                }
                 let name = tl!("Page {n} of {count}").replace("{n}", &(i + 1).to_string()).replace("{count}", &count.to_string());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &name));
                 // The current page is the selected one, for screen readers as for the eye.
@@ -884,7 +895,7 @@ impl PdfView {
         // on moving through the pages.
         if had_keyboard
             && !keyboard
-            && ui.memory(|m| m.focused().is_none())
+            && ui.memory(|m| m.focused().is_none_or(|f| Some(f) == self.keyboard_page))
             && let Some(id) = current_id
         {
             ui.memory_mut(|m| m.request_focus(id));
