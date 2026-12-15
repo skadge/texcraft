@@ -29,6 +29,7 @@ pub mod packages;
 pub mod places;
 pub mod prefetch;
 pub mod records;
+pub mod repeats;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
