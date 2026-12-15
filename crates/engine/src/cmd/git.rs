@@ -204,6 +204,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "project.sync_summary",
+            label: "What Sync Sends",
+            menu: &[],
+            shortcut: None,
+            params: super::no_params,
+            enabled: super::always,
+            run: sync_summary,
+            changes: false,
+        },
+        CommandSpec {
             id: "forge.owners",
             label: "Where a Repository Can Be Made",
             menu: &[],
@@ -427,6 +437,23 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     return desktop::sync(s, p);
+    #[cfg(target_arch = "wasm32")]
+    Err("The project has no remote to sync with.".to_owned())
+}
+
+/// What a Sync would send and take in (#178), without sending anything: `send`, the changes
+/// since the remote branch in the words of a version's message (none: nothing to send); `ahead`
+/// and `behind`, the versions to send and to receive as last fetched (a forge branch: none);
+/// `left_out`, the folder's files git does not track, which no version holds (#179).
+fn sync_summary(s: &mut Session, _: &Value) -> Result<Value> {
+    if let Some(link) = s.forge.clone() {
+        let files = s.forge_files(false)?;
+        let before: Vec<(String, String)> = link.files.iter().map(|(p, id)| (p.clone(), id.clone())).collect();
+        let send = crate::describe::message_if_changed(&before, &files, &|_| None);
+        return Ok(json!({"to": "forge", "send": send, "ahead": null, "behind": null, "left_out": []}));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    return desktop::sync_summary(s);
     #[cfg(target_arch = "wasm32")]
     Err("The project has no remote to sync with.".to_owned())
 }

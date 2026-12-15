@@ -32,6 +32,8 @@ pub(crate) struct SyncView {
     /// looked at: git run outside TeXCraft moves them (#177).
     stamp: Option<String>,
     stamped_at: Option<f64>,
+    /// What a Sync would send (`project.sync_summary`), in words, and what it was read at.
+    summary: Option<(String, String)>,
 }
 
 /// How often the repository's branches are looked at, in seconds.
@@ -255,6 +257,8 @@ pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
         Err(why) if !busy => r.on_disabled_hover_text(crate::i18n::msg(why)),
         _ => r,
     };
+    // What a Sync sends and takes in, read when the pointer is on the button (#178).
+    let r = if r.hovered() && !busy { r.on_hover_text(summary(app)) } else { r };
     if r.clicked() {
         start(app, json!({}));
     }
@@ -268,6 +272,45 @@ pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
         }
     }
     false
+}
+
+/// What a Sync would send and take in, in words: the changes, as a version's message says them,
+/// the versions to receive, and the folder's files git does not track, which it never sends.
+/// Read again when the project or the repository changed.
+fn summary(app: &mut App) -> String {
+    let at = format!("{:?}\n{}\n{}", app.sync.key, app.session.revision(), app.session.review_revision());
+    if let Some((key, said)) = &app.sync.summary
+        && *key == at
+    {
+        return said.clone();
+    }
+    let said = match app.session.execute("project.sync_summary", &json!({})) {
+        Ok(v) => summary_words(&v),
+        Err(e) => crate::i18n::msg(&e),
+    };
+    app.sync.summary = Some((at, said.clone()));
+    said
+}
+
+/// `project.sync_summary`'s answer in words.
+pub(crate) fn summary_words(v: &Value) -> String {
+    let mut parts = Vec::new();
+    match v["send"].as_str() {
+        Some(what) => parts.push(format!("{}\n{what}", tl!("Sync sends:"))),
+        None => parts.push(tl!("Nothing to send.").to_owned()),
+    }
+    if let Some(n) = v["behind"].as_u64().filter(|n| *n > 0) {
+        parts.push(trn(n as usize, "{n} version to receive, as last fetched.", "{n} versions to receive, as last fetched."));
+    }
+    let left: Vec<&str> = v["left_out"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if !left.is_empty() {
+        let names = if left.len() > 3 { format!("{}…", left[..3].join(", ")) } else { left.join(", ") };
+        parts.push(
+            trn(left.len(), "{n} file git does not track is not sent: {names}", "{n} files git does not track are not sent: {names}")
+                .replace("{names}", &names),
+        );
+    }
+    parts.join("\n\n")
 }
 
 /// A remote's hosting service: our own small icon and its name, with the address on hover.

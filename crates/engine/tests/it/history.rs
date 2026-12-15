@@ -242,3 +242,27 @@ fn after_a_pull_outside_texcraft_the_project_has_nothing_left_to_send() -> R {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// #178: what a Sync would send, said before it runs: the project's files in a version's words,
+/// and the folder's files git does not track, which it never sends.
+#[test]
+fn the_sync_summary_names_what_a_sync_sends_and_what_git_does_not_track() -> R {
+    let dir = temp("summary")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "https://example.org/paper.git"}))?;
+    std::fs::write(dir.join("notes.txt"), "mine")?;
+    let mut t = session();
+    t.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    t.execute("file.new", &json!({"path": "chapter.tex", "text": "made here"}))?;
+    t.execute("project.save", &json!({}))?;
+    let summary = t.execute("project.sync_summary", &json!({}))?;
+    let send = summary["send"].as_str().unwrap_or_default();
+    assert!(send.contains("chapter.tex"), "{summary}");
+    assert!(!send.contains("notes.txt"), "{summary}");
+    assert_eq!(summary["left_out"], json!(["notes.txt"]), "{summary}");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

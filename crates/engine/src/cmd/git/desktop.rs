@@ -191,6 +191,33 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
     Ok(value)
 }
 
+/// `project.sync_summary` for the folder's remote: the project as a version would hold it,
+/// against the remote branch as last fetched.
+pub(super) fn sync_summary(s: &mut Session) -> Result<Value> {
+    let remote = remotes(s)?;
+    if remote["remote"].is_null() {
+        return Err("The project has no remote to sync with.".to_owned());
+    }
+    let mut snapshot = super::super::history::snapshot(s)?;
+    let h = history(s)?;
+    let left_out = h.left_out(&snapshot)?;
+    snapshot.files.retain(|(p, _)| !left_out.contains(p));
+    let tracking = remote["tracking"].as_str();
+    let before = match tracking {
+        Some(at) => h.ids_at(at)?,
+        None => Vec::new(),
+    };
+    let old_text = |path: &str| tracking.and_then(|at| h.file_at(at, path).ok().flatten());
+    let send = crate::describe::message_if_changed(&before, &snapshot.files, &old_text);
+    Ok(json!({
+        "to": format!("{}/{}", remote["remote"].as_str().unwrap_or_default(), remote["remote_branch"].as_str().unwrap_or_default()),
+        "send": send,
+        "ahead": remote["ahead"],
+        "behind": remote["behind"],
+        "left_out": left_out,
+    }))
+}
+
 pub(super) fn set_remote(s: &mut Session, p: &Value) -> Result<Value> {
     let name = super::string(p, "name")?.trim().to_owned();
     let url = super::string(p, "url")?.trim().to_owned();
