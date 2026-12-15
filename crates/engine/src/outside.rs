@@ -389,6 +389,11 @@ impl Session {
                 self.look(&dir, &path, now, &mut report);
             }
         }
+        // Taken in from the folder: a `git pull` or `git checkout` outside TeXCraft leaves the
+        // project as its repository's latest commit, with nothing to send (#177).
+        if !(report.reloaded.is_empty() && report.added.is_empty() && report.deleted.is_empty()) {
+            crate::cmd::history::versioned_if_committed(self);
+        }
         Ok(report)
     }
 

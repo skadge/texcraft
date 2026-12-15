@@ -59,6 +59,16 @@ impl Session {
     pub fn set_git_http(&mut self, make: impl Fn() -> Box<dyn texcraft_gitwire::Http> + Send + Sync + 'static) {
         self.git_http = Arc::new(make);
     }
+
+    /// Where the repository's branch and the remote branch it follows are: their commits, so
+    /// that a view of them knows when git moved them outside TeXCraft (#177). None without a
+    /// repository.
+    pub fn git_stamp(&self) -> Option<String> {
+        let h = self.history.as_ref()?;
+        let head = h.head().ok().flatten();
+        let tracking = h.upstream().ok().flatten().and_then(|(remote, branch)| h.ref_id(&format!("refs/remotes/{remote}/{branch}")).ok().flatten());
+        Some(format!("{head:?} {tracking:?}"))
+    }
 }
 
 fn history(s: &Session) -> Result<&History> {
@@ -152,7 +162,7 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         }
         _ => (None, None),
     };
-    Ok(json!({
+    let value = json!({
         "repository": true,
         "branch": h.branch(),
         "head": head,
@@ -172,7 +182,13 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         "ahead": ahead,
         "behind": behind,
         "running": s.git_busy(),
-    }))
+    });
+    // The branch holds every commit of the remote's (a pull outside TeXCraft, say): the files
+    // settled for the next Sync had their merge already, and nothing waits to be received (#177).
+    if behind == Some(0) && s.git_busy().is_none() && s.has_settled_for_sync() {
+        s.remote_done();
+    }
+    Ok(value)
 }
 
 pub(super) fn set_remote(s: &mut Session, p: &Value) -> Result<Value> {

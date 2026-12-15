@@ -219,3 +219,26 @@ fn a_version_in_someone_elses_repository_leaves_out_files_git_was_never_told_to_
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// #177: git moves the branch outside TeXCraft (a `git pull`) and the folder's files with it: the
+/// project, taken in, is as the latest commit holds it, so there is nothing to send.
+#[test]
+fn after_a_pull_outside_texcraft_the_project_has_nothing_left_to_send() -> R {
+    let dir = temp("pulled")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("history.commit", &json!({"message": "One"}))?;
+    assert!(!s.unversioned());
+    // As a pull would: a new commit on the branch, its file written in the folder.
+    let history = texcraft_history::History::find(&dir)?.ok_or("no repository")?;
+    let theirs = texcraft_history::Snapshot { files: vec![("main.tex".to_owned(), b"two".to_vec())], owned_dirs: Vec::new() };
+    history.commit(&theirs, "Theirs", None, chrono::Utc::now())?;
+    std::fs::write(dir.join("main.tex"), "two")?;
+    let taken = crate::outside::settle(&mut s)?;
+    assert_eq!(taken["reloaded"], json!(["main.tex"]), "{taken}");
+    assert!(!s.unversioned(), "the project is the branch's latest commit, yet it has changes to send");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

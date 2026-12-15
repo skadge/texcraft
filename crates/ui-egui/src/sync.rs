@@ -28,7 +28,14 @@ pub(crate) struct SyncView {
     pub key: Option<String>,
     /// A Sync was started and has not ended: its failure opens what gets it through.
     pub running: bool,
+    /// Where the branch and the remote branch were (`Session::git_stamp`), and when that was
+    /// looked at: git run outside TeXCraft moves them (#177).
+    stamp: Option<String>,
+    stamped_at: Option<f64>,
 }
+
+/// How often the repository's branches are looked at, in seconds.
+const STAMP_EVERY: f64 = 2.0;
 
 /// The Sync button's counts, and the service recognised.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,12 +97,34 @@ fn remote_partner(remote: &Value, name: &str) -> Partner {
 
 /// Reads the folder's remote again when the project, its latest version or a transfer changed.
 fn refresh(app: &mut App) {
-    let key = format!("{:?}\n{:?}\n{}\n{}", app.session.dir(), app.session.git_busy(), app.session.unversioned(), app.session.is_dirty());
+    let now = app.ctx.input(|i| i.time);
+    if app.sync.stamped_at.is_none_or(|at| now - at >= STAMP_EVERY || now < at) {
+        app.sync.stamped_at = Some(now);
+        app.sync.stamp = git_stamp(app);
+    }
+    let key = format!(
+        "{:?}\n{:?}\n{}\n{}\n{:?}",
+        app.session.dir(),
+        app.session.git_busy(),
+        app.session.unversioned(),
+        app.session.is_dirty(),
+        app.sync.stamp
+    );
     if app.sync.key.as_ref() == Some(&key) {
         return;
     }
     app.sync.remote = app.session.execute("git.remotes", &json!({})).unwrap_or_default();
     app.sync.key = Some(key);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn git_stamp(app: &App) -> Option<String> {
+    app.session.git_stamp()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn git_stamp(_: &App) -> Option<String> {
+    None
 }
 
 /// The counts, when the project has a remote to sync with.

@@ -173,6 +173,23 @@ pub(crate) fn make_version(s: &mut Session, message: Option<&str>, automatic: bo
     Ok(json!({"repository": owner.map(Owner::as_str), "commit": id, "amended": amended, "automatic": automatic}))
 }
 
+/// The project, saved, is as the latest commit holds it (what a commit would leave out aside):
+/// it counts as versioned, with nothing to send. After files were taken in from the folder,
+/// which git changed outside TeXCraft (#177).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn versioned_if_committed(s: &mut Session) {
+    if s.dirty || !s.unversioned() || s.library.is_some() {
+        return;
+    }
+    let Ok(mut snap) = snapshot(s) else { return };
+    let Some(history) = &s.history else { return };
+    let Ok(left_out) = history.left_out(&snap) else { return };
+    snap.files.retain(|(p, _)| !left_out.contains(p));
+    if history.uncommitted(&snap) == Ok(false) {
+        s.mark_versioned();
+    }
+}
+
 /// Opens the repository of the project's folder, or makes one, when the session has none yet.
 #[cfg(not(target_arch = "wasm32"))]
 fn open_history(s: &mut Session) -> Result<()> {
