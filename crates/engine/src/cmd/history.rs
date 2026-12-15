@@ -214,6 +214,8 @@ pub(crate) fn version_with(s: &mut Session, path: &ProjectPath, contents: Option
     }
     let history = s.history.as_ref().ok_or("The project has no history.")?;
     allowed(s, history, Access::Write)?;
+    let left_out = history.left_out(&snap)?;
+    snap.files.retain(|(p, _)| !left_out.contains(p));
     let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
     let id = history.commit(&snap, message, author.as_ref(), s.now())?;
     // A version of its own, which no automatic one replaces.
@@ -371,8 +373,12 @@ pub(super) fn after_library_save(s: &mut Session, name: &str) -> Value {
 /// the next commit may amend this one. The commit's id (none: nothing changed), and whether it
 /// amended one.
 fn commit_now(s: &mut Session, message: Option<&str>, automatic: bool) -> Result<(Option<String>, bool)> {
-    let snapshot = snapshot(s)?;
+    let mut snapshot = snapshot(s)?;
     let history = s.history.as_ref().ok_or("The project has no history.")?;
+    // What the commit leaves out (files git was never told to add, ignored ones) is not in the
+    // message either: it says what the version holds (#179).
+    let left_out = history.left_out(&snapshot)?;
+    snapshot.files.retain(|(p, _)| !left_out.contains(p));
     allowed(s, history, Access::Write)?;
     let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
     let now = s.now();

@@ -185,3 +185,37 @@ fn an_agent_never_reaches_a_repository_outside_its_roots() -> R {
     std::fs::remove_dir_all(&top)?;
     Ok(())
 }
+
+/// #179: in someone else's repository a version holds the files made in TeXCraft, never the ones
+/// found in the folder that git does not track (ignored or not), and its message says only what
+/// it holds.
+#[test]
+fn a_version_in_someone_elses_repository_leaves_out_files_git_was_never_told_to_add() -> R {
+    let dir = temp("untracked")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("history.commit", &json!({"message": "One"}))?;
+    // Left in the folder by other programs: one file the ignore rules leave out, one they don't.
+    std::fs::write(dir.join(".gitignore"), "*.log\n")?;
+    std::fs::write(dir.join("notes.txt"), "mine, not the paper's")?;
+    std::fs::write(dir.join("build.log"), "log")?;
+
+    let mut t = session();
+    t.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    t.execute("file.new", &json!({"path": "chapter.tex", "text": "made here"}))?;
+    write(&mut t, "main.tex", "two")?;
+    t.execute("project.save", &json!({}))?;
+    let made = t.execute("history.version", &json!({"automatic": true}))?;
+    assert!(made["commit"].is_string(), "{made}");
+    let log = messages_and_changes(&mut t)?;
+    let (message, changes) = &log[0];
+    assert!(changes.contains(&"added chapter.tex".to_owned()), "the file made in TeXCraft is not in the version: {changes:?}");
+    for found in ["notes.txt", "build.log"] {
+        assert!(!changes.iter().any(|c| c.ends_with(found)), "{found} was committed: {changes:?}");
+        assert!(!message.contains(found), "the message names {found}, which the version does not hold: {message}");
+    }
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

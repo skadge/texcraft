@@ -1,6 +1,6 @@
 //! The history in a git repository on disk, through gitoxide (no network, no work-tree scans).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use gix::ObjectId;
@@ -178,15 +178,13 @@ impl History {
     fn build(&self, snapshot: &Snapshot) -> Result<Built> {
         let head = self.head_id()?;
         let head_tree = head.map(|c| self.commit_tree(c)).transpose()?;
-        if self.owner == Owner::Theirs && self.staged(head_tree)? {
+        if self.owner == Owner::Theirs && self.staged(head_tree, snapshot)? {
             return Err("Some changes are staged in git: commit them with git first.".to_owned());
         }
-        let old = match head_tree {
-            Some(t) => self.subtree(t, &self.prefix)?,
-            None => None,
-        };
-        let mut before = BTreeMap::new();
-        self.flatten(old, "", &mut before)?;
+        let before = self.tree_files(head_tree)?;
+        // The ignore rules are git's own; which files TeXCraft's versions hold is the caller's
+        // (`left_out`).
+        let left_out = self.left_out_of(snapshot, &before, false)?;
 
         let owned = |p: &str| snapshot.owned_dirs.iter().any(|d| p == d || p.strip_prefix(d.as_str()).is_some_and(|r| r.starts_with('/')));
         let mut tree = Folder::default();
@@ -201,21 +199,11 @@ impl History {
                 tree.put(path, *mode, *id);
             }
         }
-        let index = git!("The repository's index cannot be read", self.repo.index_or_empty())?;
-        let mut excludes = git!(
-            "The repository's ignore rules cannot be read",
-            self.repo.excludes(&index, None, gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped)
-        )?;
         for (path, bytes) in &snapshot.files {
-            let tracked = before.get(path.as_bytes().as_bstr());
-            if tracked.is_none() {
-                // A file git does not track yet and the ignore rules leave out stays out.
-                let full = self.full_path(path);
-                let ignored = git!("The ignore rules cannot be checked", excludes.at_entry(full.as_str(), None))?.is_excluded();
-                if ignored {
-                    continue;
-                }
+            if left_out.contains(path) {
+                continue;
             }
+            let tracked = before.get(path.as_bytes().as_bstr());
             let mode = match tracked {
                 Some((m, _)) if m.kind() == EntryKind::BlobExecutable => *m,
                 _ => EntryKind::Blob.into(),
@@ -240,6 +228,93 @@ impl History {
             None => git!("A tree cannot be written", self.repo.write_object(gix::objs::Tree::empty()))?.detach(),
         };
         Ok(Built { head, head_tree, root, empty: head.is_none() && new.is_none() })
+    }
+
+    /// The project's files in tree `head` (from the project's folder), with their modes and ids.
+    fn tree_files(&self, head_tree: Option<ObjectId>) -> Result<BTreeMap<BString, (EntryMode, ObjectId)>> {
+        let old = match head_tree {
+            Some(t) => self.subtree(t, &self.prefix)?,
+            None => None,
+        };
+        let mut before = BTreeMap::new();
+        self.flatten(old, "", &mut before)?;
+        Ok(before)
+    }
+
+    /// The files of `snapshot` git does not track yet that the ignore rules leave out (a commit
+    /// leaves them out) and, `only_added`, in someone else's repository every one git was not
+    /// told to add (`git add`, or TeXCraft's [`History::add`] for a file made in it): a file
+    /// found in the folder that its owner never added is not TeXCraft's to version (#179).
+    fn left_out_of(&self, snapshot: &Snapshot, before: &BTreeMap<BString, (EntryMode, ObjectId)>, only_added: bool) -> Result<BTreeSet<String>> {
+        let index = git!("The repository's index cannot be read", self.repo.index_or_empty())?;
+        let mut excludes = git!(
+            "The repository's ignore rules cannot be read",
+            self.repo.excludes(&index, None, gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped)
+        )?;
+        let mut out = BTreeSet::new();
+        for (path, _) in &snapshot.files {
+            if before.contains_key(path.as_bytes().as_bstr()) {
+                continue;
+            }
+            let full = self.full_path(path);
+            let added = index.entry_by_path(full.as_bytes().as_bstr()).is_some();
+            let ignored = git!("The ignore rules cannot be checked", excludes.at_entry(full.as_str(), None))?.is_excluded();
+            if ignored || (only_added && self.owner == Owner::Theirs && !added) {
+                out.insert(path.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    /// The files of `snapshot` a version leaves out: ignored ones and, in someone else's
+    /// repository, the ones git was never told to add (see `left_out_of`). TeXCraft takes them
+    /// out of a version's snapshot, so that what it says it holds is what it holds.
+    pub fn left_out(&self, snapshot: &Snapshot) -> Result<BTreeSet<String>> {
+        let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
+        let before = self.tree_files(head_tree)?;
+        self.left_out_of(snapshot, &before, true)
+    }
+
+    /// Tells git to add `paths` (from the project's folder) at the next commit, as `git add`
+    /// does: files made in TeXCraft, which are the user's to version. A file git tracks or
+    /// already has in its index, one the ignore rules leave out, or one not on disk is left as
+    /// it is. Returns the paths added.
+    pub fn add(&self, paths: &[String]) -> Result<Vec<String>> {
+        let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
+        let before = self.tree_files(head_tree)?;
+        let index = git!("The repository's index cannot be read", self.repo.index_or_empty())?;
+        let mut excludes = git!(
+            "The repository's ignore rules cannot be read",
+            self.repo.excludes(&index, None, gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped)
+        )?;
+        let mut state: gix::index::File = (**index).clone();
+        let mut added = Vec::new();
+        for path in paths {
+            if before.contains_key(path.as_bytes().as_bstr()) {
+                continue;
+            }
+            let full = self.full_path(path);
+            if state.entry_by_path(full.as_bytes().as_bstr()).is_some()
+                || git!("The ignore rules cannot be checked", excludes.at_entry(full.as_str(), None))?.is_excluded()
+            {
+                continue;
+            }
+            let on_disk = self.work_dir().join(&full);
+            let Ok(bytes) = std::fs::read(&on_disk) else { continue };
+            let id = git!("A file cannot be written into the repository", self.repo.write_blob(&bytes))?.detach();
+            let stat = gix::index::fs::Metadata::from_path_no_follow(&on_disk)
+                .ok()
+                .and_then(|m| gix::index::entry::Stat::from_fs(&m).ok())
+                .unwrap_or_default();
+            state.dangerously_push_entry(stat, id, gix::index::entry::Flags::empty(), gix::index::entry::Mode::FILE, full.as_bytes().as_bstr());
+            added.push(path.clone());
+        }
+        if added.is_empty() {
+            return Ok(added);
+        }
+        state.sort_entries();
+        self.write_index_file(&state)?;
+        Ok(added)
     }
 
     /// Commits `snapshot` with `message`. `author` none: the repository's configured identity,
@@ -270,19 +345,28 @@ impl History {
     }
 
     /// Whether the index differs from tree `head` (what `git diff --cached` would show).
-    fn staged(&self, head: Option<ObjectId>) -> Result<bool> {
+    /// A file `snapshot` holds that git has in its index and not in `head` (added with `git add`,
+    /// or [`History::add`]) is not counted: the commit holds it as the project has it.
+    fn staged(&self, head: Option<ObjectId>, snapshot: &Snapshot) -> Result<bool> {
         if !self.repo.index_path().exists() {
             return Ok(false);
         }
         let index = git!("The repository's index cannot be read", self.repo.open_index())?;
-        let expected = match head {
-            Some(tree) => git!("The repository's index cannot be compared", self.repo.index_from_tree(&tree))?,
-            None => return Ok(!index.entries().is_empty()),
-        };
         let entries = |state: &gix::index::State| -> Vec<(BString, ObjectId, gix::index::entry::Mode, gix::index::entry::Stage)> {
             state.entries().iter().map(|e| (e.path(state).to_owned(), e.id, e.mode, e.stage())).collect()
         };
-        Ok(entries(&index) != entries(&expected))
+        // Before the first commit, every entry of the index is an addition.
+        let expected = match head {
+            Some(tree) => {
+                let file = git!("The repository's index cannot be compared", self.repo.index_from_tree(&tree))?;
+                entries(&file)
+            }
+            None => Vec::new(),
+        };
+        let held: BTreeSet<String> = snapshot.files.iter().map(|(p, _)| self.full_path(p)).collect();
+        let mut now = entries(&index);
+        now.retain(|(path, ..)| expected.iter().any(|(p, ..)| p == path) || !path.to_str().is_ok_and(|p| held.contains(p)));
+        Ok(now != expected)
     }
 
     /// The identity of the repository's configuration (`user.name`, `user.email`), if any.
@@ -305,6 +389,11 @@ impl History {
                 }
             }
         }
+        self.write_index_file(&index)
+    }
+
+    /// Writes `index` in place of the repository's.
+    fn write_index_file(&self, index: &gix::index::File) -> Result<()> {
         let mut bytes = Vec::new();
         git!("The repository's index cannot be written", index.write_to(&mut bytes, gix::index::write::Options::default()))?;
         // As git does: through `index.lock`, which also keeps two writers apart.

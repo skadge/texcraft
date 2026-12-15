@@ -47,6 +47,14 @@ impl History {
         Err(NOT_YET.to_owned())
     }
 
+    pub fn left_out(&self, _: &Snapshot) -> Result<std::collections::BTreeSet<String>> {
+        Err(NOT_YET.to_owned())
+    }
+
+    pub fn add(&self, _: &[String]) -> Result<Vec<String>> {
+        Err(NOT_YET.to_owned())
+    }
+
     pub fn commit(&self, _: &Snapshot, _: &str, _: Option<&Person>, _: chrono::DateTime<chrono::Utc>) -> Result<Option<String>> {
         Err(NOT_YET.to_owned())
     }
