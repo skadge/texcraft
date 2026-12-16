@@ -1,0 +1,1 @@
+- **Builds: a long main file is no longer stopped after a short one (#185).** The check that stops a build making far more pages than usual now remembers each project's main files apart, so building `full_book.tex` after `chapter1.tex` is not cut off at page 214.
