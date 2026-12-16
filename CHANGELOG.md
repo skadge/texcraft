@@ -5,6 +5,40 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.37.0 (2026-12-16)
+
+Comments on the PDF itself; Settings reorganised; the files git does not track shown in the file tree; the outline follows every `\input`; the formatted view's text as wide as you like; the browser shows the engine loading and offers a way out.
+
+### Comments on the PDF
+
+- **Comment on a place or an area of the PDF** (#186): right-click a page › Add Comment Here, or Comment on the Selected Text; hold Shift and drag around a figure for an area; Shift+F10 or Ctrl/Cmd+Alt+M from the keyboard. The comment is an ordinary one on the source line that made that place, in the margin and the list with replies and Resolve, and a marker shows it on the page (its area framed). Choosing the marker opens the comment.
+- **The marker follows the text**: when a later build moves the line, the marker moves with it, to another page if need be. Agents use `review.comment_on_pdf`.
+
+### Settings
+
+- **Settings in groups, with sections that fold**: the pages under Interface, Writing and Projects, each with its icon; a title and a summary on each page; every setting with its name on the left, its control on the right and its explanation under it; the search lists the pages it found, with how many.
+- **Shortcuts is a page of Settings**, under Interface.
+- **The formatted view's text width** (#188): it now grows with the pane, and View › Text Width (or Settings › Editor) offers Narrow, Automatic, Wide and Full.
+
+### Git and Sync
+
+- **The file tree shows the files git does not track** (#179), dimmed and in italics, and says why; Add to Git in a file's or folder's menu adds them (never an ignored one).
+- **Sync with Overleaf is no longer blocked by files git does not track** (#189); when a pull would write over one, Sync names it.
+
+### Editing
+
+- **The outline shows chapters from every `\input`** (#184): two on a line, inside an environment such as `appendices`, `\input name`, `\subfile`.
+- **`gq` and Reflow Paragraph wrap comments** (#190), each new line a comment.
+- **A command's description shows only with the pointer on it** (#191), not anywhere along its line.
+- **Images in `\graphicspath` folders** show in the formatted view (#187).
+
+### Builds and the browser
+
+- **Text the PDF leaves blank is an error** (#193): when a font cannot be drawn, the build says which and suggests a font that looks alike, instead of reporting no problem.
+- **The browser shows the engine loading** (#192), how much has arrived, retries a stalled download, and offers Reload Page when it does not load; your changes are saved before the page reloads.
+- **A book is no longer stopped at page 214** after building one of its chapters (#185): the check for builds that run away counts each main file's pages apart.
+- **retex 2.10.10**: the PostScript base fonts (Helvetica, Times, Courier…) are drawn in the browser and on a computer without TeX Live, which left the Europass CV blank (#193); documents that load luatexja build in the browser.
+
 ## 0.36.8 (2026-12-15)
 
 Git sync says what it sends and follows git used outside TeXCraft; one place for comments, the margin; folders can be renamed; the PDF holds still and keeps the keyboard.

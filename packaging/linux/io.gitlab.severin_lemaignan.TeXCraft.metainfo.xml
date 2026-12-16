@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.37.0" date="2026-12-16" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.37.0</url>
+      <description>
+        <p>Comments on the PDF itself that follow the text; Settings reorganised in groups and sections; the files git does not track shown in the file tree; the outline follows every input; the formatted view's text width; the browser shows the engine loading; PostScript fonts drawn in the browser.</p>
+      </description>
+    </release>
     <release version="0.36.8" date="2026-12-15" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.36.8</url>
       <description>

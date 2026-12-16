@@ -1,6 +1,6 @@
 # TeXCraft roadmap
 
-**Last updated:** 2026-12-15 · **Current release:** 0.36.8
+**Last updated:** 2026-12-16 · **Current release:** 0.37.0
 
 TeXCraft is a LaTeX editor for the desktop and the browser: a project of files, a source editor and
 the PDF side by side, rebuilt as you type by [retex](https://gitlab.com/severin-lemaignan/retex).

@@ -1,1 +1,0 @@
-- **Editor: a command's description shows only with the pointer on it (#191).** Resting the pointer in the empty space after a line, or below the text, used to describe the command at the line's end. It now takes the pointer to be on text only when it is over the line's characters.
