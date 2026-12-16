@@ -73,6 +73,9 @@ pub struct Tokens {
     pub page_dim: Color32,
     /// The fold between facing PDF pages: a thin dark line over the paper.
     pub page_fold: Color32,
+    /// The outline of a mark drawn over a PDF page (a comment's marker): dark on the paper in
+    /// every theme, as the paper is light in every theme.
+    pub page_mark: Color32,
     // Syntax
     pub syntax_command: Color32,
     pub syntax_comment: Color32,
@@ -173,6 +176,7 @@ impl Tokens {
             presentation: Color32::BLACK,
             page_dim: Color32::WHITE,
             page_fold: Color32::from_black_alpha(140),
+            page_mark: Color32::from_black_alpha(210),
             syntax_command: rgb(0x2050C0),
             syntax_comment: rgb(0x5A6B4E),
             syntax_group: rgb(0x6A3FA0),
@@ -221,6 +225,7 @@ impl Tokens {
             presentation: Color32::BLACK,
             page_dim: rgb(0xC4C6CA),
             page_fold: Color32::from_black_alpha(140),
+            page_mark: Color32::from_black_alpha(210),
             syntax_command: rgb(0x82AEFF),
             syntax_comment: rgb(0x93A38D),
             syntax_group: rgb(0xC3A6F0),

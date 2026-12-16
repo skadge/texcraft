@@ -1341,7 +1341,7 @@ impl PdfView {
             let marker = egui::Rect::from_center_size(origin, egui::vec2(size, size));
             let response = ui.interact(marker, ui.scope_id().with(("pdf-note", n.id)), egui::Sense::click());
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &n.name));
-            ui.painter().circle(marker.center(), size / 2.0, n.colour, egui::Stroke::new(1.5, t.text));
+            ui.painter().circle(marker.center(), size / 2.0, n.colour, egui::Stroke::new(1.5, t.page_mark));
             if n.selected {
                 ui.painter().circle_stroke(marker.center(), size / 2.0 + 2.5, egui::Stroke::new(2.0, t.accent));
             }

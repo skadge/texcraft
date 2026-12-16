@@ -185,3 +185,14 @@ fn the_palette_s_colours_stay_apart_in_both_themes() {
         }
     }
 }
+
+#[test]
+fn a_mark_on_a_pdf_page_keeps_its_outline_on_the_paper_in_both_themes() {
+    // A comment's marker (#186) is drawn on the page: white, or the dimmed paper.
+    for t in [Tokens::dark(), Tokens::light()] {
+        for paper in [egui::Color32::WHITE, t.page_dim] {
+            let outline = blend(paper, t.page_mark);
+            assert!(contrast(outline, paper) >= 3.0, "{:?}: page_mark on {paper:?} is {:.2}:1", t.scheme, contrast(outline, paper));
+        }
+    }
+}
