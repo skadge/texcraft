@@ -46,6 +46,8 @@ pub(crate) enum Next {
     Restart,
     /// Reload the page, which loads the new version (the browser).
     Reload,
+    /// Reload the page, whose typesetting engine did not load (the browser, #192).
+    ReloadPage,
 }
 
 pub(crate) enum Dialog {
@@ -343,6 +345,7 @@ fn why_now(next: &Next) -> &'static str {
         Next::ImportProject(..) => tl!("The imported project is about to open in its place."),
         Next::Restart => tl!("TeXCraft is about to restart into the new version."),
         Next::Reload => tl!("The page is about to reload with the new version."),
+        Next::ReloadPage => tl!("The page is about to reload."),
     }
 }
 

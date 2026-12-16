@@ -60,6 +60,7 @@ pub use cmd::git::{Hosting as GitHosting, hosting as git_hosting};
 pub use cmd::update::{Event as UpdateEvent, State as Updates};
 pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
+pub use texcraft_compile::engine_load;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
 pub use texcraft_compile::search;
@@ -325,6 +326,8 @@ pub struct Session {
     packages: PackageQuestion,
     /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
     preparing: Option<texcraft_compile::warm_up::Preparing>,
+    /// Loading the engine as a host reports it ([`Session::report_engine_load`]).
+    engine_load: Option<texcraft_compile::engine_load::Shown>,
 }
 
 /// The question of what to do about missing packages, while the setting is Ask: only a window
@@ -426,6 +429,7 @@ impl Session {
             bib_fetch: cmd::bib::Fetching::default(),
             packages: PackageQuestion::default(),
             preparing: None,
+            engine_load: None,
         }
     }
 
@@ -741,6 +745,31 @@ impl Session {
             return w.preparing();
         }
         self.preparing.as_ref().and_then(texcraft_compile::warm_up::Preparing::stage)
+    }
+
+    /// How far loading the typesetting engine is (#192): the browser's, which downloads retex's
+    /// module first, or one a host reported; `None` for an engine that needs no loading.
+    pub fn engine_load(&self) -> Option<texcraft_compile::engine_load::Shown> {
+        #[cfg(target_arch = "wasm32")]
+        if let Builder::Web(w) = &self.builder {
+            return Some(w.engine_load());
+        }
+        self.engine_load.clone()
+    }
+
+    /// Reports how far loading the engine is, for a host whose engine loads apart from the
+    /// session's builders (and for tests of the window).
+    pub fn report_engine_load(&mut self, load: Option<texcraft_compile::engine_load::Shown>) {
+        self.engine_load = load;
+    }
+
+    /// The size of the browser's engine module, as the page knows it: the download's share is
+    /// shown when the server sends it compressed, without its size.
+    #[cfg(target_arch = "wasm32")]
+    pub fn expect_engine_size(&mut self, bytes: Option<u64>) {
+        if let Builder::Web(w) = &mut self.builder {
+            w.expect_engine_size(bytes);
+        }
     }
 
     pub fn is_building(&self) -> bool {

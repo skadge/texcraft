@@ -744,7 +744,7 @@ impl App {
                 self.quit = true;
                 self.restart = true;
             }
-            dialogs::Next::Reload => self.reload = true,
+            dialogs::Next::Reload | dialogs::Next::ReloadPage => self.reload = true,
             dialogs::Next::NewProject => {
                 self.start = false;
                 if self.run("project.new", json!({})).is_some() {

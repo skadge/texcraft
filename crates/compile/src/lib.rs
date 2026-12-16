@@ -22,6 +22,7 @@ use texcraft_project::{Project, ProjectPath};
 
 pub mod checks;
 pub mod engine_choice;
+pub mod engine_load;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod formulas;
 pub mod missing;

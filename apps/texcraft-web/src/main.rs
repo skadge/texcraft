@@ -213,6 +213,10 @@ mod web {
         room: Room,
         /// Whether the browser was asked to keep the projects for good (at the first save).
         asked_to_keep: bool,
+        /// The writes to the browser's storage under way.
+        writing: Rc<Cell<u32>>,
+        /// The user chose to reload the page: it reloads once the writes ended (#192).
+        reloading: bool,
     }
 
     impl Shell {
@@ -235,6 +239,8 @@ mod web {
                 }
                 for change in changes {
                     let (store, refused, room, ctx) = (store.clone(), self.refused.clone(), self.room.clone(), ctx.clone());
+                    let writing = self.writing.clone();
+                    writing.set(writing.get() + 1);
                     wasm_bindgen_futures::spawn_local(async move {
                         let result = match &change {
                             Change::Saved(name, project) => store.put_project(name, project).await,
@@ -248,6 +254,7 @@ mod web {
                             Ok(()) if matches!(change, Change::Saved(..) | Change::Deleted(_)) => *room.borrow_mut() = Some(storage(false).await),
                             Ok(()) => {}
                         }
+                        writing.set(writing.get().saturating_sub(1));
                         ctx.request_repaint();
                     });
                 }
@@ -274,8 +281,13 @@ mod web {
             if let Some(last) = errors.into_iter().last() {
                 self.app.report(last, true);
             }
-            // A refused write leaves its project unsaved, and says why (rule 15).
-            for (change, error) in std::mem::take(&mut *self.refused.borrow_mut()) {
+            // A refused write leaves its project unsaved, and says why (rule 15); the page does
+            // not reload then.
+            let refused = std::mem::take(&mut *self.refused.borrow_mut());
+            if !refused.is_empty() {
+                self.reloading = false;
+            }
+            for (change, error) in refused {
                 self.app.not_stored(&change, &error);
             }
             if let Some(room) = self.room.borrow_mut().take() {
@@ -436,16 +448,27 @@ mod web {
             if *self.command_keys.borrow() != keys {
                 *self.command_keys.borrow_mut() = keys;
             }
-            // Reload for a new version: unsaved changes were saved or let go in the window first.
+            // Reload for a new version, or an engine that did not load: unsaved changes were
+            // saved or let go in the window first.
             if self.app.take_reload() {
-                self.unsaved.set(false);
-                if let Some(Err(e)) = web_sys::window().map(|w| w.location().reload()) {
-                    log::warn!("the page did not reload: {e:?}");
-                }
+                self.reloading = true;
             }
             let ctx = ui.ctx().clone();
             self.picks(&ctx);
             self.keep(&ctx);
+            // Once the browser stored what was saved: a write still under way when the page
+            // reloads may be lost (#192).
+            if self.reloading {
+                if self.writing.get() == 0 {
+                    self.reloading = false;
+                    self.unsaved.set(false);
+                    if let Some(Err(e)) = web_sys::window().map(|w| w.location().reload()) {
+                        log::warn!("the page did not reload: {e:?}");
+                    }
+                } else {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+            }
             for (name, data) in self.app.take_exported_files() {
                 if let Err(e) = download(&name, &data) {
                     let what = texcraft_ui_egui::i18n::t("The browser did not download {file}: {error}");
@@ -856,6 +879,17 @@ mod web {
             .unwrap_or_else(|| WORKER.to_owned())
     }
 
+    /// The size of retex's module, which the build writes in the page
+    /// (`<meta name="texcraft-engine-size">`, `cargo xtask version-worker`): the server sends it
+    /// compressed, without its size, and the download's share is shown with it (#192).
+    fn engine_size() -> Option<u64> {
+        web_sys::window()
+            .and_then(|w| w.document())
+            .and_then(|d| d.query_selector("meta[name=texcraft-engine-size]").ok().flatten())
+            .and_then(|m| m.get_attribute("content"))
+            .and_then(|size| size.trim().parse().ok())
+    }
+
     pub fn start() {
         eframe::WebLogger::init(log::LevelFilter::Info).ok();
         texcraft_ui_egui::i18n::use_system_language();
@@ -869,6 +903,7 @@ mod web {
                 return;
             };
             let mut session = texcraft_engine::Session::in_browser(&worker_url());
+            session.expect_engine_size(engine_size());
             let (site, packages, problems) = site().await;
             for problem in &problems {
                 log::warn!("the site's texcraft.toml: {problem}");
@@ -956,6 +991,8 @@ mod web {
                 refused: Refused::default(),
                 room: Room::default(),
                 asked_to_keep: false,
+                writing: Rc::default(),
+                reloading: false,
             };
             let started = eframe::WebRunner::new().start(canvas, eframe::WebOptions::default(), Box::new(|_cc| Ok(Box::new(shell)))).await;
             if let Err(e) = started {
