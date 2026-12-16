@@ -1393,10 +1393,10 @@ impl App {
 
     /// Focus mode: Escape leaves it when nothing had the keyboard (in the standard bindings, the
     /// first Escape leaves the editor, the second focus mode) and nothing else is open to close.
-    /// Whether the Keyboard Shortcuts dialog is open: the keys pressed then are for it, and run no
-    /// command (#160).
+    /// Whether the Keyboard Shortcuts dialog, or Settings › Shortcuts, is open: the keys pressed
+    /// then are for it, and run no command (#160).
     pub(crate) fn choosing_shortcuts(&self) -> bool {
-        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts))
+        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts)) || settings::shows_shortcuts(self)
     }
 
     fn escape_focus_mode(&mut self, ctx: &egui::Context) {

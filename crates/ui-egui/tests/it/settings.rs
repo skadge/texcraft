@@ -223,7 +223,7 @@ fn every_page_is_reached_from_the_sidebar_by_keyboard() {
     let mut h = harness(egui::vec2(1200.0, 800.0), "en");
     ui_cmd::run(h.state_mut(), "app.settings");
     h.run();
-    let pages = ["Appearance", "Keyboard", "Editor", "Review", "AI", "Building", "Accounts"];
+    let pages = ["Appearance", "Keyboard", "Shortcuts", "Editor", "Review", "AI", "Building", "Accounts"];
     // Whether the sidebar's row for `page` has the keyboard (the window behind has tabs of the
     // same names).
     let focused = |h: &Harness<'static, App>, page: &str| {
@@ -245,4 +245,30 @@ fn every_page_is_reached_from_the_sidebar_by_keyboard() {
         assert!(h.query_by_role_and_label(Role::Heading, page).is_some(), "Enter on {page} does not show it");
         assert_eq!(focused(&h, page), Some(true), "showing {page} took the keyboard off its row");
     }
+}
+
+/// Settings › Shortcuts: the shortcuts' editor as a page of Settings. A shortcut added there is
+/// kept in the preferences at once, and Escape still closes Settings, the shortcut kept.
+#[test]
+fn the_shortcuts_page_keeps_a_new_shortcut_and_escape_still_closes_settings() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "shortcuts"}));
+    h.run();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Heading, "Shortcuts").is_some(), "the page is not shown");
+    let _ = h.state_mut().take_changed_prefs();
+    h.get_by_label("Add a shortcut to Save").click();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT | egui::Modifiers::SHIFT, egui::Key::K);
+    h.run();
+    h.run();
+    h.run();
+    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
+    assert_eq!(kept, Some(false), "the new shortcut is not kept in the preferences");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Search settings").is_none(), "Escape does not close Settings from its Shortcuts page");
+    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
+    assert_ne!(kept, Some(true), "leaving with Escape undid the new shortcut");
 }
