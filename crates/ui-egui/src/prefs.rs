@@ -107,6 +107,8 @@ pub struct Prefs {
     /// The formatted view shows the commands it does not know as the text of their arguments, not
     /// as their source (#117).
     pub hide_commands: bool,
+    /// How wide the formatted view's text is (#188).
+    pub text_width: TextWidth,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -206,6 +208,41 @@ impl Pages {
     /// Whether the pages go in facing pairs.
     pub fn facing(self) -> bool {
         matches!(self, Self::Facing | Self::FacingEvenRight)
+    }
+}
+
+/// How wide the formatted view's text is (#188), in characters of its text, so it follows the
+/// text's size; never wider than the pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextWidth {
+    /// A short line, as a printed page's.
+    Narrow,
+    /// A comfortable line that grows with the pane, up to a long one.
+    #[default]
+    Automatic,
+    /// A long line.
+    Wide,
+    /// As wide as the pane.
+    Full,
+}
+
+impl TextWidth {
+    pub const ALL: [Self; 4] = [Self::Narrow, Self::Automatic, Self::Wide, Self::Full];
+
+    /// Its name in the preferences, the automation interface and its command's id
+    /// (`view.text_width.<name>`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Narrow => "narrow",
+            Self::Automatic => "automatic",
+            Self::Wide => "wide",
+            Self::Full => "full",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.name() == name)
     }
 }
 
@@ -333,6 +370,7 @@ impl Default for Prefs {
             reflow_width: 65,
             formula_preview: true,
             hide_commands: false,
+            text_width: TextWidth::Automatic,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,

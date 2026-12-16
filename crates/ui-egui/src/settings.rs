@@ -628,6 +628,7 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(r)
         },
     );
+    text_width(app, ui, t);
     indentation(app, ui, t);
     setting(
         ui,
@@ -1362,4 +1363,36 @@ fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         None
     });
+}
+
+/// How wide the formatted view's text is (#188): the same choice as View › Text Width, through
+/// its commands.
+fn text_width(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    use crate::prefs::TextWidth;
+    let name = |w: TextWidth| match w {
+        TextWidth::Narrow => tl!("Narrow"),
+        TextWidth::Automatic => tl!("Automatic"),
+        TextWidth::Wide => tl!("Wide"),
+        TextWidth::Full => tl!("As wide as the pane"),
+    };
+    let now = app.prefs.text_width;
+    let label = tl!("Formatted text width");
+    let help = tl!(
+        "How wide the formatted view's text is. Automatic: a comfortable line that grows with the pane, up to a long one. The widths follow the text's size, and never go past the pane."
+    );
+    let mut chosen = None;
+    setting(ui, t, label, help, |ui| {
+        let combo = craft_ui::ComboBox::from_id_salt("settings-text-width").width(180.0).selected_text(name(now)).show_ui(ui, |ui| {
+            for w in TextWidth::ALL {
+                if ui.selectable_label(w == now, name(w)).clicked() {
+                    chosen = Some(w);
+                }
+            }
+        });
+        let _ = combo.response.accessible_name(label);
+        None
+    });
+    if let Some(w) = chosen {
+        crate::ui_cmd::run(app, &format!("view.text_width.{}", w.name()));
+    }
 }

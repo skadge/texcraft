@@ -90,8 +90,12 @@ pub struct Tokens {
     pub reading_size: f32,
     /// Its line height, as a multiple of the size.
     pub reading_leading: f32,
-    /// Its measure, in average characters.
+    /// Its measure, in average characters: the shortest the automatic width gives (#188), which
+    /// grows with the pane up to `reading_measure_max`; and the narrow and wide widths.
     pub reading_measure: f32,
+    pub reading_measure_max: f32,
+    pub reading_measure_narrow: f32,
+    pub reading_measure_wide: f32,
     /// Its headings, from `\part` (0) to `\subparagraph` (6).
     pub heading_sizes: [f32; 7],
     // Shape
@@ -231,6 +235,9 @@ impl Tokens {
             reading_size: 16.0,
             reading_leading: 1.6,
             reading_measure: 70.0,
+            reading_measure_max: 100.0,
+            reading_measure_narrow: 60.0,
+            reading_measure_wide: 130.0,
             heading_sizes: [30.0, 26.0, 22.0, 18.5, 16.5, 16.0, 16.0],
             radius: 6,
             radius_large: 8,

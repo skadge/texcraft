@@ -213,6 +213,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.file_map", "Show File Map", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
     ui("view.hide_commands", "Hide Commands", "View", None),
+    // How wide the formatted view's text is (#188): a short line, one that grows with the pane
+    // (the default), a long one, or the pane's width. Settings › Editor has the same choice.
+    ui("view.text_width.narrow", "Narrow Text", "View", None),
+    ui("view.text_width.automatic", "Automatic Text Width", "View", None),
+    ui("view.text_width.wide", "Wide Text", "View", None),
+    ui("view.text_width.full", "Text as Wide as the Pane", "View", None),
     ui("view.logs", "Build Log", "View", None),
     // The editor toolbar's buttons (#128), an advanced tool: Customize Toolbar… opens their
     // dialog; `view.toolbar.set {view: "source" | "formatted", items: [id, …]}` sets one toolbar's
@@ -562,6 +568,10 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.file_map"),
             C("view.formula_preview"),
             C("view.hide_commands"),
+            Sub(
+                tn!("Text Width"),
+                &[C("view.text_width.narrow"), C("view.text_width.automatic"), C("view.text_width.wide"), C("view.text_width.full")],
+            ),
             C("view.logs"),
             C("view.toolbar.customize"),
             S,
@@ -672,6 +682,9 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.file_map" => app.prefs.file_map,
         "view.formula_preview" => app.prefs.formula_preview,
         "view.hide_commands" => app.prefs.hide_commands,
+        id if id.starts_with("view.text_width.") => {
+            id.strip_prefix("view.text_width.").and_then(crate::prefs::TextWidth::from_name) == Some(app.prefs.text_width)
+        }
         id if id.starts_with("view.pages.") => {
             id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) == Some(app.pdf_layout().pages)
         }
@@ -822,6 +835,14 @@ fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
     app.set_pdf_layout(layout);
 }
 
+/// `view.text_width.<name>`: how wide the formatted view's text is (#188).
+fn text_width(app: &mut App, id: &str) {
+    if let Some(width) = id.strip_prefix("view.text_width.").and_then(crate::prefs::TextWidth::from_name) {
+        app.prefs.text_width = width;
+        app.prefs_changed = true;
+    }
+}
+
 /// `view.accent`: the accent's `source`, or without one Settings › Appearance, where it is chosen.
 /// The line (from 1) of the caret when the formatted view shows the file.
 fn formatted_caret_line(app: &App) -> Option<u32> {
@@ -937,6 +958,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.hide_commands = !app.prefs.hide_commands;
             app.prefs_changed = true;
         }
+        "view.text_width.narrow" | "view.text_width.automatic" | "view.text_width.wide" | "view.text_width.full" => text_width(app, id),
         "view.logs" => app.view.logs = !app.view.logs,
         "view.toolbar.customize" => crate::toolbar_dialog::open(app, params),
         "view.toolbar.set" => crate::toolbar::set(app, params),
