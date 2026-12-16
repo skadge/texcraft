@@ -96,29 +96,36 @@ impl Walk<'_> {
     fn file(&mut self, path: &str) {
         let Some(text) = (self.read)(path) else { return };
         self.open.push(path.to_owned());
-        // The headings' titles as the outline of one file has them, by line.
-        let titled = crate::outline(&text);
+        // The headings and includes as retex's scanner finds them, line by line: wherever they
+        // are (in an environment the view shows as source, two on a line, `\input name`), in
+        // the order the document reads (issue #184). The view's headings give their numbers.
         let blocks = view::view_with(&text, &self.theorems);
-        let mut places = Vec::new();
+        let mut headings = Vec::new();
+        let mut preamble = None;
         view::walk(&blocks, &mut |b: &Block| match &b.kind {
-            BlockKind::Heading { .. } | BlockKind::Include { .. } => places.push(b),
+            BlockKind::Heading { level, .. } => headings.push((line_of(&text, b.range.start), *level, b.range.start)),
+            BlockKind::Preamble => preamble = Some(line_of(&text, b.range.end)),
             _ => {}
         });
         let depth = self.open.len() - 1;
-        for b in places {
-            let line = line_of(&text, b.range.start);
-            match &b.kind {
-                BlockKind::Heading { level, .. } => {
-                    let title = titled
+        for p in retex_lsp::scan::places(&text) {
+            // What the preamble reads is macros and settings, not the document.
+            if preamble.is_some_and(|end| p.line < end) {
+                continue;
+            }
+            let line = p.line;
+            match p.kind {
+                retex_lsp::scan::Kind::Section => {
+                    let number = headings
                         .iter()
-                        .find(|h| h.line == line && h.level == *level)
-                        .map(|h| h.title.clone())
-                        .unwrap_or_else(|| text.get(b.range.clone()).unwrap_or_default().to_owned());
-                    let number = self.numbers.and_then(|n| n.one(path, b.range.start)).map(str::to_owned);
-                    self.out.push(Entry { file: path.to_owned(), line, depth, kind: EntryKind::Heading { level: *level, title, number } });
+                        .find(|(l, level, _)| *l == line && *level == p.level)
+                        .and_then(|(_, _, at)| self.numbers.and_then(|n| n.one(path, *at)))
+                        .map(str::to_owned);
+                    self.out.push(Entry { file: path.to_owned(), line, depth, kind: EntryKind::Heading { level: p.level, title: p.name, number } });
                 }
-                BlockKind::Include { command, name } => {
-                    let problem = match numbers::resolve(self.main, name, self.exists) {
+                retex_lsp::scan::Kind::Input if INCLUDES.contains(&p.command.as_str()) => {
+                    let name = p.name;
+                    let problem = match numbers::resolve(self.main, &name, self.exists) {
                         None => Some(Problem::Missing),
                         Some(found) if self.open.contains(&found) => Some(Problem::Loop),
                         Some(_) if self.open.len() >= DEEPEST => Some(Problem::TooDeep),
@@ -128,7 +135,7 @@ impl Walk<'_> {
                         }
                     };
                     if let Some(problem) = problem {
-                        let kind = EntryKind::Include { command: command.clone(), name: name.clone(), problem };
+                        let kind = EntryKind::Include { command: p.command, name, problem };
                         self.out.push(Entry { file: path.to_owned(), line, depth, kind });
                     }
                 }
@@ -138,6 +145,9 @@ impl Walk<'_> {
         self.open.pop();
     }
 }
+
+/// The commands that read a file of the document's text, which the outline follows.
+const INCLUDES: &[&str] = &["input", "include", "subfile"];
 
 #[cfg(test)]
 mod tests {
@@ -187,6 +197,20 @@ mod tests {
         assert_eq!(number("Two").as_deref(), Some("2.2"));
         let line = entries.iter().find(|e| matches!(&e.kind, EntryKind::Heading { title, .. } if title == "Deeper")).map(|e| e.line);
         assert_eq!(line, Some(1), "an entry has its line in its own file");
+    }
+
+    #[test]
+    fn includes_are_followed_wherever_they_are_in_the_body() {
+        // Two on a line, in an environment the view shows as source, `\input name`; one in the
+        // preamble is not the document's text.
+        let main = "\\documentclass{book}\n\\input{macros}\n\\begin{document}\n\\input{a}\\input{b}\n\\begin{appendices}\n\\include{c}\n\\end{appendices}\n\\input d\n\\end{document}\n";
+        let chapter = |t: &str| format!("\\chapter{{{t}}}\n");
+        let (a, b, c, d) = (chapter("A"), chapter("B"), chapter("C"), chapter("D"));
+        let entries =
+            document(&[("main.tex", main), ("macros.tex", "\\chapter{Macro}\n"), ("a.tex", &a), ("b.tex", &b), ("c.tex", &c), ("d.tex", &d)]);
+        let order: Vec<String> = headings(&entries).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(order, ["A", "B", "C", "D"]);
+        assert!(!entries.iter().any(|e| matches!(e.kind, EntryKind::Include { .. })), "{entries:?}");
     }
 
     #[test]
