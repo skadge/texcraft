@@ -52,6 +52,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         // draft never outlives its build (finished, failed or stopped).
         sync(app);
         app.pdf.paper = if app.prefs.dim_pdf { t.page_dim } else { egui::Color32::WHITE };
+        app.pdf.notes = crate::review::pdf_notes(app);
         if app.pdf.thumbnails() && app.pdf.has_pdf() {
             // The miniatures in a strip of their own on the left, the pages beside them.
             let width = t.thumbnail_width + 6.0 * t.unit + ui.spacing().scroll.bar_width;
@@ -70,6 +71,12 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         }
         if let Some((page, x, y)) = app.pdf.clicked.take() {
             go_to_source(app, page, x, y);
+        }
+        if let Some(id) = app.pdf.note_clicked.take() {
+            crate::review::open_from_pdf(app, id);
+        }
+        if let Some(place) = app.pdf.comment_at.take() {
+            crate::review::start_on_pdf(app, place);
         }
         if let Some(text) = app.pdf.copied.take() {
             let message = if text.trim().is_empty() {

@@ -87,6 +87,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.comment", "Comment", "Insert", Some("Cmd+Alt+M")),
     ui("edit.next_comment", "Next Comment", "Edit", Some("F8")),
     ui("edit.previous_comment", "Previous Comment", "Edit", Some("Shift+F8")),
+    // A comment on the PDF (issue #186), written in the Review panel: `{page, x, y, width?,
+    // height?}` (page from 1, PDF points from its top left) gives the place; without them, the
+    // text selected on the current page, or its middle. Comment (Cmd+Alt+M) does it too while a
+    // page has the keyboard, and the page's menu has Add Comment Here.
+    ui("view.comment_on_pdf", "Comment on the PDF", "Edit", None),
     ui("edit.suggest_mode", "Suggest Changes", "Edit", Some("Cmd+Shift+E")),
     ui("edit.accept_all", "Accept All Suggestions", "Edit", None),
     // Sends the section at the caret to the connected model; its remarks arrive as comments.
@@ -441,6 +446,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                 &[
                     C("edit.next_comment"),
                     C("edit.previous_comment"),
+                    C("view.comment_on_pdf"),
                     S,
                     C("edit.suggest_mode"),
                     C("edit.accept_all"),
@@ -723,6 +729,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.accept_all" | "edit.reject_all" if crate::review::open_suggestions_in_current(app) == 0 => {
             Err(tl!("There are no open suggestions in this file.").to_owned())
         }
+        "view.comment_on_pdf" if !app.pdf.has_pdf() => Err(tl!("There is no PDF to comment on yet: compile the project first.").to_owned()),
         "view.continuous" if app.pdf_layout().pages == crate::prefs::Pages::Overview => {
             Err(tl!("The page overview always shows the pages one after the other.").to_owned())
         }
@@ -868,9 +875,38 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
     // The start page's, and on it Find, which searches the projects.
     if crate::start::takes(app, id) {
         crate::start::command(app, id, params);
+    } else if id == "edit.comment" && app.pdf.has_keyboard() {
+        // Comment, while a page of the PDF has the keyboard: on the PDF.
+        comment_on_pdf(app, &json!({}));
     } else {
         run_view(app, id, params);
     }
+}
+
+/// `view.comment_on_pdf`: a comment on the place `params` give, or on the text selected on the
+/// current page, or on its middle.
+fn comment_on_pdf(app: &mut App, params: &serde_json::Value) {
+    if let Err(reason) = enabled(app, "view.comment_on_pdf") {
+        app.view.status = Some((reason, true));
+        return;
+    }
+    let number = |name: &str| params.get(name).and_then(serde_json::Value::as_f64).map(|v| v as f32);
+    let page = params.get("page").and_then(serde_json::Value::as_u64).and_then(|p| u32::try_from(p).ok());
+    let place = match (page, number("x"), number("y")) {
+        (Some(page), Some(x), Some(y)) if page >= 1 && page as usize <= app.pdf.page_count() => {
+            texcraft_engine::PageRect { page: page - 1, x, y, width: number("width").unwrap_or(0.0), height: number("height").unwrap_or(0.0) }
+        }
+        (None, None, None) => match app.pdf.comment_place() {
+            Some(place) => place,
+            None => return,
+        },
+        _ => {
+            let said = tl!("Give the place as a page of the PDF (from 1) and a point of it, x and y in PDF points from its top left corner.");
+            app.view.status = Some((said.to_owned(), true));
+            return;
+        }
+    };
+    crate::review::start_on_pdf(app, place);
 }
 
 /// Presentation mode from the slide in view, or from the first (`view.present_start`).
@@ -1029,6 +1065,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         | "view.side.ask" => {
             run_ai(app, id, params);
         }
+        "view.comment_on_pdf" => comment_on_pdf(app, params),
         id if id.starts_with("edit.") => {
             if !crate::editor::edit_with(app, id, params) {
                 app.view.status = Some((tl!("Open a text file to edit it.").to_owned(), true));

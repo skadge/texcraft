@@ -68,6 +68,9 @@ pub(crate) struct Composer {
     /// The name to comment under, while the user has none yet.
     name: String,
     focus: bool,
+    /// A comment on the PDF (issue #186): its place, and what the composer says of where it goes.
+    /// Written in the Review panel, beside the PDF, not in the source's margin.
+    pdf: Option<(texcraft_engine::PageRect, String)>,
 }
 
 /// What a frame's cards asked for, done once they are drawn.
@@ -271,7 +274,7 @@ pub(crate) fn start(app: &mut App) {
 
 fn open_composer(app: &mut App, path: ProjectPath, start: usize, end: usize, quote: String) {
     let name = crate::prefs::system_user_name();
-    app.review.composer = Some(Composer { path, start, end, quote, text: String::new(), name, focus: true });
+    app.review.composer = Some(Composer { path, start, end, quote, text: String::new(), name, focus: true, pdf: None });
     app.review.selected = None;
     if !in_margin(app) {
         app.view.side = Some(crate::Side::Review);
@@ -459,7 +462,7 @@ pub(crate) fn toggle(app: &mut App) {
         app.review.margin_open = true;
     }
     // One place for the comments: the margin, not the panel too.
-    if app.view.side == Some(crate::Side::Review) && app.review.composer.as_ref().is_none_or(|_| in_margin(app)) {
+    if app.view.side == Some(crate::Side::Review) && app.review.composer.as_ref().is_none_or(|c| c.pdf.is_none() && in_margin(app)) {
         app.view.side = None;
     }
 }
@@ -474,6 +477,89 @@ pub(crate) fn list_all(app: &mut App) {
     app.view.side = Some(crate::Side::Review);
 }
 
+/// Starts a comment on a point or an area of the PDF (issue #186): `place`'s page is from 0. The
+/// composer opens in the Review panel and says where the comment goes: the source line the last
+/// build gives for the place, or the main document's start when none is known.
+pub(crate) fn start_on_pdf(app: &mut App, place: texcraft_engine::PageRect) {
+    let page = place.page + 1;
+    let (cx, cy) = (place.x + place.width / 2.0, place.y + place.height / 2.0);
+    let synced = app.session.source_at(place.page, cx, cy).or_else(|| app.session.source_at(place.page, place.x, place.y));
+    let (path, line, said) = match synced {
+        Some((path, line)) => {
+            let said = tl!("Page {page}, on {file} line {line}").replace("{file}", path.as_str()).replace("{line}", &line.to_string());
+            (path, Some(line), said)
+        }
+        None => match app.session.project().main().cloned() {
+            Some(main) => {
+                let said =
+                    tl!("Page {page}. No source place is known there (compile the project to know it): the comment goes on the start of {file}.")
+                        .replace("{file}", main.as_str());
+                (main, None, said)
+            }
+            None => {
+                app.view.status = Some((tl!("The project has no main document to put a comment on.").to_owned(), true));
+                return;
+            }
+        },
+    };
+    let (start, end, quote) = match (line, app.session.project().text(&path)) {
+        (Some(line), Ok(text)) => {
+            let row: &str = text.lines().nth(line.saturating_sub(1) as usize).unwrap_or_default();
+            let start: usize = text.split_inclusive('\n').take(line.saturating_sub(1) as usize).map(|l| l.chars().count()).sum();
+            (start, start + row.trim_end_matches('\r').chars().count(), row.trim().to_owned())
+        }
+        _ => (0, 0, String::new()),
+    };
+    let name = crate::prefs::system_user_name();
+    let said = said.replace("{page}", &page.to_string());
+    app.review.composer = Some(Composer { path, start, end, quote, text: String::new(), name, focus: true, pdf: Some((place, said)) });
+    app.review.selected = None;
+    app.view.side = Some(crate::Side::Review);
+}
+
+/// The comments made on the PDF that the filter shows (open ones, and the one selected), for the
+/// PDF pane to mark.
+pub(crate) fn pdf_notes(app: &App) -> Vec<crate::pdf_view::PdfNote> {
+    let t = &app.tokens;
+    let me = me(app);
+    app.session
+        .review()
+        .threads()
+        .iter()
+        .filter(|th| (th.is_open() || app.review.selected == Some(th.id)) && shown(app, th, me.as_ref()))
+        .filter_map(|th| {
+            let p = th.pdf?;
+            let place = texcraft_engine::PageRect { page: p.page.checked_sub(1)?, x: p.x, y: p.y, width: p.width, height: p.height };
+            let colour = th.author().map(colour).unwrap_or(t.accent);
+            Some(crate::pdf_view::PdfNote {
+                id: th.id,
+                place,
+                name: note_name(th),
+                colour,
+                ink: ink(t, colour),
+                selected: app.review.selected == Some(th.id),
+            })
+        })
+        .collect()
+}
+
+/// A comment on the PDF's name, for screen readers and its marker's tooltip.
+fn note_name(th: &Thread) -> String {
+    let who = th.author().map(|a| a.name.clone()).unwrap_or_default();
+    let text = th.messages.first().map(|m| short(&m.text, 60)).unwrap_or_default();
+    let state = if th.is_open() { "" } else { crate::i18n::tc("comment", ", resolved") };
+    tl!("Comment by {name}: {text}{state}").replace("{name}", &who).replace("{text}", &text).replace("{state}", state)
+}
+
+/// A comment's marker on the PDF chosen: its thread selected, with its passage, and the Review
+/// panel opened on it.
+pub(crate) fn open_from_pdf(app: &mut App, id: Id) {
+    let Some(th) = app.session.review().get(id).cloned() else { return };
+    select(app, &th);
+    app.view.side = Some(crate::Side::Review);
+    app.view.status = Some((note_name(&th), false));
+}
+
 /// Shows the source editor or the formatted view, with the margin at its right when the pane is
 /// wide enough, the user did not hide the margin, and the file has threads or a comment being
 /// written.
@@ -482,7 +568,7 @@ pub(crate) fn with_margin<T>(app: &mut App, ui: &mut egui::Ui, path: &ProjectPat
     app.editor.source.passages = passages(app, path);
     let full = ui.available_rect_before_wrap();
     app.review.wide = full.width() >= MARGIN_MIN_PANE;
-    let composing = app.review.composer.as_ref().is_some_and(|c| &c.path == path);
+    let composing = app.review.composer.as_ref().is_some_and(|c| &c.path == path && c.pdf.is_none());
     let any = app.session.review().threads().iter().any(|t| t.anchor.path == path.as_str());
     // The text is drawn in a scope of the same id with or without the margin, so that the
     // margin opening (Add a Comment, #174) keeps the editor's scroll and selection.
@@ -606,7 +692,8 @@ fn margin(app: &mut App, ui: &mut egui::Ui, rect: Rect, path: &ProjectPath) {
     let mut actions = Vec::new();
     let mut bottom = area.top() + 2.0 * t.unit;
     // The cards and the composer, in the order of their passages.
-    let composer_at = app.review.composer.as_ref().filter(|c| &c.path == path).map(|c| crate::suggest::to_view(app, path, c.start));
+    let composer_at =
+        app.review.composer.as_ref().filter(|c| &c.path == path && c.pdf.is_none()).map(|c| crate::suggest::to_view(app, path, c.start));
     let mut items: Vec<(usize, Option<&Thread>)> = list
         .iter()
         .filter(|th| th.anchor.placement != Placement::Unanchored)
@@ -701,7 +788,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().id_salt("review-panel").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = GAP;
         let width = ui.available_width() - 2.0 * t.unit;
-        if app.review.composer.is_some() && !in_margin(app) {
+        if app.review.composer.as_ref().is_some_and(|c| c.pdf.is_some() || !in_margin(app)) {
             let mut child = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(ui.cursor().min + vec2(t.unit, 0.0), vec2(width, 4000.0))));
             let r = composer(app, &mut child, &mut actions);
             ui.allocate_space(vec2(width, r.height()));
@@ -1064,6 +1151,13 @@ fn composer(app: &mut App, ui: &mut egui::Ui, actions: &mut Vec<Action>) -> Rect
                         badge(ui, &t, author, 24.0);
                         ui.label(RichText::new(&author.name).font(t.strong()));
                     });
+                    if let Some((_, place)) = &c.pdf {
+                        ui.horizontal(|ui| {
+                            let (rect, _) = ui.allocate_exact_size(vec2(t.icon_size, t.icon_size), Sense::hover());
+                            icons::paint(ui, rect, "file-text", t.icon_size - 2.0, t.text_muted);
+                            ui.add(egui::Label::new(RichText::new(place.as_str()).font(t.small()).color(t.text_muted)).wrap());
+                        });
+                    }
                     if !c.quote.is_empty() {
                         ui.horizontal(|ui| {
                             let (bar, _) = ui.allocate_exact_size(vec2(3.0, 16.0), Sense::hover());
@@ -1157,13 +1251,25 @@ fn apply(app: &mut App, actions: Vec<Action>) {
             },
             Action::Post => {
                 let Some(c) = app.review.composer.take() else { continue };
-                let params = json!({"path": c.path.as_str(), "start": c.start, "end": c.end, "text": c.text});
-                match app.run("review.comment", params) {
+                let made = match &c.pdf {
+                    Some((p, _)) => {
+                        let params = json!({"page": p.page + 1, "x": p.x, "y": p.y, "width": p.width, "height": p.height, "text": c.text});
+                        app.run("review.comment_on_pdf", params)
+                    }
+                    None => app.run("review.comment", json!({"path": c.path.as_str(), "start": c.start, "end": c.end, "text": c.text})),
+                };
+                match made {
                     Some(r) => {
                         app.review.selected = r.get("id").and_then(serde_json::Value::as_str).and_then(Id::parse);
                         app.review.caret = None;
-                        app.view.status = Some((tl!("Comment added.").to_owned(), false));
-                        app.editor.focus = true;
+                        let said = if r.get("synced") == Some(&serde_json::Value::Bool(false)) {
+                            tl!("Comment added on the PDF. No source place is known for it, so it is on the start of {file}.")
+                                .replace("{file}", &c.path.to_string())
+                        } else {
+                            tl!("Comment added.").to_owned()
+                        };
+                        app.view.status = Some((said, false));
+                        app.editor.focus = c.pdf.is_none();
                     }
                     None => app.review.composer = Some(c),
                 }

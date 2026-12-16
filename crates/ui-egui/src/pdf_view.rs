@@ -67,6 +67,20 @@ struct Wanted {
     pages: Vec<usize>,
 }
 
+/// A comment made on the PDF (issue #186), as the pages show it: a marker at its point, or at
+/// its area's corner with the area framed.
+pub(crate) struct PdfNote {
+    pub id: texcraft_engine::review::Id,
+    /// The page from 0, and the point or area in PDF points.
+    pub place: texcraft_engine::PageRect,
+    /// What it is, for screen readers and the tooltip: "Comment by Ada: …".
+    pub name: String,
+    /// Its author's colour, and the theme's text colour that reads on it.
+    pub colour: egui::Color32,
+    pub ink: egui::Color32,
+    pub selected: bool,
+}
+
 /// What a request is for: the PDF's generation, the page, the scale.
 trait Asked {
     fn asked(&self) -> (u64, usize, f32);
@@ -283,6 +297,18 @@ pub(crate) struct PdfView {
     keyboard_page: Option<egui::Id>,
     /// When the presentation started (egui time), once drawn.
     presenting_since: Option<f64>,
+    /// The comments made on the PDF, for the pages to show (set by the preview pane each frame).
+    pub notes: Vec<PdfNote>,
+    /// A comment's marker clicked: the preview pane selects its thread.
+    pub note_clicked: Option<texcraft_engine::review::Id>,
+    /// A place to comment on, asked for (the page's menu, an area dragged with Shift): the page
+    /// from 0 and the point or area in PDF points. The preview pane opens a comment on it.
+    pub comment_at: Option<texcraft_engine::PageRect>,
+    /// Where the page's menu was opened with the pointer: the page and the point, in PDF points.
+    menu_at: Option<(usize, egui::Pos2)>,
+    /// An area being dragged out with Shift: the page, where the drag started and where it is,
+    /// in PDF points.
+    area: Option<(usize, egui::Pos2, egui::Pos2)>,
     /// The pages of each slide of a presentation that has several (its overlays' steps, issue
     /// #71): the pane shows its last page only, with a badge that unfolds the others.
     steps: Vec<std::ops::Range<usize>>,
@@ -336,6 +362,11 @@ impl Default for PdfView {
             presenting: None,
             presenting_since: None,
             steps: Vec::new(),
+            notes: Vec::new(),
+            note_clicked: None,
+            comment_at: None,
+            menu_at: None,
+            area: None,
             unfolded: std::collections::HashSet::new(),
             offset: egui::Vec2::ZERO,
             panning: false,
@@ -604,6 +635,32 @@ impl PdfView {
         self.chosen = true;
     }
 
+    /// Whether a page has the keyboard: Comment then comments on the PDF.
+    pub fn has_keyboard(&self) -> bool {
+        self.keyboard
+    }
+
+    /// The text selected on page `page`, if some is: the area around it, in PDF points.
+    fn selection_area(&self, page: usize) -> Option<texcraft_engine::PageRect> {
+        let (p, a, b) = self.selection.filter(|s| s.0 == page)?;
+        let glyphs = self.glyphs.get(&p)?;
+        let mut area: Option<egui::Rect> = None;
+        for g in glyphs.iter().take(a.max(b) + 1).skip(a.min(b)) {
+            let [l, top, r, bottom] = g.rect;
+            let r = egui::Rect::from_min_max(egui::pos2(l, top), egui::pos2(r, bottom));
+            area = Some(area.map_or(r, |o| o.union(r)));
+        }
+        area.map(|r| texcraft_engine::PageRect { page: p as u32, x: r.left().max(0.0), y: r.top().max(0.0), width: r.width(), height: r.height() })
+    }
+
+    /// The place a comment from the keyboard is on: the text selected on the current page, or
+    /// the page's middle. `None` without a PDF.
+    pub fn comment_place(&self) -> Option<texcraft_engine::PageRect> {
+        let page = self.page;
+        let [w, h] = *self.sizes.get(page)?;
+        Some(self.selection_area(page).unwrap_or(texcraft_engine::PageRect { page: page as u32, x: w / 2.0, y: h / 2.0, width: 0.0, height: 0.0 }))
+    }
+
     /// Marks `rects` (a source line's place) for a moment and scrolls to the first.
     pub fn show_place(&mut self, rects: Vec<texcraft_engine::PageRect>, now: f64) {
         if let Some(first) = rects.first() {
@@ -853,7 +910,10 @@ impl PdfView {
                 {
                     clicked = Some((i, (p.x - page.left()) / zoom, (p.y - page.top()) / zoom));
                 }
-                self.select(ui, t, i, page, zoom, &r);
+                if !self.area_drag(ui, t, i, page, zoom, &r) {
+                    self.select(ui, t, i, page, zoom, &r);
+                }
+                self.page_menu(ui, i, page, zoom, &r);
                 if let Some(start) = self.steps_badge(ui, t, i, page) {
                     toggled = Some(start);
                 }
@@ -873,6 +933,7 @@ impl PdfView {
                     }
                     ui.ctx().request_repaint();
                 }
+                self.page_notes(ui, t, i, page, zoom);
             }
             // The fold between facing pages, a thin dark line.
             for fold in folds.iter().filter(|f| viewport.intersects(**f)) {
@@ -1195,6 +1256,104 @@ impl PdfView {
         }
         if escape {
             self.selection = None;
+        }
+    }
+
+    /// Shift and a drag over page `i`, drawn at `page`, marks an area (a figure) to comment on;
+    /// on release, the comment is asked for ([`PdfView::comment_at`]). Whether the drag is one.
+    fn area_drag(&mut self, ui: &egui::Ui, t: &Tokens, i: usize, page: egui::Rect, zoom: f32, r: &egui::Response) -> bool {
+        let at = |p: egui::Pos2| ((p - page.min) / zoom).to_pos2();
+        if r.drag_started()
+            && ui.input(|input| input.modifiers.shift && !input.pointer.middle_down())
+            && let Some(start) = ui.input(|input| input.pointer.press_origin())
+        {
+            let start = at(start);
+            self.area = Some((i, start, start));
+            self.selection = None;
+        }
+        let Some((p, from, mut to)) = self.area.filter(|a| a.0 == i) else { return false };
+        if let Some(pos) = r.interact_pointer_pos() {
+            to = at(pos);
+            self.area = Some((p, from, to));
+        }
+        let [w, h] = self.sizes.get(i).copied().unwrap_or([0.0, 0.0]);
+        let area = egui::Rect::from_two_pos(from, to).intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h)));
+        let shown = egui::Rect::from_min_max(page.min + area.min.to_vec2() * zoom, page.min + area.max.to_vec2() * zoom);
+        ui.painter().rect_filled(shown, 0.0, t.selection);
+        ui.painter().rect_stroke(shown, 0.0, egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        if !r.dragged() {
+            self.area = None;
+            if area.width() >= 2.0 && area.height() >= 2.0 {
+                let (x, y, width, height) = (area.left(), area.top(), area.width(), area.height());
+                self.comment_at = Some(texcraft_engine::PageRect { page: i as u32, x, y, width, height });
+            }
+        }
+        true
+    }
+
+    /// Page `i`'s menu (right-click, Shift+F10 or the Menu key on a page with the keyboard): Add
+    /// Comment Here, on the point clicked (from the keyboard, the page's middle), and with text
+    /// selected on the page, a comment on it.
+    fn page_menu(&mut self, ui: &mut egui::Ui, i: usize, page: egui::Rect, zoom: f32, r: &egui::Response) {
+        if r.secondary_clicked() {
+            self.menu_at = r.interact_pointer_pos().map(|p| (i, ((p - page.min) / zoom).to_pos2()));
+        }
+        if r.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Menu) || (input.modifiers.shift && input.key_pressed(egui::Key::F10))) {
+            self.menu_at = None;
+        }
+        let point = self.menu_at.filter(|m| m.0 == i).map(|m| m.1);
+        let selected = self.selection_area(i);
+        let [w, h] = self.sizes.get(i).copied().unwrap_or([0.0, 0.0]);
+        let mut chosen = None;
+        crate::side::context_menu(ui, r, |ui| {
+            if ui.button(tl!("Add Comment Here")).clicked() {
+                let p = point.unwrap_or(egui::pos2(w / 2.0, h / 2.0));
+                chosen = Some(texcraft_engine::PageRect { page: i as u32, x: p.x.max(0.0), y: p.y.max(0.0), width: 0.0, height: 0.0 });
+                ui.close();
+            }
+            if let Some(area) = selected
+                && ui.button(tl!("Comment on the Selected Text")).clicked()
+            {
+                chosen = Some(area);
+                ui.close();
+            }
+        });
+        if chosen.is_some() {
+            self.comment_at = chosen;
+        }
+    }
+
+    /// The comments made on page `i`, drawn at `page`: each a marker (a speech bubble on its
+    /// author's colour) at its point or its area's corner, the area framed; a button for the
+    /// pointer, the keyboard and screen readers, which selects its thread.
+    fn page_notes(&mut self, ui: &mut egui::Ui, t: &Tokens, i: usize, page: egui::Rect, zoom: f32) {
+        let mut clicked = None;
+        for n in self.notes.iter().filter(|n| self.shown_page(n.place.page as usize) == i) {
+            let p = n.place;
+            let origin = page.min + egui::vec2(p.x, p.y) * zoom;
+            if p.width > 0.0 && p.height > 0.0 {
+                let area = egui::Rect::from_min_size(origin, egui::vec2(p.width, p.height) * zoom);
+                ui.painter().rect_filled(area, 2.0, n.colour.gamma_multiply(if n.selected { 0.2 } else { 0.08 }));
+                let width = if n.selected { 2.5 } else { 1.5 };
+                ui.painter().rect_stroke(area, 2.0, egui::Stroke::new(width, n.colour), egui::StrokeKind::Outside);
+            }
+            let size = t.icon_size + 2.0 * t.unit;
+            let marker = egui::Rect::from_center_size(origin, egui::vec2(size, size));
+            let response = ui.interact(marker, ui.scope_id().with(("pdf-note", n.id)), egui::Sense::click());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &n.name));
+            ui.painter().circle(marker.center(), size / 2.0, n.colour, egui::Stroke::new(1.5, t.text));
+            if n.selected {
+                ui.painter().circle_stroke(marker.center(), size / 2.0 + 2.5, egui::Stroke::new(2.0, t.accent));
+            }
+            crate::icons::paint(ui, marker.shrink(t.unit), "message-square-text", t.icon_size - 2.0, n.ink);
+            crate::widgets::focus_ring(ui, t, &response, marker, size / 2.0);
+            if response.clicked() || (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))) {
+                clicked = Some(n.id);
+            }
+            let _ = response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&n.name);
+        }
+        if clicked.is_some() {
+            self.note_clicked = clicked;
         }
     }
 

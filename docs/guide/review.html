@@ -57,6 +57,17 @@
         <li>The margin can be hidden with its <span class="ui">Hide</span> button; the <span class="ui">Review</span> button shows it again. When the editor is too narrow for the margin, the <span class="ui">Review</span> button lists the comments in the side panel instead.</li>
       </ul>
 
+      <h2 id="pdf">Comments on the PDF</h2>
+      <p>Some things are easier to point at in the PDF than in the source: a figure, a table's layout, a page break. You can comment on a place of the PDF, or on an area of it.</p>
+      <ul>
+        <li><strong>On a point</strong>, right-click it in the PDF and choose <span class="ui">Add Comment Here</span>. With text selected in the PDF, the same menu has <span class="ui">Comment on the Selected Text</span>.</li>
+        <li><strong>On an area</strong>, such as a figure, hold <kbd>Shift</kbd> and drag a rectangle over it.</li>
+        <li><strong>From the keyboard</strong>, give a page the keyboard (click it, or reach it with <kbd>F6</kbd> and <kbd>Tab</kbd>), then press <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key for the same menu; or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>, which comments on the text selected on the current page, or on the page's middle. <span class="ui">Edit › Review › Comment on the PDF</span> does the same.</li>
+        <li>The comment is written in the <span class="ui">Review</span> panel, which says where it goes. It becomes an ordinary thread on the source line that made that place of the PDF, with replies and <span class="ui">Resolve</span>, in the margin and the list like any other; it also keeps its place on the PDF, where a marker shows it (and frames its area). Choosing the marker selects the thread.</li>
+        <li>Knowing the source line needs a build of the project. When no source line is known for the place, the comment goes on the start of the main document, and TeXCraft says so.</li>
+      </ul>
+      <p class="not-yet"><strong>Not yet:</strong> the place on the PDF is kept as it was when the comment was made. When a later build moves the text, the marker stays where it was; the thread's source line follows the text as any comment does.</p>
+
       <h2 id="suggest">Suggested changes</h2>
       <p>In Suggest mode, what you type is proposed instead of made. Turn it on with the <span class="ui">Suggest</span> switch above the editor, <span class="ui">Edit › Review › Suggest Changes</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>), or <code>:suggest</code> in Vim mode; the same turns it off.</p>
       <ul>
