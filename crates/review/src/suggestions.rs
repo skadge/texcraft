@@ -54,7 +54,7 @@ impl Review {
             return Err(Error::NoChange);
         }
         let suggestion = Suggestion { author, time, replacement: replacement.to_owned(), edited: None, outdated: false };
-        self.insert(Thread { id, anchor, state: State::Open, suggestion: Some(suggestion), messages: Vec::new() });
+        self.insert(Thread { id, anchor, state: State::Open, suggestion: Some(suggestion), messages: Vec::new(), pdf: None });
         self.get(id).ok_or(Error::NoThread(id))
     }
 

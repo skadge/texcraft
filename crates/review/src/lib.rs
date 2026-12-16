@@ -180,6 +180,40 @@ pub struct Suggestion {
     pub outdated: bool,
 }
 
+/// Where on the PDF a comment was made (issue #186): a page and a point of it, or an area (a
+/// figure), in PDF points from the page's top left corner. It is kept as made: a later build that
+/// moves the text does not move it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PdfPlace {
+    /// From 1.
+    pub page: u32,
+    pub x: f32,
+    pub y: f32,
+    /// Zero for a point.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub height: f32,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+impl PdfPlace {
+    /// A point (`width` and `height` zero) or an area of `page` (from 1), or `None` when a number
+    /// is not finite, negative, or the page is 0.
+    pub fn new(page: u32, x: f32, y: f32, width: f32, height: f32) -> Option<Self> {
+        let fine = |v: f32| v.is_finite() && v >= 0.0;
+        (page >= 1 && [x, y, width, height].into_iter().all(fine)).then_some(Self { page, x, y, width, height })
+    }
+
+    /// Its middle: the point itself, or the area's centre.
+    pub fn centre(&self) -> (f32, f32) {
+        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+}
+
 /// A discussion of a passage, and with a [`Suggestion`], a proposed change of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Thread {
@@ -190,6 +224,9 @@ pub struct Thread {
     pub suggestion: Option<Suggestion>,
     #[serde(default)]
     pub messages: Vec<Message>,
+    /// Made on the PDF: where. The anchor is then the source the PDF's place came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfPlace>,
 }
 
 impl Thread {
