@@ -74,3 +74,24 @@ fn an_empty_caption_is_added_as_a_place_to_type_one_after_the_placement() -> Res
     assert_eq!(out, "\\begin{figure}[h]\n  \\caption{}\n\\end{figure}");
     Ok(())
 }
+
+#[test]
+fn the_graphics_path_is_the_last_one_the_document_reads_through_its_inputs() {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    let files: HashMap<&str, &str> = HashMap::from([
+        (
+            "paper/main.tex",
+            "\\documentclass{article}\n\\graphicspath{{old/}}\n\\input{setup}\n\\begin{document}\n\\includegraphics{plot}\n\\end{document}\n",
+        ),
+        // A comment between the command and its argument, a folder without its slash.
+        ("paper/setup.tex", "\\usepackage{graphicx}\n\\graphicspath{ % where the figures are\n  {./figures/}{img}}\n"),
+    ]);
+    let read = |p: &str| files.get(p).map(|t| Arc::<str>::from(*t));
+    let exists = |p: &str| files.contains_key(p);
+    let dirs = figure::graphics_path("paper/main.tex", &read, &exists);
+    assert_eq!(dirs, ["paper/figures/", "paper/img/"]);
+    // A document without one looks only where it would anyway.
+    let plain = |p: &str| (p == "main.tex").then(|| Arc::<str>::from("\\begin{document}\\input{main}\\end{document}"));
+    assert!(figure::graphics_path("main.tex", &plain, &|p| p == "main.tex").is_empty());
+}

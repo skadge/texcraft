@@ -3283,11 +3283,13 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
 }
 
 /// A project file `\includegraphics` names: as written or with a figure extension, from the
-/// project's root or the file's folder.
-fn find_image(project: &Project, file: &ProjectPath, name: &str) -> Option<(ProjectPath, Vec<u8>)> {
+/// project's root or the file's folder, then from the folders of the document's `\graphicspath`
+/// (#187), as LaTeX looks.
+fn find_image(project: &Project, file: &ProjectPath, graphics_path: &[String], name: &str) -> Option<(ProjectPath, Vec<u8>)> {
     let folder = file.as_str().rsplit_once('/').map(|(f, _)| f);
     let bases = [Some(name.to_owned()), folder.map(|f| format!("{f}/{name}"))];
-    for base in bases.into_iter().flatten() {
+    let bases = bases.into_iter().flatten().chain(graphics_path.iter().map(|dir| format!("{dir}{name}")));
+    for base in bases {
         for ext in ["", ".pdf", ".png", ".jpg", ".jpeg", ".svg"] {
             let Ok(path) = ProjectPath::new(&format!("{base}{ext}")) else { continue };
             if figure::kind(path.as_str()).is_none() {
@@ -3305,7 +3307,7 @@ fn find_image(project: &Project, file: &ProjectPath, name: &str) -> Option<(Proj
 
 /// The picture of an image, decoded once per file and length.
 fn picture(ui: &egui::Ui, cx: &mut Cx<'_>, name: &str) -> Picture {
-    let Some((path, bytes)) = find_image(cx.project, cx.path, name) else {
+    let Some((path, bytes)) = find_image(cx.project, cx.path, &cx.refs.numbered.graphics_path, name) else {
         return Err(tl!("{name} is not among the project's files.").replace("{name}", name));
     };
     let key = (path.as_str().to_owned(), bytes.len());

@@ -220,3 +220,23 @@ fn a_right_click_opens_the_context_menu_and_it_stays_open() {
     assert!(entries.iter().any(|l| l.starts_with("Paste ")), "the context menu did not open, or closed again");
     assert!(entries.iter().any(|l| l.starts_with("Bold ")), "the context menu offers no formatting");
 }
+
+/// A one-pixel PNG.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+#[test]
+fn an_image_is_found_in_the_folders_of_the_graphics_path_an_input_file_sets() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let main = "\\documentclass{article}\n\\input{setup}\n\\begin{document}\n\n\\begin{figure}\n  \\includegraphics{kiln}\n  \\caption{A kiln.}\n\\end{figure}\n\n\\end{document}\n";
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": main})).is_ok());
+    assert!(s.execute("file.new", &json!({"path": "setup.tex", "text": "\\usepackage{graphicx}\n\\graphicspath{{figures/}}\n"})).is_ok());
+    assert!(s.execute("file.import", &json!({"path": "figures/kiln.png", "data": PNG})).is_ok());
+    assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Image, "Image kiln").is_some(), "the image in figures/ was not shown");
+    assert!(h.query_by_label_contains("is not among the project's files").is_none(), "the image was not found");
+}

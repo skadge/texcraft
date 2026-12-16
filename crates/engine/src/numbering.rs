@@ -41,6 +41,8 @@ pub struct Numbered {
     pub cite_style: Option<CiteStyle>,
     /// The main file, from which includes are found.
     pub main: Option<ProjectPath>,
+    /// The project folders `\graphicspath` adds to where `\includegraphics` looks (#187).
+    pub graphics_path: Vec<String>,
 }
 
 impl crate::Session {
@@ -65,6 +67,7 @@ impl crate::Session {
             numbers: main.as_ref().map(|m| numbers::number(m.as_str(), &read, &exists, aux)).unwrap_or_default(),
             declared: Arc::new(Declared::of(main_text)),
             cite_style: main.as_ref().map(|_| CiteStyle::of(main_text)),
+            graphics_path: main.as_ref().map(|m| texcraft_latex::figure::graphics_path(m.as_str(), &read, &exists)).unwrap_or_default(),
             main,
         };
         self.numbering.numbered = Arc::new(numbered);
