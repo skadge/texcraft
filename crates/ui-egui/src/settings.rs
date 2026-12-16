@@ -336,8 +336,17 @@ fn sections(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool) {
     for (i, (label, icon)) in TABS.iter().enumerate() {
         // While the search's results are shown, no section is.
         let selected = !list && app.view.settings_search.trim().is_empty() && app.view.settings_tab == i;
-        let row =
-            widgets::Row { depth: 0, icon, label: crate::i18n::t(label), selected, disclosure: None, tag: None, icon_color: None, muted: false };
+        let row = widgets::Row {
+            depth: 0,
+            icon,
+            label: crate::i18n::t(label),
+            selected,
+            disclosure: None,
+            tag: None,
+            icon_color: None,
+            muted: false,
+            italic: false,
+        };
         let r = widgets::row(ui, t, &row);
         // A tab of a tab list, or a button opening its page; not a tree's item.
         let role = if list { egui::accesskit::Role::Button } else { egui::accesskit::Role::Tab };

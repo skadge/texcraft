@@ -350,6 +350,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                         tag: Some(&tag),
                         icon_color: None,
                         muted: false,
+                        italic: false,
                     };
                     if widgets::row(ui, &t, &row).clicked() {
                         app.gallery.category = i;

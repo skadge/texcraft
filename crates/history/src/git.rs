@@ -7,7 +7,7 @@ use gix::ObjectId;
 use gix::bstr::{BString, ByteSlice};
 use gix::objs::tree::{EntryKind, EntryMode};
 
-use crate::{ChangeKind, Entry, GITIGNORE, OURS_KEY, Owner, Person, Result, Snapshot, is_hidden};
+use crate::{ChangeKind, Entry, GITIGNORE, OURS_KEY, Owner, Person, Result, Snapshot, Tracking, is_hidden};
 
 /// The repository a project folder is in.
 pub struct History {
@@ -284,6 +284,50 @@ impl History {
         let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
         let before = self.tree_files(head_tree)?;
         self.left_out_of(snapshot, &before, true)
+    }
+
+    /// Which of `paths` (from the project's folder) no version holds, and why: the ignore rules
+    /// leave them out ([`Tracking::Ignored`]), or, in someone else's repository, git was never
+    /// told to add them ([`Tracking::Untracked`]). A file in HEAD or in the index is in git, and
+    /// is not listed; nor, in TeXCraft's own repository, one not ignored (its versions take every
+    /// such file). One read of HEAD's tree, the index and the ignore rules, for every path.
+    pub fn tracking(&self, paths: &[String]) -> Result<BTreeMap<String, Tracking>> {
+        let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
+        let before = self.tree_files(head_tree)?;
+        let index = self.fresh_index()?;
+        let mut excludes = git!(
+            "The repository's ignore rules cannot be read",
+            self.repo.excludes(&index, None, gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped)
+        )?;
+        let mut out = BTreeMap::new();
+        for path in paths {
+            if before.contains_key(path.as_bytes().as_bstr()) {
+                continue;
+            }
+            let full = self.full_path(path);
+            if index.entry_by_path(full.as_bytes().as_bstr()).is_some() {
+                continue;
+            }
+            if git!("The ignore rules cannot be checked", excludes.at_entry(full.as_str(), None))?.is_excluded() {
+                out.insert(path.clone(), Tracking::Ignored);
+            } else if self.owner == Owner::Theirs {
+                out.insert(path.clone(), Tracking::Untracked);
+            }
+        }
+        Ok(out)
+    }
+
+    /// What [`History::tracking`] depends on, as a word that changes when any of it may have:
+    /// HEAD, the index file and the ignore files of the repository's top, the project's folder
+    /// and `.git/info/exclude` (their sizes and times). Cheap: no tree, index or rule is read.
+    pub fn stamp(&self) -> String {
+        let meta =
+            |p: &Path| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())));
+        let top = self.work_dir();
+        let files =
+            [self.repo.index_path(), top.join(".gitignore"), top.join(&self.prefix).join(".gitignore"), self.repo.git_dir().join("info/exclude")];
+        let head = self.head_id().ok().flatten();
+        format!("{head:?} {:?}", files.iter().map(|f| meta(f)).collect::<Vec<_>>())
     }
 
     /// Tells git to add `paths` (from the project's folder) at the next commit, as `git add`

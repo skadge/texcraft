@@ -291,6 +291,11 @@ impl Tokens {
         FontId::proportional(self.small_size)
     }
 
+    /// The interface face in italics, at the body size.
+    pub fn italic(&self) -> FontId {
+        FontId::new(self.font_size, crate::fonts::italic())
+    }
+
     pub fn strong(&self) -> FontId {
         FontId::new(self.font_size, crate::fonts::semibold())
     }

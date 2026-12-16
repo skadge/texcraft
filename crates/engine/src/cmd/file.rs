@@ -211,6 +211,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.add_to_git",
+            label: "Add to Git",
+            menu: &[],
+            shortcut: None,
+            params: add_to_git_schema,
+            enabled: super::history::can_add_to_git,
+            run: super::history::add_to_git,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.set_main",
             label: "Set as Main Document",
             menu: &[],
@@ -250,6 +260,10 @@ fn optional_path_schema() -> Value {
 
 fn path_schema() -> Value {
     json!({"type": "object", "properties": {"path": {"type": "string", "description": "A path in the project, such as `chapters/intro.tex`."}}, "required": ["path"], "additionalProperties": false})
+}
+
+fn add_to_git_schema() -> Value {
+    json!({"type": "object", "properties": {"path": {"type": "string", "description": "A file of the project's folder that git does not track, or a folder: its files git does not track. Files the ignore rules (.gitignore) leave out are refused."}}, "required": ["path"], "additionalProperties": false})
 }
 
 fn new_schema() -> Value {

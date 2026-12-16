@@ -190,6 +190,61 @@ pub(crate) fn versioned_if_committed(s: &mut Session) {
     }
 }
 
+/// Add to Git needs the folder's repository.
+pub(super) fn can_add_to_git(s: &Session) -> Result<()> {
+    if s.library.is_some() {
+        return Err("A project kept in the browser has no git repository.".to_owned());
+    }
+    if s.history.is_none() {
+        return Err("The project's folder is in no git repository.".to_owned());
+    }
+    Ok(())
+}
+
+/// `file.add_to_git` (#179): tells git to add file `path` of the project's folder, or the files
+/// of folder `path`, that it does not track, as `git add` does: the next version holds them. Never
+/// done to a file found in the folder unless asked; a file the ignore rules leave out is refused,
+/// with why. `added`, the files added; `ignored`, those of a folder left out by the ignore rules.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn add_to_git(s: &mut Session, p: &Value) -> Result<Value> {
+    use texcraft_history::Tracking;
+    let path = path_param(p, "path")?;
+    let inside = format!("{}/", path.as_str());
+    let files: Vec<String> =
+        s.project.paths().map(|f| f.as_str()).filter(|f| *f == path.as_str() || f.starts_with(&inside)).map(str::to_owned).collect();
+    if files.is_empty() {
+        return Err(format!("The project has no file or folder {path}."));
+    }
+    // A file not yet in the folder is added when a save first writes it.
+    let (saved, unsaved): (Vec<String>, Vec<String>) = files.into_iter().partition(|f| s.disk.paths().any(|d| d.as_str() == f));
+    let history = s.history.as_ref().ok_or("The project's folder is in no git repository.")?;
+    allowed(s, history, Access::Write)?;
+    let marks = history.tracking(&saved)?;
+    let with = |kind: Tracking| -> Vec<String> { saved.iter().filter(|f| marks.get(*f) == Some(&kind)).cloned().collect() };
+    let (untracked, ignored) = (with(Tracking::Untracked), with(Tracking::Ignored));
+    if untracked.is_empty() {
+        s.git_marks_stale();
+        if !ignored.is_empty() {
+            return Err(format!(
+                "Git ignores {}: the repository's ignore rules (.gitignore) leave it out of every version. To add it, change those rules first.",
+                ignored.join(", ")
+            ));
+        }
+        if saved.is_empty() {
+            return Err(format!("{path} is not saved yet: it goes to git when it is first saved."));
+        }
+        return Err(format!("Git tracks {path} already: versions hold it."));
+    }
+    let added = history.add(&untracked)?;
+    s.git_marks_stale();
+    Ok(json!({"added": added, "ignored": ignored, "unsaved": unsaved}))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) fn add_to_git(_: &mut Session, _: &Value) -> Result<Value> {
+    Err("A project kept in the browser has no git repository.".to_owned())
+}
+
 /// Opens the repository of the project's folder, or makes one, when the session has none yet.
 #[cfg(not(target_arch = "wasm32"))]
 fn open_history(s: &mut Session) -> Result<()> {

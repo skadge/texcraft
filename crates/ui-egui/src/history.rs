@@ -244,6 +244,7 @@ fn versions(ui: &mut egui::Ui, t: &Tokens, view: &HistoryView, action: &mut Opti
                         tag: Some(change_word(change)),
                         icon_color: None,
                         muted: false,
+                        italic: false,
                     };
                     if widgets::row(ui, t, &row).clicked() {
                         *action = Some(Action::File(path.clone()));

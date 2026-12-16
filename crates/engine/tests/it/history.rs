@@ -266,3 +266,45 @@ fn the_sync_summary_names_what_a_sync_sends_and_what_git_does_not_track() -> R {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// #179: in someone else's repository, a file found in the folder is marked as one git does not
+/// track (an ignored one as ignored) and stays out of versions until Add to Git adds it; then the
+/// next version holds it. An ignored file is refused, saying why, and nothing is added.
+#[test]
+fn add_to_git_adds_a_file_found_in_the_folder_and_refuses_an_ignored_one() -> R {
+    use texcraft_engine::Tracking;
+    use texcraft_engine::project::ProjectPath;
+    let dir = temp("add-to-git")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("history.commit", &json!({"message": "One"}))?;
+    std::fs::write(dir.join(".gitignore"), "*.log\n")?;
+    std::fs::write(dir.join("notes.tex"), "found in the folder")?;
+    std::fs::write(dir.join("build.log"), "log")?;
+
+    let mut t = session();
+    t.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    t.refresh_git_marks();
+    let mark = |t: &Session, p: &str| ProjectPath::new(p).ok().and_then(|p| t.git_mark(&p));
+    assert_eq!(mark(&t, "main.tex"), None, "a file git tracks is not marked");
+    assert_eq!(mark(&t, "notes.tex"), Some(Tracking::Untracked));
+    assert_eq!(mark(&t, "build.log"), Some(Tracking::Ignored));
+
+    let refused = t.execute("file.add_to_git", &json!({"path": "build.log"})).unwrap_err();
+    assert!(refused.contains(".gitignore"), "the refusal says why: {refused}");
+    let added = t.execute("file.add_to_git", &json!({"path": "notes.tex"}))?;
+    assert_eq!(added["added"], json!(["notes.tex"]), "{added}");
+    t.refresh_git_marks();
+    assert_eq!(mark(&t, "notes.tex"), None, "once added, it is in git");
+    assert_eq!(mark(&t, "build.log"), Some(Tracking::Ignored));
+
+    write(&mut t, "main.tex", "two")?;
+    t.execute("history.version", &json!({}))?;
+    let log = messages_and_changes(&mut t)?;
+    assert!(log[0].1.contains(&"added notes.tex".to_owned()), "the next version holds the file added: {:?}", log[0].1);
+    assert!(!log[0].1.iter().any(|c| c.ends_with("build.log")), "{:?}", log[0].1);
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

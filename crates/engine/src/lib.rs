@@ -15,6 +15,7 @@ mod edits;
 pub mod file_access;
 pub mod find;
 mod formulas;
+mod git_marks;
 pub mod grammar;
 pub mod hidden;
 mod language;
@@ -71,6 +72,8 @@ pub use texcraft_forge as forge;
 #[cfg(not(target_arch = "wasm32"))]
 pub use texcraft_gitwire as gitwire;
 pub use texcraft_history as history;
+/// Why no version holds a file ([`Session::git_mark`]).
+pub use texcraft_history::Tracking;
 pub use texcraft_project as project;
 
 /// What a command returns: a JSON value for automation, or a message for the user.
@@ -255,6 +258,8 @@ pub struct Session {
     /// The git repository the project's folder is in (docs/ROADMAP.md, C8): found when the project
     /// is opened, made on its first save when there is none.
     history: Option<texcraft_history::History>,
+    /// The files git does not track, as last read ([`Session::git_mark`]).
+    git_marks: git_marks::Marks,
     /// The latest automatic version this session made (after a pause, on closing, before a
     /// restore), which the next version amends: its commit (or the library's version) id. Only a
     /// version this process made is ever amended, and only while it is still the branch's tip and
@@ -384,6 +389,7 @@ impl Session {
             disk: outside::Disk::default(),
             conflicts: conflicts::Conflicts::default(),
             history: None,
+            git_marks: git_marks::Marks::default(),
             own_version: None,
             formulas: formulas::State::default(),
             numbering: numbering::State::default(),
@@ -528,6 +534,9 @@ impl Session {
         (spec.enabled)(self)?;
         let result = guard::catch_panic(|| (spec.run)(self, params))?;
         self.follow_current();
+        if spec.changes {
+            self.git_marks_stale();
+        }
         result
     }
 
@@ -1160,6 +1169,7 @@ impl Session {
     }
 
     fn touch(&mut self) {
+        self.git_marks_stale();
         self.dirty = true;
         self.revision = self.revision.wrapping_add(1);
     }

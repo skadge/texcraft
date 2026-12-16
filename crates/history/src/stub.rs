@@ -55,6 +55,14 @@ impl History {
         Err(NOT_YET.to_owned())
     }
 
+    pub fn tracking(&self, _: &[String]) -> Result<std::collections::BTreeMap<String, crate::Tracking>> {
+        Ok(std::collections::BTreeMap::new())
+    }
+
+    pub fn stamp(&self) -> String {
+        String::new()
+    }
+
     pub fn commit(&self, _: &Snapshot, _: &str, _: Option<&Person>, _: chrono::DateTime<chrono::Utc>) -> Result<Option<String>> {
         Err(NOT_YET.to_owned())
     }

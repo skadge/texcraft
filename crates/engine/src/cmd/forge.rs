@@ -809,6 +809,15 @@ impl Session {
     /// `forge.open`, `forge.pull` or `forge.commit` returns when it waits (with `operation`), or
     /// why it failed.
     pub fn poll_forge(&mut self) -> Option<Result<Value>> {
+        let done = self.poll_forge_once();
+        if done.is_some() {
+            // A pull, a clone or a push ended: which files git tracks may have changed.
+            self.git_marks_stale();
+        }
+        done
+    }
+
+    fn poll_forge_once(&mut self) -> Option<Result<Value>> {
         if let Some(done) = self.poll_forge_auth() {
             return Some(done);
         }
