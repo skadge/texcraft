@@ -1,0 +1,1 @@
+- **Editor: `gq` and Reflow Paragraph wrap comments (#190).** Lines that are all comment were left as they were. They are now joined and broken again with the comment lines around them that start the same way, and each new line starts with the same `%` lead. A comment's empty line, a `%%%%` separator and a `% !TeX` directive stay as they are.

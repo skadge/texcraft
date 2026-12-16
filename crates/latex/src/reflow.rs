@@ -5,8 +5,12 @@
 //! nothing; what would change the output is kept as it is:
 //!
 //! - **Paragraph breaks.** Blank lines stay, and no line becomes or stops being blank.
-//! - **Comments.** A comment runs to its line's end, so nothing is joined after it, and its text
-//!   is not broken. A `%` right after a word stays with it, as it takes the line break away.
+//! - **Comments.** A comment runs to its line's end, so nothing is joined after it, and a
+//!   comment after text is not broken. A `%` right after a word stays with it, as it takes the
+//!   line break away. Lines that are all comment are reflowed among themselves (#190): the
+//!   lines with the same `%` lead (`% `, `%% `) are joined and broken again, each new line
+//!   starting with that lead. A comment line with nothing after its `%`, or a directive
+//!   (`% !TeX …`), stays as it is.
 //! - **Verbatim text, formulas on lines of their own, tables and pictures.** Their lines, from
 //!   `\begin` to `\end` (and `\[` to `\]`), are left as they are, as is `\verb|…|` in a line.
 //! - **Forced line breaks.** A line ending with `\\` ends its run of lines.
@@ -77,6 +81,9 @@ enum Kind {
     Starts,
     /// Text.
     Text,
+    /// A line that is all comment, outside kept environments: reflowed with the comment lines
+    /// around it that have the same lead.
+    Comment,
 }
 
 /// Lines `first..=last` of `text` (counted from 0) reflowed to `width` characters: their new
@@ -95,6 +102,17 @@ pub fn reflow(text: &str, first: usize, last: usize, width: usize) -> Option<Str
             Kind::Blank | Kind::Kept => {
                 out.push(lines[i].to_owned());
                 i += 1;
+            }
+            Kind::Comment => {
+                let lead = comment_lead(lines[i]);
+                let mut end = i;
+                while end < last && kinds[end + 1] == Kind::Comment && comment_lead(lines[end + 1]) == lead {
+                    end += 1;
+                }
+                let bodies: Vec<&str> = lines[i..=end].iter().map(|l| &l[lead.len()..]).collect();
+                let room = width.saturating_sub(lead.chars().count()).max(1);
+                out.extend(fill(&bodies, room).into_iter().map(|l| format!("{lead}{l}")));
+                i = end + 1;
             }
             Kind::Starts | Kind::Text => {
                 // A run: this line and the text lines after it, to a line that ends it.
@@ -146,6 +164,8 @@ fn kinds(lines: &[&str], last: usize) -> Vec<Kind> {
         let structural = !in_body || inside || touched || was_display != display || opens + closes > 0 || !open.is_empty() || display;
         let kind = if trimmed.is_empty() {
             Kind::Blank
+        } else if open.is_empty() && !inside && !display && !touched && comment_body(line).is_some() {
+            Kind::Comment
         } else if structural || trimmed.starts_with('%') || trimmed.starts_with("$$") || keeps_its_line(trimmed) {
             Kind::Kept
         } else if starts_run(trimmed) {
@@ -156,6 +176,24 @@ fn kinds(lines: &[&str], last: usize) -> Vec<Kind> {
         out.push(kind);
     }
     out
+}
+
+/// A line's comment lead: its indentation, its `%` signs and the spaces after them (`  %% `).
+fn comment_lead(line: &str) -> &str {
+    let after_indent = line.trim_start_matches([' ', '\t']);
+    let after_marks = after_indent.trim_start_matches('%');
+    let body = after_marks.trim_start_matches([' ', '\t']);
+    &line[..line.len() - body.len()]
+}
+
+/// The text of a line that is all comment, when it has text to reflow: not one with nothing after
+/// its `%` (a separator, or a blank line of the comment), nor a directive (`%!TeX`, `% !TeX`).
+fn comment_body(line: &str) -> Option<&str> {
+    if !line.trim_start().starts_with('%') {
+        return None;
+    }
+    let body = &line[comment_lead(line).len()..];
+    (!body.trim().is_empty() && !body.starts_with('!')).then_some(body)
 }
 
 /// How many times `c` follows an odd run of backslashes in `code` (`\[`, not `\\[2pt]`).

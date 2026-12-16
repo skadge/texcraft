@@ -108,3 +108,19 @@ fn awkward_lines_reflow_without_harm() {
         assert_eq!(words(&out).concat().replace(['\r'], ""), words(text).concat().replace(['\r'], ""), "{text:?} became {out:?}");
     }
 }
+
+#[test]
+fn comment_lines_are_reflowed_each_new_line_a_comment() {
+    // #190: a long comment line is broken, every piece a comment with the same lead; a comment's
+    // blank line, a separator and a directive stay; the text after is not joined to it.
+    let text = "% !TeX program = latex\n%%%%\n  %% one two three four five six seven eight nine ten\n  %% eleven\n  %\n% short\nText after.\n";
+    let out = all(text, 24);
+    assert!(longest(&out) <= 24, "{out}");
+    let prose = |t: &str| words(t).into_iter().filter(|w| !w.starts_with('%')).map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(prose(&out), prose(text), "{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[..2], ["% !TeX program = latex", "%%%%"]);
+    assert!(lines[2..].iter().take_while(|l| l.starts_with("  %% ")).count() > 2, "the comment was not broken with its lead: {out}");
+    assert!(lines.contains(&"  %") && lines.contains(&"% short") && lines.contains(&"Text after."), "{out}");
+    assert_eq!(all(&out, 24), out, "reflowing twice changed it again");
+}
