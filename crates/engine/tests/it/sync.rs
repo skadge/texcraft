@@ -118,3 +118,39 @@ fn without_a_source_place_a_pdf_comment_is_on_the_main_documents_start_and_says_
     assert_eq!(made["thread"]["pdf"]["page"], 1, "{made}");
     Ok(())
 }
+
+#[test]
+fn a_pdf_comment_follows_its_source_line_to_where_the_next_build_puts_it() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = folder("follows", &[("paper/main.tex", "main"), ("paper/sections/one.tex", "one\ntwo\n")])?;
+    let mut s = opened(&dir, Box::new(Synced))?;
+    s.execute("file.set_main", &json!({"path": "paper/main.tex"})).unwrap();
+    s.execute("build.compile", &json!({"wait": true})).unwrap();
+    let at = |s: &mut Session, line: u32| -> Option<(f64, f64)> {
+        let found = s.execute("pdf.locate", &json!({"path": "paper/sections/one.tex", "line": line})).ok()?;
+        Some((found["rects"][0]["x"].as_f64()?, found["rects"][0]["y"].as_f64()?))
+    };
+    let (line1, line2) = (at(&mut s, 1).ok_or("line 1 not in the PDF")?, at(&mut s, 2).ok_or("line 2 not in the PDF")?);
+    assert_ne!(line1, line2, "the fixture's lines 1 and 2 are not apart");
+    // A point a little right of and below line 1's start.
+    let made = s.execute("review.comment_on_pdf", &json!({"page": 1, "x": line1.0 + 20.0, "y": line1.1 + 4.0, "text": "Here."})).unwrap();
+    assert_eq!(made["synced"], true, "{made}");
+    let shown = |s: &mut Session| -> Option<(f64, f64)> {
+        let list = s.execute("review.list", &json!({})).ok()?;
+        let p = &list["threads"][0]["pdf_shown"];
+        Some((p["x"].as_f64()?, p["y"].as_f64()?))
+    };
+    let before = shown(&mut s).ok_or("no place shown")?;
+
+    // A line above it: the comment's line is now line 2, which the next build puts elsewhere.
+    s.execute("file.write", &json!({"path": "paper/sections/one.tex", "text": "new\none\ntwo\n"})).unwrap();
+    assert_eq!(shown(&mut s), Some(before), "the place moved before a build placed the line anew");
+    s.execute("build.compile", &json!({"wait": true})).unwrap();
+    let after = shown(&mut s).ok_or("no place shown after the build")?;
+    let moved = (after.0 - before.0, after.1 - before.1);
+    let line_moved = (line2.0 - line1.0, line2.1 - line1.1);
+    assert!((moved.0 - line_moved.0).abs() < 0.01 && (moved.1 - line_moved.1).abs() < 0.01, "moved {moved:?}, its line {line_moved:?}");
+    // What is stored is the place as made.
+    let list = s.execute("review.list", &json!({})).unwrap();
+    assert!((list["threads"][0]["pdf"]["y"].as_f64().unwrap_or(0.0) - (line1.1 + 4.0)).abs() < 0.01, "{list}");
+    Ok(())
+}

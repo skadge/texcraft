@@ -66,7 +66,8 @@
         <li>The comment is written in the <span class="ui">Review</span> panel, which says where it goes. It becomes an ordinary thread on the source line that made that place of the PDF, with replies and <span class="ui">Resolve</span>, in the margin and the list like any other; it also keeps its place on the PDF, where a marker shows it (and frames its area). Choosing the marker selects the thread.</li>
         <li>Knowing the source line needs a build of the project. When no source line is known for the place, the comment goes on the start of the main document, and TeXCraft says so.</li>
       </ul>
-      <p class="not-yet"><strong>Not yet:</strong> the place on the PDF is kept as it was when the comment was made. When a later build moves the text, the marker stays where it was; the thread's source line follows the text as any comment does.</p>
+      <p>When a later build moves the comment's source line, to another place or another page, its marker moves with it and stays as far from the line as when the comment was made. Choosing a marker scrolls the Review panel to its comment.</p>
+      <p class="not-yet"><strong>Not yet:</strong> a comment made where the build gave no source place stays where it was made, as does one whose line the latest build does not place.</p>
 
       <h2 id="suggest">Suggested changes</h2>
       <p>In Suggest mode, what you type is proposed instead of made. Turn it on with the <span class="ui">Suggest</span> switch above the editor, <span class="ui">Edit › Review › Suggest Changes</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>), or <code>:suggest</code> in Vim mode; the same turns it off.</p>

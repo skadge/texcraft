@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use texcraft_buffer::{Change, Origin, Transaction};
-use texcraft_review::{Accepted, Anchor, Filter, Id, Kind, Message, PdfPlace, Thread};
+use texcraft_review::{Accepted, Anchor, Filter, Id, Kind, LineSpot, Message, PdfPlace, Thread};
 
 use super::{CommandSpec, always, path_param, string};
 use crate::{Result, Session};
@@ -115,6 +115,10 @@ fn describe(s: &Session, t: &Thread) -> Value {
     if let Some(map) = v.as_object_mut() {
         map.insert("line".to_owned(), json!(line));
         map.insert("kind".to_owned(), json!(if t.is_suggestion() { "suggestion" } else { "comment" }));
+        // A comment made on the PDF: where the last build's PDF has it, moved with its line.
+        if let Some(shown) = s.pdf_place(t) {
+            map.insert("pdf_shown".to_owned(), json!(shown));
+        }
     }
     v
 }
@@ -357,7 +361,7 @@ fn comment_on_pdf(s: &mut Session, p: &Value) -> Result<Value> {
         }
     };
     let (x, y, width, height) = (number("x", true)?, number("y", true)?, number("width", false)?, number("height", false)?);
-    let place = PdfPlace::new(page, x, y, width, height).ok_or("The place must be on the page: numbers of PDF points from 0.")?;
+    let mut place = PdfPlace::new(page, x, y, width, height).ok_or("The place must be on the page: numbers of PDF points from 0.")?;
     let text = string(p, "text")?.to_owned();
     let author = s.author_or_refuse()?;
     if s.pdf().is_none() {
@@ -372,6 +376,8 @@ fn comment_on_pdf(s: &mut Session, p: &Value) -> Result<Value> {
     let synced = s.source_at(page - 1, cx, cy).or_else(|| s.source_at(page - 1, x, y));
     let (path, start, end, note) = match synced {
         Some((path, line)) => {
+            // Where the line is on this page: a later build that moves it moves the comment too.
+            place.line = s.locate(&path, line).into_iter().find(|r| r.page + 1 == page).map(|r| LineSpot { page, x: r.x, y: r.y });
             let source = s.project.text(&path).map_err(|e| e.to_string())?;
             let (start, end) = line_range(source, line);
             (path, start, end, None)

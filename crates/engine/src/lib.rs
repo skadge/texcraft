@@ -225,6 +225,9 @@ pub struct Session {
     language: language::Language,
     /// The SyncTeX data of the last build that wrote some.
     sync: Option<sync::Sync>,
+    /// Where the comments made on the PDF are on the last build's PDF, followed from their
+    /// source lines (#186), for the threads whose line that build placed.
+    pdf_places: std::collections::HashMap<review::Id, review::PdfPlace>,
     /// Where templates are kept; none without a data folder.
     templates: Option<texcraft_templates::Store>,
     /// The latest edits of the files, for the editor and the review anchors.
@@ -358,6 +361,7 @@ impl Session {
             dirty: false,
             versioned: (0, 0),
             revision: 0,
+            pdf_places: Default::default(),
             built_revision: None,
             built_review: 0,
             built_engine: None,
@@ -1193,6 +1197,7 @@ impl Session {
             _ => review_store::State::load(folder, &self.project),
         };
         self.sync = None;
+        self.pdf_places.clear();
         self.history = None;
         self.own_version = None;
         // A project of the library keeps its forge link; any other opens unlinked.
@@ -1317,6 +1322,35 @@ impl Session {
         self.sync.as_ref()?.source(&self.project, page, x, y)
     }
 
+    /// Where a comment made on the PDF is on the last build's PDF: moved with its source line
+    /// when that build placed the line (#186), else where it was made; `None` for a thread not
+    /// made on the PDF.
+    pub fn pdf_place(&self, thread: &review::Thread) -> Option<review::PdfPlace> {
+        self.pdf_places.get(&thread.id).copied().or(thread.pdf)
+    }
+
+    /// Places the comments made on the PDF on the new build's PDF: each where its source line now
+    /// is, as far from it as when it was made. The line is the one the anchor is on now, which is
+    /// the text the build was made of.
+    fn follow_pdf_comments(&mut self) {
+        let mut places = std::collections::HashMap::new();
+        for th in self.review.review.threads() {
+            let Some(made) = th.pdf.filter(|p| p.line.is_some()) else { continue };
+            if th.anchor.placement != review::Placement::Anchored {
+                continue;
+            }
+            let Ok(path) = ProjectPath::new(&th.anchor.path) else { continue };
+            let Ok(text) = self.project.text(&path) else { continue };
+            let line = 1 + text.chars().take(th.anchor.start).filter(|c| *c == '\n').count();
+            let Ok(line) = u32::try_from(line) else { continue };
+            let then = made.line.map_or(made.page, |l| l.page);
+            // The line's box on the page nearest the one it was on.
+            let Some(now) = self.locate(&path, line).into_iter().min_by_key(|r| (r.page + 1).abs_diff(then)) else { continue };
+            places.insert(th.id, made.following(review::LineSpot { page: now.page + 1, x: now.x, y: now.y }));
+        }
+        self.pdf_places = places;
+    }
+
     /// Where line `line` (from 1) of `path` is in the PDF: one rectangle around its boxes on each page that has it.
     pub fn locate(&self, path: &ProjectPath, line: u32) -> Vec<PageRect> {
         self.sync.as_ref().map(|s| s.locate(&self.project, path, line)).unwrap_or_default()
@@ -1346,6 +1380,7 @@ impl Session {
         // A build that wrote a PDF brings its SyncTeX data; a failed one keeps the last PDF's.
         if outcome.pdf.is_some() {
             self.sync = outcome.synctex.as_deref().and_then(|d| sync::Sync::parse(d));
+            self.follow_pdf_comments();
         }
         let of = self.job_mains.iter().find(|(id, _)| *id == outcome.job).map(|(_, m)| m.clone());
         self.last_of = of.clone();
