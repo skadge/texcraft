@@ -1001,6 +1001,16 @@ impl SourceEditor {
         self.doc.buffer.line_to_char(line) + col.min(self.doc.buffer.line(line).chars().count())
     }
 
+    /// Whether `p` (relative to the text's top left) is on the text of its line, not in the
+    /// space after it.
+    fn over_text(&self, p: Vec2) -> bool {
+        let line = self.line_at_y(p.y);
+        let Some(galley) = self.layout.galleys.get(line) else { return false };
+        let top = self.layout.tops.get(line).copied().unwrap_or(0.0);
+        let local = pos2(p.x, p.y - top);
+        galley.rows.iter().any(|r| r.size.x > 0.0 && r.rect().expand2(vec2(1.0, 0.0)).contains(local))
+    }
+
     /// The caret's rectangle at `pos` (relative to the text's top left).
     fn rect_at(&self, pos: usize) -> Rect {
         let b = &self.doc.buffer;
@@ -2668,6 +2678,13 @@ impl SourceEditor {
             self.hover = None;
             return;
         };
+        // Past a line's end, or in the space of an empty line, the pointer rests on no text: the
+        // nearest character there is not what it points at (issue #191).
+        if !self.over_text(p - origin) {
+            self.resting = None;
+            self.hover = None;
+            return;
+        }
         let pos = self.pos_at(p - origin);
         let now = ctx.input(|i| i.time);
         match self.resting {
