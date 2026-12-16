@@ -350,9 +350,20 @@ impl History {
         Ok(Some(id.to_string()))
     }
 
-    /// Whether `snapshot` differs from HEAD: a commit of it would not be empty.
+    /// Whether `snapshot` differs from HEAD in what a version holds: a version of it would not be
+    /// empty. The files a version leaves out ([`History::left_out`]: ignored ones and, in someone
+    /// else's repository, those git was never told to add) are no change, whatever they hold
+    /// (#189: a file left in an Overleaf clone's folder refused every Sync).
     pub fn uncommitted(&self, snapshot: &Snapshot) -> Result<bool> {
-        Ok(self.build(snapshot)?.changed().is_some())
+        let left_out = self.left_out(snapshot)?;
+        if left_out.is_empty() {
+            return Ok(self.build(snapshot)?.changed().is_some());
+        }
+        let held = Snapshot {
+            files: snapshot.files.iter().filter(|(p, _)| !left_out.contains(p)).cloned().collect(),
+            owned_dirs: snapshot.owned_dirs.clone(),
+        };
+        Ok(self.build(&held)?.changed().is_some())
     }
 
     /// Whether the index differs from tree `head` (what `git diff --cached` would show).

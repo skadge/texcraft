@@ -237,7 +237,8 @@ fn check_committed(s: &mut Session, doing: &str) -> Result<()> {
     }
     let snapshot = snapshot(s)?;
     if history(s)?.uncommitted(&snapshot)? {
-        return Err(format!("Some changes are not committed: commit them first (history.commit), then try again: {doing}."));
+        // A Sync makes its version first, so only a push or a pull alone comes here.
+        return Err(format!("Some changes are in no version yet: make a version of them first (or Sync, which makes one), then try again: {doing}."));
     }
     Ok(())
 }

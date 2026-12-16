@@ -515,3 +515,48 @@ fn after_a_push_an_automatic_version_is_a_commit_of_its_own() -> R {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// #189: in a clone someone else's git made (Overleaf's), a file found in the folder that git
+/// does not track never blocks a Sync, which makes its own version of the edits first; a file the
+/// remote's commits would write over is named.
+#[test]
+fn a_file_git_does_not_track_does_not_block_a_sync_unless_the_remote_would_write_over_it() -> R {
+    let dir = temp("untracked-sync")?;
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = server(&dir)?;
+    let (a_dir, b_dir) = (dir.join("a"), dir.join("b"));
+    let mut a = session(&fake, &server);
+    write(&mut a, "main.tex", "one\n")?;
+    a.execute("project.save_as", &json!({"path": a_dir.display().to_string()}))?;
+    a.execute("git.set_remote", &json!({"name": "origin", "url": "https://github.com/ada/paper.git"}))?;
+    a.execute("project.sync", &json!({"token": TOKEN}))?;
+    // B: a clone TeXCraft did not make, with a file left in it that git was never told of.
+    copy(&a_dir, &b_dir)?;
+    let config = b_dir.join(".git/config");
+    std::fs::write(&config, std::fs::read_to_string(&config)?.replace("[texcraft]\n\thistory = true\n", ""))?;
+    std::fs::write(b_dir.join("notes.txt"), "mine, not the paper's")?;
+    let mut b = session(&fake, &server);
+    b.execute("project.open", &json!({"path": b_dir.display().to_string()}))?;
+    assert_eq!(b.execute("history.status", &json!({}))?["repository"], "theirs");
+
+    // A sends a change; B edits, unsaved, and syncs.
+    write(&mut a, "main.tex", "one\ntwo\n")?;
+    a.execute("project.sync", &json!({"token": TOKEN}))?;
+    b.execute("file.new", &json!({"path": "intro.tex", "text": "hello\n"}))?;
+    let done = b.execute("project.sync", &json!({"token": TOKEN}))?;
+    assert!(done["version"]["commit"].is_string(), "B's edit made a version first: {done}");
+    assert_eq!(text(&b, "main.tex").as_deref(), Some("one\ntwo\n"), "A's change came in: {done}");
+    assert_eq!(std::fs::read_to_string(b_dir.join("notes.txt"))?, "mine, not the paper's");
+    let sent = server.get("refs/heads/main").map(|id| id.to_string());
+    assert_eq!(sent, Some(head(&mut b)?), "B's version was sent");
+
+    // A adds a file of the name B has untracked: B's pull would write over it, and says which.
+    a.execute("file.new", &json!({"path": "notes.txt", "text": "the paper's notes"}))?;
+    a.execute("project.sync", &json!({"token": TOKEN}))?;
+    let refused = b.execute("project.sync", &json!({"token": TOKEN})).unwrap_err();
+    assert!(refused.contains("notes.txt"), "{refused}");
+    assert!(!refused.contains("history.commit"), "said in the user's words, not a command's: {refused}");
+    assert_eq!(std::fs::read_to_string(b_dir.join("notes.txt"))?, "mine, not the paper's", "nothing written over");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
