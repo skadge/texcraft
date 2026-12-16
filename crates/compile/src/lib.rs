@@ -26,6 +26,7 @@ pub mod engine_choice;
 pub mod formulas;
 pub mod missing;
 pub mod packages;
+pub mod pdf_fonts;
 pub mod places;
 pub mod prefetch;
 pub mod records;

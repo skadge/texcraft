@@ -1369,6 +1369,8 @@ impl Session {
     fn accept(&mut self, mut outcome: Outcome) -> &Outcome {
         self.search_folder_messages(&mut outcome);
         texcraft_compile::repeats::drop_repeated(&mut outcome.diagnostics);
+        // Text the PDF left blank for want of a font, which the log alone says (#193).
+        texcraft_compile::pdf_fonts::add_from_log(&outcome.log, &mut outcome.diagnostics);
         let main = self.project.main().cloned();
         // The language server learns the document's commands, environments, labels and
         // citations from the build.
