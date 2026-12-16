@@ -115,6 +115,9 @@ pub(crate) struct ReviewView {
     reveal: Option<Id>,
     /// Give the keyboard to this thread's reply field next frame.
     focus_reply: Option<Id>,
+    /// Scroll the Review panel to this thread's card when it is next drawn (its marker on the
+    /// PDF was chosen, #186).
+    scroll_to: Option<Id>,
 }
 
 /// The user's review identity, as an author.
@@ -528,7 +531,8 @@ pub(crate) fn pdf_notes(app: &App) -> Vec<crate::pdf_view::PdfNote> {
         .iter()
         .filter(|th| (th.is_open() || app.review.selected == Some(th.id)) && shown(app, th, me.as_ref()))
         .filter_map(|th| {
-            let p = th.pdf?;
+            // Where the last build put it: moved with its source line (#186).
+            let p = app.session.pdf_place(th)?;
             let place = texcraft_engine::PageRect { page: p.page.checked_sub(1)?, x: p.x, y: p.y, width: p.width, height: p.height };
             let colour = th.author().map(colour).unwrap_or(t.accent);
             Some(crate::pdf_view::PdfNote {
@@ -557,6 +561,7 @@ pub(crate) fn open_from_pdf(app: &mut App, id: Id) {
     let Some(th) = app.session.review().get(id).cloned() else { return };
     select(app, &th);
     app.view.side = Some(crate::Side::Review);
+    app.review.scroll_to = Some(id);
     app.view.status = Some((note_name(&th), false));
 }
 
@@ -812,6 +817,10 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
             let mut child = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(ui.cursor().min + vec2(t.unit, 0.0), vec2(width, 4000.0))));
             let r = card(app, &mut child, th, true, &mut actions);
             ui.allocate_space(vec2(width, r.height()));
+            if app.review.scroll_to == Some(th.id) {
+                app.review.scroll_to = None;
+                ui.scroll_to_rect(r, Some(egui::Align::Center));
+            }
         }
     });
     apply(app, actions);
