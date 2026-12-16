@@ -99,13 +99,16 @@ fn the_language_chosen_in_settings_applies_at_once() {
     let mut h = harness("en").unwrap();
     ui_cmd::run(h.state_mut(), "app.settings");
     run(&mut h);
-    assert!(h.query_by_label("Appearance").is_some(), "Settings is not in English to begin with");
+    assert!(h.query_by_role_and_label(Role::Tab, "Appearance").is_some(), "Settings is not in English to begin with");
     h.get_by_role_and_label(Role::ComboBox, "Interface language").click();
     run(&mut h);
     tap(&mut h, "⟦Pseudo⟧");
     assert_eq!(h.state_mut().take_changed_prefs().map(|p| p.language).as_deref(), Some("pseudo"), "the choice is not kept in the preferences");
     assert!(h.query_by_label("Appearance").is_none(), "the open dialog still shows English");
-    assert!(h.query_by_label_contains("⟦Appearance").is_some(), "Settings' tabs did not change language");
+    assert!(
+        h.query_all_by(|n| n.role() == Role::Tab && n.label().is_some_and(|l| l.contains("⟦Appearance"))).next().is_some(),
+        "Settings' tabs did not change language"
+    );
     h.get_by_role(Role::ComboBox).click();
     run(&mut h);
     tap(&mut h, "⟦System");

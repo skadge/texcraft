@@ -87,6 +87,8 @@ pub struct Tokens {
     pub font_size: f32,
     pub small_size: f32,
     pub title_size: f32,
+    /// A page's title in a dialog of pages (Settings).
+    pub page_title_size: f32,
     pub code_size: f32,
     pub code_line_height: f32,
     /// The formatted view's text (docs/design.md, Type).
@@ -127,6 +129,13 @@ pub struct Tokens {
     pub file_map_row: f32,
     /// The grid unit; gaps are multiples of it.
     pub unit: f32,
+    /// Settings: the dialog's width at most, its sidebar's, the form's column of names, a
+    /// drop-down's or a field's width, and the search field's.
+    pub settings_width: f32,
+    pub settings_sidebar_width: f32,
+    pub settings_label_width: f32,
+    pub settings_field_width: f32,
+    pub settings_search_width: f32,
 }
 
 const fn rgb(hex: u32) -> Color32 {
@@ -235,6 +244,7 @@ impl Tokens {
             font_size: 13.0,
             small_size: 12.0,
             title_size: 16.0,
+            page_title_size: 20.0,
             code_size: 13.5,
             code_line_height: 21.0,
             reading_size: 16.0,
@@ -261,6 +271,11 @@ impl Tokens {
             file_map_width: 80.0,
             file_map_row: 2.0,
             unit: 4.0,
+            settings_width: 920.0,
+            settings_sidebar_width: 184.0,
+            settings_label_width: 184.0,
+            settings_field_width: 240.0,
+            settings_search_width: 280.0,
         }
     }
 
@@ -314,6 +329,10 @@ impl Tokens {
 
     pub fn title(&self) -> FontId {
         FontId::new(self.title_size, crate::fonts::semibold())
+    }
+
+    pub fn page_title(&self) -> FontId {
+        FontId::new(self.page_title_size, crate::fonts::semibold())
     }
 
     /// The formatted view's text face at `size`, in its weight and slant.

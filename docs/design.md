@@ -174,11 +174,15 @@ setting looks and behaves as the others do (docs/ux-review-2.md).
   starts in the dialog and goes back to what opened it. A choice of a place or a source is a grid of cards (Import, Add a Connection, Where to
   Keep It; a list on a phone); a running operation's progress takes the footer's place
   (`dialogs::progress`).
-- **Settings** (`settings::setting`). One row per setting: its name (sentence case) and one
-  line or two of help on the left, its control on the right (under the help on a phone), the
-  control named after the row. On or off: a checkbox. Two or three short choices: a segmented
-  control; more, or long names: a drop-down. A choice of colours: a row of round swatches under
-  the help (`widgets::swatches`, `settings::setting_below`), each a radio button named by its
+- **Settings** (`settings.rs`). A sidebar of pages (an icon and a name) under small capital
+  group names, the page shown in a filled accent row; the page's title and a muted line saying
+  what it holds; its settings in sections whose headings (a chevron, the name in small capitals,
+  a hairline to the edge) fold them. A setting (`settings::setting`) is a row of a two-column
+  form: its name (sentence case) in the first column, its control in the second with one line or
+  two of help under it (all stacked on a phone), the control named after the row. On or off: a
+  checkbox carrying the name, in the second column (`settings::toggle`). Two or three short choices: a segmented
+  control; more, or long names: a drop-down. A choice of colours: a row of round swatches in
+  the second column (`widgets::swatches`, `settings::setting_below`), each a radio button named by its
   colour, the chosen one ringed and checked, the arrows between them. A number: a slider with its value before it. The
   most used setting of a section first. A feature's quick choices elsewhere (the Compile button's
   menu, the status bar's spelling language) are the same settings, not copies, and their menu

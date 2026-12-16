@@ -114,14 +114,9 @@ pub(crate) fn setting(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         Some(at) => format!("{what} {}", tf!("Last checked {when}.", when = crate::i18n::ago(at, chrono::Utc::now()))),
         None => what.to_owned(),
     };
-    crate::settings::setting(ui, t, tl!("Check for updates"), &help, |ui| {
-        let mut on = app.session.settings.updates.check;
-        let r = ui.checkbox(&mut on, "");
-        if r.changed() {
-            app.run("app.update_settings", json!({"check": on}));
-        }
-        Some(r)
-    });
+    if let Some(on) = crate::settings::toggle(ui, t, tl!("Check for updates"), &help, app.session.settings.updates.check, true) {
+        app.run("app.update_settings", json!({"check": on}));
+    }
 }
 
 /// What the dialog's buttons asked.

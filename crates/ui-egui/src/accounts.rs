@@ -305,14 +305,9 @@ fn remember_setting(app: &mut App, ui: &mut egui::Ui, t: &Tokens, on: bool) {
     let help = tl!(
         "Sign-ins and tokens are kept in this browser's storage for this site, for every tab and later visits; only the site's own page can read them. Turn this off on a shared computer: they then stay in this tab until it is closed, and other tabs and later visits forget them."
     );
-    crate::settings::setting(ui, t, tl!("Remember sign-ins in this browser"), help, |ui| {
-        let mut on = on;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            set_remember(app, on);
-        }
-        Some(r)
-    });
+    if let Some(on) = crate::settings::toggle(ui, t, tl!("Remember sign-ins in this browser"), help, on, true) {
+        set_remember(app, on);
+    }
 }
 
 /// Turns Remember sign-ins in this browser on or off, and says where they are kept now.
