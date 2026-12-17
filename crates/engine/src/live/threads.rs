@@ -209,6 +209,7 @@ mod tests {
             state: State::Open,
             suggestion: None,
             messages: vec![comment, reply],
+            pdf: None,
         };
         let parts = parts_of(&thread).ok_or("no parts")?;
         let shared = SharedThread { parts, anchor: None };

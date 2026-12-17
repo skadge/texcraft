@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 use texcraft_buffer::{Change, Origin, Transaction};
-use texcraft_review::{Accepted, Anchor, Filter, Id, Kind, Message, Thread};
+use texcraft_review::{Accepted, Anchor, Filter, Id, Kind, LineSpot, Message, PdfPlace, Thread};
 
 use super::{CommandSpec, always, path_param, string};
 use crate::{Result, Session};
@@ -16,6 +16,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         spec("review.list", "List Comments", list_schema, list, false),
         spec("review.comment", "Comment", comment_schema, comment, true),
+        spec("review.comment_on_pdf", "Comment on the PDF", comment_on_pdf_schema, comment_on_pdf, true),
         spec("review.reply", "Reply", reply_schema, reply, true),
         spec("review.edit", "Edit Comment", edit_schema, edit, true),
         spec("review.delete", "Delete Comment", delete_schema, delete, true),
@@ -73,6 +74,17 @@ fn comment_schema() -> Value {
     }, "required": ["path", "start", "end", "text"], "additionalProperties": false})
 }
 
+fn comment_on_pdf_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "page": {"type": "integer", "minimum": 1},
+        "x": {"type": "number", "minimum": 0, "description": "PDF points from the page's left edge: the point, or the area's left side."},
+        "y": {"type": "number", "minimum": 0, "description": "PDF points from the page's top edge: the point, or the area's top."},
+        "width": {"type": "number", "minimum": 0, "description": "For an area (a figure): its width in PDF points. Absent or 0 for a point."},
+        "height": {"type": "number", "minimum": 0, "description": "For an area: its height in PDF points."},
+        "text": {"type": "string", "description": "The comment."}
+    }, "required": ["page", "x", "y", "text"], "additionalProperties": false})
+}
+
 fn reply_schema() -> Value {
     json!({"type": "object", "properties": {"id": {"type": "string", "description": "The thread."}, "text": {"type": "string"}}, "required": ["id", "text"], "additionalProperties": false})
 }
@@ -115,6 +127,10 @@ fn describe(s: &Session, t: &Thread) -> Value {
     if let Some(map) = v.as_object_mut() {
         map.insert("line".to_owned(), json!(line));
         map.insert("kind".to_owned(), json!(if t.is_suggestion() { "suggestion" } else { "comment" }));
+        // A comment made on the PDF: where the last build's PDF has it, moved with its line.
+        if let Some(shown) = s.pdf_place(t) {
+            map.insert("pdf_shown".to_owned(), json!(shown));
+        }
     }
     v
 }
@@ -327,4 +343,74 @@ fn reopen(s: &mut Session, p: &Value) -> Result<Value> {
     s.review.review.reopen(id).map_err(|e| e.to_string())?;
     s.review_changed(id)?;
     Ok(json!({}))
+}
+
+/// The characters `start..end` of line `line` (from 1) of `text`, without its line break; the
+/// text's end for a line past it.
+fn line_range(text: &str, line: u32) -> (usize, usize) {
+    let mut start = 0;
+    for (n, l) in text.split_inclusive('\n').enumerate() {
+        let len = l.chars().count();
+        if n + 1 == line as usize {
+            let body = l.trim_end_matches(['\n', '\r']).chars().count();
+            return (start, start + body);
+        }
+        start += len;
+    }
+    (start, start)
+}
+
+/// A comment on a point or an area of the PDF (issue #186): a thread on the source line the last
+/// build's SyncTeX data gives for it (the area's middle, else its corner), which also keeps the
+/// place on the PDF. Without a source place known there, it is on the main document's start, and
+/// the result's `note` says so.
+fn comment_on_pdf(s: &mut Session, p: &Value) -> Result<Value> {
+    let page = p.get("page").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).filter(|n| *n >= 1).ok_or("`page` (from 1) is missing")?;
+    let number = |name: &str, needed: bool| -> Result<f32> {
+        match p.get(name) {
+            None if !needed => Ok(0.0),
+            v => v.and_then(Value::as_f64).map(|v| v as f32).ok_or_else(|| format!("`{name}` (a number of PDF points) is missing")),
+        }
+    };
+    let (x, y, width, height) = (number("x", true)?, number("y", true)?, number("width", false)?, number("height", false)?);
+    let mut place = PdfPlace::new(page, x, y, width, height).ok_or("The place must be on the page: numbers of PDF points from 0.")?;
+    let text = string(p, "text")?.to_owned();
+    let author = s.author_or_refuse()?;
+    if s.pdf().is_none() {
+        return Err("There is no PDF to comment on yet: build the project first.".to_owned());
+    }
+    if let Some(pages) = s.last_outcome().filter(|o| o.pdf.is_some()).map(|o| o.pages).filter(|n| *n > 0)
+        && page > pages
+    {
+        return Err(format!("The PDF has {pages} pages; there is no page {page}."));
+    }
+    let (cx, cy) = place.centre();
+    let synced = s.source_at(page - 1, cx, cy).or_else(|| s.source_at(page - 1, x, y));
+    let (path, start, end, note) = match synced {
+        Some((path, line)) => {
+            // Where the line is on this page: a later build that moves it moves the comment too.
+            place.line = s.locate(&path, line).into_iter().find(|r| r.page + 1 == page).map(|r| LineSpot { page, x: r.x, y: r.y });
+            let source = s.project.text(&path).map_err(|e| e.to_string())?;
+            let (start, end) = line_range(source, line);
+            (path, start, end, None)
+        }
+        None => {
+            let main = s.project.main().cloned().ok_or(
+                "No source place is known for that point of the PDF, and the project has no main document to put the comment on: build the project, then try again.",
+            )?;
+            let note = format!(
+                "No source place is known for that point of the PDF (the last build gave no SyncTeX data for it): the comment is on the start of {main}."
+            );
+            (main, 0, 0, Some(note))
+        }
+    };
+    let source = s.project.text(&path).map_err(|e| e.to_string())?;
+    let anchor = Anchor::new(path.as_str(), source, start, end);
+    let (id, message) = (s.new_id()?, s.new_id()?);
+    let now = s.now();
+    s.review.review.comment(id, anchor, Message::new(message, author, now, text)).map_err(|e| e.to_string())?;
+    s.review.review.set_pdf(id, Some(place)).map_err(|e| e.to_string())?;
+    s.review_changed(id)?;
+    let thread = s.review.review.get(id).map(|t| describe(s, t));
+    Ok(json!({"id": id.to_string(), "thread": thread, "synced": note.is_none(), "note": note}))
 }

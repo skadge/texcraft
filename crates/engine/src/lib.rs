@@ -8,12 +8,14 @@
 pub mod ai;
 pub mod browser_secrets;
 pub mod cmd;
+mod command_help;
 pub mod conflicts;
 pub mod describe;
 mod edits;
 pub mod file_access;
 pub mod find;
 mod formulas;
+mod git_marks;
 pub mod grammar;
 pub mod hidden;
 mod language;
@@ -60,6 +62,7 @@ pub use cmd::update::{Event as UpdateEvent, State as Updates};
 pub use cmd::{live_link_name, live_link_repo};
 pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
+pub use texcraft_compile::engine_load;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
 pub use texcraft_compile::search;
@@ -72,6 +75,8 @@ pub use texcraft_forge as forge;
 #[cfg(not(target_arch = "wasm32"))]
 pub use texcraft_gitwire as gitwire;
 pub use texcraft_history as history;
+/// Why no version holds a file ([`Session::git_mark`]).
+pub use texcraft_history::Tracking;
 pub use texcraft_project as project;
 
 /// What a command returns: a JSON value for automation, or a message for the user.
@@ -198,6 +203,9 @@ pub struct Session {
     built_engine: Option<texcraft_compile::engine_choice::Chosen>,
     builder: Builder,
     next_job: u64,
+    /// The first job of the project open now: a build started before it was opened is of
+    /// another project, and its PDF is not this one's.
+    first_job: u64,
     last: Option<Outcome>,
     /// The document each recent build was of, by job (#151: the one built follows the file shown).
     job_mains: Vec<(u64, ProjectPath)>,
@@ -220,6 +228,9 @@ pub struct Session {
     language: language::Language,
     /// The SyncTeX data of the last build that wrote some.
     sync: Option<sync::Sync>,
+    /// Where the comments made on the PDF are on the last build's PDF, followed from their
+    /// source lines (#186), for the threads whose line that build placed.
+    pdf_places: std::collections::HashMap<review::Id, review::PdfPlace>,
     /// Where templates are kept; none without a data folder.
     templates: Option<texcraft_templates::Store>,
     /// The latest edits of the files, for the editor and the review anchors.
@@ -253,6 +264,8 @@ pub struct Session {
     /// The git repository the project's folder is in (docs/ROADMAP.md, C8): found when the project
     /// is opened, made on its first save when there is none.
     history: Option<texcraft_history::History>,
+    /// The files git does not track, as last read ([`Session::git_mark`]).
+    git_marks: git_marks::Marks,
     /// The latest automatic version this session made (after a pause, on closing, before a
     /// restore), which the next version amends: its commit (or the library's version) id. Only a
     /// version this process made is ever amended, and only while it is still the branch's tip and
@@ -337,6 +350,8 @@ pub struct Session {
     live_waker: Option<texcraft_collab::Waker>,
     /// The people invited to, or met in, live projects (issue #109).
     collaborators: live::collaborators::Remembered,
+    /// Loading the engine as a host reports it ([`Session::report_engine_load`]).
+    engine_load: Option<texcraft_compile::engine_load::Shown>,
 }
 
 /// The question of what to do about missing packages, while the setting is Ask: only a window
@@ -373,11 +388,13 @@ impl Session {
             dirty: false,
             versioned: (0, 0),
             revision: 0,
+            pdf_places: Default::default(),
             built_revision: None,
             built_review: 0,
             built_engine: None,
             builder,
             next_job: 1,
+            first_job: 1,
             last: None,
             job_mains: Vec::new(),
             last_of: None,
@@ -403,6 +420,7 @@ impl Session {
             disk: outside::Disk::default(),
             conflicts: conflicts::Conflicts::default(),
             history: None,
+            git_marks: git_marks::Marks::default(),
             own_version: None,
             formulas: formulas::State::default(),
             numbering: numbering::State::default(),
@@ -446,6 +464,7 @@ impl Session {
             discovery_room: None,
             live_waker: None,
             collaborators: Default::default(),
+            engine_load: None,
         }
     }
 
@@ -558,6 +577,9 @@ impl Session {
         (spec.enabled)(self)?;
         let result = guard::catch_panic(|| (spec.run)(self, params))?;
         self.follow_current();
+        if spec.changes {
+            self.git_marks_stale();
+        }
         result
     }
 
@@ -760,6 +782,31 @@ impl Session {
         self.preparing.as_ref().and_then(texcraft_compile::warm_up::Preparing::stage)
     }
 
+    /// How far loading the typesetting engine is (#192): the browser's, which downloads retex's
+    /// module first, or one a host reported; `None` for an engine that needs no loading.
+    pub fn engine_load(&self) -> Option<texcraft_compile::engine_load::Shown> {
+        #[cfg(target_arch = "wasm32")]
+        if let Builder::Web(w) = &self.builder {
+            return Some(w.engine_load());
+        }
+        self.engine_load.clone()
+    }
+
+    /// Reports how far loading the engine is, for a host whose engine loads apart from the
+    /// session's builders (and for tests of the window).
+    pub fn report_engine_load(&mut self, load: Option<texcraft_compile::engine_load::Shown>) {
+        self.engine_load = load;
+    }
+
+    /// The size of the browser's engine module, as the page knows it: the download's share is
+    /// shown when the server sends it compressed, without its size.
+    #[cfg(target_arch = "wasm32")]
+    pub fn expect_engine_size(&mut self, bytes: Option<u64>) {
+        if let Builder::Web(w) = &mut self.builder {
+            w.expect_engine_size(bytes);
+        }
+    }
+
     pub fn is_building(&self) -> bool {
         match &self.builder {
             #[cfg(not(target_arch = "wasm32"))]
@@ -809,14 +856,17 @@ impl Session {
     /// next passes run (its references may be undefined). None once the build has ended: then
     /// [`Session::pdf`] is the PDF to show.
     pub fn draft_pdf(&mut self) -> Option<&Draft> {
-        match &mut self.builder {
+        let first = self.first_job;
+        let draft = match &mut self.builder {
             #[cfg(not(target_arch = "wasm32"))]
             Builder::Thread(w) => w.draft(),
             #[cfg(target_arch = "wasm32")]
             Builder::Inline(..) => None,
             #[cfg(target_arch = "wasm32")]
             Builder::Web(w) => w.draft(),
-        }
+        };
+        // A draft of the project open before is not shown as this one's.
+        draft.filter(|d| d.job >= first)
     }
 
     pub fn backend_name(&self) -> String {
@@ -1190,6 +1240,7 @@ impl Session {
     }
 
     fn touch(&mut self) {
+        self.git_marks_stale();
         self.dirty = true;
         self.revision = self.revision.wrapping_add(1);
     }
@@ -1219,6 +1270,7 @@ impl Session {
             _ => review_store::State::load(folder, &self.project),
         };
         self.sync = None;
+        self.pdf_places.clear();
         self.history = None;
         self.own_version = None;
         // A project of the library keeps its forge link; any other opens unlinked.
@@ -1232,6 +1284,11 @@ impl Session {
         self.touch();
         self.dirty = false;
         self.mark_versioned();
+        // The last project's build, running or waiting, is not this one's: it is stopped where
+        // the engine can stop it, and its outcome is dropped when it arrives.
+        self.stop_build();
+        self.first_job = self.next_job;
+        self.job_mains.clear();
         self.last = None;
         self.last_of = None;
         self.pdf = None;
@@ -1286,20 +1343,29 @@ impl Session {
             #[cfg(target_arch = "wasm32")]
             Builder::Web(w) => w.poll(),
         }?;
+        if outcome.job < self.first_job {
+            return None;
+        }
         Some(self.accept(outcome))
     }
 
     /// Blocks until the running build finishes (CLI and agent tools).
     pub fn wait(&mut self) -> Option<&Outcome> {
-        let outcome = match &mut self.builder {
-            #[cfg(not(target_arch = "wasm32"))]
-            Builder::Thread(w) => w.wait(),
-            #[cfg(target_arch = "wasm32")]
-            Builder::Inline(_, slot) => slot.take(),
-            // A browser can't block: the build's outcome arrives through `poll`.
-            #[cfg(target_arch = "wasm32")]
-            Builder::Web(_) => None,
-        }?;
+        let outcome = loop {
+            let outcome = match &mut self.builder {
+                #[cfg(not(target_arch = "wasm32"))]
+                Builder::Thread(w) => w.wait(),
+                #[cfg(target_arch = "wasm32")]
+                Builder::Inline(_, slot) => slot.take(),
+                // A browser can't block: the build's outcome arrives through `poll`.
+                #[cfg(target_arch = "wasm32")]
+                Builder::Web(_) => None,
+            }?;
+            // A build of the project open before: dropped, and this project's waited for.
+            if outcome.job >= self.first_job {
+                break outcome;
+            }
+        };
         Some(self.accept(outcome))
     }
 
@@ -1329,7 +1395,36 @@ impl Session {
         self.sync.as_ref()?.source(&self.project, page, x, y)
     }
 
-    /// Where line `line` (from 1) of `path` is in the PDF: rectangles of its first page that has it.
+    /// Where a comment made on the PDF is on the last build's PDF: moved with its source line
+    /// when that build placed the line (#186), else where it was made; `None` for a thread not
+    /// made on the PDF.
+    pub fn pdf_place(&self, thread: &review::Thread) -> Option<review::PdfPlace> {
+        self.pdf_places.get(&thread.id).copied().or(thread.pdf)
+    }
+
+    /// Places the comments made on the PDF on the new build's PDF: each where its source line now
+    /// is, as far from it as when it was made. The line is the one the anchor is on now, which is
+    /// the text the build was made of.
+    fn follow_pdf_comments(&mut self) {
+        let mut places = std::collections::HashMap::new();
+        for th in self.review.review.threads() {
+            let Some(made) = th.pdf.filter(|p| p.line.is_some()) else { continue };
+            if th.anchor.placement != review::Placement::Anchored {
+                continue;
+            }
+            let Ok(path) = ProjectPath::new(&th.anchor.path) else { continue };
+            let Ok(text) = self.project.text(&path) else { continue };
+            let line = 1 + text.chars().take(th.anchor.start).filter(|c| *c == '\n').count();
+            let Ok(line) = u32::try_from(line) else { continue };
+            let then = made.line.map_or(made.page, |l| l.page);
+            // The line's box on the page nearest the one it was on.
+            let Some(now) = self.locate(&path, line).into_iter().min_by_key(|r| (r.page + 1).abs_diff(then)) else { continue };
+            places.insert(th.id, made.following(review::LineSpot { page: now.page + 1, x: now.x, y: now.y }));
+        }
+        self.pdf_places = places;
+    }
+
+    /// Where line `line` (from 1) of `path` is in the PDF: one rectangle around its boxes on each page that has it.
     pub fn locate(&self, path: &ProjectPath, line: u32) -> Vec<PageRect> {
         self.sync.as_ref().map(|s| s.locate(&self.project, path, line)).unwrap_or_default()
     }
@@ -1346,6 +1441,9 @@ impl Session {
 
     fn accept(&mut self, mut outcome: Outcome) -> &Outcome {
         self.search_folder_messages(&mut outcome);
+        texcraft_compile::repeats::drop_repeated(&mut outcome.diagnostics);
+        // Text the PDF left blank for want of a font, which the log alone says (#193).
+        texcraft_compile::pdf_fonts::add_from_log(&outcome.log, &mut outcome.diagnostics);
         let main = self.project.main().cloned();
         // The language server learns the document's commands, environments, labels and
         // citations from the build.
@@ -1357,6 +1455,7 @@ impl Session {
         // A build that wrote a PDF brings its SyncTeX data; a failed one keeps the last PDF's.
         if outcome.pdf.is_some() {
             self.sync = outcome.synctex.as_deref().and_then(|d| sync::Sync::parse(d));
+            self.follow_pdf_comments();
         }
         let of = self.job_mains.iter().find(|(id, _)| *id == outcome.job).map(|(_, m)| m.clone());
         self.last_of = of.clone();

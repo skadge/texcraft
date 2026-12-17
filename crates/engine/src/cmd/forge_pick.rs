@@ -110,14 +110,15 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const SERVICE: &str = "gitlab (default) or github.";
-const INSTANCE: &str = "The instance: https://gitlab.com or https://github.com (the default for the service), or a server added (forge.add_server).";
+const SERVICE: &str = "gitlab (default), github, or gitea (Gitea and Forgejo servers).";
+const INSTANCE: &str =
+    "The instance: https://gitlab.com or https://github.com (the default for the service), or a server added (forge.add_server); required for gitea.";
 const TOKEN: &str = "A personal access token; may be left out when one was given for the instance in this session, or when signed in to it.";
 const BACKGROUND: &str = "Return at once; the outcome arrives later, in the Open dialog. A lookup asked while one runs replaces any other waiting.";
 
 fn projects_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github"], "description": SERVICE},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": SERVICE},
         "instance": {"type": "string", "description": INSTANCE},
         "query": {"type": "string", "description": "Part of the project's path (owner/name, group/name, or a word of it); empty lists the most recently active. The outcome's `total` says how many projects the account reaches, when known (`total_more`: more than that)."},
         "token": {"type": "string", "description": TOKEN},
@@ -127,7 +128,7 @@ fn projects_schema() -> Value {
 
 fn branches_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github"], "description": SERVICE},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": SERVICE},
         "instance": {"type": "string", "description": INSTANCE},
         "project": {"type": "string", "description": "The project: group/project or owner/repository on the instance, or its address."},
         "token": {"type": "string", "description": TOKEN},
@@ -172,7 +173,7 @@ fn total_of(
     listing: Option<&Listed<ProjectSummary>>,
 ) -> Option<(usize, bool)> {
     match (service, listing) {
-        (Service::GitHub, Some(l)) => Some((l.items.len(), l.truncated)),
+        (Service::GitHub | Service::Gitea, Some(l)) => Some((l.items.len(), l.truncated)),
         (Service::GitLab, _) if query.is_empty() && !truncated => Some((projects.len(), false)),
         _ => None,
     }
@@ -229,7 +230,8 @@ fn projects(s: &mut Session, p: &Value) -> Result<Value> {
         s.forge_lookups.projects.wanted = Some(p.clone());
         return Ok(json!({"operation": "projects", "started": true, "queued": true, "query": query}));
     }
-    let listing = if service == Service::GitHub { kept(s, &instance, &who).cloned() } else { None };
+    // GitHub's and Gitea's listings are read once and filtered here (texcraft_forge::listing).
+    let listing = if service != Service::GitLab { kept(s, &instance, &who).cloned() } else { None };
     // The kept listing answers at once, unless only a search would find what is typed.
     if let Some(listing) = &listing {
         let matched: Vec<ProjectSummary> = listing::matching(&listing.items, &query).into_iter().cloned().collect();

@@ -32,8 +32,13 @@ fn built() -> Harness<'static, App> {
 
 /// The same, the interface in `language`.
 fn built_in(language: &str) -> Harness<'static, App> {
+    built_with(Prefs { auto_compile: false, language: language.to_owned(), ..Prefs::default() })
+}
+
+/// The same, with `prefs`.
+fn built_with(prefs: Prefs) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(Sample));
-    let app = App::with_prefs(s, Prefs { auto_compile: false, language: language.to_owned(), ..Prefs::default() });
+    let app = App::with_prefs(s, prefs);
     let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     ui_cmd::run(harness.state_mut(), "build.compile");
     for _ in 0..400 {
@@ -140,6 +145,29 @@ fn a_presentation_goes_through_the_pages_and_escape_leaves_it_where_it_was() {
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);
     assert!(harness.query_by_label("2 / 2").is_some(), "the preview is not at the page presented last");
+}
+
+/// Steps a few frames and says whether one asked the window to be full screen (`on`) or not.
+fn fullscreen_asked(harness: &mut Harness<'_, App>, on: bool) -> bool {
+    let mut asked = false;
+    for _ in 0..4 {
+        harness.step();
+        asked |= harness.output().viewport_output.values().any(|v| v.commands.iter().any(|c| *c == egui::ViewportCommand::Fullscreen(on)));
+    }
+    asked
+}
+
+/// #170: in the desktop window a presentation takes the whole screen, over the desktop's bars,
+/// and leaving it puts the window back.
+#[test]
+fn a_presentation_in_the_desktop_window_is_full_screen_until_it_ends() {
+    let mut harness = built();
+    harness.state_mut().set_desktop_window(true);
+    settle(&mut harness);
+    ui_cmd::run(harness.state_mut(), "view.present");
+    assert!(fullscreen_asked(&mut harness, true), "presenting did not ask for the full screen");
+    harness.key_press(egui::Key::Escape);
+    assert!(fullscreen_asked(&mut harness, false), "leaving the presentation did not put the window back");
 }
 
 #[test]
@@ -365,4 +393,133 @@ fn a_presentations_pdf_has_play_buttons_from_the_start_and_from_the_slide_in_vie
     harness.get_by_label_contains("Play from the first slide").click();
     settle(&mut harness);
     assert!(harness.query_by_label("Page 1 of 2").is_some(), "Play did not start at the first page");
+}
+
+/// #164: with a page holding the keyboard (clicked), Page Down and Page Up go through the pages,
+/// the arrows scroll, left and right too when the page is wider than the pane; the keyboard stays
+/// with the pages as they scroll.
+#[test]
+fn the_keys_move_through_the_pages_once_a_page_has_the_keyboard() {
+    let mut harness = built();
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    click_page(&mut harness);
+    harness.key_press(egui::Key::PageDown);
+    settle(&mut harness);
+    assert!(harness.query_by_label("2 / 2").is_some(), "Page Down did not go to the next page");
+    harness.key_press(egui::Key::PageUp);
+    settle(&mut harness);
+    assert!(harness.query_by_label("1 / 2").is_some(), "Page Up did not come back after the keyboard followed the pages");
+
+    let top = scroll(&mut harness);
+    harness.key_press(egui::Key::ArrowDown);
+    settle(&mut harness);
+    assert!(scroll(&mut harness).y > top.y, "Down did not scroll the page");
+
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    harness.get_by_label("400 %").click();
+    settle(&mut harness);
+    click_page(&mut harness);
+    let before = scroll(&mut harness);
+    harness.key_press(egui::Key::ArrowRight);
+    settle(&mut harness);
+    assert!(scroll(&mut harness).x > before.x, "Right did not scroll a page wider than the pane");
+}
+
+/// #183: the arrows and Page Up and Down are the pages' keys while a page has the keyboard;
+/// egui's moving of the keyboard to the widget in the arrow's direction (the page buttons above)
+/// does not take it from them, however often they are pressed.
+#[test]
+fn the_arrows_keep_the_keyboard_on_the_pages() {
+    let mut harness = built();
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    click_page(&mut harness);
+    for key in [egui::Key::ArrowUp, egui::Key::ArrowUp, egui::Key::ArrowLeft, egui::Key::ArrowDown, egui::Key::ArrowUp, egui::Key::ArrowRight] {
+        harness.key_press(key);
+        settle(&mut harness);
+    }
+    for _ in 0..3 {
+        harness.key_press(egui::Key::PageUp);
+        settle(&mut harness);
+    }
+    harness.key_press(egui::Key::PageDown);
+    settle(&mut harness);
+    assert!(harness.query_by_label("2 / 2").is_some(), "Page Down did nothing after the arrows: the pages lost the keyboard");
+}
+
+/// A click near the top left of the first page's part in view, in its margin (its middle may be
+/// out of view, and the sample's links are in its text).
+fn click_page(harness: &mut Harness<'_, App>) {
+    let page = harness.get_by_label("Page 1 of 2").rect();
+    let pane = harness.get_by_label("Zoom In").rect();
+    let at = egui::pos2(page.left() + 12.0, page.top().max(pane.bottom() + 40.0) + 12.0);
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    harness.event(egui::Event::PointerMoved(at));
+    harness.event(button(true));
+    harness.step();
+    harness.event(button(false));
+    settle(harness);
+}
+
+/// #163: in advanced mode, Page Layout has Continuous Pages; unticked, the PDF shows one page at a
+/// time, and Page Down replaces it with the next.
+#[test]
+fn without_continuous_pages_one_page_is_shown_at_a_time() {
+    let mut harness = built();
+    harness.get_by_label("Page Layout").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Continuous Pages").is_none(), "Continuous Pages is offered outside advanced mode");
+    let mut harness = built_with(Prefs { auto_compile: false, advanced: true, ..Prefs::default() });
+    harness.get_by_label("Fit Width").click();
+    settle(&mut harness);
+    harness.get_by_label("Fit Page").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 2 of 2").is_some(), "at Fit Page the sample's two pages are not both in view");
+
+    harness.get_by_label("Page Layout").click();
+    settle(&mut harness);
+    harness.get_by_label("Continuous Pages").click();
+    settle(&mut harness);
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 1 of 2").is_some(), "the first page is not shown");
+    assert!(harness.query_by_label("Page 2 of 2").is_none(), "the next page shows beside the current one");
+
+    click_page(&mut harness);
+    harness.key_press(egui::Key::PageDown);
+    settle(&mut harness);
+    assert!(harness.query_by_label("Page 2 of 2").is_some(), "Page Down did not show the next page");
+    assert!(harness.query_by_label("Page 1 of 2").is_none(), "the first page stays beside the next");
+}
+
+#[test]
+fn the_page_at_the_top_stays_there_when_the_pane_is_resized() {
+    let mut harness = built();
+    // A third of the way down the first page, at the top of the view.
+    let page = harness.get_by_label("Page 1 of 2").rect();
+    harness.hover_at(page.center());
+    settle(&mut harness);
+    let by = page.height() / 3.0;
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -by),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    };
+    harness.event(wheel);
+    settle(&mut harness);
+    let before = (harness.get_by_label("Page 1 of 2").rect(), scroll(&mut harness).y);
+    assert!(before.1 > 10.0, "the wheel did not scroll the pages: {before:?}");
+
+    // The window, and with it the PDF pane, narrower: the pages fitted to its width shrink.
+    harness.set_size(egui::vec2(900.0, 800.0));
+    settle(&mut harness);
+    let after = (harness.get_by_label("Page 1 of 2").rect(), scroll(&mut harness).y);
+    assert!(after.0.height() < before.0.height() - 10.0, "the pages did not shrink: {before:?} then {after:?}");
+    // How far down the first page the top of the view is: the same part of the page.
+    let (down_before, down_after) = (before.1 / before.0.height(), after.1 / after.0.height());
+    assert!((down_after - down_before).abs() < 0.03, "the view moved on the page: {down_before} then {down_after}");
 }

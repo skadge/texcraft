@@ -42,11 +42,11 @@ use super::{CommandSpec, always, no_params};
 use crate::ai::{SecretString, Secrets, SessionSecrets};
 use crate::{Result, Session};
 
-/// How long the desktop waits for the browser to come back from GitLab.
+/// How long the desktop waits for the browser to come back from GitLab or a Gitea.
 #[cfg(not(target_arch = "wasm32"))]
 const WAIT: Duration = Duration::from_secs(10 * 60);
 
-/// The store's entry of the GitLab sign-in waiting for the browser to come back.
+/// The store's entry of the GitLab (or Gitea) sign-in waiting for the browser to come back.
 pub(crate) const PENDING: &str = "texcraft.forge.pending";
 
 /// Largest `resume` a sign-in keeps for the page's return, as JSON.
@@ -55,9 +55,9 @@ const MAX_RESUME: usize = 64 * 1024;
 /// Where a sign-in stands, for the interface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Progress {
-    /// Starting: asking GitHub for a code, or exchanging GitLab's code.
+    /// Starting: asking GitHub for a code, or exchanging GitLab's or Gitea's code.
     Starting,
-    /// Waiting for the user to let TeXCraft in on `url`, in the system's browser (GitLab).
+    /// Waiting for the user to let TeXCraft in on `url`, in the system's browser (GitLab, Gitea).
     Browser { url: String },
     /// Waiting for the user to enter `user_code` at `verification_uri` (GitHub).
     Code { user_code: String, verification_uri: String },
@@ -141,8 +141,8 @@ pub(crate) struct State {
     remember_revision: u64,
     /// A token being checked before it is kept (`accounts.add`).
     pub(super) adding: Option<super::accounts::Adding>,
-    /// What the page asked to have back when it came back from GitLab (`forge.sign_in {resume}`),
-    /// until the interface takes it.
+    /// What the page asked to have back when it came back from GitLab or a Gitea
+    /// (`forge.sign_in {resume}`), until the interface takes it.
     resume: Option<Value>,
 }
 
@@ -299,32 +299,32 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 
 fn sign_in_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github"], "description": "Where to sign in: gitlab.com (OAuth in the browser) or github.com (a code to enter on GitHub's page; the desktop only). Default: gitlab."},
-        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com."},
-        "resume": {"type": "object", "description": "The browser, GitLab: what to have back when the page comes back from GitLab's page (the dialog it was left from, and what was typed in it; never a secret), kept in this tab meanwhile. Ignored on the desktop, which does not leave."}
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Where to sign in: gitlab.com (OAuth in the browser), github.com (a code to enter on GitHub's page; the desktop only), or gitea for a Gitea or Forgejo server (OAuth in the browser; give its instance). Default: gitlab."},
+        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com. Required for gitea."},
+        "resume": {"type": "object", "description": "The browser, GitLab or Gitea: what to have back when the page comes back from the server's sign-in page (the dialog it was left from, and what was typed in it; never a secret), kept in this tab meanwhile. Ignored on the desktop, which does not leave."}
     }, "additionalProperties": false})
 }
 
 fn return_schema() -> Value {
     json!({"type": "object", "properties": {
-        "code": {"type": "string", "description": "The code GitLab sent the page back with."},
+        "code": {"type": "string", "description": "The code the forge (GitLab, a Gitea) sent the page back with."},
         "state": {"type": "string", "description": "The state it came back with."},
-        "error": {"type": "string", "description": "GitLab's error, when the user did not let TeXCraft in."},
+        "error": {"type": "string", "description": "The forge's error, when the user did not let TeXCraft in."},
         "error_description": {"type": "string"}
     }, "additionalProperties": false})
 }
 
 fn sign_out_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github"], "description": "Default: gitlab."},
-        "instance": {"type": "string", "description": "A server added with forge.add_server, instead of gitlab.com or github.com."}
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Default: gitlab."},
+        "instance": {"type": "string", "description": "A server added with forge.add_server, instead of gitlab.com or github.com. Required for gitea."}
     }, "additionalProperties": false})
 }
 
 fn check_server_schema() -> Value {
     json!({"type": "object", "properties": {
         "address": {"type": "string", "description": "The server's address (https://git.example.org), or any page on it."},
-        "service": {"enum": ["gitlab", "github"], "description": "gitlab, or github for a GitHub Enterprise Server. Default: gitlab."},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "gitlab, github for a GitHub Enterprise Server, or gitea for a Gitea or Forgejo server (forgejo is taken as gitea). Default: gitlab."},
         "background": {"type": "boolean", "description": "Return at once; the outcome comes as the forge operation's (check_server)."}
     }, "required": ["address"], "additionalProperties": false})
 }
@@ -332,8 +332,8 @@ fn check_server_schema() -> Value {
 fn add_server_schema() -> Value {
     json!({"type": "object", "properties": {
         "address": {"type": "string", "description": "The server's address (https://git.example.org)."},
-        "service": {"enum": ["gitlab", "github"], "description": "Default: gitlab."},
-        "client_id": {"type": "string", "description": "The Application ID (GitLab) or Client ID (GitHub) of the application registered on the server for TeXCraft, as forge.check_server's `register` says. Public: not a secret."}
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Default: gitlab."},
+        "client_id": {"type": "string", "description": "The Application ID (GitLab) or Client ID (GitHub, Gitea) of the application registered on the server for TeXCraft, as forge.check_server's `register` says. Public: not a secret."}
     }, "required": ["address", "client_id"], "additionalProperties": false})
 }
 
@@ -345,7 +345,7 @@ fn remove_server_schema() -> Value {
 
 pub(super) fn service(p: &Value) -> Result<Service> {
     match p.get("service").and_then(Value::as_str) {
-        Some(s) => Service::parse(s).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {s:?}.")),
+        Some(s) => Service::parse(s).ok_or_else(|| format!("service: say \"gitlab\", \"github\" or \"gitea\", not {s:?}.")),
         None => Ok(Service::GitLab),
     }
 }
@@ -357,16 +357,18 @@ fn signing_in(s: &Session) -> Result<()> {
     }
 }
 
-/// The instance `p` names (`instance`), or `service`'s public one.
+/// The instance `p` names (`instance`), or `service`'s public one; Gitea has none, so its
+/// server must be named.
 pub(super) fn instance_of(p: &Value, service: Service) -> Result<String> {
+    let public = oauth::instance(service);
     match p.get("instance").and_then(Value::as_str).map(str::trim).filter(|i| !i.is_empty()) {
         Some(i) => match servers::parse_instance(i) {
             Ok(instance) => Ok(instance),
             // gitlab.com and github.com are refused as servers to add, not as places to sign in.
-            Err(_) if i.trim_end_matches('/') == oauth::instance(service) => Ok(oauth::instance(service).to_owned()),
+            Err(_) if public.is_some_and(|public| i.trim_end_matches('/') == public) => Ok(public.unwrap_or_default().to_owned()),
             Err(e) => Err(e.to_string()),
         },
-        None => Ok(oauth::instance(service).to_owned()),
+        None => public.map(str::to_owned).ok_or_else(|| format!("instance: give the {} server's address (https://git.example.org).", service.name())),
     }
 }
 
@@ -376,12 +378,16 @@ pub(super) fn unavailable(service: Service, why: Unavailable) -> String {
         Unavailable::UnknownServer => match service {
             Service::GitLab => "TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › GitLab Server, or forge.add_server), or use a personal access token.".to_owned(),
             Service::GitHub => "TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › GitHub Enterprise Server, or forge.add_server), or use a personal access token.".to_owned(),
+            Service::Gitea => "TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › Gitea or Forgejo Server, or forge.add_server), or use a personal access token.".to_owned(),
         },
         Unavailable::NoApplication => {
             format!("This build has no {} application yet, so it cannot sign in: use a personal access token instead.", service.name())
         }
         Unavailable::Browser => "In the browser, GitHub needs a personal access token: GitHub's sign-in does not answer web pages.".to_owned(),
-        Unavailable::NotOffered => format!("This TeXCraft's site does not offer {}.", servers::host_of(oauth::instance(service))),
+        Unavailable::NotOffered => match oauth::instance(service) {
+            Some(public) => format!("This TeXCraft's site does not offer {}.", servers::host_of(public)),
+            None => format!("This TeXCraft's site does not offer this {} server.", service.name()),
+        },
     }
 }
 
@@ -414,17 +420,17 @@ fn sign_in(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let client_id = s.forge_client_id(&instance, service).ok_or_else(|| unavailable(service, Unavailable::UnknownServer))?;
     match service {
-        Service::GitLab => gitlab(s, instance, client_id, p.get("resume")),
+        Service::GitLab | Service::Gitea => authorization_code(s, service, instance, client_id, p.get("resume")),
         Service::GitHub => github(s, instance, client_id),
     }
 }
 
-/// GitLab: the page to let TeXCraft in, and the redirect waited for (the desktop) or the page left
-/// for it (the browser), with `resume` kept for its return.
-fn gitlab(s: &mut Session, instance: String, client_id: String, resume: Option<&Value>) -> Result<Value> {
+/// GitLab and Gitea: the page to let TeXCraft in, and the redirect waited for (the desktop) or the
+/// page left for it (the browser), with `resume` kept for its return.
+fn authorization_code(s: &mut Session, service: Service, instance: String, client_id: String, resume: Option<&Value>) -> Result<Value> {
     let pkce = Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::new_state().map_err(|e| e.to_string())?;
-    let scopes = oauth::GITLAB_SCOPES;
+    let scopes = if service == Service::Gitea { oauth::GITEA_SCOPES } else { oauth::GITLAB_SCOPES };
     if let Some(page) = s.forge_auth.redirect.clone() {
         let resume = resume.filter(|r| !r.is_null());
         if let Some(r) = resume {
@@ -432,22 +438,25 @@ fn gitlab(s: &mut Session, instance: String, client_id: String, resume: Option<&
                 return Err("forge.sign_in's resume must be an object.".to_owned());
             }
             if r.to_string().len() > MAX_RESUME {
-                return Err(
-                    "What the dialog holds is too long to keep while the page goes to GitLab: shorten it, or sign in from Settings › Accounts first."
-                        .to_owned(),
-                );
+                return Err(format!(
+                    "What the dialog holds is too long to keep while the page goes to {}: shorten it, or sign in from Settings › Accounts first.",
+                    servers::host_of(&instance)
+                ));
             }
         }
-        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance, resume));
-        s.forge_auth.secrets.put(PENDING, &pending).map_err(|e| format!("This page cannot keep the sign-in while it goes to GitLab: {e}"))?;
-        let url = oauth::authorize_url(&instance, &client_id, &page, scopes, &state, &pkce);
-        return Ok(json!({"operation": "sign_in", "service": "gitlab", "instance": instance, "navigate": url}));
+        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance, service, resume));
+        s.forge_auth
+            .secrets
+            .put(PENDING, &pending)
+            .map_err(|e| format!("This page cannot keep the sign-in while it goes to {}: {e}", servers::host_of(&instance)))?;
+        let url = oauth::authorize_url(service, &instance, &client_id, &page, scopes, &state, &pkce);
+        return Ok(json!({"operation": "sign_in", "service": service.id(), "instance": instance, "navigate": url}));
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let listener = oauth::Loopback::bind(&s.forge_auth.loopback).map_err(|e| e.to_string())?;
         let redirect = listener.redirect_uri();
-        let url = oauth::authorize_url(&instance, &client_id, &redirect, scopes, &state, &pkce);
+        let url = oauth::authorize_url(service, &instance, &client_id, &redirect, scopes, &state, &pkce);
         let connect = s.forge_transport.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
@@ -456,16 +465,16 @@ fn gitlab(s: &mut Session, instance: String, client_id: String, resume: Option<&
             let code = listener.wait(&state, WAIT, &stopped)?;
             *progress.lock().unwrap_or_else(PoisonError::into_inner) = Progress::Starting;
             let transport = connect();
-            let grant = oauth::exchange(&*transport, &at, &client_id, &code, &redirect, &pkce).await?;
+            let grant = oauth::exchange(&*transport, service, &at, &client_id, &code, &redirect, &pkce).await?;
             oauth::with_user(&*transport, grant).await
         };
-        run(s, Service::GitLab, &instance, Progress::Browser { url: url.clone() }, stop, make)?;
-        Ok(json!({"operation": "sign_in", "service": "gitlab", "instance": instance, "started": true, "open": url}))
+        run(s, service, &instance, Progress::Browser { url: url.clone() }, stop, make)?;
+        Ok(json!({"operation": "sign_in", "service": service.id(), "instance": instance, "started": true, "open": url}))
     }
     #[cfg(target_arch = "wasm32")]
     {
         let _ = (instance, client_id);
-        Err("This page did not say its address, which GitLab sends the browser back to.".to_owned())
+        Err("This page did not say its address, which the forge sends the browser back to.".to_owned())
     }
 }
 
@@ -509,9 +518,9 @@ fn pause(time: Duration, stop: &AtomicBool) {
     let _ = (time, stop);
 }
 
-/// The browser came back from GitLab: the code it brought is exchanged in the background, if its
-/// state is the one this page sent. What the page kept to come back to waits for the interface
-/// ([`Session::take_forge_resume`]), whether or not GitLab let TeXCraft in.
+/// The browser came back from GitLab or a Gitea: the code it brought is exchanged in the
+/// background, if its state is the one this page sent. What the page kept to come back to waits
+/// for the interface ([`Session::take_forge_resume`]), whether or not the server let TeXCraft in.
 fn sign_in_return(s: &mut Session, p: &Value) -> Result<Value> {
     let kept = s.forge_auth.secrets.get(PENDING).map_err(|e| format!("The sign-in this page kept cannot be read: {e}"))?;
     let _ = s.forge_auth.secrets.remove(PENDING);
@@ -519,28 +528,34 @@ fn sign_in_return(s: &mut Session, p: &Value) -> Result<Value> {
     let kept: Value = serde_json::from_str(kept.expose()).map_err(|_| "The sign-in this page kept is damaged: sign in again.".to_owned())?;
     s.forge_auth.resume = kept.get("resume").filter(|r| r.is_object()).cloned();
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+    // A sign-in kept before Gitea was supported is GitLab's.
+    let service = Service::parse(&text(&kept, "service")).unwrap_or(Service::GitLab);
+    let name = service.name();
     if let Some(error) = p.get("error").and_then(Value::as_str) {
         let why = p.get("error_description").and_then(Value::as_str).filter(|d| !d.is_empty()).unwrap_or(error);
-        return Err(format!("GitLab did not let TeXCraft in: {why}"));
+        return Err(format!("{name} did not let TeXCraft in: {why}"));
     }
     let state = text(&kept, "state");
     if state.is_empty() || text(p, "state") != state {
-        return Err("GitLab's answer is not for the sign-in this page started: sign in again.".to_owned());
+        return Err(format!("{name}'s answer is not for the sign-in this page started: sign in again."));
     }
-    let code = Token::new(&text(p, "code")).map_err(|_| "GitLab came back with no code: sign in again.".to_owned())?;
+    let code = Token::new(&text(p, "code")).map_err(|_| format!("{name} came back with no code: sign in again."))?;
     let pkce = Pkce::from_verifier(&text(&kept, "verifier")).map_err(|e| e.to_string())?;
     let redirect = text(&kept, "redirect");
-    let instance = Some(text(&kept, "instance")).filter(|i| !i.is_empty()).unwrap_or_else(|| oauth::instance(Service::GitLab).to_owned());
-    let client_id = s.forge_client_id(&instance, Service::GitLab).ok_or_else(|| unavailable(Service::GitLab, Unavailable::UnknownServer))?;
+    let instance = Some(text(&kept, "instance"))
+        .filter(|i| !i.is_empty())
+        .or_else(|| oauth::instance(service).map(str::to_owned))
+        .ok_or_else(|| "The sign-in this page kept names no server: sign in again.".to_owned())?;
+    let client_id = s.forge_client_id(&instance, service).ok_or_else(|| unavailable(service, Unavailable::UnknownServer))?;
     let connect = s.forge_transport.clone();
     let at = instance.clone();
     let make = move |_: Arc<Mutex<Progress>>| async move {
         let transport = connect();
-        let grant = oauth::exchange(&*transport, &at, &client_id, &code, &redirect, &pkce).await?;
+        let grant = oauth::exchange(&*transport, service, &at, &client_id, &code, &redirect, &pkce).await?;
         oauth::with_user(&*transport, grant).await
     };
-    run(s, Service::GitLab, &instance, Progress::Starting, Arc::new(AtomicBool::new(false)), make)?;
-    Ok(json!({"operation": "sign_in", "service": "gitlab", "instance": instance, "started": true}))
+    run(s, service, &instance, Progress::Starting, Arc::new(AtomicBool::new(false)), make)?;
+    Ok(json!({"operation": "sign_in", "service": service.id(), "instance": instance, "started": true}))
 }
 
 fn cancel(s: &mut Session, _: &Value) -> Result<Value> {
@@ -557,7 +572,8 @@ fn sign_out(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(forget(s, grant))
 }
 
-/// Forgets `grant` here and in the store, and revokes it on its forge (GitLab) in the background.
+/// Forgets `grant` here and in the store, and revokes it on its forge (GitLab) in the background;
+/// GitHub and Gitea let TeXCraft revoke nothing, and the user is told where to.
 pub(super) fn forget(s: &mut Session, grant: Grant) -> Value {
     let (service, instance) = (grant.service, grant.instance.clone());
     s.forge_auth.grants.remove(&instance);
@@ -572,6 +588,12 @@ pub(super) fn forget(s: &mut Session, grant: Grant) -> Value {
             drop(grant);
             result["revoked"] = json!(false);
             result["revoke"] = json!(oauth::GITHUB_REVOKE);
+        }
+        Service::Gitea => {
+            // Gitea has no endpoint to end a sign-in: the user removes TeXCraft on the server.
+            drop(grant);
+            result["revoked"] = json!(false);
+            result["revoke"] = json!(oauth::GITEA_REVOKE);
         }
         Service::GitLab => {
             let client_id = s.forge_client_id(&instance, service).unwrap_or_else(|| s.forge_auth.clients.id(service).to_owned());
@@ -728,7 +750,8 @@ fn accounts(s: &mut Session, _: &Value) -> Result<Value> {
     let public: Vec<&str> = [Service::GitLab, Service::GitHub]
         .into_iter()
         .filter(|&v| s.forge_auth.site.offers_public(v))
-        .map(|v| servers::host_of(oauth::instance(v)))
+        .filter_map(oauth::instance)
+        .map(servers::host_of)
         .collect();
     Ok(json!({
         "accounts": s.forge_auth.grants.values().map(account_json).collect::<Vec<_>>(),
@@ -757,7 +780,8 @@ impl Session {
         self.forge_auth.store_error = None;
         let instances: Vec<String> = [Service::GitLab, Service::GitHub]
             .into_iter()
-            .map(|service| oauth::instance(service).to_owned())
+            .filter_map(oauth::instance)
+            .map(str::to_owned)
             .chain(self.forge_servers().into_iter().map(|s| s.instance))
             .collect();
         for instance in instances {
@@ -808,7 +832,8 @@ impl Session {
         let secrets = self.forge_auth.secrets.clone();
         let instances: Vec<String> = [Service::GitLab, Service::GitHub]
             .into_iter()
-            .map(|service| oauth::instance(service).to_owned())
+            .filter_map(oauth::instance)
+            .map(str::to_owned)
             .chain(self.forge_servers().into_iter().map(|s| s.instance))
             .collect();
         for instance in &instances {
@@ -933,7 +958,8 @@ impl Session {
 
     /// Whether the site offers a project source or connection of kind `id` (`import.sources`,
     /// `accounts.list`'s `add`): `gitlab` and `github` when it offers gitlab.com and github.com;
-    /// `gitlab_server` and `github_server` when it lists such a server or users may add one.
+    /// `gitlab_server`, `github_server` and `gitea_server` when it lists such a server or users
+    /// may add one.
     pub fn forge_source_offered(&self, id: &str) -> bool {
         let site = &self.forge_auth.site;
         let listed = |service: Service| self.forge_servers().iter().any(|v| v.service == service);
@@ -942,6 +968,7 @@ impl Session {
             "github" => site.offers_public(Service::GitHub),
             "gitlab_server" => site.user_servers() || listed(Service::GitLab),
             "github_server" => site.user_servers() || listed(Service::GitHub),
+            "gitea_server" => site.user_servers() || listed(Service::Gitea),
             "overleaf" => site.offers_overleaf(),
             _ => true,
         }
@@ -988,7 +1015,7 @@ impl Session {
     /// The client id signing in to `instance` for `service` uses: this build's for gitlab.com and
     /// github.com, the server's application for a server added; none when there is none.
     pub fn forge_client_id(&self, instance: &str, service: Service) -> Option<String> {
-        if instance == oauth::instance(service) {
+        if oauth::instance(service) == Some(instance) {
             return self.forge_auth.clients.has(service).then(|| self.forge_auth.clients.id(service).trim().to_owned());
         }
         self.forge_servers().into_iter().find(|s| s.instance.eq_ignore_ascii_case(instance) && s.service == service).map(|s| s.client_id)
@@ -1127,9 +1154,9 @@ impl Session {
     }
 
     /// The sign-in to `service`'s own instance (gitlab.com, github.com), if any: who, and whether it
-    /// can commit.
+    /// can commit. None for Gitea, which has no such instance.
     pub fn forge_signed_in(&self, service: Service) -> Option<&Grant> {
-        self.forge_auth.grants.get(oauth::instance(service))
+        oauth::instance(service).and_then(|instance| self.forge_auth.grants.get(instance))
     }
 
     /// The sign-in to `instance` (gitlab.com, github.com or a server added), if any.
@@ -1158,9 +1185,12 @@ impl Session {
     }
 
     /// Why signing in to `service`'s public instance (gitlab.com, github.com) is not offered here,
-    /// if it is not.
+    /// if it is not. Gitea has no public instance: only its servers added can be signed in to.
     pub fn forge_sign_in_unavailable(&self, service: Service) -> Option<Unavailable> {
-        self.forge_sign_in_unavailable_at(service, oauth::instance(service))
+        match oauth::instance(service) {
+            Some(instance) => self.forge_sign_in_unavailable_at(service, instance),
+            None => Some(Unavailable::UnknownServer),
+        }
     }
 
     /// Why signing in to `instance` for `service` is not offered here, if it is not: no
@@ -1170,7 +1200,7 @@ impl Session {
             return Some(Unavailable::NotOffered);
         }
         if self.forge_client_id(instance, service).is_none() {
-            return Some(if instance == oauth::instance(service) { Unavailable::NoApplication } else { Unavailable::UnknownServer });
+            return Some(if oauth::instance(service) == Some(instance) { Unavailable::NoApplication } else { Unavailable::UnknownServer });
         }
         (service == Service::GitHub && self.forge_in_browser()).then_some(Unavailable::Browser)
     }
@@ -1247,8 +1277,8 @@ impl Session {
             || self.forge_auth.adding.is_some()
     }
 
-    /// What the page asked to have back when it came back from signing in to GitLab (the
-    /// dialog it was left from, `forge.sign_in {resume}`), once: taking it forgets it.
+    /// What the page asked to have back when it came back from signing in to GitLab or a Gitea
+    /// (the dialog it was left from, `forge.sign_in {resume}`), once: taking it forgets it.
     pub fn take_forge_resume(&mut self) -> Option<Value> {
         self.forge_auth.resume.take()
     }

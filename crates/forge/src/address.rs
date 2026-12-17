@@ -1,6 +1,6 @@
-//! Where a project is on a forge: the service (GitLab or GitHub), the instance
-//! (`https://gitlab.com`, `https://github.com`) and the project's path on it
-//! (`group/subgroup/project`, `owner/repository`), from what a user pastes.
+//! Where a project is on a forge: the service (GitLab, GitHub, or Gitea and Forgejo), the instance
+//! (`https://gitlab.com`, `https://github.com`, `https://git.example.org`) and the project's path
+//! on it (`group/subgroup/project`, `owner/repository`), from what a user pastes.
 
 use crate::Error;
 
@@ -18,6 +18,9 @@ pub enum Service {
     GitLab,
     /// GitHub (github.com, or GitHub Enterprise Server), over its REST API.
     GitHub,
+    /// Gitea, or Forgejo (which keeps Gitea's API), over its REST API (`/api/v1`). There is no
+    /// public instance: a project on one always names its server.
+    Gitea,
 }
 
 impl Service {
@@ -26,22 +29,25 @@ impl Service {
         match self {
             Service::GitLab => "GitLab",
             Service::GitHub => "GitHub",
+            Service::Gitea => "Gitea or Forgejo",
         }
     }
 
-    /// `gitlab` or `github`, as commands take it.
+    /// `gitlab`, `github` or `gitea`, as commands take it.
     pub fn id(self) -> &'static str {
         match self {
             Service::GitLab => "gitlab",
             Service::GitHub => "github",
+            Service::Gitea => "gitea",
         }
     }
 
-    /// `gitlab` or `github` (any case).
+    /// `gitlab`, `github`, or `gitea` (`forgejo` too: the same API), in any case.
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "gitlab" => Some(Service::GitLab),
             "github" => Some(Service::GitHub),
+            "gitea" | "forgejo" => Some(Service::Gitea),
             _ => None,
         }
     }
@@ -50,7 +56,7 @@ impl Service {
     pub fn merge_request(self) -> &'static str {
         match self {
             Service::GitLab => "merge request",
-            Service::GitHub => "pull request",
+            Service::GitHub | Service::Gitea => "pull request",
         }
     }
 }
@@ -84,13 +90,15 @@ impl Address {
 
     /// Reads a project's address on `service` when it is given: then a bare `owner/repository`
     /// is on github.com for GitHub, and another host is a GitHub Enterprise Server. An address
-    /// of gitlab.com or github.com is refused for the other service.
+    /// of gitlab.com or github.com is refused for the other service. Gitea has no public
+    /// instance: its addresses name their server.
     pub fn parse_as(input: &str, service: Option<Service>) -> crate::Result<Self> {
         let input = input.trim();
         let bad = |why: &str| Error::Address(format!("{input}: {why}"));
         if input.is_empty() {
             return Err(Error::Address(match service {
                 Some(Service::GitHub) => "Give the repository's address, such as https://github.com/owner/repository.".to_owned(),
+                Some(Service::Gitea) => "Give the repository's address, such as https://git.example.org/owner/repository.".to_owned(),
                 _ => "Give the project's address, such as https://gitlab.com/group/project.".to_owned(),
             }));
         }
@@ -111,6 +119,8 @@ impl Address {
             split_host(input, "https").ok_or_else(|| bad("it names no project after the host."))?
         } else if service == Some(Service::GitHub) {
             (GITHUB_COM.to_owned(), input.to_owned())
+        } else if service == Some(Service::Gitea) {
+            return Err(bad("give the server too, such as https://git.example.org/owner/repository."));
         } else {
             (GITLAB_COM.to_owned(), input.to_owned())
         };
@@ -134,15 +144,17 @@ impl Address {
         let path = match service {
             Service::GitLab => project_path(&rest).ok_or_else(|| bad("the project is its group and its name, such as group/project."))?,
             Service::GitHub => repository_path(&rest).ok_or_else(|| bad("the repository is its owner and its name, such as owner/repository."))?,
+            Service::Gitea => gitea_path(&rest).ok_or_else(|| bad("the repository is its owner and its name, such as owner/repository."))?,
         };
         Ok(Self { instance, path, service })
     }
 
     /// The instance's REST API: GitLab's version 4; GitHub's at api.github.com, or under
-    /// `/api/v3` on a GitHub Enterprise Server.
+    /// `/api/v3` on a GitHub Enterprise Server; Gitea's under `/api/v1`.
     pub fn api(&self) -> String {
         match self.service {
             Service::GitLab => format!("{}/api/v4", self.instance),
+            Service::Gitea => format!("{}/api/v1", self.instance),
             Service::GitHub if self.instance == GITHUB_COM => "https://api.github.com".to_owned(),
             Service::GitHub => format!("{}/api/v3", self.instance),
         }
@@ -152,7 +164,7 @@ impl Address {
     pub fn commit_url(&self, web_url: &str, id: &str) -> String {
         match self.service {
             Service::GitLab => format!("{web_url}/-/commit/{id}"),
-            Service::GitHub => format!("{web_url}/commit/{id}"),
+            Service::GitHub | Service::Gitea => format!("{web_url}/commit/{id}"),
         }
     }
 
@@ -206,6 +218,17 @@ fn repository_path(rest: &str) -> Option<String> {
     let owner_ok = !owner.is_empty() && !owner.starts_with('-') && owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     let name_ok = !name.is_empty() && name != "." && name != ".." && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
     (owner_ok && name_ok).then(|| format!("{owner}/{name}"))
+}
+
+/// A Gitea repository's path from what follows the host: its owner and its name, the first two
+/// parts (a page under it has more), without `.git`. Both have letters, digits, `-`, `_` and `.`.
+fn gitea_path(rest: &str) -> Option<String> {
+    let rest = rest.split(['?', '#']).next().unwrap_or_default().trim_matches('/');
+    let mut parts = rest.split('/');
+    let (owner, name) = (parts.next()?, parts.next()?);
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    let ok = |p: &str| !p.is_empty() && !p.starts_with(['.', '-']) && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
 /// `s` with every byte but the unreserved ones (`A-Z a-z 0-9 - . _ ~`) percent-encoded, for a

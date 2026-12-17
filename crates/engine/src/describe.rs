@@ -69,6 +69,14 @@ pub fn message(before: &[(String, String)], now: &[(String, Vec<u8>)], old_text:
     compose(&changes)
 }
 
+/// As [`message`], none when nothing changed at all (no file, hidden or not): what a commit of
+/// `now` over `before` would say it holds, to show what a Sync sends.
+pub fn message_if_changed(before: &[(String, String)], now: &[(String, Vec<u8>)], old_text: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<String> {
+    let old: BTreeMap<&str, &str> = before.iter().map(|(p, id)| (p.as_str(), id.as_str())).collect();
+    let same = old.len() == now.len() && now.iter().all(|(p, b)| old.get(p.as_str()).is_some_and(|id| *id == blob_id(b).unwrap_or_default()));
+    (!same).then(|| message(before, now, old_text))
+}
+
 fn hidden(path: &str) -> bool {
     texcraft_history::is_hidden(path)
 }

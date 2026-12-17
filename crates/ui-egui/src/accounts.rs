@@ -82,7 +82,7 @@ impl Row {
     fn title(&self) -> String {
         match (self.forge, self.server, self.service.as_str()) {
             (true, false, "gitlab") => Service::GitLab.name().to_owned(),
-            (true, false, _) => Service::GitHub.name().to_owned(),
+            (true, false, "github") => Service::GitHub.name().to_owned(),
             (false, _, "overleaf") => texcraft_engine::GitHosting::Overleaf.name().to_owned(),
             _ => self.name.clone().unwrap_or_else(|| self.host.clone()),
         }
@@ -94,6 +94,7 @@ impl Row {
         let kind = |words: &str| if self.name.is_some() { format!("{} · {words}", self.host) } else { words.to_owned() };
         match (self.forge, self.server, self.service.as_str()) {
             (true, true, "gitlab") => kind(tl!("Self-managed GitLab")),
+            (true, true, "gitea") => kind(Service::Gitea.name()),
             (true, true, _) => kind(tl!("GitHub Enterprise Server")),
             (false, _, "git") => tl!("Git server over HTTPS").to_owned(),
             _ => self.host.clone(),
@@ -254,7 +255,7 @@ pub(crate) fn settings(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             });
         }
         ui.add_space(t.unit * 2.0);
-        let groups = [(tl!("GitLab and GitHub"), true), (tl!("Other git servers"), false)];
+        let groups = [(tl!("GitLab, GitHub, Gitea and Forgejo"), true), (tl!("Other git servers"), false)];
         for (name, forge) in groups {
             let group: Vec<&Row> = rows.iter().filter(|r| r.forge == forge).collect();
             if group.is_empty() {
@@ -304,14 +305,9 @@ fn remember_setting(app: &mut App, ui: &mut egui::Ui, t: &Tokens, on: bool) {
     let help = tl!(
         "Sign-ins and tokens are kept in this browser's storage for this site, for every tab and later visits; only the site's own page can read them. Turn this off on a shared computer: they then stay in this tab until it is closed, and other tabs and later visits forget them."
     );
-    crate::settings::setting(ui, t, tl!("Remember sign-ins in this browser"), help, |ui| {
-        let mut on = on;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            set_remember(app, on);
-        }
-        Some(r)
-    });
+    if let Some(on) = crate::settings::toggle(ui, t, tl!("Remember sign-ins in this browser"), help, on, true) {
+        set_remember(app, on);
+    }
 }
 
 /// Turns Remember sign-ins in this browser on or off, and says where they are kept now.
@@ -470,7 +466,7 @@ fn actions(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, acts: &mut V
     let host = row.host.as_str();
     ui.horizontal_wrapped(|ui| {
         if let Some(service) = row.forge_service() {
-            let sign_in = say(service, tl!("Sign In with GitLab"), tl!("Sign In with GitHub"));
+            let sign_in = say(service, tl!("Sign In with GitLab"), tl!("Sign In with GitHub"), tl!("Sign In to the Server"));
             // The one way forward the row's state offers, if any: its label, icon, accent and act.
             let next = match row.state.as_str() {
                 "signed_out" if row.no_sign_in.is_none() => Some((sign_in, None, true, Act::SignIn(service, row.instance.clone()))),
@@ -532,7 +528,7 @@ fn perform(app: &mut App, act: Act) {
             }
         }
         Act::SignIn(service, instance) => crate::forge::sign_in(app, service, &instance),
-        Act::UseToken(service) => open_add(app, Some(if service == Service::GitLab { Kind::GitLab } else { Kind::GitHub })),
+        Act::UseToken(service) => open_add(app, Some(Kind::of(service))),
         Act::Replace(host) => app.token_replace = Some(crate::TokenReplace { host, token: String::new(), focus: true }),
         Act::CancelReplace => app.token_replace = None,
         Act::Keep(host, token) => {
@@ -557,12 +553,23 @@ pub(crate) enum Kind {
     GitHub,
     GitLabServer,
     GitHubServer,
+    GiteaServer,
     Overleaf,
     Git,
 }
 
 impl Kind {
-    const ALL: [Kind; 6] = [Kind::GitLab, Kind::GitHub, Kind::GitLabServer, Kind::GitHubServer, Kind::Overleaf, Kind::Git];
+    const ALL: [Kind; 7] = [Kind::GitLab, Kind::GitHub, Kind::GitLabServer, Kind::GitHubServer, Kind::GiteaServer, Kind::Overleaf, Kind::Git];
+
+    /// The card for `service`'s sign-in page: its public one, or the Gitea or Forgejo server's,
+    /// which has none.
+    fn of(service: Service) -> Kind {
+        match service {
+            Service::GitLab => Kind::GitLab,
+            Service::GitHub => Kind::GitHub,
+            Service::Gitea => Kind::GiteaServer,
+        }
+    }
 
     fn id(self) -> &'static str {
         match self {
@@ -570,13 +577,14 @@ impl Kind {
             Kind::GitHub => "github",
             Kind::GitLabServer => "gitlab_server",
             Kind::GitHubServer => "github_server",
+            Kind::GiteaServer => "gitea_server",
             Kind::Overleaf => "overleaf",
             Kind::Git => "git",
         }
     }
 
     fn forge(self) -> bool {
-        matches!(self, Kind::GitLab | Kind::GitHub | Kind::GitLabServer | Kind::GitHubServer)
+        matches!(self, Kind::GitLab | Kind::GitHub | Kind::GitLabServer | Kind::GitHubServer | Kind::GiteaServer)
     }
 
     /// Whether the site offers it (`texcraft.toml`'s `[forges]`): gitlab.com and github.com when it
@@ -586,7 +594,7 @@ impl Kind {
         match self {
             Kind::GitLab => site.offers_public(Service::GitLab),
             Kind::GitHub => site.offers_public(Service::GitHub),
-            Kind::GitLabServer | Kind::GitHubServer => site.user_servers(),
+            Kind::GitLabServer | Kind::GitHubServer | Kind::GiteaServer => site.user_servers(),
             Kind::Overleaf => site.offers_overleaf(),
             Kind::Git => true,
         }
@@ -598,6 +606,7 @@ impl Kind {
             Kind::GitHub => (Service::GitHub.name(), "brand-github", true),
             Kind::GitLabServer => (tl!("GitLab Server"), "server", false),
             Kind::GitHubServer => (tl!("GitHub Enterprise Server"), "server", false),
+            Kind::GiteaServer => (tl!("Gitea or Forgejo Server"), "server", false),
             Kind::Overleaf => (texcraft_engine::GitHosting::Overleaf.name(), "brand-overleaf", true),
             Kind::Git => (tl!("Other Git Server"), "link", false),
         };
@@ -610,6 +619,7 @@ impl Kind {
             Kind::GitHub => tl!("Connect to GitHub"),
             Kind::GitLabServer => tl!("Connect to a GitLab Server"),
             Kind::GitHubServer => tl!("Connect to a GitHub Enterprise Server"),
+            Kind::GiteaServer => tl!("Connect to a Gitea or Forgejo Server"),
             Kind::Overleaf => tl!("Connect to Overleaf"),
             Kind::Git => tl!("Connect to a Git Server"),
         }
@@ -744,8 +754,12 @@ fn choose(app: &mut App, mut form: Form, kind: Kind) {
             form.use_token = app.session.forge_sign_in_unavailable(service).is_some();
             form.page = Page::Forge(service);
         }
-        Kind::GitLabServer | Kind::GitHubServer => {
-            let service = if kind == Kind::GitLabServer { Service::GitLab } else { Service::GitHub };
+        Kind::GitLabServer | Kind::GitHubServer | Kind::GiteaServer => {
+            let service = match kind {
+                Kind::GitLabServer => Service::GitLab,
+                Kind::GitHubServer => Service::GitHub,
+                _ => Service::Gitea,
+            };
             let back = if crate::where_step::adding(app) {
                 crate::forge_server::Back::NewProject
             } else {
@@ -777,7 +791,9 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     let lines: Vec<(Kind, Line)> = Kind::ALL.iter().filter(|k| k.offered(app)).map(|k| (*k, line(app, *k, browser))).collect();
     let view = match &app.view.dialog {
         Some(Dialog::Connection(f)) => match f.page {
-            Page::Forge(service) => Some(crate::forge::sign_in_view(app, service, texcraft_engine::forge::oauth::instance(service))),
+            Page::Forge(service) => {
+                texcraft_engine::forge::oauth::instance(service).map(|instance| crate::forge::sign_in_view(app, service, instance))
+            }
             _ => None,
         },
         _ => return,
@@ -829,6 +845,7 @@ fn line(app: &App, kind: Kind, browser: bool) -> Line {
         Kind::GitHubServer | Kind::Overleaf | Kind::Git if browser => off(),
         Kind::GitLabServer => plain(tl!("Your organisation's GitLab")),
         Kind::GitHubServer => plain(tl!("Your organisation's GitHub")),
+        Kind::GiteaServer => plain(tl!("Your own or your organisation's server")),
         Kind::Overleaf => plain(tl!("Git token")),
         Kind::Git => plain(tl!("Any HTTPS host and a token")),
     }
@@ -846,7 +863,7 @@ fn draw(
     let mut did = Vec::new();
     let title = match &form.page {
         Page::Grid => tl!("Add a Connection").to_owned(),
-        Page::Forge(service) => (if *service == Service::GitLab { Kind::GitLab } else { Kind::GitHub }).page_title().to_owned(),
+        Page::Forge(service) => Kind::of(*service).page_title().to_owned(),
         Page::Token(k) | Page::Unavailable(k) => k.page_title().to_owned(),
         Page::Confirm { what: Confirm::Disconnect, host, .. } => tl!("Disconnect from {host}?").replace("{host}", host),
         Page::Confirm { what: Confirm::Remove, host, .. } => tl!("Remove {host}?").replace("{host}", host),
@@ -892,7 +909,7 @@ fn grid(ui: &mut egui::Ui, t: &Tokens, lines: &[(Kind, Line)], focus: Option<Kin
     let card_width = crate::import::card_width(width, columns);
     let mut cells: Vec<(Kind, egui::Response, usize, usize)> = Vec::new();
     let mut row_base = 0;
-    for (name, forge) in [(tl!("GitLab and GitHub"), true), (tl!("Other git servers"), false)] {
+    for (name, forge) in [(tl!("GitLab, GitHub, Gitea and Forgejo"), true), (tl!("Other git servers"), false)] {
         let kinds: Vec<&(Kind, Line)> = lines.iter().filter(|(k, _)| k.forge() == forge).collect();
         let builder = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::Group).accessibility_label(name);
         ui.scope_builder(builder, |ui| {
@@ -943,7 +960,7 @@ fn forge_page(
         RichText::new(say(
             service,
             tl!("Signing in lets TeXCraft list your GitLab projects, import them, commit and make new ones. A personal access token works too."),
-            tl!("Signing in lets TeXCraft list your GitHub repositories, import them, commit and make new ones. A personal access token works too."),
+            tl!("Signing in lets TeXCraft list your GitHub repositories, import them, commit and make new ones. A personal access token works too."), tl!("Signing in lets TeXCraft list your repositories on the server, import them, commit and make new ones. A personal access token works too."),
         ))
         .color(t.text_muted),
     );
@@ -1093,8 +1110,7 @@ fn act(app: &mut App, did: Did) {
                     return;
                 }
                 form.focus_card = match form.page {
-                    Page::Forge(Service::GitLab) => Some(Kind::GitLab),
-                    Page::Forge(Service::GitHub) => Some(Kind::GitHub),
+                    Page::Forge(service) => Some(Kind::of(service)),
                     Page::Token(k) | Page::Unavailable(k) => Some(k),
                     _ => form.focus_card,
                 };
@@ -1153,11 +1169,8 @@ fn confirmed(app: &mut App) {
         let mut said = (said, false);
         let out = &done["signed_out"];
         if out["revoked"] == false {
-            said.0 = format!(
-                "{} {}",
-                said.0,
-                tl!("To end TeXCraft's access, remove it on GitHub, under Settings › Applications › Authorized OAuth Apps.")
-            );
+            let service = out["service"].as_str().and_then(Service::parse).unwrap_or(Service::GitHub);
+            said.0 = format!("{} {}", said.0, crate::forge::revoke_words(service));
         }
         if let Some(w) = done["warning"].as_str().or(out["warning"].as_str()) {
             said = (format!("{} {}", said.0, crate::i18n::msg(w)), true);

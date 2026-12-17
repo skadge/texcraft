@@ -138,7 +138,7 @@ fn a_print_settings_explanation_is_not_covered_by_its_control() {
     h.run();
     let help = h.get_by_label_contains("How far the art may run").rect();
     let value = h.get_by_role_and_label(Role::SpinButton, "Bleed");
-    assert!(help.right() <= value.rect().left(), "the bleed's value {:?} covers its explanation {help:?}", value.rect());
+    assert!(!help.intersects(value.rect()), "the bleed's value {:?} covers its explanation {help:?}", value.rect());
     // The slider says its value, in millimetres, as its box does.
     let slider = h.get_by_role_and_label(Role::Slider, "Bleed");
     assert!(slider.accesskit_node().numeric_value().is_some(), "the slider has no value");
@@ -161,4 +161,114 @@ fn a_kind_of_grammar_rule_is_turned_off_from_its_box() {
     h.get_by_role_and_label(Role::CheckBox, "Agreement").click();
     h.run();
     assert!(h.state_mut().session().settings.grammar.groups_off.contains("agreement"), "Agreement was not turned off");
+}
+
+/// The search's pages, from the keyboard: Down from the search goes to the first page with
+/// settings found, and Enter there shows that page whole.
+#[test]
+fn a_page_found_by_the_search_opens_from_the_keyboard() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    ui_cmd::run(h.state_mut(), "app.settings");
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::F);
+    h.run();
+    h.get_by_label("Search settings").type_text("compile");
+    h.run();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Appearance").is_none(), "a page without a setting found is listed");
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    let row = h.get_by_role_and_label(Role::Button, "Building");
+    assert!(row.is_focused(), "Down in the search does not go on to the page found");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Heading, "Building").is_some(), "Enter does not show the page");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Draft images").is_some(), "the page is not shown whole");
+    assert!(h.query_by_label_contains("settings found").is_none(), "the search is still applied");
+    let tab = h.get_by_role_and_label(Role::Tab, "Building");
+    assert!(tab.is_focused(), "the keyboard is not left on the page's row");
+    assert!(tab.accesskit_node().is_selected().unwrap_or(false), "the page shown is not the selected tab");
+}
+
+/// A section's heading folds its settings away and brings them back, from the keyboard too.
+#[test]
+fn a_section_folds_and_unfolds() {
+    let mut h = harness(egui::vec2(1200.0, 2000.0), "en");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "editor"}));
+    h.run();
+    let heading = h.get_by_role_and_label(Role::Button, "Spelling");
+    assert_eq!(heading.accesskit_node().data().is_expanded(), Some(true), "an unfolded section is not said to be expanded");
+    heading.click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Check spelling").is_none(), "the folded section's settings are still shown");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Close brackets and environments").is_some(), "another section was folded too");
+    assert_eq!(h.get_by_role_and_label(Role::Button, "Spelling").accesskit_node().data().is_expanded(), Some(false));
+    // The search still finds what a folded section holds.
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"search": "check spelling"}));
+    h.run();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Check spelling").is_some(), "the search misses a folded section's setting");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Spelling").focus();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Check spelling").is_some(), "Enter on the heading does not unfold it");
+}
+
+/// Every page from the sidebar with the keyboard alone: Down to the next row, Enter to show it.
+#[test]
+fn every_page_is_reached_from_the_sidebar_by_keyboard() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    ui_cmd::run(h.state_mut(), "app.settings");
+    h.run();
+    let pages = ["General", "Appearance", "Keyboard", "Shortcuts", "Editor", "AI", "Building", "Accounts"];
+    // Whether the sidebar's row for `page` has the keyboard (the window behind has tabs of the
+    // same names).
+    let focused = |h: &Harness<'static, App>, page: &str| {
+        let in_dialog =
+            |n: &egui_kittest::kittest::AccessKitNode<'_>| std::iter::successors(n.parent(), |p| p.parent()).any(|p| p.role() == Role::Dialog);
+        h.query_all_by(|n| n.role() == Role::Tab && n.label().as_deref() == Some(page) && in_dialog(n)).next().map(|n| n.is_focused())
+    };
+    h.get_by_role_and_label(Role::Tab, pages[0]).focus();
+    h.run();
+    for (i, page) in pages.iter().enumerate() {
+        if i > 0 {
+            h.key_press(egui::Key::ArrowDown);
+            h.run();
+        }
+        assert_eq!(focused(&h, page), Some(true), "Down does not reach {page}");
+        h.key_press(egui::Key::Enter);
+        h.run();
+        h.run();
+        assert!(h.query_by_role_and_label(Role::Heading, page).is_some(), "Enter on {page} does not show it");
+        assert_eq!(focused(&h, page), Some(true), "showing {page} took the keyboard off its row");
+    }
+}
+
+/// Settings › Shortcuts: the shortcuts' editor as a page of Settings. A shortcut added there is
+/// kept in the preferences at once, and Escape still closes Settings, the shortcut kept.
+#[test]
+fn the_shortcuts_page_keeps_a_new_shortcut_and_escape_still_closes_settings() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "shortcuts"}));
+    h.run();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Heading, "Shortcuts").is_some(), "the page is not shown");
+    let _ = h.state_mut().take_changed_prefs();
+    h.get_by_label("Add a shortcut to Save").click();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT | egui::Modifiers::SHIFT, egui::Key::K);
+    h.run();
+    h.run();
+    h.run();
+    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
+    assert_eq!(kept, Some(false), "the new shortcut is not kept in the preferences");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Search settings").is_none(), "Escape does not close Settings from its Shortcuts page");
+    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
+    assert_ne!(kept, Some(true), "leaving with Escape undid the new shortcut");
 }

@@ -237,6 +237,22 @@ fn server_link(arg: &str) -> Option<&str> {
     pairs.iter().any(|(k, _)| k == "gitlab" || k == "github").then_some(query)
 }
 
+/// The graphics backends wgpu may try: on Windows Direct3D 12 and Vulkan only. egui-wgpu also
+/// tries OpenGL by default, and merely looking for an OpenGL adapter loads the system's OpenGL
+/// driver, which crashes the app on start with some AMD drivers (#166); every Windows that runs
+/// TeXCraft has Direct3D 12. Elsewhere OpenGL stays a fallback (virtual machines, old GPUs).
+/// `WGPU_BACKEND` (`dx12`, `vulkan`, `gl`…) still chooses.
+fn wgpu_options() -> eframe::WgpuConfiguration {
+    let mut config = eframe::WgpuConfiguration::default();
+    if cfg!(windows)
+        && eframe::wgpu::Backends::from_env().is_none()
+        && let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup
+    {
+        setup.instance_descriptor.backends = eframe::wgpu::Backends::PRIMARY;
+    }
+    config
+}
+
 fn main() -> std::process::ExitCode {
     // Started again as the build worker (retex's `worker`): run that, and nothing of the window.
     if let Some(code) = texcraft_compile::worker_entry() {
@@ -324,7 +340,7 @@ fn run() -> eframe::Result {
         Ok(icon) => viewport = viewport.with_icon(Arc::new(icon)),
         Err(e) => log::warn!("the window icon: {e}"),
     }
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let options = eframe::NativeOptions { viewport, wgpu_options: wgpu_options(), ..Default::default() };
     eframe::run_native(
         "TeXCraft",
         options,

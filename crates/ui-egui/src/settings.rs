@@ -1,7 +1,10 @@
-//! The Settings dialog: appearance, the editor, building and the keyboard. Each change applies at
-//! once and is kept in the preferences; engine settings change through engine commands.
+//! The Settings dialog: a sidebar of pages grouped by what they are about, the page shown with
+//! its title, a line saying what it holds, and its settings in sections that fold, each setting
+//! a row of a two-column form (its name, then its control with its explanation under it). Each
+//! change applies at once and is kept in the preferences; engine settings change through engine
+//! commands. The search finds settings in every page.
 
-use egui::{Align, Color32, Layout, RichText};
+use egui::{Align, Color32, Layout, RichText, vec2};
 use serde_json::json;
 use texcraft_engine::{Engine, Output, PdfX};
 
@@ -11,19 +14,88 @@ use crate::prefs::ThemePref;
 use crate::theme::Tokens;
 use crate::{App, widgets};
 
-const TABS: &[(&str, &str)] = &[
-    (tn!("General"), "people"),
-    (tn!("Appearance"), "settings"),
-    (tn!("Editor"), "file-code"),
-    (tn!("Building"), "play"),
-    (tn!("Keyboard"), "text-cursor-input"),
-    (tn!("AI"), crate::ai::ICON),
-    (tn!("Accounts"), "link"),
+/// A page of Settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
+    General,
+    Appearance,
+    Keyboard,
+    Shortcuts,
+    Editor,
+    Ai,
+    Building,
+    Accounts,
+}
+
+/// A page's row in the sidebar.
+struct PageInfo {
+    page: Page,
+    /// Its name, in English the key `{"tab": …}` chooses it by (in lower case).
+    label: &'static str,
+    icon: &'static str,
+    /// The group of pages it is listed under.
+    group: &'static str,
+    /// What it holds, in a line under its title.
+    about: &'static str,
+}
+
+/// The pages, in the sidebar's order (`App::view.settings_tab` indexes them).
+const PAGES: &[PageInfo] = &[
+    PageInfo {
+        page: Page::General,
+        label: tn!("General"),
+        icon: "people",
+        group: tn!("You"),
+        about: tn!("The name and key your comments carry, and the name those you work with live see."),
+    },
+    PageInfo {
+        page: Page::Appearance,
+        label: tn!("Appearance"),
+        icon: "eye",
+        group: tn!("Interface"),
+        about: tn!("Theme, colour, language, and what shows at startup."),
+    },
+    PageInfo {
+        page: Page::Keyboard,
+        label: tn!("Keyboard"),
+        icon: "text-cursor-input",
+        group: tn!("Interface"),
+        about: tn!("The editor's keys, and the shortcut of every command."),
+    },
+    PageInfo { page: Page::Shortcuts, label: tn!("Shortcuts"), icon: "list", group: tn!("Interface"), about: tn!("Keys for each command.") },
+    PageInfo {
+        page: Page::Editor,
+        label: tn!("Editor"),
+        icon: "pencil",
+        group: tn!("Writing"),
+        about: tn!("The source and the formatted view, typing, spelling and grammar."),
+    },
+    PageInfo {
+        page: Page::Ai,
+        label: tn!("AI"),
+        icon: crate::ai::ICON,
+        group: tn!("Writing"),
+        about: tn!("The model that suggests and checks, and what it may read."),
+    },
+    PageInfo {
+        page: Page::Building,
+        label: tn!("Building"),
+        icon: "play",
+        group: tn!("Projects"),
+        about: tn!("How the PDF is built, and where builds look for files."),
+    },
+    PageInfo {
+        page: Page::Accounts,
+        label: tn!("Accounts"),
+        icon: "link",
+        group: tn!("Projects"),
+        about: tn!("The servers your projects live on, and your sign-ins there."),
+    },
 ];
 
 /// The section shown, by its English name (`app.settings {tab}`).
 pub(crate) fn tab_name(app: &App) -> &'static str {
-    TABS.get(app.view.settings_tab).map_or("", |(label, _)| label)
+    PAGES.get(app.view.settings_tab).map_or("", |p| p.label)
 }
 
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
@@ -33,57 +105,79 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     if !app.view.settings_search.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         app.view.settings_search.clear();
     }
-    // On a phone the sections are a list, each opening as a page of its own with Back to it.
+    // On a phone the pages are a list, each opening as a page of its own with Back to it.
     let page = narrow && app.view.settings_page;
     if narrow && starts_over(app, ctx) {
         crate::sheet::to_top(ctx, "texcraft-settings");
     }
     let leave = if page { crate::sheet::Leave::Back(tl!("Back to Settings")) } else { crate::sheet::Leave::Close };
     let mut close = false;
-    let shown = crate::sheet::show(ctx, &t, "texcraft-settings", 720.0, leave, |ui| {
+    let shown = crate::sheet::show(ctx, &t, "texcraft-settings", t.settings_width, leave, |ui| {
         if narrow {
             if page {
-                let label = TABS.get(app.view.settings_tab).map_or("", |(l, _)| crate::i18n::t(l));
+                let label = PAGES.get(app.view.settings_tab).map_or("", |p| crate::i18n::t(p.label));
                 crate::dialogs::title(ui, &t, label);
-                ui.spacing_mut().item_spacing.y = t.unit * 3.0;
-                section(app, ui, &t);
+                about_line(app, ui, &t);
+                page_body(app, ui, &t);
             } else {
                 crate::dialogs::title(ui, &t, tl!("Settings"));
-                search_field(app, ui, ui.available_width());
+                let down = search_field(app, ui, &t, ui.available_width());
+                ui.add_space(t.unit * 2.0);
                 if app.view.settings_search.trim().is_empty() {
-                    sections(app, ui, &t, true);
+                    sidebar(app, ui, &t, true, down);
                 } else {
-                    ui.spacing_mut().item_spacing.y = t.unit * 3.0;
-                    results(app, ui, &t);
+                    found_line(ui, &t);
+                    page_body(app, ui, &t);
                 }
             }
             return;
         }
-        // The search beside the title: it takes no room from the sections.
-        close = crate::dialogs::header(ui, &t, tl!("Settings"), None, true, |ui| search_field(app, ui, 260.0)).close;
-        // As tall as the window allows (the AI tab's Connect is not below the fold); a tab taller
-        // than that (a long language, a small window) scrolls, so the title and Close stay.
-        // As tall as the window allows, whatever the section (so nothing jumps between them); a
-        // section taller than that scrolls, so the title and Close stay. The room is taken
-        // explicitly: a centred box sized from its last frame would otherwise never grow.
+        let mut down = false;
+        close = crate::dialogs::header(ui, &t, tl!("Settings"), None, true, |ui| down = search_field(app, ui, &t, t.settings_search_width)).close;
+        // As tall as the window allows, whatever the page (so nothing jumps between them); a page
+        // taller than that scrolls, so the title and Close stay. The room is taken explicitly: a
+        // centred box sized from its last frame would otherwise never grow.
         let room = (ui.ctx().content_rect().height() - 160.0).max(200.0);
-        let searching = !app.view.settings_search.trim().is_empty();
-        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), room), Layout::left_to_right(Align::TOP), |ui| {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), room), Layout::left_to_right(Align::TOP), |ui| {
             ui.set_min_height(room);
-            ui.vertical(|ui| {
-                ui.set_width(160.0);
-                sections(app, ui, &t, false);
+            egui::Frame::new().fill(t.frame).corner_radius(t.corner_large()).inner_margin(egui::Margin::same((t.unit * 2.0) as i8)).show(ui, |ui| {
+                ui.set_width(t.settings_sidebar_width);
+                ui.set_height(room - t.unit * 4.0);
+                ui.vertical(|ui| {
+                    sidebar(app, ui, &t, false, down);
+                    // That there is nothing to confirm, at the sidebar's foot.
+                    ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add_space(t.unit * 3.0);
+                            let note = RichText::new(tl!("Changes apply at once.")).font(t.small()).color(t.text_muted);
+                            ui.add(egui::Label::new(note).wrap());
+                        });
+                    });
+                });
             });
-            ui.add_space(t.unit * 4.0);
-            // Another section, or other results, start at their top.
+            ui.add_space(t.unit * 6.0);
+            // Another page, or other results, start at their top.
             let mut area = egui::ScrollArea::vertical().id_salt("settings-tab").max_height(room).auto_shrink([false, false]);
             if starts_over(app, ui.ctx()) {
                 area = area.vertical_scroll_offset(0.0);
             }
+            if shows_shortcuts(app) {
+                // The shortcuts' table scrolls by itself, under the page's title.
+                ui.vertical(|ui| {
+                    ui.set_height(room);
+                    page_title(app, ui, &t);
+                    ui.add_space(t.unit * 3.0);
+                    close |= shortcuts_page(app, ui);
+                });
+                return;
+            }
             area.show(ui, |ui| {
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = t.unit * 3.0;
-                    if searching { results(app, ui, &t) } else { section(app, ui, &t) }
+                    // Room on the right for the scroll bar.
+                    ui.set_max_width(ui.available_width() - t.unit * 3.0);
+                    page_title(app, ui, &t);
+                    page_body(app, ui, &t);
+                    ui.add_space(t.unit * 4.0);
                 });
             });
         });
@@ -92,10 +186,46 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         app.view.settings_page = false;
         app.view.settings_focus = true;
     }
-    if close || shown.close {
+    // Escape while a shortcut is being recorded is the recording's, not a way out of Settings.
+    let recording = shows_shortcuts(app) && app.keys.dialog.is_recording();
+    if close || (shown.close && !recording) {
         app.view.dialog = None;
         app.view.settings_page = false;
         app.view.settings_search.clear();
+    }
+}
+
+/// The page's title, and what it holds under it; while searching, the results' title and count.
+fn page_title(app: &App, ui: &mut egui::Ui, t: &Tokens) {
+    let searching = !app.view.settings_search.trim().is_empty();
+    let title = if searching { tl!("Search Results") } else { PAGES.get(app.view.settings_tab).map_or("", |p| crate::i18n::t(p.label)) };
+    let r = ui.add(egui::Label::new(RichText::new(title).font(t.page_title())).selectable(false));
+    ui.ctx().accesskit_node_builder(r.id, |node| {
+        node.set_role(egui::accesskit::Role::Heading);
+        node.set_level(1);
+        node.set_label(title);
+    });
+    if searching {
+        found_line(ui, t);
+    } else {
+        about_line(app, ui, t);
+    }
+}
+
+/// What the page shown holds, a muted line.
+fn about_line(app: &App, ui: &mut egui::Ui, t: &Tokens) {
+    if let Some(p) = PAGES.get(app.view.settings_tab) {
+        ui.add(egui::Label::new(RichText::new(crate::i18n::t(p.about)).color(t.text_muted)).wrap());
+    }
+}
+
+/// The page shown, or the search's results.
+fn page_body(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    ui.spacing_mut().item_spacing.y = t.unit * 2.0;
+    if app.view.settings_search.trim().is_empty() {
+        section_at(app, ui, t, app.view.settings_tab);
+    } else {
+        results(app, ui, t);
     }
 }
 
@@ -106,12 +236,12 @@ pub(crate) fn claim_keys(app: &mut App, ctx: &egui::Context) {
     }
     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
         app.view.settings_search_focus = true;
-        // On a phone the search is on the list of sections.
+        // On a phone the search is on the list of pages.
         app.view.settings_page = false;
     }
 }
 
-/// Whether Settings shows something else than on the pass before (another section, or the
+/// Whether Settings shows something else than on the pass before (another page, or the
 /// search's results for other words): it then starts at its top.
 fn starts_over(app: &App, ctx: &egui::Context) -> bool {
     let key = egui::Id::unique("texcraft-settings-shown");
@@ -121,13 +251,37 @@ fn starts_over(app: &App, ctx: &egui::Context) -> bool {
     last.is_some_and(|l| l != shown)
 }
 
-/// The search field.
-fn search_field(app: &mut App, ui: &mut egui::Ui, width: f32) {
-    let edit = ui.add(egui::TextEdit::singleline(&mut app.view.settings_search).hint_text(tl!("Search settings")).desired_width(width));
+/// The search field, `width` wide: a magnifier at its start and, until it has the keyboard, the
+/// shortcut that gives it the keyboard at its end. Returns whether Down was pressed in it (on to
+/// the first page found).
+fn search_field(app: &mut App, ui: &mut egui::Ui, t: &Tokens, width: f32) -> bool {
+    let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::F));
+    let hint_width = ui.fonts_mut(|f| f.layout_no_wrap(shortcut.clone(), t.small(), t.text_muted).size().x);
+    let side = t.icon_size + t.unit * 3.0;
+    let margin = egui::Margin { left: side as i8, right: (hint_width + t.unit * 3.0) as i8, top: (t.unit * 1.5) as i8, bottom: (t.unit * 1.5) as i8 };
+    let edit = egui::TextEdit::singleline(&mut app.view.settings_search)
+        .id_salt("settings-search")
+        .hint_text(tl!("Search settings"))
+        .desired_width(width - side - hint_width - t.unit * 3.0)
+        .margin(margin);
+    let r = ui.add(edit);
     if std::mem::take(&mut app.view.settings_search_focus) {
-        edit.request_focus();
+        r.request_focus();
     }
-    let _ = edit.accessible_name(tl!("Search settings"));
+    let icon = egui::Rect::from_min_size(r.rect.min, vec2(side, r.rect.height()));
+    crate::icons::paint(ui, icon, "search", t.icon_size - 2.0, t.text_muted);
+    if !r.has_focus() {
+        let at = egui::pos2(r.rect.right() - t.unit * 2.0, r.rect.center().y);
+        ui.painter().text(at, egui::Align2::RIGHT_CENTER, shortcut, t.small(), t.text_muted);
+    }
+    let r = r.accessible_name(tl!("Search settings"));
+    if !r.has_focus() {
+        return false;
+    }
+    // Down is the field's: on to the first page found, not egui's move to the control below.
+    let keys = egui::EventFilter { vertical_arrows: true, horizontal_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| m.set_focus_lock_filter(r.id, keys));
+    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown))
 }
 
 /// How many settings the search found, said to screen readers as it changes. Counted on the
@@ -135,7 +289,7 @@ fn search_field(app: &mut App, ui: &mut egui::Ui, width: f32) {
 fn found_line(ui: &mut egui::Ui, t: &Tokens) {
     let found: usize = ui.data(|d| d.get_temp(found_key())).unwrap_or(0);
     let said = if found == 0 { tl!("No setting matches the search.").to_owned() } else { trn(found, "{n} setting found", "{n} settings found") };
-    let label = ui.label(RichText::new(&said).font(t.small()).color(t.text_muted));
+    let label = ui.label(RichText::new(&said).color(t.text_muted));
     crate::status::announce(ui, &label, &said);
 }
 
@@ -143,16 +297,22 @@ fn found_key() -> egui::Id {
     egui::Id::unique("texcraft-settings-found")
 }
 
+/// How many settings the search found on each page, on the pass before (the sidebar, drawn
+/// first, lists the pages that have some).
+fn found_on_key() -> egui::Id {
+    egui::Id::unique("texcraft-settings-found-on")
+}
+
 /// What the search looks for while results are drawn, and how many settings matched.
 #[derive(Clone, Default)]
 struct Filter {
     /// The words looked for, folded ([`fold`]): a setting matches when it has them all.
     words: Vec<String>,
-    /// The section being searched, by name: its settings match its name's words too.
+    /// The page being searched, by name: its settings match its name's words too.
     section: &'static str,
     /// Its name is not shown yet (it is, above its first match).
     heading: bool,
-    /// The settings shown, by name and help, so a setting in two sections shows once.
+    /// The settings shown, by name and help, so a setting in two pages shows once.
     shown: Vec<(String, String)>,
 }
 
@@ -191,7 +351,7 @@ impl Filter {
     }
 }
 
-/// While results are drawn: whether the setting `name` (with `help`) is one, its section's name
+/// While results are drawn: whether the setting `name` (with `help`) is one, its page's name
 /// shown above the first of them. Otherwise every setting is shown.
 fn wanted(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str) -> bool {
     let Some(mut f) = filter(ui) else { return true };
@@ -201,82 +361,118 @@ fn wanted(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str) -> bool {
     }
     f.shown.push(key);
     if std::mem::take(&mut f.heading) {
-        section_heading(ui, t, f.section);
+        page_heading(ui, t, f.section);
     }
     ui.data_mut(|d| d.insert_temp(filter_key(), f));
     true
 }
 
-/// A section's name above its settings found.
-fn section_heading(ui: &mut egui::Ui, t: &Tokens, name: &str) {
-    ui.add_space(t.unit * 2.0);
+/// A page's name above its settings found.
+fn page_heading(ui: &mut egui::Ui, t: &Tokens, name: &str) {
+    ui.add_space(t.unit * 4.0);
     let r = ui.label(RichText::new(name).font(t.title()));
     ui.ctx().accesskit_node_builder(r.id, |node| {
         node.set_role(egui::accesskit::Role::Heading);
+        node.set_level(2);
         node.set_label(name);
     });
 }
 
-/// A heading over a group of a section's settings (#97); search results go without them.
-fn group(ui: &mut egui::Ui, t: &Tokens, name: &str) {
+/// A section of a page: its heading (a chevron, its name in small capitals and a rule to the
+/// page's edge), which folds it and unfolds it, then its settings. Search results go without
+/// headings, every section unfolded.
+fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, name: &str, body: impl FnOnce(&mut App, &mut egui::Ui)) {
     if searching(ui) {
+        body(app, ui);
         return;
     }
-    ui.add_space(t.unit * 3.0);
-    let r = ui.label(RichText::new(name).font(t.strong()).color(t.text_muted));
-    ui.ctx().accesskit_node_builder(r.id, |node| {
-        node.set_role(egui::accesskit::Role::Heading);
-        node.set_label(name);
-    });
-    widgets::hairline(ui, t);
-    ui.add_space(t.unit);
+    let key = egui::Id::unique(("texcraft-settings-folded", crate::i18n::english(name).unwrap_or(name)));
+    let folded: bool = ui.data(|d| d.get_temp(key)).unwrap_or(false);
+    ui.add_space(t.unit * 4.0);
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), t.row_height), egui::Sense::click());
+    widgets::item_info(&r, egui::accesskit::Role::Button, true, false, name);
+    ui.ctx().accesskit_node_builder(r.id, |node| node.set_expanded(!folded));
+    if ui.is_rect_visible(rect) {
+        let color = if r.hovered() || r.has_focus() { t.text } else { t.text_muted };
+        let chevron = egui::Rect::from_min_size(rect.min, vec2(t.icon_size, rect.height()));
+        crate::icons::paint(ui, chevron, if folded { "chevron-right" } else { "chevron-down" }, t.icon_size - 4.0, color);
+        let font = egui::FontId::new(t.small_size - 0.5, crate::fonts::semibold());
+        let mut job = egui::text::LayoutJob::default();
+        job.append(&name.to_uppercase(), 0.0, egui::TextFormat { font_id: font, color, extra_letter_spacing: 0.6, ..Default::default() });
+        let galley = ui.painter().layout_job(job);
+        let x = chevron.right() + t.unit;
+        let text_rect = egui::Rect::from_min_size(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley.size());
+        ui.painter().galley(text_rect.min, galley, color);
+        let rule = (text_rect.right() + t.unit * 3.0)..=rect.right();
+        if rule.start() < rule.end() {
+            ui.painter().hline(rule, rect.center().y.round() + 0.5, t.hairline());
+        }
+        widgets::focus_ring(ui, t, &r, egui::Rect::from_min_max(rect.min, egui::pos2(text_rect.right() + t.unit, rect.max.y)), t.corner());
+    }
+    if r.clicked() {
+        ui.data_mut(|d| d.insert_temp(key, !folded));
+    }
+    if !folded {
+        ui.add_space(t.unit);
+        body(app, ui);
+    }
 }
 
-/// Whether results are drawn (a section's text that is not a setting is left out then).
+/// Whether results are drawn (a page's text that is not a setting is left out then).
 fn searching(ui: &egui::Ui) -> bool {
     filter(ui).is_some()
 }
 
-/// The search's results: the settings that match, under their sections' names, each usable here.
+/// The search's results: the settings that match, under their pages' names, each usable here.
 /// AI and Accounts, not made of settings, show whole when their words match.
 fn results(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    found_line(ui, t);
     let mut filter = Filter::new(&app.view.settings_search);
-    for (i, (label, _)) in TABS.iter().enumerate() {
-        let name = crate::i18n::t(label);
+    let mut found_on = vec![0_usize; PAGES.len()];
+    for (i, p) in PAGES.iter().enumerate() {
+        let name = crate::i18n::t(p.label);
+        let before = filter.shown.len();
         (filter.section, filter.heading) = (name, true);
         ui.data_mut(|d| d.insert_temp(filter_key(), filter.clone()));
-        match i {
-            0..=4 => section_at(app, ui, t, i),
-            _ => {
-                let terms = whole_section_terms(i);
+        match p.page {
+            Page::Ai | Page::Accounts => {
+                let terms = whole_page_terms(p.page);
                 let mut texts = vec![name];
                 texts.extend(terms.iter().map(|t| crate::i18n::t(t)));
                 if filter.matches(&texts) {
                     ui.data_mut(|d| d.remove::<Filter>(filter_key()));
-                    section_heading(ui, t, name);
+                    page_heading(ui, t, name);
                     section_at(app, ui, t, i);
                     filter.shown.push((name.to_owned(), String::new()));
+                    found_on[i] = 1;
                     continue;
                 }
             }
+            // The shortcuts are found by the Keyboard page's row, which opens them.
+            Page::Shortcuts => continue,
+            _ => section_at(app, ui, t, i),
         }
         if let Some(f) = ui.data_mut(|d| d.remove_temp::<Filter>(filter_key())) {
             filter.shown = f.shown;
         }
+        found_on[i] = filter.shown.len() - before;
     }
     ui.data_mut(|d| d.remove::<Filter>(filter_key()));
     let found = filter.shown.len();
-    if ui.data(|d| d.get_temp::<usize>(found_key())) != Some(found) {
-        ui.data_mut(|d| d.insert_temp(found_key(), found));
+    if ui.data(|d| d.get_temp::<usize>(found_key())) != Some(found)
+        || ui.data(|d| d.get_temp::<Vec<usize>>(found_on_key())).as_ref() != Some(&found_on)
+    {
+        ui.data_mut(|d| {
+            d.insert_temp(found_key(), found);
+            d.insert_temp(found_on_key(), found_on);
+        });
         ui.ctx().request_repaint();
     }
 }
 
-/// What the sections not made of settings are searched by, besides their names.
-fn whole_section_terms(tab: usize) -> &'static [&'static str] {
-    match tab {
-        5 => &[
+/// What the pages not made of settings are searched by, besides their names.
+fn whole_page_terms(page: Page) -> &'static [&'static str] {
+    match page {
+        Page::Ai => &[
             tn!("Endpoint"),
             tn!("Model"),
             tn!("Token"),
@@ -300,7 +496,7 @@ fn whole_section_terms(tab: usize) -> &'static [&'static str] {
     }
 }
 
-/// Opens Settings: `{"tab": "editor"}` on that tab (by its English name, in lower case);
+/// Opens Settings: `{"tab": "editor"}` on that page (by its English name, in lower case);
 /// `{"search": "font"}` with the settings that match those words.
 pub(crate) fn open(app: &mut App, params: &serde_json::Value) {
     if let Some(tab) = params.get("tab").and_then(serde_json::Value::as_str) {
@@ -314,7 +510,7 @@ pub(crate) fn open(app: &mut App, params: &serde_json::Value) {
 }
 
 /// A quick menu's last entry (the Compile button's, the status bar's spelling language): opens
-/// Settings at the section its choices come from, with the settings `search` finds, so a quick
+/// Settings at the page its choices come from, with the settings `search` finds, so a quick
 /// choice and the whole setting are one click apart.
 pub(crate) fn menu_link(app: &mut App, ui: &mut egui::Ui, label: &str, tab: &str, search: Option<&str>) {
     let t = app.tokens;
@@ -328,128 +524,219 @@ pub(crate) fn menu_link(app: &mut App, ui: &mut egui::Ui, label: &str, tab: &str
     }
 }
 
-/// Chooses the tab named `name` (its English name in lower case: `editor`, `ai`), if there is one.
-/// `review`, the name's tab before it moved to General (#108), is General.
+/// Chooses the page named `name` (its English name in lower case: `editor`, `ai`), if there is one.
+/// `review`, the name's page before it moved to General (#108), is General.
 fn choose_tab(app: &mut App, name: &str) {
     let name = if name.eq_ignore_ascii_case("review") { "general" } else { name };
-    if let Some(i) = TABS.iter().position(|(label, _)| label.eq_ignore_ascii_case(name)) {
+    if let Some(i) = PAGES.iter().position(|p| p.label.eq_ignore_ascii_case(name)) {
         app.view.settings_tab = i;
         app.view.settings_page = true;
     }
 }
 
-/// The sections: tabs beside the section shown, or on a phone a list whose rows open them.
-fn sections(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool) {
-    for (i, (label, icon)) in TABS.iter().enumerate() {
-        // While the search's results are shown, no section is.
-        let selected = !list && app.view.settings_search.trim().is_empty() && app.view.settings_tab == i;
-        let row =
-            widgets::Row { depth: 0, icon, label: crate::i18n::t(label), selected, disclosure: None, tag: None, icon_color: None, muted: false };
+/// The sidebar: the pages under their groups' names, a tab list beside the page shown, or on a
+/// phone a list whose rows open them. While searching, only the pages with settings found, each
+/// with how many. Up and Down move between the rows; `first` gives the keyboard to the first.
+fn sidebar(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool, first: bool) {
+    let search = !app.view.settings_search.trim().is_empty();
+    let found_on: Vec<usize> = if search { ui.data(|d| d.get_temp(found_on_key())).unwrap_or_default() } else { Vec::new() };
+    ui.spacing_mut().item_spacing.y = 2.0;
+    let mut group = "";
+    let mut rows: Vec<(usize, egui::Response)> = Vec::new();
+    for (i, p) in PAGES.iter().enumerate() {
+        let count = found_on.get(i).copied().unwrap_or(0);
+        if search && count == 0 {
+            continue;
+        }
+        if p.group != group {
+            group = p.group;
+            ui.add_space(if rows.is_empty() { t.unit } else { t.unit * 4.0 });
+            ui.horizontal(|ui| {
+                ui.add_space(t.unit * 3.0);
+                widgets::section_title(ui, t, crate::i18n::t(group));
+            });
+            ui.add_space(t.unit);
+        }
+        // While the search's results are shown, no page is.
+        let selected = !list && !search && app.view.settings_tab == i;
+        let tag = search.then(|| count.to_string());
+        let row = widgets::Row {
+            depth: 0,
+            icon: p.icon,
+            label: crate::i18n::t(p.label),
+            // Drawn here: the row's own mark of a selection is fainter than the page's needs.
+            selected: false,
+            disclosure: None,
+            tag: tag.as_deref(),
+            icon_color: selected.then_some(t.accent),
+            muted: false,
+            italic: false,
+        };
+        // The page shown on the accent's tint, under the row.
+        let under = ui.painter().add(egui::Shape::Noop);
         let r = widgets::row(ui, t, &row);
+        if selected {
+            let tint = egui::epaint::RectShape::filled(r.rect.shrink2(vec2(t.unit, 0.0)), t.corner(), t.tint(t.accent));
+            ui.painter().set(under, tint);
+        }
         // A tab of a tab list, or a button opening its page; not a tree's item.
-        let role = if list { egui::accesskit::Role::Button } else { egui::accesskit::Role::Tab };
-        // The tab shown is said to be selected (a tab list's state, standards/accessibility.md).
+        let role = if list || search { egui::accesskit::Role::Button } else { egui::accesskit::Role::Tab };
+        // How many settings were found there, said after its name.
+        let found = search.then(|| trn(count, "{n} setting found", "{n} settings found"));
+        // The page shown is said to be selected (a tab list's state, standards/accessibility.md).
         ui.ctx().accesskit_node_builder(r.id, |node| {
             node.set_role(role);
-            if !list {
+            if let Some(found) = found {
+                node.set_description(found);
+            }
+            if role == egui::accesskit::Role::Tab {
                 node.set_selected(selected);
             }
         });
-        if list && app.view.settings_tab == i && std::mem::take(&mut app.view.settings_focus) {
+        if app.view.settings_tab == i && std::mem::take(&mut app.view.settings_focus) {
             r.request_focus();
         }
         if r.clicked() {
             app.view.settings_tab = i;
+            if search {
+                // A page found: shown whole, the keyboard on its row.
+                app.view.settings_search.clear();
+                app.view.settings_focus = true;
+            }
             if list {
                 app.view.settings_page = true;
                 crate::sheet::focus_leave(ui.ctx(), "texcraft-settings");
             }
         }
+        rows.push((i, r));
     }
+    if first && let Some((_, r)) = rows.first() {
+        r.request_focus();
+        ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+    // Up and Down between the rows (a tab list's keys), not egui's move to whatever is nearest.
+    let Some(at) = rows.iter().position(|(_, r)| r.has_focus()) else { return };
+    let step = ui.input_mut(|i| {
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+            1
+        } else if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+            -1
+        } else {
+            0
+        }
+    });
+    if step == 0 {
+        return;
+    }
+    let next = at.checked_add_signed(step).filter(|n| *n < rows.len());
+    if let Some((_, r)) = next.and_then(|n| rows.get(n)) {
+        r.request_focus();
+    }
+    ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
 }
 
-/// The section chosen.
-fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    section_at(app, ui, t, app.view.settings_tab);
-}
-
-/// The section `tab`.
+/// The page `tab`.
 fn section_at(app: &mut App, ui: &mut egui::Ui, t: &Tokens, tab: usize) {
-    match tab {
-        0 => general(app, ui, t),
-        1 => appearance(app, ui, t),
-        2 => editor(app, ui, t),
-        3 => building(app, ui, t),
-        4 => keyboard(app, ui, t),
-        5 => crate::ai::settings(app, ui, t),
-        _ => crate::accounts::settings(app, ui, t),
+    match PAGES.get(tab).map_or(Page::Appearance, |p| p.page) {
+        Page::General => general(app, ui, t),
+        Page::Appearance => appearance(app, ui, t),
+        Page::Editor => editor(app, ui, t),
+        Page::Building => building(app, ui, t),
+        Page::Keyboard => keyboard(app, ui, t),
+        // Drawn whole by `show` in a wide window; on a phone, a way to the shortcuts' dialog.
+        Page::Shortcuts => shortcuts_row(app, ui, t),
+        Page::Ai => crate::ai::settings(app, ui, t),
+        Page::Accounts => crate::accounts::settings(app, ui, t),
     }
 }
 
-/// A setting: its name and explanation on the left, its control on the right. The control's
-/// response, when it returns one, is named after the setting (AGENTS.md rule 21).
+/// Whether `ui` is too narrow for a setting's name beside its control (a phone): its name goes
+/// above it.
+fn stacked(ui: &egui::Ui, t: &Tokens) -> bool {
+    ui.available_width() < t.settings_label_width * 2.5
+}
+
+/// A setting: its name in the form's first column; its control in the second, its explanation
+/// under the control. The control's response, when it returns one, is named after the setting
+/// (AGENTS.md rule 21).
 pub(crate) fn setting(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, control: impl FnOnce(&mut egui::Ui) -> Option<egui::Response>) {
     if !wanted(ui, t, name, help) {
         return;
     }
-    // Too narrow for both side by side (a phone): the control goes under its explanation.
-    if ui.available_width() < 480.0 {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(RichText::new(name).font(t.strong()));
-            ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
-            ui.add_space(t.unit);
-            ui.horizontal_wrapped(|ui| {
-                if let Some(response) = control(ui) {
-                    let _ = response.accessible_name(name);
-                }
-            });
-        });
-        return;
-    }
-    // The explanation 300 points wide, narrower when the control (as wide as it was last frame)
-    // would not fit beside it: a slider and its value would cover its end.
-    let key = ui.scope_id().with(("setting-control", name));
-    let known: Option<f32> = ui.data(|d| d.get_temp(key));
-    let gap = 2.0 * ui.spacing().item_spacing.x;
-    let text_width = (ui.available_width() - known.unwrap_or(0.0) - gap).clamp(160.0, 300.0);
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(text_width);
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(RichText::new(name).font(t.strong()));
-            if !help.is_empty() {
-                ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
-            }
-        });
-        let shown = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    let control = |ui: &mut egui::Ui| {
+        ui.horizontal_wrapped(|ui| {
             if let Some(response) = control(ui) {
                 let _ = response.accessible_name(name);
             }
         });
-        let width = shown.response.rect.width();
-        if known.is_none_or(|w| (w - width).abs() > 0.5) {
-            ui.data_mut(|d| d.insert_temp(key, width));
-            if text_width + gap + width > ui.max_rect().width() + 0.5 {
-                ui.ctx().request_discard("a setting's control did not fit beside its explanation");
-            }
-        }
-    });
+    };
+    form_row(ui, t, Some(name), help, control);
 }
 
-/// A setting whose control is too wide to stand beside its explanation (a row of swatches): its
-/// name and explanation, and the control under them.
+/// A setting whose control is wide (a row of swatches): as [`setting`], the control wrapping
+/// onto more lines when it needs to.
 pub(crate) fn setting_below(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, control: impl FnOnce(&mut egui::Ui)) {
     if !wanted(ui, t, name, help) {
         return;
     }
-    ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.label(RichText::new(name).font(t.strong()));
-        ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
-        ui.add_space(t.unit);
-        control(ui);
+    form_row(ui, t, Some(name), help, |ui| {
+        ui.horizontal_wrapped(control);
     });
+}
+
+/// A setting that is on or off: its name in the form's first column, a checkbox named after it
+/// in the second, its explanation under the checkbox. Gives the new state when it was changed.
+pub(crate) fn toggle(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, on: bool, enabled: bool) -> Option<bool> {
+    if !wanted(ui, t, name, help) {
+        return None;
+    }
+    let mut on = on;
+    let mut changed = false;
+    form_row(ui, t, Some(name), help, |ui| {
+        let r = ui.add_enabled(enabled, egui::Checkbox::without_text(&mut on)).accessible_name(name);
+        changed = r.changed();
+    });
+    changed.then_some(on)
+}
+
+/// A row of the form: `name` in the first column (none for a note of the page's, under the controls),
+/// `control` in the second with `help` under it.
+fn form_row(ui: &mut egui::Ui, t: &Tokens, name: Option<&str>, help: &str, control: impl FnOnce(&mut egui::Ui)) {
+    let help_line = |ui: &mut egui::Ui| {
+        if !help.is_empty() {
+            ui.add(egui::Label::new(RichText::new(help).font(t.small()).color(t.text_muted)).wrap());
+        }
+    };
+    if stacked(ui, t) {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = t.unit;
+            if let Some(name) = name {
+                ui.label(RichText::new(name).font(t.strong()));
+            }
+            control(ui);
+            help_line(ui);
+        });
+        ui.add_space(t.unit);
+        return;
+    }
+    ui.horizontal_top(|ui| {
+        let column = t.settings_label_width;
+        ui.allocate_ui_with_layout(vec2(column, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_width(column);
+            ui.set_min_height(ui.spacing().interact_size.y);
+            if let Some(name) = name {
+                ui.add(egui::Label::new(RichText::new(name).color(t.text)).wrap());
+            }
+        });
+        ui.add_space(t.unit * 2.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = t.unit;
+            ui.set_width(ui.available_width());
+            control(ui);
+            help_line(ui);
+        });
+    });
+    ui.add_space(t.unit);
 }
 
 /// Accent colour: the desktop's, TeXCraft's, or a colour of the palette, each swatch showing the
@@ -498,141 +785,123 @@ fn accent(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    setting(ui, t, tl!("Theme"), tl!("Light or dark, or as the system is set."), |ui| {
-        let themes = [ThemePref::System, ThemePref::Light, ThemePref::Dark];
-        let selected = themes.iter().position(|th| *th == app.prefs.theme).unwrap_or(0);
-        let options = [(tl!("System"), None), (tl!("Light"), None), (tl!("Dark"), None)];
-        if let Some(i) = widgets::segmented(ui, t, "settings-theme", &options, selected) {
-            let ctx = ui.ctx().clone();
-            app.set_theme(&ctx, themes.get(i).copied().unwrap_or_default());
-        }
-        None
-    });
-    accent(app, ui, t);
-    setting(
-        ui,
-        t,
-        tl!("Dim the PDF in the dark theme"),
-        tl!("The PDF's pages a little darker while the theme is dark, for long sessions; the PDF itself does not change."),
-        |ui| {
-            let mut on = app.prefs.dim_pdf;
-            let r = ui.add(egui::Checkbox::without_text(&mut on));
-            if r.changed() {
-                crate::ui_cmd::run_with(app, "view.dim_pdf", &json!({"on": on}));
+    section(app, ui, t, tl!("Look"), |app, ui| {
+        setting(ui, t, tl!("Theme"), tl!("Light or dark, or as the system is set."), |ui| {
+            let themes = [ThemePref::System, ThemePref::Light, ThemePref::Dark];
+            let selected = themes.iter().position(|th| *th == app.prefs.theme).unwrap_or(0);
+            let options = [(tl!("System"), None), (tl!("Light"), None), (tl!("Dark"), None)];
+            if let Some(i) = widgets::segmented(ui, t, "settings-theme", &options, selected) {
+                let ctx = ui.ctx().clone();
+                app.set_theme(&ctx, themes.get(i).copied().unwrap_or_default());
             }
-            Some(r)
-        },
-    );
-    let languages = crate::i18n::languages();
-    let help = if languages.len() > 1 {
-        tl!("The language of menus and messages.")
-    } else {
-        tl!("This build has English only: translations come from the craft-i18n catalogs.")
-    };
-    setting(ui, t, tl!("Interface language"), help, |ui| {
-        let current = if app.prefs.language == "auto" {
-            tl!("System").to_owned()
-        } else {
-            languages.iter().find(|(c, _)| *c == app.prefs.language).map_or_else(|| app.prefs.language.clone(), |(_, n)| n.clone())
-        };
-        ui.add_enabled_ui(languages.len() > 1, |ui| {
-            let combo =
-                craft_ui::ComboBox::from_id_salt("settings-language").width(180.0).height(f32::INFINITY).selected_text(current).show_ui(ui, |ui| {
-                    let mut choose = |ui: &mut egui::Ui, code: &str, name: &str| {
-                        if ui.selectable_label(app.prefs.language == code, name).clicked() {
-                            app.prefs.language = code.to_owned();
-                            app.prefs_changed = true;
-                            crate::i18n::set_language(code);
-                            app.session.set_interface_language(&crate::i18n::spelling_fallback());
-                        }
-                    };
-                    choose(ui, "auto", tl!("System"));
-                    for (code, name) in &languages {
-                        choose(ui, code, name);
-                    }
-                });
-            let _ = combo.response.accessible_name(tl!("Interface language"));
+            None
         });
-        None
-    });
-    // Where it changes nothing (a tiling desktop, an override in the environment), not shown.
-    if app.desktop_window && app.title_bar_choice() {
-        let detail = if cfg!(target_os = "macos") {
-            tl!(
-                "The system's title bar above the window, in place of the top bar under the window's buttons. Takes effect when TeXCraft starts again."
-            )
-        } else {
-            tl!("The system's title bar above the window, in place of the window's buttons in the top bar.")
-        };
-        setting(ui, t, tl!("System title bar"), detail, |ui| {
-            let mut on = app.prefs.system_title_bar;
-            let r = ui.checkbox(&mut on, "");
-            if r.changed() {
+        accent(app, ui, t);
+        let help = tl!("The PDF's pages a little darker while the theme is dark, for long sessions; the PDF itself does not change.");
+        if let Some(on) = toggle(ui, t, tl!("Dim the PDF in the dark theme"), help, app.prefs.dim_pdf, true) {
+            crate::ui_cmd::run_with(app, "view.dim_pdf", &json!({"on": on}));
+        }
+        // Where it changes nothing (a tiling desktop, an override in the environment), not shown.
+        if app.desktop_window && app.title_bar_choice() {
+            let detail = if cfg!(target_os = "macos") {
+                tl!(
+                    "The system's title bar above the window, in place of the top bar under the window's buttons. Takes effect when TeXCraft starts again."
+                )
+            } else {
+                tl!("The system's title bar above the window, in place of the window's buttons in the top bar.")
+            };
+            if let Some(on) = toggle(ui, t, tl!("System title bar"), detail, app.prefs.system_title_bar, true) {
                 app.prefs.system_title_bar = on;
                 app.prefs_changed = true;
             }
-            Some(r)
+        }
+    });
+    section(app, ui, t, tl!("Language"), |app, ui| {
+        let languages = crate::i18n::languages();
+        let help = if languages.len() > 1 {
+            tl!("The language of menus and messages.")
+        } else {
+            tl!("This build has English only: translations come from the craft-i18n catalogs.")
+        };
+        setting(ui, t, tl!("Interface language"), help, |ui| {
+            let current = if app.prefs.language == "auto" {
+                tl!("System").to_owned()
+            } else {
+                languages.iter().find(|(c, _)| *c == app.prefs.language).map_or_else(|| app.prefs.language.clone(), |(_, n)| n.clone())
+            };
+            ui.add_enabled_ui(languages.len() > 1, |ui| {
+                let combo = craft_ui::ComboBox::from_id_salt("settings-language")
+                    .width(t.settings_field_width)
+                    .height(f32::INFINITY)
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        let mut choose = |ui: &mut egui::Ui, code: &str, name: &str| {
+                            if ui.selectable_label(app.prefs.language == code, name).clicked() {
+                                app.prefs.language = code.to_owned();
+                                app.prefs_changed = true;
+                                crate::i18n::set_language(code);
+                                app.session.set_interface_language(&crate::i18n::spelling_fallback());
+                            }
+                        };
+                        choose(ui, "auto", tl!("System"));
+                        for (code, name) in &languages {
+                            choose(ui, code, name);
+                        }
+                    });
+                let _ = combo.response.accessible_name(tl!("Interface language"));
+            });
+            None
         });
-    }
-    crate::updates::setting(app, ui, t);
-    setting(ui, t, tl!("Show tips at startup"), tl!("A tip of the day on the start page, about a feature that is easy to miss."), |ui| {
-        let mut on = app.prefs.show_tips;
-        let r = ui.checkbox(&mut on, "");
-        if r.changed() {
+    });
+    section(app, ui, t, tl!("On startup"), |app, ui| {
+        crate::updates::setting(app, ui, t);
+        let help = tl!("A tip of the day on the start page, about a feature that is easy to miss.");
+        if let Some(on) = toggle(ui, t, tl!("Show tips at startup"), help, app.prefs.show_tips, true) {
             crate::tips::set_shown(app, on);
         }
-        Some(r)
     });
 }
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    advanced_tools(app, ui, t);
-    // The toolbar's buttons, an advanced tool (#128).
-    if app.prefs.advanced {
-        let mut customize = false;
-        setting(ui, t, tl!("Toolbar"), tl!("Choose the editor toolbar's buttons and their order, in the source and in the formatted view."), |ui| {
-            customize = ui.button(tl!("Customize Toolbar…")).clicked();
-            None
-        });
-        if customize {
-            crate::ui_cmd::run(app, "view.toolbar.customize");
+    section(app, ui, t, tl!("View"), |app, ui| {
+        advanced_tools(app, ui, t);
+        // The toolbar's buttons, an advanced tool (#128).
+        if app.prefs.advanced {
+            let mut customize = false;
+            let help = tl!("Choose the editor toolbar's buttons and their order, in the source and in the formatted view.");
+            setting(ui, t, tl!("Toolbar"), help, |ui| {
+                customize = ui.button(tl!("Customize Toolbar…")).clicked();
+                None
+            });
+            if customize {
+                crate::ui_cmd::run(app, "view.toolbar.customize");
+            }
         }
-    }
-    setting(
-        ui,
-        t,
-        tl!("Show breadcrumbs"),
-        tl!("Above the source, the file and the headings the caret is under; each lists the headings beside it."),
-        |ui| {
-            let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.breadcrumbs));
-            if r.changed() {
-                app.prefs_changed = true;
-            }
-            Some(r)
-        },
-    );
-    setting(
-        ui,
-        t,
-        tl!("Show the file map"),
-        tl!(
+        let help = tl!("Above the source, the file and the headings the caret is under; each lists the headings beside it.");
+        if let Some(on) = toggle(ui, t, tl!("Show breadcrumbs"), help, app.prefs.breadcrumbs, true) {
+            app.prefs.breadcrumbs = on;
+            app.prefs_changed = true;
+        }
+        let help = tl!(
             "At the source's right edge, the whole file drawn small, with the part in view, problems, matches, the caret and comments marked. Click it to show that place; drag it to scroll."
-        ),
-        |ui| {
-            let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.file_map));
-            if r.changed() {
-                app.prefs_changed = true;
-            }
-            Some(r)
-        },
-    );
-    indentation(app, ui, t);
-    setting(
-        ui,
-        t,
-        tl!("Reflow width"),
-        tl!("How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom."),
-        |ui| {
+        );
+        if let Some(on) = toggle(ui, t, tl!("Show the file map"), help, app.prefs.file_map, true) {
+            app.prefs.file_map = on;
+            app.prefs_changed = true;
+        }
+        let help = tl!("With the caret in a formula in the source, the formula typeset above it.");
+        if let Some(on) = toggle(ui, t, tl!("Show formula preview"), help, app.prefs.formula_preview, true) {
+            app.prefs.formula_preview = on;
+            app.prefs_changed = true;
+        }
+        text_width(app, ui, t);
+    });
+    section(app, ui, t, tl!("Indentation and line length"), |app, ui| {
+        indentation(app, ui, t);
+        let help = tl!(
+            "How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom."
+        );
+        setting(ui, t, tl!("Reflow width"), help, |ui| {
             let mut width = app.prefs.reflow_width.clamp(crate::prefs::REFLOW_MIN, crate::prefs::REFLOW_MAX);
             let r = ui
                 .add(egui::DragValue::new(&mut width).range(crate::prefs::REFLOW_MIN..=crate::prefs::REFLOW_MAX).suffix(tl!(" characters")))
@@ -642,22 +911,13 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 app.prefs_changed = true;
             }
             Some(r)
-        },
-    );
-    setting(ui, t, tl!("Show formula preview"), tl!("With the caret in a formula in the source, the formula typeset above it."), |ui| {
-        let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.formula_preview));
-        if r.changed() {
-            app.prefs_changed = true;
-        }
-        Some(r)
+        });
     });
-    group(ui, t, tl!("Typing"));
-    setting(
-        ui,
-        t,
-        tl!("Font size"),
-        tl!("The size of the source text, in points; the formatted view's text follows it. Ctrl with the mouse wheel over the text changes it too."),
-        |ui| {
+    section(app, ui, t, tl!("Typing"), |app, ui| {
+        let help = tl!(
+            "The size of the source text, in points; the formatted view's text follows it. Ctrl with the mouse wheel over the text changes it too."
+        );
+        setting(ui, t, tl!("Font size"), help, |ui| {
             let mut size = app.prefs.editor_font_size;
             ui.label(crate::i18n::measure(f64::from(size), 1, "{n} pt"));
             let r = ui.add(egui::Slider::new(&mut size, crate::prefs::TEXT_SIZE_MIN..=crate::prefs::TEXT_SIZE_MAX).step_by(0.5).show_value(false));
@@ -665,56 +925,39 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 app.set_text_size(size);
             }
             Some(r)
-        },
-    );
-    // The size chosen, on a line of LaTeX.
-    if !searching(ui) {
-        let preview = egui::text::LayoutJob::simple_singleline(
-            "\\section{Introduction} % E = mc^2".to_owned(),
-            app.tokens.code_font(),
-            app.tokens.syntax_command,
-        );
-        egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(preview);
         });
-    }
-    let mut autosave = app.session.settings.autosave;
-    setting(
-        ui,
-        t,
-        tl!("Save automatically"),
-        tl!(
+        // The size chosen, on a line of LaTeX, under the font size's control.
+        if !searching(ui) {
+            let preview = egui::text::LayoutJob::simple_singleline(
+                "\\section{Introduction} % E = mc^2".to_owned(),
+                app.tokens.code_font(),
+                app.tokens.syntax_command,
+            );
+            form_row(ui, t, None, "", |ui| {
+                egui::Frame::new().fill(t.surface).stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(10)).show(
+                    ui,
+                    |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(preview);
+                    },
+                );
+            });
+        }
+        let help = tl!(
             "Write changes shortly after typing stops, and keep versions of the project by themselves. Off, File › Save saves, and closing asks about changes not saved."
-        ),
-        |ui| {
-            let r = ui.add(egui::Checkbox::without_text(&mut autosave));
-            if r.changed() {
-                app.run("project.autosave", json!({"on": autosave}));
-            }
-            Some(r)
-        },
-    );
-    key_bindings(app, ui, t, "settings-keys-editor");
-    setting(
-        ui,
-        t,
-        tl!("Close brackets and environments"),
-        tl!("Typing an opening bracket, parenthesis or brace adds the closing one, and \\begin{…} adds its \\end{…}."),
-        |ui| {
-            let mut on = app.prefs.auto_close;
-            let r = ui.checkbox(&mut on, "");
-            if r.changed() {
-                app.prefs.auto_close = on;
-                app.prefs_changed = true;
-            }
-            Some(r)
-        },
-    );
-    group(ui, t, tl!("Spelling"));
-    spelling(app, ui, t);
-    group(ui, t, tl!("Grammar"));
-    grammar(app, ui, t);
+        );
+        if let Some(on) = toggle(ui, t, tl!("Save automatically"), help, app.session.settings.autosave, true) {
+            app.run("project.autosave", json!({"on": on}));
+        }
+        key_bindings(app, ui, t, "settings-keys-editor");
+        let help = tl!("Typing an opening bracket, parenthesis or brace adds the closing one, and \\begin{…} adds its \\end{…}.");
+        if let Some(on) = toggle(ui, t, tl!("Close brackets and environments"), help, app.prefs.auto_close, true) {
+            app.prefs.auto_close = on;
+            app.prefs_changed = true;
+        }
+    });
+    section(app, ui, t, tl!("Spelling"), |app, ui| spelling(app, ui, t));
+    section(app, ui, t, tl!("Grammar"), |app, ui| grammar(app, ui, t));
 }
 
 /// The spelling languages offered, by tag; others can be set by agents (`language.spelling_options`).
@@ -767,43 +1010,35 @@ pub(crate) fn spelling_help(app: &App) -> String {
 /// Spell checking: on, the language (with what is checked now, or why nothing is), comments.
 fn spelling(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let options = app.session.settings.spelling.clone();
-    setting(ui, t, tl!("Check spelling"), tl!("Misspelled words in the text are underlined; commands, math and verbatim text are skipped."), |ui| {
-        let mut on = options.on;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("language.spelling_options", json!({"on": on}));
-        }
-        Some(r)
-    });
+    let help = tl!("Misspelled words in the text are underlined; commands, math and verbatim text are skipped.");
+    if let Some(on) = toggle(ui, t, tl!("Check spelling"), help, options.on, true) {
+        app.run("language.spelling_options", json!({"on": on}));
+    }
     let name = spelling_language_name;
     let help = spelling_help(app);
     setting(ui, t, tl!("Spelling language"), &help, |ui| {
         let current = if options.language == "auto" { tl!("From the document").to_owned() } else { name(&options.language) };
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-spelling-language").width(200.0).selected_text(current).show_ui(ui, |ui| {
-            if ui.selectable_label(options.language == "auto", tl!("From the document")).clicked() {
-                chosen = Some("auto");
-            }
-            for (tag, n) in SPELLING_LANGUAGES {
-                if ui.selectable_label(options.language.eq_ignore_ascii_case(tag), crate::i18n::t(n)).clicked() {
-                    chosen = Some(tag);
+        let combo =
+            craft_ui::ComboBox::from_id_salt("settings-spelling-language").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
+                if ui.selectable_label(options.language == "auto", tl!("From the document")).clicked() {
+                    chosen = Some("auto");
                 }
-            }
-        });
+                for (tag, n) in SPELLING_LANGUAGES {
+                    if ui.selectable_label(options.language.eq_ignore_ascii_case(tag), crate::i18n::t(n)).clicked() {
+                        chosen = Some(tag);
+                    }
+                }
+            });
         let _ = combo.response.accessible_name(tl!("Spelling language"));
         if let Some(tag) = chosen {
             app.run("language.spelling_options", json!({"language": tag}));
         }
         None
     });
-    setting(ui, t, tl!("Check comments"), tl!("Also check the text after % in the source."), |ui| {
-        let mut on = options.comments;
-        let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("language.spelling_options", json!({"comments": on}));
-        }
-        Some(r)
-    });
+    if let Some(on) = toggle(ui, t, tl!("Check comments"), tl!("Also check the text after % in the source."), options.comments, options.on) {
+        app.run("language.spelling_options", json!({"comments": on}));
+    }
 }
 
 /// The name of a group of grammar rules (`grammar.rule`'s `group`).
@@ -827,10 +1062,7 @@ fn grammar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         } else {
             tl!("Grammar checking is not in this build.")
         };
-        setting(ui, t, tl!("Check grammar (English)"), help, |ui| {
-            let mut off = false;
-            Some(ui.add_enabled(false, egui::Checkbox::without_text(&mut off)))
-        });
+        let _ = toggle(ui, t, tl!("Check grammar (English)"), help, false, false);
         return;
     }
     let options = app.session.settings.grammar.clone();
@@ -838,30 +1070,20 @@ fn grammar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         Err(why) if options.on => crate::i18n::msg(&why),
         _ => tl!("Grammar problems in English text are underlined with a double line, checked on this computer by Harper; spelling stays with the spell checker.").to_owned(),
     };
-    setting(ui, t, tl!("Check grammar (English)"), &help, |ui| {
-        let mut on = options.on;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("grammar.options", json!({"on": on}));
-            app.prefs_changed = true;
-        }
-        Some(r)
-    });
+    if let Some(on) = toggle(ui, t, tl!("Check grammar (English)"), &help, options.on, true) {
+        app.run("grammar.options", json!({"on": on}));
+        app.prefs_changed = true;
+    }
     // The kinds of rules, a row each without an explanation of its own: one caption says what
     // they are (#97: six rows saying "Rules of this kind are checked." made the page long).
     if !searching(ui) {
-        ui.label(RichText::new(tl!("The kinds of grammar rules checked:")).font(t.small()).color(t.text_muted));
+        form_row(ui, t, None, tl!("The kinds of grammar rules checked:"), |_| {});
     }
     let mut turned = None;
     for &(id, _) in &texcraft_engine::grammar::GROUPS {
-        setting(ui, t, grammar_group(id), "", |ui| {
-            let mut on = !options.groups_off.contains(id);
-            let r = ui.add_enabled(options.on, egui::Checkbox::without_text(&mut on));
-            if r.changed() {
-                turned = Some((id, on));
-            }
-            Some(r)
-        });
+        if let Some(on) = toggle(ui, t, grammar_group(id), "", !options.groups_off.contains(id), options.on) {
+            turned = Some((id, on));
+        }
     }
     if let Some((id, on)) = turned {
         app.run("grammar.rule", json!({"group": id, "on": on}));
@@ -880,15 +1102,30 @@ fn grammar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 }
 
 fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    section(app, ui, t, tl!("Builds"), |app, ui| builds(app, ui, t));
+    let options = app.session.settings.build;
+    section(app, ui, t, tl!("PDF"), |app, ui| output(app, ui, t, options));
+    // The browser's engine downloads from TeXCraft's package server; the desktop's retex from
+    // TeX Live's repository, when this setting lets it.
+    section(app, ui, t, tl!("Packages"), |app, ui| {
+        if cfg!(target_arch = "wasm32") {
+            package_server(app, ui, t);
+        } else {
+            missing_packages(app, ui, t);
+        }
+    });
+    section(app, ui, t, tl!("Search folders"), |app, ui| search_folders(app, ui, t));
+    section(app, ui, t, tl!("Hidden messages"), |app, ui| hidden_messages(app, ui, t));
+}
+
+/// When and how the PDF is built.
+fn builds(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut auto = app.session.settings.auto_compile;
     let delay = app.session.settings.auto_compile_delay_ms;
-    setting(ui, t, tl!("Compile automatically"), tl!("Build the PDF when typing pauses."), |ui| {
-        let r = ui.add(egui::Checkbox::without_text(&mut auto));
-        if r.changed() {
-            app.run("build.auto", json!({"on": auto, "delay_ms": delay}));
-        }
-        Some(r)
-    });
+    if let Some(on) = toggle(ui, t, tl!("Compile automatically"), tl!("Build the PDF when typing pauses."), auto, true) {
+        auto = on;
+        app.run("build.auto", json!({"on": auto, "delay_ms": delay}));
+    }
     setting(ui, t, tl!("Pause before building"), tl!("How long typing must stop before an automatic build."), |ui| {
         let mut ms = delay as f64;
         ui.label(crate::i18n::measure(ms, 0, "{n} ms"));
@@ -903,7 +1140,7 @@ fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let engines = [(Engine::Auto, tl!("Chosen from the document")), (Engine::LuaLatex, "LuaLaTeX"), (Engine::PdfLatex, "pdfLaTeX")];
         let current = engines.iter().find(|(e, _)| *e == options.engine).map_or("", |(_, n)| *n);
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-engine").width(200.0).selected_text(current).show_ui(ui, |ui| {
+        let combo = craft_ui::ComboBox::from_id_salt("settings-engine").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
             for (engine, name) in engines {
                 if ui.selectable_label(options.engine == engine, name).clicked() {
                     chosen = Some(engine);
@@ -921,32 +1158,15 @@ fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         None
     });
-    setting(ui, t, tl!("Stop at the first error"), tl!("Otherwise the build goes on and reports every error."), |ui| {
-        let mut on = options.halt_on_error;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("build.options", json!({"halt_on_error": on}));
-        }
-        Some(r)
-    });
-    setting(ui, t, tl!("Draft images"), tl!("Draw images as framed boxes with their names, for faster builds."), |ui| {
-        let mut on = options.draft_images;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("build.options", json!({"draft_images": on}));
-        }
-        Some(r)
-    });
-    output(app, ui, t, options);
-    // The browser's engine downloads from TeXCraft's package server; the desktop's retex from
-    // TeX Live's repository, when this setting lets it.
-    if cfg!(target_arch = "wasm32") {
-        package_server(app, ui, t);
-    } else {
-        missing_packages(app, ui, t);
+    if let Some(on) =
+        toggle(ui, t, tl!("Stop at the first error"), tl!("Otherwise the build goes on and reports every error."), options.halt_on_error, true)
+    {
+        app.run("build.options", json!({"halt_on_error": on}));
     }
-    search_folders(app, ui, t);
-    hidden_messages(app, ui, t);
+    let help = tl!("Draw images as framed boxes with their names, for faster builds.");
+    if let Some(on) = toggle(ui, t, tl!("Draft images"), help, options.draft_images, true) {
+        app.run("build.options", json!({"draft_images": on}));
+    }
 }
 
 /// The project's search folders (`build.search_folders`): each with Remove, then a folder of the
@@ -954,14 +1174,10 @@ fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     use texcraft_engine::search::FolderProblem;
     let searching = searching(ui);
-    if !searching {
-        ui.add_space(t.unit * 3.0);
-        ui.label(RichText::new(tl!("Search folders")).font(t.strong()));
-    }
     let Some(folders) = app.session.search_folders() else {
         if !searching {
             let none = tl!("Open a project with a main document to choose the folders its builds search.");
-            ui.label(RichText::new(none).font(t.small()).color(t.text_muted));
+            form_row(ui, t, None, none, |_| {});
         }
         return;
     };
@@ -970,7 +1186,7 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             "Builds look for packages, classes, themes and other files next to the main document and in TeX Live. Folders added here are searched too, with their subfolders. They are kept in the project's {file}, which latexmk and Overleaf also read.",
             file = folders.file
         );
-        ui.label(RichText::new(about).font(t.small()).color(t.text_muted));
+        form_row(ui, t, None, &about, |_| {});
     }
     let mut remove = None;
     for f in &folders.folders {
@@ -1004,7 +1220,7 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             lines = lines,
             file = folders.file
         );
-        ui.label(RichText::new(said).font(t.small()).color(t.text_muted));
+        form_row(ui, t, None, &said, |_| {});
     }
     let main_dir = app.session.project().main().map(|m| texcraft_engine::search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
     // The project's top folder first (#133): a document in a subfolder may use a class there.
@@ -1018,8 +1234,10 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         tl!("A folder of the project whose files builds should find, as if they were next to the main document.")
     };
     setting(ui, t, label, help, |ui| {
-        let combo =
-            craft_ui::ComboBox::from_id_salt("settings-search-folder").width(200.0).selected_text(tl!("Choose a folder…")).show_ui(ui, |ui| {
+        let combo = craft_ui::ComboBox::from_id_salt("settings-search-folder")
+            .width(t.settings_field_width)
+            .selected_text(tl!("Choose a folder…"))
+            .show_ui(ui, |ui| {
                 for d in &offered {
                     let shown = if d.is_empty() { tl!("The project's top folder").to_owned() } else { format!("{d}/") };
                     if ui.selectable_label(false, shown).clicked() {
@@ -1056,13 +1274,14 @@ fn missing_packages(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let shown = choices.iter().find(|(m, _)| *m == now).map_or("", |(_, n)| *n);
     let mut chosen = None;
     setting(ui, t, label, help, |ui| {
-        let combo = craft_ui::ComboBox::from_id_salt("settings-missing-packages").width(200.0).selected_text(shown).show_ui(ui, |ui| {
-            for (m, name) in choices {
-                if ui.selectable_label(m == now, name).clicked() {
-                    chosen = Some(m);
+        let combo =
+            craft_ui::ComboBox::from_id_salt("settings-missing-packages").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
+                for (m, name) in choices {
+                    if ui.selectable_label(m == now, name).clicked() {
+                        chosen = Some(m);
+                    }
                 }
-            }
-        });
+            });
         let _ = combo.response.accessible_name(label);
         None
     });
@@ -1091,13 +1310,16 @@ fn package_server(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     };
     let mut chosen = None;
     setting(ui, t, tl!("Package server"), help, |ui| {
-        let combo = craft_ui::ComboBox::from_id_salt("settings-package-server").width(200.0).selected_text(choices[shown]).show_ui(ui, |ui| {
-            for (i, name) in choices.iter().enumerate() {
-                if ui.selectable_label(i == shown, *name).clicked() {
-                    chosen = Some(i);
+        let combo = craft_ui::ComboBox::from_id_salt("settings-package-server").width(t.settings_field_width).selected_text(choices[shown]).show_ui(
+            ui,
+            |ui| {
+                for (i, name) in choices.iter().enumerate() {
+                    if ui.selectable_label(i == shown, *name).clicked() {
+                        chosen = Some(i);
+                    }
                 }
-            }
-        });
+            },
+        );
         let _ = combo.response.accessible_name(tl!("Package server"));
         None
     });
@@ -1121,7 +1343,7 @@ fn package_server(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let help =
         tl!("The https:// address of a TeX Live mirror laid out by year, then snapshot, whose server lets this site read it. Press Enter to use it.");
     setting(ui, t, tl!("Server address"), help, |ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text("https://…/tlnet").desired_width(260.0));
+        let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text("https://…/tlnet").desired_width(t.settings_field_width));
         apply = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         Some(r)
     });
@@ -1139,16 +1361,12 @@ fn hidden_messages(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let user = app.session.hidden_for_user().to_vec();
     // The search finds the kinds hidden, not this heading.
     let searching = searching(ui);
-    if !searching {
-        ui.add_space(t.unit * 3.0);
-        ui.label(RichText::new(tl!("Hidden messages")).font(t.strong()));
-    }
     if project.is_empty() && user.is_empty() {
         if searching {
             return;
         }
         let none = tl!("No kind of message is hidden. In the build log, Hide Like This hides a warning's kind, here or in all projects.");
-        ui.label(RichText::new(none).font(t.small()).color(t.text_muted));
+        form_row(ui, t, None, none, |_| {});
         return;
     }
     let mut show = None;
@@ -1197,13 +1415,16 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
         |ui| {
             let standards = [PdfX::X4, PdfX::X1a];
             let mut chosen = None;
-            let combo = craft_ui::ComboBox::from_id_salt("settings-pdfx").width(200.0).selected_text(options.pdfx.name()).show_ui(ui, |ui| {
-                for standard in standards {
-                    if ui.selectable_label(options.pdfx == standard, standard.name()).clicked() {
-                        chosen = Some(standard);
+            let combo = craft_ui::ComboBox::from_id_salt("settings-pdfx").width(t.settings_field_width).selected_text(options.pdfx.name()).show_ui(
+                ui,
+                |ui| {
+                    for standard in standards {
+                        if ui.selectable_label(options.pdfx == standard, standard.name()).clicked() {
+                            chosen = Some(standard);
+                        }
                     }
-                }
-            });
+                },
+            );
             let _ = combo.response.accessible_name(tl!("PDF/X standard"));
             if let Some(standard) = chosen {
                 app.run("build.options", json!({"pdfx": standard}));
@@ -1221,34 +1442,21 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
         }
         Some(r)
     });
-    setting(ui, t, tl!("Crop marks"), tl!("Marks outside the bleed that show where to trim."), |ui| {
-        let mut on = options.crop_marks;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("build.options", json!({"crop_marks": on}));
-        }
-        Some(r)
-    });
+    if let Some(on) = toggle(ui, t, tl!("Crop marks"), tl!("Marks outside the bleed that show where to trim."), options.crop_marks, true) {
+        app.run("build.options", json!({"crop_marks": on}));
+    }
 }
 
 /// Show advanced tools: more editing commands in the menus, for those who want them; the menus
 /// stay simple without (#124 is the first).
 fn advanced_tools(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    setting(
-        ui,
-        t,
-        tl!("Show advanced tools"),
-        tl!(
-            "More editing commands in the menus, such as Edit › Change Case. Off, they stay in All Commands (Ctrl+Shift+P) and keep their shortcuts."
-        ),
-        |ui| {
-            let r = ui.add(egui::Checkbox::without_text(&mut app.prefs.advanced));
-            if r.changed() {
-                app.prefs_changed = true;
-            }
-            Some(r)
-        },
+    let help = tl!(
+        "More editing commands in the menus, such as Edit › Change Case. Off, they stay in All Commands (Ctrl+Shift+P) and keep their shortcuts."
     );
+    if let Some(on) = toggle(ui, t, tl!("Show advanced tools"), help, app.prefs.advanced, true) {
+        app.prefs.advanced = on;
+        app.prefs_changed = true;
+    }
 }
 
 /// Standard or Vim key bindings in the editor; shown in the Editor and the Keyboard tabs, where
@@ -1267,11 +1475,16 @@ fn key_bindings(app: &mut App, ui: &mut egui::Ui, t: &Tokens, salt: &str) {
 /// General: the one name that reviews and live sessions carry (#108), and the key that tells
 /// this person's comments from others of the same name.
 fn general(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    group(ui, t, tl!("You"));
+    section(app, ui, t, tl!("Name and key"), |app, ui| identity(app, ui, t));
+}
+
+/// The name comments and live sessions carry, and the key that tells this person's comments from
+/// others of the same name.
+fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let current = app.prefs.identity.clone();
     let mut name = current.as_ref().map(|i| i.name.clone()).unwrap_or_default();
     setting(ui, t, tl!("Your name"), tl!("Shown with your comments, and to those you work with live."), |ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(200.0));
+        let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(t.settings_field_width));
         Some(r)
     });
     // Typed is set: there is no second step (the key is made with the name).
@@ -1287,25 +1500,79 @@ fn general(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(ui.label(RichText::new(fingerprint).font(t.code_font()).color(t.text)))
         });
         if !searching(ui) {
-            ui.label(
-                RichText::new(tl!(
-                    "The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries."
-                ))
-                .font(t.small())
-                .color(t.text_muted),
-            );
+            let said =
+                tl!("The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries.");
+            form_row(ui, t, None, said, |_| {});
         }
     }
 }
 
 fn keyboard(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    key_bindings(app, ui, t, "settings-keys-keyboard");
+    section(app, ui, t, tl!("Keys"), |app, ui| {
+        key_bindings(app, ui, t, "settings-keys-keyboard");
+        shortcuts_row(app, ui, t);
+    });
+}
+
+/// Keyboard shortcuts, with Change Shortcuts…, which shows Settings › Shortcuts (on a phone, the
+/// Keyboard Shortcuts dialog, which has the room for them).
+fn shortcuts_row(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Keyboard shortcuts"), tl!("See and change the shortcut of every command."), |ui| {
         if ui.button(tl!("Change Shortcuts…")).clicked() {
-            app.view.dialog = Some(Dialog::Shortcuts);
+            if crate::sheet::narrow(ui.ctx(), t) {
+                app.view.dialog = Some(Dialog::Shortcuts);
+            } else {
+                app.view.settings_search.clear();
+                choose_tab(app, "shortcuts");
+                app.view.settings_focus = true;
+            }
         }
         None
     });
+}
+
+/// Whether Settings shows its Shortcuts page: the keys pressed are the shortcuts' editor's then.
+pub(crate) fn shows_shortcuts(app: &App) -> bool {
+    matches!(app.view.dialog, Some(Dialog::Settings))
+        && app.view.settings_search.trim().is_empty()
+        && PAGES.get(app.view.settings_tab).is_some_and(|p| p.page == Page::Shortcuts)
+}
+
+/// Settings › Shortcuts: the shared shortcuts editor (craft-keymap) in the page's room. A change is
+/// kept in the preferences at once, as every setting is; its Cancel puts back the shortcuts as
+/// they were when the page was shown, and OK keeps them as they are. Escape, when the editor has
+/// nothing of its own to close, closes Settings as on every page, the changes kept: gives whether
+/// it did.
+fn shortcuts_page(app: &mut App, ui: &mut egui::Ui) -> bool {
+    // Shown again after another page, or closed with OK or Cancel: the editor starts afresh.
+    let key = egui::Id::unique("texcraft-settings-shortcuts-pass");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let last: Option<u64> = ui.data(|d| d.get_temp(key));
+    ui.data_mut(|d| d.insert_temp(key, pass));
+    if !app.keys.dialog.is_open() || last.is_none_or(|l| l + 1 < pass) {
+        app.keys.dialog = craft_keymap::ui::DialogState::new();
+    }
+    let text = crate::i18n::keymap_text();
+    let options = crate::dialogs::shortcut_options(app);
+    let size = ui.available_size();
+    let before = app.keys.keymap.overrides().clone();
+    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let mut outcome = None;
+    ui.allocate_ui(size, |ui| {
+        ui.set_min_size(size);
+        outcome = craft_keymap::ui::ShortcutsDialog::new(&mut app.keys.keymap, &text).options(&options).ui(ui, &mut app.keys.dialog);
+    });
+    use craft_keymap::ui::Outcome;
+    // The editor's Escape, with nothing else to close, is its Cancel: here a way out instead.
+    let leave = escape && matches!(outcome, Some(Outcome::Cancel));
+    if leave {
+        app.keys.keymap.set_overrides(before);
+    }
+    if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
+        app.prefs.shortcuts = app.keys.keymap.overrides().clone();
+        app.prefs_changed = true;
+    }
+    leave
 }
 
 /// One level of indentation in the source (#122): as the file indents, a tab, or a number of
@@ -1322,7 +1589,7 @@ fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     );
     setting(ui, t, label, help, |ui| {
         let mut changed = false;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-indent").width(160.0).selected_text(shown).show_ui(ui, |ui| {
+        let combo = craft_ui::ComboBox::from_id_salt("settings-indent").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
             for (c, name) in choices {
                 if ui.selectable_label(c == now, name).clicked() {
                     app.prefs.indent = c;
@@ -1344,4 +1611,37 @@ fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
         None
     });
+}
+
+/// How wide the formatted view's text is (#188): the same choice as View › Text Width, through
+/// its commands.
+fn text_width(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    use crate::prefs::TextWidth;
+    let name = |w: TextWidth| match w {
+        TextWidth::Narrow => tl!("Narrow"),
+        TextWidth::Automatic => tl!("Automatic"),
+        TextWidth::Wide => tl!("Wide"),
+        TextWidth::Full => tl!("As wide as the pane"),
+    };
+    let now = app.prefs.text_width;
+    let label = tl!("Formatted text width");
+    let help = tl!(
+        "How wide the formatted view's text is. Automatic: a comfortable line that grows with the pane, up to a long one. The widths follow the text's size, and never go past the pane."
+    );
+    let mut chosen = None;
+    setting(ui, t, label, help, |ui| {
+        let combo =
+            craft_ui::ComboBox::from_id_salt("settings-text-width").width(t.settings_field_width).selected_text(name(now)).show_ui(ui, |ui| {
+                for w in TextWidth::ALL {
+                    if ui.selectable_label(w == now, name(w)).clicked() {
+                        chosen = Some(w);
+                    }
+                }
+            });
+        let _ = combo.response.accessible_name(label);
+        None
+    });
+    if let Some(w) = chosen {
+        crate::ui_cmd::run(app, &format!("view.text_width.{}", w.name()));
+    }
 }

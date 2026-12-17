@@ -180,6 +180,60 @@ pub struct Suggestion {
     pub outdated: bool,
 }
 
+/// Where on the PDF a comment was made (issue #186): a page and a point of it, or an area (a
+/// figure), in PDF points from the page's top left corner. With [`PdfPlace::line`], a later
+/// build that moves the comment's source line moves the place by as much; without it, the place
+/// stays as made.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PdfPlace {
+    /// From 1.
+    pub page: u32,
+    pub x: f32,
+    pub y: f32,
+    /// Zero for a point.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub height: f32,
+    /// Where the comment's source line was on the PDF when the comment was made: the top left
+    /// of its boxes there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<LineSpot>,
+}
+
+/// The top left of a source line's boxes on a page (from 1), in PDF points.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LineSpot {
+    pub page: u32,
+    pub x: f32,
+    pub y: f32,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+impl PdfPlace {
+    /// A point (`width` and `height` zero) or an area of `page` (from 1), or `None` when a number
+    /// is not finite, negative, or the page is 0.
+    pub fn new(page: u32, x: f32, y: f32, width: f32, height: f32) -> Option<Self> {
+        let fine = |v: f32| v.is_finite() && v >= 0.0;
+        (page >= 1 && [x, y, width, height].into_iter().all(fine)).then_some(Self { page, x, y, width, height, line: None })
+    }
+
+    /// Where it is on a PDF whose build put its source line at `now`: moved as far as the line
+    /// moved since [`PdfPlace::line`], onto the line's page; as made without a `line`.
+    pub fn following(&self, now: LineSpot) -> Self {
+        let Some(then) = self.line else { return *self };
+        Self { page: now.page, x: (self.x + now.x - then.x).max(0.0), y: (self.y + now.y - then.y).max(0.0), line: Some(now), ..*self }
+    }
+
+    /// Its middle: the point itself, or the area's centre.
+    pub fn centre(&self) -> (f32, f32) {
+        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+    }
+}
+
 /// A discussion of a passage, and with a [`Suggestion`], a proposed change of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Thread {
@@ -190,6 +244,9 @@ pub struct Thread {
     pub suggestion: Option<Suggestion>,
     #[serde(default)]
     pub messages: Vec<Message>,
+    /// Made on the PDF: where. The anchor is then the source the PDF's place came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfPlace>,
 }
 
 impl Thread {

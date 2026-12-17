@@ -30,6 +30,15 @@ fn math_verbatim_and_code_environments_are_skipped() {
     assert_eq!(prose(text), ["Let", "be", "and", "done"]);
 }
 
+/// #181: an option list with a special character in it (`_`, `#`) is skipped whole, not up to
+/// that character only.
+#[test]
+fn an_option_list_with_an_underscore_is_skipped_whole() {
+    let text = "\\begin{refsection}[chapters/03_robotics-research/robotics.bib]\nSome text.\n\\end{refsection}\n\
+                See \\hyperref[sec:a_part]{the part} here.";
+    assert_eq!(prose(text), ["Some", "text", "See", "the", "part", "here"]);
+}
+
 #[test]
 fn environment_names_and_arguments_are_skipped_their_bodies_are_prose() {
     let text = "\\begin{figure}[htbp]\n\\caption{A cat}\n\\end{figure}\n\\begin{tabular}{lcr}cell\\end{tabular}\n\

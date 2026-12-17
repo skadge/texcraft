@@ -18,6 +18,9 @@
   <!-- The engine worker's loader: `cargo xtask version-worker` (Trunk's post-build hook) puts the
        name it gives it here, which the app reads (W10). -->
   <meta name="texcraft-engine" content="engine-worker_loader.js">
+  <!-- The size of retex's module, which the same step writes: the server sends it compressed,
+       and the editor shows the download's share against it (#192). -->
+  <meta name="texcraft-engine-size" content="">
   <style>
     :root { --bg: #f4f5f7; --text: #1f2328; --muted: #656d76; --track: #dde1e6; --accent: #2457d6; }
     @media (prefers-color-scheme: dark) { :root { --bg: #1b1d21; --text: #e6e8eb; --muted: #9aa1ab; --track: #2c3036; --accent: #6d9bff; } }

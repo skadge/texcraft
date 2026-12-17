@@ -8,7 +8,9 @@
 //! new editor. This step, Trunk's post-build hook (`Trunk.toml`), renames the four with a hash
 //! `H` of the three it starts (`engine-worker-H.js`, `engine-worker-H_bg.wasm`,
 //! `engine-worker-H_loader.js`, `retex-H.wasm`), points the loader at the renamed files, and
-//! writes the loader's name in the page (`<meta name="texcraft-engine">`, which the app reads).
+//! writes the loader's name in the page (`<meta name="texcraft-engine">`, which the app reads),
+//! with the size of retex's module (`<meta name="texcraft-engine-size">`: the app shows the
+//! engine's download against it, the server sending it compressed without its size).
 //! The worker finds `H` in its own loader's name and fetches `retex-H.wasm`
 //! (`texcraft_compile::web_engine`). The page itself, `index.html`, is the one file not renamed,
 //! as for every Trunk build. A build without this step keeps the plain names, which the app and
@@ -24,6 +26,9 @@ use std::path::Path;
 
 /// The loader's name in `index.html` before this step, which it replaces.
 const PAGE_LOADER: &str = "content=\"engine-worker_loader.js\"";
+/// The place in `index.html` for the size of retex's module, which the editor shows the engine's
+/// download against (the server sends it compressed, without its size: #192).
+const PAGE_SIZE: &str = "name=\"texcraft-engine-size\" content=\"\"";
 
 /// A 64-bit FNV-1a hash of `parts`, each preceded by its length.
 fn hash(parts: &[&[u8]]) -> u64 {
@@ -66,6 +71,7 @@ pub fn run(dir: &Path) -> Result<String, String> {
         return Err(format!("index.html has no <meta name=\"texcraft-engine\" {PAGE_LOADER}>"));
     }
     let page = page.replace(PAGE_LOADER, &format!("content=\"engine-worker-{h}_loader.js\""));
+    let page = page.replace(PAGE_SIZE, &format!("name=\"texcraft-engine-size\" content=\"{}\"", retex.len()));
     write(dir, &format!("engine-worker-{h}.js"), &script)?;
     write(dir, &format!("engine-worker-{h}_bg.wasm"), &module)?;
     write(dir, &format!("retex-{h}.wasm"), &retex)?;
@@ -90,7 +96,11 @@ mod tests {
         std::fs::write(dir.join("retex.wasm"), retex).unwrap();
         std::fs::write(dir.join("engine-worker_loader.js"), r#"importScripts("./engine-worker.js");wasm_bindgen("./engine-worker_bg.wasm");"#)
             .unwrap();
-        std::fs::write(dir.join("index.html"), r#"<meta name="texcraft-engine" content="engine-worker_loader.js">"#).unwrap();
+        std::fs::write(
+            dir.join("index.html"),
+            r#"<meta name="texcraft-engine" content="engine-worker_loader.js"><meta name="texcraft-engine-size" content="">"#,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -105,6 +115,8 @@ mod tests {
             assert!(dir.join(name).exists(), "the loader names {name}, which is not there");
         }
         assert!(loader.contains(&first) && dir.join(format!("retex-{first}.wasm")).exists());
+        // The module's size, which the editor shows its download against.
+        assert!(page.contains(&format!("name=\"texcraft-engine-size\" content=\"{}\"", b"retex 1".len())), "{page}");
         // The version an open page compares with its own.
         let version = std::fs::read_to_string(dir.join("version.txt")).unwrap();
         assert_eq!(version.trim(), env!("CARGO_PKG_VERSION"));

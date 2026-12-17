@@ -30,6 +30,7 @@ use texcraft_latex::view::{
 use texcraft_preview::figure;
 
 use crate::App;
+use crate::prefs::TextWidth;
 use crate::theme::{Tokens, blend};
 
 #[path = "formatted_table.rs"]
@@ -630,6 +631,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let refs = Refs { aux: app.session.aux().cloned(), numbered: Arc::clone(&numbered), cited: cited(app) };
     let caret_line = crate::formatted_edit::caret_line(app);
     let pressed_on_line = crate::formatted_edit::selecting(app);
+    let text_width = app.prefs.text_width;
     let ink = &mut app.editor.formatted.ink;
     ink.begin();
     let mut cx = Cx {
@@ -691,7 +693,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     }
     let scrolled = area.show(ui, |ui| {
         let avail = ui.available_width();
-        let measure = measure(ui, &t).min(avail - 2.0 * page).max(120.0);
+        let measure = column_width(avail - 2.0 * page, average_char(ui, &t), &t, text_width);
         ui.add_space(page * 1.5);
         let left = ((avail - measure) / 2.0).max(0.0);
         ui.horizontal(|ui| {
@@ -1221,11 +1223,25 @@ fn to_source(app: &mut App, ui: &egui::Ui, path: &ProjectPath, text: &str, byte:
     app.editor.focus = true;
 }
 
-/// The reading measure: about `reading_measure` average characters of the reading face.
-fn measure(ui: &egui::Ui, t: &Tokens) -> f32 {
+/// The width of an average character of the reading face.
+fn average_char(ui: &egui::Ui, t: &Tokens) -> f32 {
     let sample = "abcdefghijklmnopqrstuvwxyz";
     let width = ui.painter().layout_no_wrap(sample.to_owned(), t.reading(t.reading_size, false, false), t.text).size().x;
-    width / sample.len() as f32 * t.reading_measure
+    width / sample.len() as f32
+}
+
+/// The width of the text's column (#188) in `room` (the pane less its margins), for characters
+/// `ch` wide on average: the measure the setting chooses, the automatic one growing with the pane
+/// from a comfortable line to a long one; never wider than the room, nor too narrow to read.
+fn column_width(room: f32, ch: f32, t: &Tokens, width: TextWidth) -> f32 {
+    let chars = match width {
+        TextWidth::Narrow => t.reading_measure_narrow,
+        // About two thirds of the pane, between the shortest and the longest comfortable line.
+        TextWidth::Automatic => (room * 0.66 / ch.max(1.0)).clamp(t.reading_measure, t.reading_measure_max),
+        TextWidth::Wide => t.reading_measure_wide,
+        TextWidth::Full => f32::INFINITY,
+    };
+    (ch * chars).min(room).max(120.0)
 }
 
 fn draw_blocks(ui: &mut egui::Ui, cx: &mut Cx<'_>, blocks: &[Block], depth: usize) {
@@ -3283,11 +3299,13 @@ fn include(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, name: &str,
 }
 
 /// A project file `\includegraphics` names: as written or with a figure extension, from the
-/// project's root or the file's folder.
-fn find_image(project: &Project, file: &ProjectPath, name: &str) -> Option<(ProjectPath, Vec<u8>)> {
+/// project's root or the file's folder, then from the folders of the document's `\graphicspath`
+/// (#187), as LaTeX looks.
+fn find_image(project: &Project, file: &ProjectPath, graphics_path: &[String], name: &str) -> Option<(ProjectPath, Vec<u8>)> {
     let folder = file.as_str().rsplit_once('/').map(|(f, _)| f);
     let bases = [Some(name.to_owned()), folder.map(|f| format!("{f}/{name}"))];
-    for base in bases.into_iter().flatten() {
+    let bases = bases.into_iter().flatten().chain(graphics_path.iter().map(|dir| format!("{dir}{name}")));
+    for base in bases {
         for ext in ["", ".pdf", ".png", ".jpg", ".jpeg", ".svg"] {
             let Ok(path) = ProjectPath::new(&format!("{base}{ext}")) else { continue };
             if figure::kind(path.as_str()).is_none() {
@@ -3305,7 +3323,7 @@ fn find_image(project: &Project, file: &ProjectPath, name: &str) -> Option<(Proj
 
 /// The picture of an image, decoded once per file and length.
 fn picture(ui: &egui::Ui, cx: &mut Cx<'_>, name: &str) -> Picture {
-    let Some((path, bytes)) = find_image(cx.project, cx.path, name) else {
+    let Some((path, bytes)) = find_image(cx.project, cx.path, &cx.refs.numbered.graphics_path, name) else {
         return Err(tl!("{name} is not among the project's files.").replace("{name}", name));
     };
     let key = (path.as_str().to_owned(), bytes.len());

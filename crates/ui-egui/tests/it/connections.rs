@@ -79,7 +79,7 @@ fn add_a_connection_is_reached_and_left_by_keyboard() {
     h.run();
     key(&mut h, egui::Key::Enter);
     assert!(h.query_by_label("Add a Connection").is_some(), "Enter did not open the dialog");
-    for name in ["GitLab and GitHub", "Other git servers"] {
+    for name in ["GitLab, GitHub, Gitea and Forgejo", "Other git servers"] {
         assert!(h.query_by_role_and_label(Role::Group, name).is_some(), "no group {name}");
     }
     // The first card has the keyboard; the arrows move it.

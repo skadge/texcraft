@@ -33,6 +33,7 @@
         <li><a href="keyboard.html" aria-current="page">Keyboard and accessibility</a></li>
         <li><a href="settings.html">Settings</a></li>
         <li><a href="agents.html">Agents and automation</a></li>
+        <li><a href="self-hosting.html">Hosting TeXCraft</a></li>
         <li><a href="troubleshooting.html">Troubleshooting</a></li>
       </ul>
     </nav>
@@ -43,7 +44,7 @@
       <h2 id="menus">The menus and All Commands</h2>
       <p>The menus keep what is used often; what is used less is a level down, in a submenu. Every command, in the menus or not, is in <span class="ui">Edit › All Commands…</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>): type part of its name, move with <kbd>Up</kbd> and <kbd>Down</kbd>, and press <kbd>Enter</kbd> to run it. Each command is listed with the part of TeXCraft it belongs to and its shortcut; one that cannot run now is dimmed and says why.</p>
       <ul>
-        <li><span class="ui">File</span>: New Project, New Project from Template…, Open Project Folder…, Open Recent, Open from GitLab or GitHub…; Save (<span class="ui">Keep in This Browser</span> in the browser), Save Project As…, Download Project as Zip (in the browser), Save PDF As… (<span class="ui">Download PDF</span> in the browser); <span class="ui">Add to Project</span> (New File…, New Folder…, Add Files…, Import a Zip File…); then, for a project opened from GitLab or GitHub, Commit and Update, or else <span class="ui">Save Project to GitLab or GitHub</span>.</li>
+        <li><span class="ui">File</span>: New Project, New Project from Template…, Open Project Folder…, Open Recent, Open from GitLab or GitHub…; Save (<span class="ui">Keep in This Browser</span> in the browser), Save Project As…, Download Project as Zip (in the browser), Save PDF As… (<span class="ui">Download PDF</span> in the browser); <span class="ui">Add to Project</span> (New File…, New Folder…, Add Files…, Import a Zip File…); then, for a project opened from GitLab or GitHub, Commit and Update, or else <span class="ui">Save Project Online</span>.</li>
         <li><span class="ui">Edit</span>: Undo, Redo; Cut, Copy, Paste, Select All; Find, Replace, Find in Project, <span class="ui">Go To</span> (Go to File…, Go to Line…, Show in PDF, Show in Source); <span class="ui">Spelling and Grammar</span>, <span class="ui">Review</span> (comments and suggestions), <span class="ui">Folding</span>, and <span class="ui">Rewrite with AI</span> when a model is connected; All Commands…, Settings….</li>
         <li><span class="ui">Insert</span>: <span class="ui">Heading</span>, <span class="ui">Text Style</span>, <span class="ui">List</span>; Figure, Table, <span class="ui">Formula</span>, Symbols…, <span class="ui">Slides</span> (in a presentation); Cross-Reference, Citation, Link, Footnote; and Make with AI… and Add a Reference with AI… when a model is connected.</li>
         <li><span class="ui">Help</span>: User Guide, Keyboard Shortcuts, retex User Manual; Open the Example Project…, First Steps; About TeXCraft.</li>
@@ -51,7 +52,7 @@
       <p>Compiling and its options are on the <span class="ui">Compile</span> button, the layouts, the side panels and the zoom on their own buttons; their commands are in All Commands too. On macOS the same menus are in the menu bar at the top of the screen, with About and Settings in the TeXCraft menu.</p>
 
       <h2 id="change">Changing shortcuts</h2>
-      <p><span class="ui">Help › Keyboard Shortcuts</span> (also the <span class="ui">Keyboard Shortcuts</span> button at the bottom of the rail, and <span class="ui">Change Shortcuts…</span> in <a href="settings.html#keyboard">Settings › Keyboard</a>) lists every command with its shortcut. Give a command a new key, or take one away. Your changes are kept with your settings.</p>
+      <p><span class="ui">Help › Keyboard Shortcuts</span> (also the <span class="ui">Keyboard Shortcuts</span> button at the bottom of the rail, and <a href="settings.html#shortcuts">Settings › Shortcuts</a>) lists every command with its shortcut. Give a command a new key, or take one away. Your changes are kept with your settings.</p>
       <p>The tables below are the defaults. On macOS, <kbd>Ctrl</kbd> is <kbd>Cmd</kbd> and <kbd>Alt</kbd> is <kbd>Option</kbd>.</p>
 
       <h2 id="shortcuts">Default shortcuts</h2>
@@ -123,6 +124,8 @@
           <tr><td>Actual Size</td><td>PDF pane</td><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td></tr>
           <tr><td>Larger Text, Smaller Text, Default Text Size</td><td>Source and formatted view</td><td><kbd>Ctrl</kbd> with the mouse wheel over the text; no key until you give one in Keyboard Shortcuts (<kbd>Ctrl</kbd>+<kbd>0</kbd> and <kbd>Ctrl</kbd>+<kbd>=</kbd> zoom the PDF)</td></tr>
           <tr><td>Present the PDF</td><td>PDF pane</td><td><kbd>F5</kbd></td></tr>
+          <tr><td>Next page, previous page (or pair of facing pages)</td><td>PDF pane, once a page is clicked or reached with <kbd>Tab</kbd></td><td><kbd>Page Down</kbd>, <kbd>Page Up</kbd></td></tr>
+          <tr><td>Scroll the pages</td><td>PDF pane, the same way</td><td><kbd>↑</kbd>, <kbd>↓</kbd>; <kbd>←</kbd>, <kbd>→</kbd> when the page is wider than the pane</td></tr>
           <tr><td>Go to the Menu Bar</td><td>Window</td><td><kbd>F10</kbd>, or <kbd>Alt</kbd> pressed and released alone</td></tr>
           <tr><td>Next Region, Previous Region</td><td>Window</td><td><kbd>F6</kbd>, <kbd>Shift</kbd>+<kbd>F6</kbd></td></tr>
           <tr><td>Focus Mode</td><td>Window</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></td></tr>

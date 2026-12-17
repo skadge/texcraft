@@ -93,3 +93,42 @@ fn the_pdf_of_another_document_is_not_saved_as_the_one_shown() {
     assert!(save(&mut s).is_ok() && output(&mut s).is_ok(), "the poster's PDF was not saved once built");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Holds each build until the test lets it go, and writes a PDF.
+struct Held(Mutex<std::sync::mpsc::Receiver<()>>);
+
+impl Backend for Held {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        if let Ok(go) = self.0.lock() {
+            let _ = go.recv();
+        }
+        let mut outcome = Outcome::unavailable(job.id, "");
+        outcome.pdf = Some(Arc::new(b"%PDF-1.7".to_vec()));
+        outcome
+    }
+}
+
+#[test]
+fn a_build_of_the_project_open_before_does_not_show_its_pdf_in_the_next() {
+    let (go, held) = std::sync::mpsc::channel();
+    let mut s = Session::with_backend(Box::new(Held(Mutex::new(held))));
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    s.execute("build.compile", &json!({})).unwrap();
+    assert!(s.is_building());
+
+    // Another project opens while the first one's build runs; then that build ends.
+    s.execute("project.new", &json!({})).unwrap();
+    go.send(()).unwrap();
+    s.wait();
+    assert!(s.pdf().is_none(), "the first project's PDF is shown in the second");
+    assert!(s.draft_pdf().is_none());
+
+    // The new project's own build still shows its PDF.
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    go.send(()).unwrap();
+    s.execute("build.compile", &json!({"wait": true})).unwrap();
+    assert!(s.pdf().is_some());
+}

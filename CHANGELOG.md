@@ -5,6 +5,40 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.37.0 (2026-12-16)
+
+Comments on the PDF itself; Settings reorganised; the files git does not track shown in the file tree; the outline follows every `\input`; the formatted view's text as wide as you like; the browser shows the engine loading and offers a way out.
+
+### Comments on the PDF
+
+- **Comment on a place or an area of the PDF** (#186): right-click a page › Add Comment Here, or Comment on the Selected Text; hold Shift and drag around a figure for an area; Shift+F10 or Ctrl/Cmd+Alt+M from the keyboard. The comment is an ordinary one on the source line that made that place, in the margin and the list with replies and Resolve, and a marker shows it on the page (its area framed). Choosing the marker opens the comment.
+- **The marker follows the text**: when a later build moves the line, the marker moves with it, to another page if need be. Agents use `review.comment_on_pdf`.
+
+### Settings
+
+- **Settings in groups, with sections that fold**: the pages under Interface, Writing and Projects, each with its icon; a title and a summary on each page; every setting with its name on the left, its control on the right and its explanation under it; the search lists the pages it found, with how many.
+- **Shortcuts is a page of Settings**, under Interface.
+- **The formatted view's text width** (#188): it now grows with the pane, and View › Text Width (or Settings › Editor) offers Narrow, Automatic, Wide and Full.
+
+### Git and Sync
+
+- **The file tree shows the files git does not track** (#179), dimmed and in italics, and says why; Add to Git in a file's or folder's menu adds them (never an ignored one).
+- **Sync with Overleaf is no longer blocked by files git does not track** (#189); when a pull would write over one, Sync names it.
+
+### Editing
+
+- **The outline shows chapters from every `\input`** (#184): two on a line, inside an environment such as `appendices`, `\input name`, `\subfile`.
+- **`gq` and Reflow Paragraph wrap comments** (#190), each new line a comment.
+- **A command's description shows only with the pointer on it** (#191), not anywhere along its line.
+- **Images in `\graphicspath` folders** show in the formatted view (#187).
+
+### Builds and the browser
+
+- **Text the PDF leaves blank is an error** (#193): when a font cannot be drawn, the build says which and suggests a font that looks alike, instead of reporting no problem.
+- **The browser shows the engine loading** (#192), how much has arrived, retries a stalled download, and offers Reload Page when it does not load; your changes are saved before the page reloads.
+- **A book is no longer stopped at page 214** after building one of its chapters (#185): the check for builds that run away counts each main file's pages apart.
+- **retex 2.10.10**: the PostScript base fonts (Helvetica, Times, Courier…) are drawn in the browser and on a computer without TeX Live, which left the Europass CV blank (#193); documents that load luatexja build in the browser.
+
 ## 0.37.0-beta.2 (2026-12-13)
 
 The beta of working together live, now on top of 0.36.2: everything in that release (the file
@@ -44,6 +78,108 @@ https://beta.texcraft.online.
 - **Not yet:** asking to join from the link, New Link, and direct connections between copies.
 - **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
   desktop the beta's AppImage shares the release's settings.
+## 0.36.8 (2026-12-15)
+
+Git sync says what it sends and follows git used outside TeXCraft; one place for comments, the margin; folders can be renamed; the PDF holds still and keeps the keyboard.
+
+### Git and Sync
+
+- **A version holds only what git was told to track** (#179). In a repository TeXCraft did not make, a file found in the folder that git does not track stays out of every version until you add it with git; a file you make in TeXCraft is added to git when first saved. `.gitignore` is always respected, and the version's message names only what it holds.
+- **Sync's counts and banner follow git used outside TeXCraft** (#177): after a `git pull` in a terminal, "changes to send", History's arrows and the "Every conflict is settled" banner update within seconds.
+- **Hovering Sync says what it would send** (#178): the changes, the versions to receive, and the files git does not track (never sent). Agents get it from `project.sync_summary`.
+
+### Comments and files
+
+- **One place for comments: the margin beside the text** (#175). The Review button (Ctrl/Cmd+J) shows or hides it, also beside a file with no comments yet; its "…" menu has Comments in All Files, and Accept All, Reject All and Show suggestions in the PDF while there are suggestions. The left Review panel is used only when the editor is too narrow for a margin. The "Show comments beside the text" setting is gone.
+- **Rename Folder…** in a folder's menu in the file tree (#180): the files inside move with it, their tabs and comments following. Paths written in your files (`\input{…}`) are not changed.
+
+### PDF
+
+- **The PDF holds still when its pane is resized** (#176): the page at the top of the view stays there.
+- **Show in PDF marks one box around the line** (#171), not each piece of it.
+- **The arrows and Page Up/Down keep working** (#183): the arrow keys no longer move the keyboard to the buttons above the pages.
+
+### Fixes
+
+- **A missing image is one message**, the error with its help, not also a warning (#182).
+- **No grammar hints on paths in option lists** such as `\begin{refsection}[chapters/03_intro/refs.bib]` (#181).
+- **retex 2.10.8**: Arabic justified with kashidas keeps its right-to-left order.
+
+## 0.36.7 (2026-12-14)
+
+Presentations take the whole screen; hovering a command says what it does; comments and line comments from a selection work as they should.
+
+### Fixes
+
+- **A presentation takes the whole screen** (#170): in the desktop app the window goes full screen while presenting, over the desktop's bars and docks, and back as it was afterwards.
+- **Add a Comment with the comments margin closed** (#174) now opens the comment beside the selection, without losing the selection or sending the editor back to the top of the file.
+- **No "French spaces" hint on an indented line** (#169): that grammar rule, about two spaces after a full stop, is off; TeX reads any run of spaces as one.
+
+### Editing
+
+- **Hovering a command says what it does** (#173), for about 140 common commands, instead of the package's own definition; the project's own commands still show theirs. The descriptions are in English only for now.
+- **Toggle Line Comment in the context menu** of a selection (#172), to comment out or bring back whole paragraphs.
+
+## 0.36.6 (2026-12-14)
+
+A fix: a project opened while another was building no longer shows the other project's PDF.
+
+### Fixes
+
+- **The PDF beside a project is that project's.** Opening, creating or importing a project while the previous one was still building let that build finish into the new project: its PDF was shown beside an unrelated source, saved by Save PDF, and made the browser project's thumbnail. The previous project's build is now stopped, and whatever it still produces is ignored.
+
+## 0.36.5 (2026-12-13)
+
+TeXCraft starts on Windows with AMD graphics; Gitea and Forgejo servers beside GitLab and GitHub; the command line builds a single .tex file and can download packages.
+
+### Fixes
+
+- **Windows: no crash on start with AMD graphics** (#166). TeXCraft closed at once on some AMD Radeon drivers, in their OpenGL driver. On Windows it now draws with Direct3D 12 or Vulkan only. The environment variable `WGPU_BACKEND` (`dx12`, `vulkan`, `gl`) still chooses; `WGPU_BACKEND=dx12` works around the crash in 0.36.4.
+- **The start page's buttons stay on one row** (#165) with the interface's own typeface, the browser's Import from Your Computer… beside New Project.
+
+### Gitea and Forgejo
+
+- **A Gitea or Forgejo server (1.21 or later) is a third kind of forge** (#155), beside GitLab and GitHub: add it in Settings › Accounts with its OAuth application, then import projects from it, save projects to it (File › Save Project Online), link a project to a repository on it, sync, push and pull, and open pull requests. An organisation lists it in `texcraft.toml` with `service = "gitea"`.
+- Known limits: signing out cannot end the sign-in on the server (Gitea has no way to revoke it; TeXCraft says where to remove it); the browser app needs the server's `[cors]` settings to allow its address; a server under a sub-path is not supported; Gitea has no internal repositories.
+
+### Command line
+
+- **`texcraft-cli compile paper.tex`** builds a file as the main document of its folder, the PDF beside it; the help says what FOLDER is (#166).
+- **`--missing-packages auto`** downloads TeX Live packages that are not installed; without it nothing is downloaded, and the message names the option.
+
+## 0.36.4 (2026-12-13)
+
+The website at texcraft.online brought up to date; the app is the same as 0.36.3.
+
+### Website
+
+- **A privacy-first online LaTeX editor**: a new section on what stays in your browser, what reaches a server, and running TeXCraft on your own.
+- **BibTeX references in the Tabular view**: a new section, with a screenshot, on editing a `.bib` file as a table.
+- **New screenshots** of the editor, with the file map.
+- **Downloads** link to the GitHub releases page, which has every platform's files.
+
+## 0.36.3 (2026-12-13)
+
+The PDF from the keyboard, one page at a time if you like; Show in PDF finds a chapter's heading; the main document's tab marked; and the Flatpak reads an organisation's `texcraft.toml`.
+
+### PDF preview
+
+- **Pages from the keyboard** (#164): click a page (or reach it with Tab), then Page Down and Page Up go to the next and previous page, or pair of facing pages, or row of the overview; ↑ and ↓ scroll, and ← and → too when the page is wider than the pane.
+- **One page at a time** (#163): with Show advanced tools on (Settings › Editor), Page Layout has Continuous Pages. Untick it, and Single Page shows the current page alone, the facing layouts the current pair, whatever the zoom; the keys, the page arrows, the thumbnails, links and Show in PDF put another in its place. The page overview stays continuous.
+- **Show in PDF finds a chapter's heading** (retex 2.10.7): an outline entry, Show in PDF or Ctrl+click on a `\chapter` line went to the page before and marked its frame, rule and running head; it now goes to the heading.
+
+### Editor
+
+- **The main document's tab has a star** after its name; screen readers hear "Main document".
+
+### Running TeXCraft for an organisation
+
+- **The Flatpak reads `/etc/texcraft/texcraft.toml`** (#154), from the host, read-only.
+- **The user guide has a Hosting TeXCraft page**, and every download link now goes to the GitHub releases page, which has every platform's files.
+
+### Known limits
+
+- Gitea and Forgejo are not supported yet (#155).
 
 ## 0.36.2 (2026-12-13)
 

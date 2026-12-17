@@ -96,7 +96,7 @@ const TOKEN: &str = "A token for the repository's server (a personal access toke
 fn common() -> Value {
     json!({
         "url": {"type": "string", "description": URL},
-        "service": {"enum": ["gitlab", "github"], "description": "The forge the address is on, when it is a path or a server added."},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "The forge the address is on, when it is a path or a server added."},
         "branch": {"type": "string", "description": "The repository's branch to bring together with the project's: its default branch when left out."},
         "username": {"type": "string", "description": "The user name for a git server that asks for one (it goes into the remote's address)."},
         "token": {"type": "string", "description": TOKEN},
@@ -216,7 +216,7 @@ fn remove(s: &mut Session, p: &Value) -> Result<Value> {
 /// The forge project an address names, for the browser.
 fn forge_address(p: &Value) -> Result<Address> {
     let service = match p.get("service").and_then(Value::as_str) {
-        Some(id) => Some(Service::parse(id).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {id:?}."))?),
+        Some(id) => Some(Service::parse(id).ok_or_else(|| format!("service: say \"gitlab\", \"github\" or \"gitea\", not {id:?}."))?),
         None => None,
     };
     let typed = super::clone::typed_address(string(p, "url")?);
@@ -308,7 +308,8 @@ fn read_done(s: &mut Session, read: Read, key: Key, add: Option<texcraft_forge::
     match read {
         Read::Empty { address, info } => {
             s.keep_key(&address.instance, key);
-            let writable = address.service == Service::GitLab;
+            // GitLab's and Gitea's APIs commit into an empty repository; GitHub's cannot.
+            let writable = address.service != Service::GitHub;
             Ok(json!({
                 "operation": "check_remote", "empty": true, "project": info.path, "web_url": info.web_url,
                 "branch": Value::Null, "branches": [], "can_link": writable,

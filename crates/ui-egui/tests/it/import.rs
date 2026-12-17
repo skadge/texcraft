@@ -136,6 +136,7 @@ fn the_sources_are_named_grouped_and_crossed_with_the_arrows() {
         "GitHub, Sign in or use a token",
         "Overleaf, Clone address and token",
         "GitLab Server, Add your server",
+        "Gitea or Forgejo Server, Add your server",
         "Git Address, Any HTTPS address",
         "Folder, Opens it where it is",
         "Zip File, Unzipped into a new folder",
@@ -160,7 +161,7 @@ fn the_sources_are_named_grouped_and_crossed_with_the_arrows() {
     assert!(github.left() > gitlab.right() && (github.top() - gitlab.top()).abs() < 1.0 && folder.top() > gitlab.bottom());
 
     // Enter opens a page; Back returns to the grid with the card focused; Escape closes.
-    for _ in 0..4 {
+    for _ in 0..5 {
         key(&mut h, egui::Key::ArrowRight);
     }
     assert!(focused(&h).starts_with("Git Address"));

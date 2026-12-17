@@ -56,7 +56,8 @@ pub(crate) struct Saved {
 /// Opens the dialog for `service`, with a name made from the project's, on the default
 /// connection when it is one of `service`'s.
 pub(crate) fn ask(app: &mut App, service: Service) {
-    let instance = servers(app, service).into_iter().next().unwrap_or_else(|| texcraft_engine::forge::oauth::instance(service).to_owned());
+    let instance =
+        servers(app, service).into_iter().next().unwrap_or_else(|| texcraft_engine::forge::oauth::instance(service).unwrap_or_default().to_owned());
     let use_token = app.session.forge_sign_in_unavailable_at(service, &instance).is_some();
     app.view.dialog = Some(Dialog::ForgeSave(Box::new(SaveForm {
         service,
@@ -96,12 +97,13 @@ pub(crate) fn kept(form: &SaveForm) -> Option<Value> {
     })
 }
 
-/// The dialog again, as [`kept`] kept it, once the page is back from GitLab.
+/// The dialog again, as [`kept`] kept it, once the page is back from GitLab or a Gitea.
 pub(crate) fn restore(app: &mut App, kept: &Value) {
     let Some(service) = kept["service"].as_str().and_then(Service::parse) else { return };
     let id = match service {
         Service::GitLab => "forge.save_to_gitlab",
         Service::GitHub => "forge.save_to_github",
+        Service::Gitea => "forge.save_to_gitea",
     };
     crate::ui_cmd::run_with(app, id, &json!({}));
     let instance = kept["instance"].as_str().filter(|i| servers(app, service).iter().any(|s| s == i)).map(str::to_owned);
@@ -129,8 +131,10 @@ pub(crate) fn offered(app: &App, service: Service) -> bool {
 /// default first, then its public server (when the site offers it) and those added.
 fn servers(app: &App, service: Service) -> Vec<String> {
     let mut out = Vec::new();
-    if app.session.forge_site().offers_public(service) {
-        out.push(texcraft_engine::forge::oauth::instance(service).to_owned());
+    if app.session.forge_site().offers_public(service)
+        && let Some(public) = texcraft_engine::forge::oauth::instance(service)
+    {
+        out.push(public.to_owned());
     }
     out.extend(app.session.forge_servers().into_iter().filter(|s| s.service == service).map(|s| s.instance));
     if let Some((default, _)) = app.session.default_connection().filter(|(_, s)| *s == service)
@@ -196,8 +200,13 @@ pub(crate) fn saved(app: &mut App, done: &Value) {
     let web_url = done["web_url"].as_str().unwrap_or_default().to_owned();
     let push_error = done["push_error"].as_str().map(str::to_owned);
     let service = done["service"].as_str().and_then(Service::parse).unwrap_or_default();
-    let said = say(service, tl!("Saved the project to {project} on GitLab."), tl!("Saved the project to {project} on GitHub."))
-        .replace("{project}", &project);
+    let said = say(
+        service,
+        tl!("Saved the project to {project} on GitLab."),
+        tl!("Saved the project to {project} on GitHub."),
+        tl!("Saved the project to {project} on the server."),
+    )
+    .replace("{project}", &project);
     app.view.status = Some(match &push_error {
         Some(e) => (format!("{said} {}", tl!("The push did not work: {why}").replace("{why}", &crate::i18n::msg(e))), true),
         None => (said, false),
@@ -252,7 +261,9 @@ pub(crate) fn busy_text(app: &App, op: &str) -> Option<&'static str> {
         _ => Service::GitLab,
     };
     Some(match op {
-        "create_repository" => say(service, tl!("Saving the project to GitLab…"), tl!("Saving the project to GitHub…")),
+        "create_repository" => {
+            say(service, tl!("Saving the project to GitLab…"), tl!("Saving the project to GitHub…"), tl!("Saving the project to the server…"))
+        }
         "new_project" => tl!("Making the new project…"),
         "git_push" => tl!("Pushing…"),
         "git_pull" => tl!("Pulling…"),
@@ -340,7 +351,7 @@ fn save_form(
     servers: &[(String, String)],
     action: &mut Option<SignInAction>,
 ) -> Outcome {
-    title(ui, t, say(form.service, tl!("Save Project to GitLab"), tl!("Save Project to GitHub")));
+    title(ui, t, say(form.service, tl!("Save Project to GitLab"), tl!("Save Project to GitHub"), tl!("Save Project to a Gitea or Forgejo Server")));
     let what = if browser {
         say(
             form.service,
@@ -349,6 +360,9 @@ fn save_form(
             ),
             tl!(
                 "TeXCraft makes a new repository on GitHub and commits this project's files to it, as one commit; the versions kept in this browser stay here. The project then commits to it."
+            ),
+            tl!(
+                "TeXCraft makes a new repository on the server and commits this project's files to it, as one commit; the versions kept in this browser stay here. The project then commits to it."
             ),
         )
     } else {
@@ -360,6 +374,9 @@ fn save_form(
             tl!(
                 "TeXCraft makes a new repository on GitHub, sets it as this folder's remote (origin), and pushes the project's whole history to it. Changes not committed yet are committed first."
             ),
+            tl!(
+                "TeXCraft makes a new repository on the server, sets it as this folder's remote (origin), and pushes the project's whole history to it. Changes not committed yet are committed first."
+            ),
         )
     };
     ui.label(RichText::new(what).font(t.small()).color(t.text_muted));
@@ -368,6 +385,7 @@ fn save_form(
             form.service,
             tl!("Everyone who works on this project needs an account on GitLab: you add them by their user name there once it is shared."),
             tl!("Everyone who works on this project needs an account on GitHub: you add them by their user name there once it is shared."),
+            tl!("Everyone who works on this project needs an account on the server: you add them by their user name there once it is shared."),
         );
         ui.label(RichText::new(accounts).font(t.small()).color(t.text));
     }
@@ -464,7 +482,7 @@ fn save_form(
     let enter = responses.iter().any(|r| r.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
     let has_key = signed_in || (form.use_token && !form.token.trim().is_empty());
     let ready = bad_name.is_none() && has_key && !needs_write && !form.running;
-    let label = say(form.service, tl!("Save to GitLab"), tl!("Save to GitHub"));
+    let label = say(form.service, tl!("Save to GitLab"), tl!("Save to GitHub"), tl!("Save to the Server"));
     match buttons(ui, t, label, false, ready) {
         Outcome::Open if enter && ready => Outcome::Run,
         o => o,
@@ -474,8 +492,15 @@ fn save_form(
 /// The owner drop-down: the account, then its organisations or groups, once listed.
 fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm) {
     ui.add_space(t.unit * 2.0);
-    let label =
-        ui.label(RichText::new(say(form.service, tl!("Owner (you, or a group)"), tl!("Owner (you, or an organisation)"))).color(t.text_muted));
+    let label = ui.label(
+        RichText::new(say(
+            form.service,
+            tl!("Owner (you, or a group)"),
+            tl!("Owner (you, or an organisation)"),
+            tl!("Owner (you, or an organisation)"),
+        ))
+        .color(t.text_muted),
+    );
     let Some(account) = form.owners.first().cloned() else {
         let text = match &form.owners_error {
             Some(e) => crate::i18n::msg(e),
@@ -502,7 +527,7 @@ fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm) {
 
 fn done_form(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm, open_page: &mut Option<String>) -> Outcome {
     let Some(saved) = &form.done else { return Outcome::Cancel };
-    title(ui, t, say(form.service, tl!("Saved to GitLab"), tl!("Saved to GitHub")));
+    title(ui, t, say(form.service, tl!("Saved to GitLab"), tl!("Saved to GitHub"), tl!("Saved to the Server")));
     let said = match &saved.push_error {
         None => tl!("The project is in {project}: its remote, origin, from now on. Push and Pull are in the History panel.")
             .replace("{project}", &saved.project),

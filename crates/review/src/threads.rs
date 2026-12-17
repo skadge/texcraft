@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 
-use crate::{Anchor, Author, Error, Id, Message, Result, State, Thread};
+use crate::{Anchor, Author, Error, Id, Message, PdfPlace, Result, State, Thread};
 
 /// Comments or suggestions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,8 +68,14 @@ impl Review {
         if first.text.trim().is_empty() {
             return Err(Error::Empty);
         }
-        self.insert(Thread { id, anchor, state: State::Open, suggestion: None, messages: vec![first] });
+        self.insert(Thread { id, anchor, state: State::Open, suggestion: None, messages: vec![first], pdf: None });
         self.get(id).ok_or(Error::NoThread(id))
+    }
+
+    /// Records where on the PDF thread `id` was made.
+    pub fn set_pdf(&mut self, id: Id, place: Option<PdfPlace>) -> Result<()> {
+        self.get_mut(id)?.pdf = place;
+        Ok(())
     }
 
     pub fn reply(&mut self, thread: Id, message: Message) -> Result<()> {

@@ -244,6 +244,7 @@ fn versions(ui: &mut egui::Ui, t: &Tokens, view: &HistoryView, action: &mut Opti
                         tag: Some(change_word(change)),
                         icon_color: None,
                         muted: false,
+                        italic: false,
                     };
                     if widgets::row(ui, t, &row).clicked() {
                         *action = Some(Action::File(path.clone()));
@@ -414,6 +415,7 @@ fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut Histo
             &[
                 ("forge.save_to_github", "upload", tl!("Save to GitHub…")),
                 ("forge.save_to_gitlab", "upload", tl!("Save to GitLab…")),
+                ("forge.save_to_gitea", "upload", tl!("Save to a Gitea or Forgejo Server…")),
                 ("git.add_remote", "link", tl!("Link to a Repository…")),
             ]
         };

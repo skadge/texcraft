@@ -1,6 +1,6 @@
 //! Push and pull for project folders (docs/forges.md, step 5): the project's git repository (C8)
 //! and its remotes, over git's smart HTTP protocol (`texcraft-gitwire`), on the desktop. And a new
-//! repository on GitLab or GitHub for a project that has none (Save Project to GitLab or GitHub):
+//! repository on GitLab or GitHub for a project that has none (Save Project Online):
 //! made, set as the folder's `origin`, and the whole history pushed to it; in the browser, where
 //! no git protocol reaches the forges, the files are its first commit and the project is linked
 //! to it as one opened from it.
@@ -204,6 +204,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "project.sync_summary",
+            label: "What Sync Sends",
+            menu: &[],
+            shortcut: None,
+            params: super::no_params,
+            enabled: super::always,
+            run: sync_summary,
+            changes: false,
+        },
+        CommandSpec {
             id: "forge.owners",
             label: "Where a Repository Can Be Made",
             menu: &[],
@@ -225,7 +235,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         },
         CommandSpec {
             id: "forge.create_repository",
-            label: "Save Project to GitLab or GitHub",
+            label: "Save Project Online",
             menu: &[],
             shortcut: None,
             params: create_schema,
@@ -241,6 +251,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             params: || create_schema_for(Service::GitHub),
             enabled: |s| can_create_on(s, Service::GitHub),
             run: |s, p| create(s, &with_service(p, Service::GitHub)),
+            changes: true,
+        },
+        CommandSpec {
+            id: "forge.save_to_gitea",
+            label: "Save Project to a Gitea or Forgejo Server…",
+            menu: &["File"],
+            shortcut: None,
+            params: || create_schema_for(Service::Gitea),
+            enabled: |s| can_create_on(s, Service::Gitea),
+            run: |s, p| create(s, &with_service(p, Service::Gitea)),
             changes: true,
         },
         CommandSpec {
@@ -285,7 +305,7 @@ fn sync_schema() -> Value {
 
 fn owners_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github"]},
+        "service": {"enum": ["gitlab", "github", "gitea"]},
         "instance": {"type": "string", "description": "The server: https://gitlab.com or https://github.com by default, or a server added."},
         "token": {"type": "string", "description": TOKEN},
         "background": {"type": "boolean", "description": BACKGROUND}
@@ -294,7 +314,7 @@ fn owners_schema() -> Value {
 
 fn available_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github"]},
+        "service": {"enum": ["gitlab", "github", "gitea"]},
         "instance": {"type": "string", "description": "The server: https://gitlab.com or https://github.com by default, or a server added."},
         "owner": {"type": "string", "description": "A GitHub organisation or a GitLab group (its path, from forge.owners); the account itself when left out."},
         "name": {"type": "string", "description": "The repository's name."},
@@ -307,14 +327,14 @@ fn available_schema() -> Value {
 /// project.from_template's `forge`.
 pub(super) fn repository_properties() -> Value {
     json!({
-        "service": {"enum": ["gitlab", "github"]},
-        "instance": {"type": "string", "description": "The server: https://gitlab.com or https://github.com by default, or a server added."},
-        "owner": {"type": "string", "description": "A GitHub organisation or a GitLab group (its path) to make it in, from forge.owners; the account itself when left out."},
+        "service": {"enum": ["gitlab", "github", "gitea"]},
+        "instance": {"type": "string", "description": "The server: https://gitlab.com or https://github.com by default, or a server added (for gitea, the first Gitea or Forgejo server added by default)."},
+        "owner": {"type": "string", "description": "A GitHub or Gitea organisation or a GitLab group (its path) to make it in, from forge.owners; the account itself when left out."},
         "name": {"type": "string", "description": "The repository's name: letters, digits, '.', '-' and '_'."},
-        "visibility": {"enum": ["private", "internal", "public"], "description": "Who sees it: only those given access (private, the default), everyone signed in to the server (internal, GitLab), or anyone (public)."},
+        "visibility": {"enum": ["private", "internal", "public"], "description": "Who sees it: only those given access (private, the default), everyone signed in to the server (internal, GitLab only), or anyone (public)."},
         "private": {"type": "boolean", "description": "Only those given access see it (the default); visibility says more."},
         "description": {"type": "string"},
-        "token": {"type": "string", "description": "A personal access token that can make repositories (GitLab: api; GitHub: a classic token with the repo scope)."}
+        "token": {"type": "string", "description": "A personal access token that can make repositories (GitLab: api; GitHub: a classic token with the repo scope; Gitea and Forgejo: write:repository and read:user, with read:organization for an organisation)."}
     })
 }
 
@@ -358,7 +378,7 @@ fn has_repository(s: &Session) -> Result<()> {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = s;
-        Err("Git's remotes, push and pull are for project folders on the desktop: in the browser, use Save Project to GitLab or GitHub.".to_owned())
+        Err("Git's remotes, push and pull are for project folders on the desktop: in the browser, use File › Save Project Online.".to_owned())
     }
     #[cfg(not(target_arch = "wasm32"))]
     match &s.history {
@@ -436,6 +456,23 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
     Err("The project has no remote to sync with.".to_owned())
 }
 
+/// What a Sync would send and take in (#178), without sending anything: `send`, the changes
+/// since the remote branch in the words of a version's message (none: nothing to send); `ahead`
+/// and `behind`, the versions to send and to receive as last fetched (a forge branch: none);
+/// `left_out`, the folder's files git does not track, which no version holds (#179).
+fn sync_summary(s: &mut Session, _: &Value) -> Result<Value> {
+    if let Some(link) = s.forge.clone() {
+        let files = s.forge_files(false)?;
+        let before: Vec<(String, String)> = link.files.iter().map(|(p, id)| (p.clone(), id.clone())).collect();
+        let send = crate::describe::message_if_changed(&before, &files, &|_| None);
+        return Ok(json!({"to": "forge", "send": send, "ahead": null, "behind": null, "left_out": []}));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    return desktop::sync_summary(s);
+    #[cfg(target_arch = "wasm32")]
+    Err("The project has no remote to sync with.".to_owned())
+}
+
 fn can_create(s: &Session) -> Result<()> {
     idle(s)?;
     if s.forge.is_some() {
@@ -454,18 +491,21 @@ fn can_create_on(s: &Session, service: Service) -> Result<()> {
     if s.forge_site().offers_public(service) || s.forge_servers().iter().any(|v| v.service == service) {
         return Ok(());
     }
+    if service == Service::Gitea && s.forge_site().user_servers() {
+        return Err("Add a Gitea or Forgejo server first: Settings › Accounts › Add a Connection… (forge.check_server, forge.add_server).".to_owned());
+    }
     Err(format!("This TeXCraft's site offers no {} server.", service.name()))
 }
 
 /// The `service` parameter.
 fn service(p: &Value) -> Result<Service> {
     let id = string(p, "service")?;
-    Service::parse(id).ok_or_else(|| format!("service: say \"gitlab\" or \"github\", not {id:?}."))
+    Service::parse(id).ok_or_else(|| format!("service: say \"gitlab\", \"github\" or \"gitea\", not {id:?}."))
 }
 
 /// The `instance` parameter, or the service's public one (or, when the site does not offer that,
-/// its first server of `service`): scheme and host, no `/` at the end; refused when the site does
-/// not offer it.
+/// or for Gitea, which has none, its first server of `service`): scheme and host, no `/` at the
+/// end; refused when the site does not offer it.
 fn instance(s: &Session, p: &Value, service: Service) -> Result<String> {
     let instance = instance_given(s, p, service)?;
     s.forge_offered(&instance)?;
@@ -474,12 +514,16 @@ fn instance(s: &Session, p: &Value, service: Service) -> Result<String> {
 
 fn instance_given(s: &Session, p: &Value, service: Service) -> Result<String> {
     match p.get("instance").and_then(Value::as_str).map(str::trim).filter(|i| !i.is_empty()) {
-        None if !s.forge_site().offers_public(service) => Ok(s
+        None if !s.forge_site().offers_public(service) => s
             .forge_servers()
             .into_iter()
             .find(|v| v.service == service)
-            .map_or_else(|| texcraft_forge::oauth::instance(service).to_owned(), |v| v.instance)),
-        None => Ok(texcraft_forge::oauth::instance(service).to_owned()),
+            .map(|v| v.instance)
+            .or_else(|| texcraft_forge::oauth::instance(service).map(str::to_owned))
+            .ok_or_else(|| format!("instance: give the {} server's address (https://git.example.org).", service.name())),
+        None => texcraft_forge::oauth::instance(service)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("instance: give the {} server's address (https://git.example.org).", service.name())),
         Some(i) => {
             let i = i.trim_end_matches('/');
             let host =
@@ -572,6 +616,9 @@ fn visibility(p: &Value, service: Service) -> Result<Visibility> {
     };
     if v == Visibility::Internal && service == Service::GitHub {
         return Err("GitHub keeps internal repositories for an enterprise's organisations: choose private or public.".to_owned());
+    }
+    if v == Visibility::Internal && service == Service::Gitea {
+        return Err("Gitea and Forgejo have no internal repositories: choose private or public.".to_owned());
     }
     Ok(v)
 }
@@ -774,7 +821,8 @@ pub(super) fn push_new_project(s: &mut Session, made: &Made, message: &str, back
 #[cfg(not(target_arch = "wasm32"))]
 fn credentials(service: Service, token: &texcraft_forge::Token) -> texcraft_gitwire::Credentials {
     let user = match service {
-        Service::GitLab => "oauth2",
+        // Gitea takes any user name with a token (checked on Gitea 1.24).
+        Service::GitLab | Service::Gitea => "oauth2",
         Service::GitHub => "x-access-token",
     };
     texcraft_gitwire::Credentials::new(user, token.secret())
@@ -799,9 +847,7 @@ fn remotes(s: &mut Session, _: &Value) -> Result<Value> {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = s;
-        Ok(
-            json!({"repository": false, "remotes": [], "why": "In the browser a project has no git repository: Save Project to GitLab or GitHub links it to one."}),
-        )
+        Ok(json!({"repository": false, "remotes": [], "why": "In the browser a project has no git repository: Save Project Online links it to one."}))
     }
 }
 

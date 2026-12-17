@@ -377,6 +377,7 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, search: &Search, focus_
                         tag: Some(&count),
                         icon_color: None,
                         muted: false,
+                        italic: false,
                     };
                     let r = ui
                         .horizontal(|ui| {

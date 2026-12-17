@@ -364,16 +364,25 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
     let mut x = strip.left();
     let mut action = None;
     let count = open.len();
+    let main = app.session.project().chosen_main().cloned();
+    const STAR: f32 = 12.0;
     for (i, path) in open.into_iter().enumerate() {
         let selected = current.as_ref() == Some(&path);
         let name = path.file_name();
+        // The main document's tab has a star after its name, as the files list marks it "main".
+        let is_main = main.as_ref() == Some(&path);
         let font = if selected { t.strong() } else { t.body() };
         let text_w = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), t.text).size().x;
-        let width = 3.0 * t.unit + t.icon_size + 2.0 * t.unit + text_w + 2.0 * t.unit + 20.0 + 2.0 * t.unit;
+        let star_w = if is_main { t.unit + STAR } else { 0.0 };
+        let width = 3.0 * t.unit + t.icon_size + 2.0 * t.unit + text_w + star_w + 2.0 * t.unit + 20.0 + 2.0 * t.unit;
         let rect = Rect::from_min_size(egui::pos2(x, strip.top()), vec2(width, t.tab_height));
         x += width;
         let r = ui.interact(rect, ui.scope_id().with(("tab", path.as_str())), Sense::click());
         crate::widgets::item_info(&r, egui::Role::Tab, true, selected, name);
+        if is_main {
+            // Said to screen readers too, not shown by the star alone.
+            ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(tl!("Main document")));
+        }
         let fill = if selected {
             t.surface
         } else if r.hovered() {
@@ -389,7 +398,11 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         let icon_rect = Rect::from_min_size(rect.min + vec2(3.0 * t.unit, 0.0), vec2(t.icon_size, t.tab_height));
         icons::paint(ui, icon_rect, "file-code", t.icon_size - 2.0, if selected { t.accent } else { t.text_muted });
         let color = if selected { t.text } else { t.text_muted };
-        ui.painter().text(egui::pos2(icon_rect.right() + 2.0 * t.unit, rect.center().y), Align2::LEFT_CENTER, name, font, color);
+        let text = ui.painter().text(egui::pos2(icon_rect.right() + 2.0 * t.unit, rect.center().y), Align2::LEFT_CENTER, name, font, color);
+        if is_main {
+            let star = Rect::from_center_size(egui::pos2(text.right() + t.unit + STAR / 2.0, rect.center().y), vec2(STAR, STAR));
+            icons::paint(ui, star, "star", STAR, t.accent);
+        }
         let close = Rect::from_center_size(egui::pos2(rect.right() - 2.0 * t.unit - 10.0, rect.center().y), vec2(20.0, 20.0));
         let c = ui.interact(close, ui.scope_id().with(("tab-close", path.as_str())), Sense::click());
         c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {name}", tl!("Close"))));
@@ -1444,6 +1457,8 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
     ];
     if app.editor.source.selected().is_some() || kept.is_some() {
         entries.push(Some(("edit.comment", tl!("Add a Comment"))));
+        // `%` at the start of the selected lines, or taken away (#172).
+        entries.push(Some(("edit.toggle_line_comment", tl!("Toggle Line Comment"))));
     }
     if app.editor.source.on_problem() {
         entries.push(Some(("edit.quick_fix", tl!("Quick Fix"))));
@@ -1551,12 +1566,15 @@ fn context_menu(app: &mut App, ui: &mut egui::Ui, r: &egui::Response) {
         crate::ui_cmd::run_with(app, id, &params);
     }
     if let Some(id) = chosen {
-        if !matches!(id, "edit.comment" | "edit.ai_edit") {
-            app.editor.focus = true;
-        } else if let Some((start, end)) = kept
+        // The selection as the menu opened, for the entries that act on it.
+        if matches!(id, "edit.comment" | "edit.ai_edit" | "edit.toggle_line_comment")
+            && let Some((start, end)) = kept
             && app.editor.source.selected().is_none()
         {
             app.editor.source.select(start, end);
+        }
+        if !matches!(id, "edit.comment" | "edit.ai_edit") {
+            app.editor.focus = true;
         }
         crate::ui_cmd::run(app, id);
     }

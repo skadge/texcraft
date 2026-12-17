@@ -6,8 +6,10 @@
 //! are listed once (most recently pushed first, up to [`MAX_LISTED`]) and filtered here as the
 //! user types ([`matching`]); a search of GitHub's repositories by name ([`Lister::search`]) finds
 //! the others when nothing listed matches. On GitLab the instance searches the projects the user
-//! is a member of, most recently active first. A branch list marks the default branch and the
-//! protected ones.
+//! is a member of, most recently active first. Gitea and Forgejo are read as GitHub is: the
+//! repositories the user owns, collaborates on or reaches through an organisation listed once,
+//! and its search of the repositories the user can see when nothing listed matches. A branch
+//! list marks the default branch and the protected ones.
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -28,6 +30,9 @@ const MAX_PAGE: u64 = 8 * 1024 * 1024;
 const PER_PAGE: usize = 100;
 /// The GitHub API version the requests are written for.
 const API_VERSION: &str = "2022-11-28";
+/// Entries a page of Gitea's lists gives at most (its `MAX_RESPONSE_ITEMS`, unless the server
+/// is set otherwise; the pages go on either way).
+const GITEA_PER_PAGE: usize = 50;
 
 /// Who can see a project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -110,7 +115,7 @@ impl Lister {
     fn request(&self, url: String) -> Request {
         let mut headers = vec![("Authorization".to_owned(), self.token.header())];
         match self.service {
-            Service::GitLab => headers.push(("Accept".to_owned(), "application/json".to_owned())),
+            Service::GitLab | Service::Gitea => headers.push(("Accept".to_owned(), "application/json".to_owned())),
             Service::GitHub => {
                 headers.push(("Accept".to_owned(), "application/vnd.github+json".to_owned()));
                 headers.push(("X-GitHub-Api-Version".to_owned(), API_VERSION.to_owned()));
@@ -131,16 +136,21 @@ impl Lister {
 
     /// The pages from `first` on, each a list read by `read`, until `cap` entries: the next page
     /// is the `Link` header's (only an address of this instance's API, which the token may go
-    /// to), else GitLab's `X-Next-Page`.
+    /// to), else GitLab's `X-Next-Page`; on Gitea, whose `Link` names the server as its own
+    /// settings say (which may not be the address the user gave), the next page's number.
     async fn pages<T>(&self, first: String, what: &str, cap: usize, read: impl Fn(&Value) -> Option<T>) -> Result<Listed<T>> {
         let api = format!("{}/", self.api());
         let mut url = first.clone();
         let mut items = Vec::new();
+        let mut number = 1u32;
         loop {
             let (v, response) = self.get(url, what).await?;
             let page = v.as_array().ok_or_else(|| Error::Invalid(format!("the {what} are not a list")))?;
             items.extend(page.iter().filter_map(&read));
-            let next = response.header("link").and_then(next_link).filter(|n| n.starts_with(&api)).or_else(|| {
+            number += 1;
+            let link = response.header("link").and_then(next_link);
+            let gitea = (self.service == Service::Gitea && link.is_some()).then(|| format!("{first}&page={number}"));
+            let next = link.filter(|n| n.starts_with(&api)).or(gitea).or_else(|| {
                 let page = response.header("x-next-page").map(str::trim).filter(|p| !p.is_empty())?;
                 page.parse::<u32>().ok().map(|n| format!("{first}&page={n}"))
             });
@@ -160,10 +170,15 @@ impl Lister {
     }
 
     /// GitHub: the repositories the user owns, collaborates on or reaches through an
-    /// organisation, most recently pushed first, up to [`MAX_LISTED`]. GitLab: the projects the
-    /// user is a member of, most recently active first, up to [`MAX_FOUND`].
+    /// organisation, most recently pushed first, up to [`MAX_LISTED`]. Gitea: the same, most
+    /// recently changed first. GitLab: the projects the user is a member of, most recently
+    /// active first, up to [`MAX_FOUND`].
     pub async fn reachable(&self) -> Result<Listed<ProjectSummary>> {
         match self.service {
+            Service::Gitea => {
+                let url = format!("{}/user/repos?limit={GITEA_PER_PAGE}", self.api());
+                self.pages(url, "repositories", MAX_LISTED, gitea_repo).await
+            }
             Service::GitHub => {
                 let url = format!("{}/user/repos?per_page={PER_PAGE}&sort=pushed&affiliation=owner,collaborator,organization_member", self.api());
                 self.pages(url, "repositories", MAX_LISTED, github_repo).await
@@ -174,10 +189,20 @@ impl Lister {
 
     /// The projects whose name holds `text`: on GitHub its search of repositories (public ones,
     /// and the private ones the token reaches; `owner/name` searches the owner's); on GitLab the
-    /// projects the user is a member of (`group/name` also matches the group's path).
+    /// projects the user is a member of (`group/name` also matches the group's path); on Gitea its
+    /// search of the repositories the user can see (public ones included).
     pub async fn search(&self, text: &str) -> Result<Listed<ProjectSummary>> {
         let text = text.trim();
         match self.service {
+            Service::Gitea => {
+                let url = format!("{}/repos/search?q={}&limit={MAX_FOUND}", self.api(), encode(text));
+                let (v, response) = self.get(url, "repositories found").await?;
+                let list = v["data"].as_array().ok_or_else(|| Error::Invalid("the repositories found are not a list".to_owned()))?;
+                let items: Vec<ProjectSummary> = list.iter().filter_map(gitea_repo).take(MAX_FOUND).collect();
+                let total = response.header("x-total-count").and_then(|n| n.trim().parse::<u64>().ok());
+                let truncated = total.is_some_and(|n| n > items.len() as u64) || response.header("link").and_then(next_link).is_some();
+                Ok(Listed { items, truncated })
+            }
             Service::GitHub => {
                 let q = match text.split_once('/') {
                     Some((owner, name)) if !owner.trim().is_empty() => {
@@ -216,6 +241,12 @@ impl Lister {
     pub async fn branches(&self, address: &Address) -> Result<(Listed<BranchSummary>, Option<String>)> {
         let what = format!("branches of {}", address.path);
         let (url, default) = match self.service {
+            Service::Gitea => {
+                let (v, _) = self.get(format!("{}/repos/{}", self.api(), address.path), &format!("repository {}", address.path)).await?;
+                let empty = v["empty"].as_bool().unwrap_or(false);
+                let default = v["default_branch"].as_str().filter(|b| !b.is_empty() && !empty).map(str::to_owned);
+                (format!("{}/repos/{}/branches?limit={GITEA_PER_PAGE}", self.api(), address.path), default)
+            }
             Service::GitHub => {
                 let (v, _) = self.get(format!("{}/repos/{}", self.api(), address.path), &format!("repository {}", address.path)).await?;
                 let default = v["default_branch"].as_str().filter(|b| !b.is_empty()).map(str::to_owned);
@@ -269,6 +300,27 @@ fn github_repo(r: &Value) -> Option<ProjectSummary> {
     })
 }
 
+/// A repository of Gitea's lists. One whose owner is an organisation limited to signed-in users
+/// (`internal`) counts as internal.
+fn gitea_repo(r: &Value) -> Option<ProjectSummary> {
+    let path = r["full_name"].as_str().filter(|p| p.contains('/'))?;
+    let visibility = if r["private"].as_bool().unwrap_or(false) {
+        Visibility::Private
+    } else if r["internal"].as_bool().unwrap_or(false) {
+        Visibility::Internal
+    } else {
+        Visibility::Public
+    };
+    let empty = r["empty"].as_bool().unwrap_or(false);
+    Some(ProjectSummary {
+        path: path.to_owned(),
+        visibility,
+        default_branch: r["default_branch"].as_str().filter(|b| !b.is_empty() && !empty).map(str::to_owned),
+        activity: time(&r["updated_at"]),
+        description: description(&r["description"]),
+    })
+}
+
 /// A project of GitLab's list. Its visibility is not in GitLab's `simple` answer, so the full one
 /// is read; a project that says none counts as private.
 fn gitlab_project(p: &Value) -> Option<ProjectSummary> {
@@ -318,7 +370,7 @@ pub fn worth_searching(query: &str) -> bool {
 }
 
 /// What [`find`] found: the projects matching, whether there are more than it shows, whether
-/// GitHub's search was asked, and the listing it read (to keep for the next query).
+/// a search was asked, and the listing it read (to keep for the next query).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Found {
     pub projects: Vec<ProjectSummary>,
@@ -327,16 +379,17 @@ pub struct Found {
     pub listing: Option<Listed<ProjectSummary>>,
 }
 
-/// The projects matching `query` the account reaches. GitHub: those of `listing` (the list of the
-/// user's repositories, read when none is given), and a search when none of them matches and the
-/// query is [`worth_searching`]. GitLab: the instance's search of the user's projects.
+/// The projects matching `query` the account reaches. GitHub and Gitea: those of `listing` (the
+/// list of the user's repositories, read when none is given), and a search when none of them
+/// matches and the query is [`worth_searching`]. GitLab: the instance's search of the user's
+/// projects.
 pub async fn find(lister: &Lister, listing: Option<Listed<ProjectSummary>>, query: &str) -> Result<Found> {
     match lister.service {
         Service::GitLab => {
             let found = lister.search(query).await?;
             Ok(Found { projects: found.items, truncated: found.truncated, searched: true, listing: None })
         }
-        Service::GitHub => {
+        Service::GitHub | Service::Gitea => {
             let (listing, fresh) = match listing {
                 Some(l) => (l, false),
                 None => (lister.reachable().await?, true),

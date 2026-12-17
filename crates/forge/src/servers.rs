@@ -1,10 +1,11 @@
 //! Self-managed servers (docs/forges.md, "Self-managed servers"): a GitLab of a company or a
-//! university, or a GitHub Enterprise Server, on which the user (or its administrator) registers
+//! university, a GitHub Enterprise Server, or a Gitea or Forgejo server, on which the user (or its administrator) registers
 //! TeXCraft as an application, so that signing in works there as on gitlab.com and github.com.
 //!
 //! - [`parse_instance`] reads the server's address as a user types it.
 //! - [`probe`] checks that it is reachable and that it is the service said: GitLab's
-//!   `/api/v4/version`, GitHub Enterprise Server's `/api/v3/meta`.
+//!   `/api/v4/version`, GitHub Enterprise Server's `/api/v3/meta`, Gitea's `/api/v1/version`
+//!   (and that it is recent enough: [`GITEA_MINIMUM`]).
 //! - [`registration`] says what to register there: where, under which name, the redirect URIs,
 //!   the scopes.
 //! - A [`Server`] is what is kept: its instance, service and the application's client id (public:
@@ -24,6 +25,11 @@ pub const APPLICATION_NAME: &str = "TeXCraft";
 /// is signed in (what signing in asks for, [`crate::oauth::GITLAB_SCOPES`]), and `read_api`, which
 /// sign-ins made by earlier builds hold until they are made again.
 pub const GITLAB_SCOPES: &str = "api read_api read_user";
+
+/// The oldest Gitea TeXCraft works with, as `(major, minor)`: commits of several files at once
+/// came in 1.20, a branch started at a given commit in 1.21. Forgejo says which Gitea it keeps
+/// (`11.0.0+gitea-1.22.0`).
+pub const GITEA_MINIMUM: (u32, u32) = (1, 21);
 
 /// The name of the file a managed machine lists its servers in.
 pub const CONFIG_FILE: &str = "texcraft-forges.toml";
@@ -137,6 +143,7 @@ fn not_service(instance: &str, service: Service, why: &str) -> Error {
     let what = match service {
         Service::GitLab => "a GitLab server",
         Service::GitHub => "a GitHub Enterprise Server",
+        Service::Gitea => "a Gitea or Forgejo server",
     };
     Error::SignIn(format!("{} does not answer as {what} ({why}): check the address.", host_of(instance)))
 }
@@ -150,6 +157,7 @@ pub async fn probe(transport: &dyn Transport, instance: &str, service: Service, 
     let url = match service {
         Service::GitLab => format!("{instance}/api/v4/version"),
         Service::GitHub => format!("{instance}/api/v3/meta"),
+        Service::Gitea => format!("{instance}/api/v1/version"),
     };
     let request =
         Request { method: "GET", url, headers: vec![("Accept".to_owned(), "application/json".to_owned())], body: None, max_body: MAX_PROBE };
@@ -174,9 +182,32 @@ pub async fn probe(transport: &dyn Transport, instance: &str, service: Service, 
         (Service::GitHub, 200) if v.get("verifiable_password_authentication").is_some() => None,
         (Service::GitHub, 200) => return Err(not_service(instance, service, "its answer is not GitHub's")),
         (Service::GitHub, 401) if v["documentation_url"].is_string() => None,
+        (Service::Gitea, 200) => match v["version"].as_str() {
+            Some(version) if gitea_too_old(version) => {
+                return Err(Error::SignIn(format!(
+                    "{} runs version {version}: TeXCraft needs Gitea {}.{} or later (or a Forgejo that keeps it). Ask its administrator.",
+                    host_of(instance),
+                    GITEA_MINIMUM.0,
+                    GITEA_MINIMUM.1
+                )));
+            }
+            Some(version) => Some(version.to_owned()),
+            None => return Err(not_service(instance, service, "its answer is not Gitea's")),
+        },
         (_, status) => return Err(not_service(instance, service, &format!("it answered with the status {status}"))),
     };
     Ok(Probed { instance: instance.to_owned(), service, version })
+}
+
+/// Whether Gitea `version` (`1.24.7`, Forgejo's `11.0.16+gitea-1.22.0`) is older than
+/// [`GITEA_MINIMUM`]. A version that cannot be read is not said to be too old.
+pub fn gitea_too_old(version: &str) -> bool {
+    let gitea = version.split_once("+gitea-").map_or(version, |(_, g)| g);
+    let mut parts = gitea.split(['.', '-', '+']).map(|p| p.trim().parse::<u32>());
+    match (parts.next(), parts.next()) {
+        (Some(Ok(major)), Some(Ok(minor))) => (major, minor) < GITEA_MINIMUM,
+        _ => false,
+    }
 }
 
 /// What to register on a server for TeXCraft to sign in there.
@@ -184,15 +215,17 @@ pub async fn probe(transport: &dyn Transport, instance: &str, service: Service, 
 pub struct Registration {
     pub service: Service,
     /// Where a user registers an application of their own: GitLab's Edit profile › Applications,
-    /// GitHub's Settings › Developer settings › OAuth Apps › New.
+    /// GitHub's Settings › Developer settings › OAuth Apps › New, Gitea's Settings › Applications.
     pub page: String,
     /// Where an administrator registers one for everyone on the instance (GitLab's Admin ›
-    /// Applications); none on GitHub, where an organisation's owner does it in its settings.
+    /// Applications, Gitea's Site Administration › Integrations › Applications); none on
+    /// GitHub, where an organisation's owner does it in its settings.
     pub admin_page: Option<String>,
     pub name: &'static str,
     /// The redirect URIs (GitLab), or the callback URL (GitHub, unused by the device flow).
     pub redirect_uris: Vec<String>,
-    /// The scopes to tick (GitLab); none on GitHub, whose OAuth apps ask for them when signing in.
+    /// The scopes to tick (GitLab); none on GitHub and Gitea, whose applications ask for them when
+    /// signing in.
     pub scopes: Option<&'static str>,
     /// GitHub's Homepage URL.
     pub homepage: Option<&'static str>,
@@ -216,6 +249,21 @@ pub fn registration(service: Service, instance: &str, page: Option<&str>) -> Reg
                 homepage: None,
             }
         }
+        // Registered as not confidential (Gitea's "Confidential client" left unticked): TeXCraft
+        // keeps no secret, and signs in with PKCE.
+        Service::Gitea => {
+            let mut redirect_uris = vec![desktop];
+            redirect_uris.extend(page.map(str::to_owned));
+            Registration {
+                service,
+                page: format!("{instance}/user/settings/applications"),
+                admin_page: Some(format!("{instance}/-/admin/applications")),
+                name: APPLICATION_NAME,
+                redirect_uris,
+                scopes: None,
+                homepage: None,
+            }
+        }
         Service::GitHub => Registration {
             service,
             page: format!("{instance}/settings/applications/new"),
@@ -236,15 +284,16 @@ pub struct Proposal {
     pub project: Option<String>,
 }
 
-/// Reads a link's query into the server it proposes: `gitlab=` (or `github=`) a project's or the
-/// server's address, and `client_id=` the application's id. None when the query proposes nothing;
+/// Reads a link's query into the server it proposes: `gitlab=` (or `github=`, or `gitea=`) a
+/// project's or the server's address, and `client_id=` the application's id. None when the query proposes nothing;
 /// an error when it does, but not in a way that can be added.
 pub fn proposal(pairs: &[(String, String)]) -> Option<Result<Proposal>> {
     let get = |k: &str| pairs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
-    let (service, address) = match (get("gitlab"), get("github")) {
-        (Some(a), _) => (Service::GitLab, a),
-        (None, Some(a)) => (Service::GitHub, a),
-        (None, None) => return None,
+    let (service, address) = match (get("gitlab"), get("github"), get("gitea")) {
+        (Some(a), _, _) => (Service::GitLab, a),
+        (None, Some(a), _) => (Service::GitHub, a),
+        (None, None, Some(a)) => (Service::Gitea, a),
+        (None, None, None) => return None,
     };
     let client_id = get("client_id").unwrap_or_default();
     Some(Server::new(address, service, client_id).map(|server| {
@@ -274,7 +323,7 @@ struct File {
 /// ```toml
 /// [[server]]
 /// address = "https://git.example.org"
-/// service = "gitlab"            # or "github"; gitlab when left out
+/// service = "gitlab"            # or "github", or "gitea" (Forgejo too); gitlab when left out
 /// client_id = "…"
 /// ```
 ///
@@ -287,7 +336,7 @@ pub fn parse_config(text: &str) -> std::result::Result<(Vec<Server>, Vec<String>
     for (i, entry) in file.server.into_iter().enumerate() {
         let service = match entry.service.as_deref() {
             None => Ok(Service::GitLab),
-            Some(s) => Service::parse(s).ok_or_else(|| format!("service is \"gitlab\" or \"github\", not {s:?}")),
+            Some(s) => Service::parse(s).ok_or_else(|| format!("service is \"gitlab\", \"github\" or \"gitea\", not {s:?}")),
         };
         match service.and_then(|service| Server::new(&entry.address, service, &entry.client_id).map_err(|e| e.to_string())) {
             Ok(mut server) => {

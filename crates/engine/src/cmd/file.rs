@@ -201,6 +201,26 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.rename_folder",
+            label: "Rename Folder…",
+            menu: &[],
+            shortcut: None,
+            params: rename_schema,
+            enabled: always,
+            run: rename_folder,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.add_to_git",
+            label: "Add to Git",
+            menu: &[],
+            shortcut: None,
+            params: add_to_git_schema,
+            enabled: super::history::can_add_to_git,
+            run: super::history::add_to_git,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.set_main",
             label: "Set as Main Document",
             menu: &[],
@@ -240,6 +260,10 @@ fn optional_path_schema() -> Value {
 
 fn path_schema() -> Value {
     json!({"type": "object", "properties": {"path": {"type": "string", "description": "A path in the project, such as `chapters/intro.tex`."}}, "required": ["path"], "additionalProperties": false})
+}
+
+fn add_to_git_schema() -> Value {
+    json!({"type": "object", "properties": {"path": {"type": "string", "description": "A file of the project's folder that git does not track, or a folder: its files git does not track. Files the ignore rules (.gitignore) leave out are refused."}}, "required": ["path"], "additionalProperties": false})
 }
 
 fn new_schema() -> Value {
@@ -738,6 +762,49 @@ fn delete_folder(s: &mut Session, p: &Value) -> Result<Value> {
         s.touch();
     }
     Ok(json!({"deleted": files.iter().map(ProjectPath::as_str).collect::<Vec<_>>()}))
+}
+
+/// Renames (or moves) folder `from` to `to` with every file in it, at any depth (#180): each file
+/// as `file.rename` renames it, its tab and comments following. The files' new paths, sorted.
+fn rename_folder(s: &mut Session, p: &Value) -> Result<Value> {
+    let from = path_param(p, "from")?;
+    let to = path_param(p, "to")?;
+    if from == to {
+        return Ok(json!({"renamed": []}));
+    }
+    let inside = format!("{}/", from.as_str());
+    let files: Vec<ProjectPath> = s.project.paths().filter(|f| f.as_str().starts_with(&inside)).cloned().collect();
+    let empty = s.folders.iter().any(|f| f == &from || f.as_str().starts_with(&inside));
+    if files.is_empty() && !empty {
+        return Err(format!("there is no folder `{from}`"));
+    }
+    if to.as_str().starts_with(&inside) {
+        return Err(format!("`{from}` cannot go inside itself"));
+    }
+    let into = format!("{}/", to.as_str());
+    if s.project.get(&to).is_some() {
+        return Err(format!("a file `{to}` already exists"));
+    }
+    if s.folders.contains(&to) || s.project.paths().any(|f| f.as_str().starts_with(&into)) {
+        return Err(format!("a folder `{to}` already exists"));
+    }
+    let moved = |path: &str| format!("{into}{}", &path[inside.len()..]);
+    let mut renamed = Vec::new();
+    for f in &files {
+        let new = moved(f.as_str());
+        rename(s, &json!({"from": f.as_str(), "to": new}))?;
+        renamed.push(new);
+    }
+    let folders: Vec<ProjectPath> = s.folders.iter().filter(|f| **f == from || f.as_str().starts_with(&inside)).cloned().collect();
+    for f in folders {
+        s.folders.remove(&f);
+        let new = if f == from { Ok(to.clone()) } else { ProjectPath::new(&moved(f.as_str())) };
+        if let Ok(new) = new {
+            s.folders.insert(new);
+        }
+    }
+    renamed.sort();
+    Ok(json!({"renamed": renamed}))
 }
 
 fn set_main(s: &mut Session, p: &Value) -> Result<Value> {

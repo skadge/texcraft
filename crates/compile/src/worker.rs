@@ -38,17 +38,21 @@ impl Worker {
         let exporter = backend.exporter();
         let stop = canceller.clone();
         let spawned = std::thread::Builder::new().name("texcraft-compile".to_owned()).spawn(move || {
-            // The pages of the last build that wrote a PDF: a build making far more is stopped.
-            let mut known = 0u32;
+            // The pages of the last build of each project and main file that wrote a PDF: a build
+            // making far more than its own document's last count is stopped. Per main file, since
+            // a book's chapter and the whole book are both built in one project (issue #185).
+            let mut known: std::collections::HashMap<(Option<String>, texcraft_project::ProjectPath), u32> = Default::default();
             for job in job_rx {
                 let id = job.id;
+                let document = (job.project.clone(), job.main.clone());
+                let last = known.get(&document).copied().unwrap_or(0);
                 let mut stopped: Option<(u32, u32)> = None;
                 let mut report = |e: Event| {
                     if let Event::Pages { shipped, expected } = &e
                         && stopped.is_none()
                         && let Some(stop) = &stop
                     {
-                        let usual = known.max(expected.unwrap_or(0));
+                        let usual = last.max(expected.unwrap_or(0));
                         if runaway(*shipped, usual) {
                             stop();
                             stopped = Some((*shipped, usual));
@@ -63,7 +67,7 @@ impl Worker {
                     None => outcome,
                 };
                 if outcome.status == Status::Built && outcome.pages > 0 {
-                    known = outcome.pages;
+                    known.insert(document, outcome.pages);
                 }
                 if out_tx.send(outcome).is_err() {
                     break;

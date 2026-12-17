@@ -149,7 +149,8 @@ fn a_grant_from_a_server_is_renewed_and_revoked_with_that_server_s_application()
         json!({"access_token": "a1", "refresh_token": "r1", "expires_in": 7200, "scope": "read_api read_user", "created_at": 1_700_000_000}),
     )]);
     let pkce = Pkce::from_bytes(&[3; 32]);
-    let grant = block_on(oauth::exchange(&script, SERVER, "server-app", &Token::new("code")?, "http://127.0.0.1:47321/callback", &pkce))?;
+    let grant =
+        block_on(oauth::exchange(&script, Service::GitLab, SERVER, "server-app", &Token::new("code")?, "http://127.0.0.1:47321/callback", &pkce))?;
     assert_eq!(script.requests()[0].url, "https://git.example.org/oauth/token");
     let kept = oauth::Grant::from_stored(&grant.stored())?;
 
@@ -184,5 +185,39 @@ fn github_enterprise_s_device_flow_and_user_are_on_its_own_host() -> Result<(), 
         ["https://git.example.org/login/device/code", "https://git.example.org/login/oauth/access_token", "https://git.example.org/api/v3/user"]
     );
     assert_eq!(grant.instance, SERVER);
+    Ok(())
+}
+
+#[test]
+fn the_probe_knows_gitea_and_forgejo_by_their_version_and_refuses_one_too_old() -> Result<(), Error> {
+    for version in ["1.24.7", "11.0.16+gitea-1.22.0", "1.21.0"] {
+        let script = Script::new(&[(200, json!({"version": version}))]);
+        let probed = block_on(servers::probe(&script, SERVER, Service::Gitea, false))?;
+        assert_eq!((probed.service, probed.version.as_deref()), (Service::Gitea, Some(version)));
+        assert_eq!(script.requests()[0].url, format!("{SERVER}/api/v1/version"));
+    }
+    for old in ["1.20.6", "1.20.5-0"] {
+        let script = Script::new(&[(200, json!({"version": old}))]);
+        let Err(Error::SignIn(why)) = block_on(servers::probe(&script, SERVER, Service::Gitea, false)) else { panic!("{old} was taken") };
+        assert!(why.contains("1.21"), "{why}");
+    }
+    let gitlab = Script::new(&[(404, json!({"message": "404 Not Found"}))]);
+    assert!(block_on(servers::probe(&gitlab, SERVER, Service::Gitea, false)).is_err(), "a GitLab is not a Gitea");
+    // Its application is registered in the user's or the administrator's settings, scopes asked
+    // for when signing in.
+    let r = servers::registration(Service::Gitea, SERVER, Some("https://app.example.org/"));
+    assert!(r.page.starts_with(SERVER) && r.admin_page.is_some_and(|p| p.starts_with(SERVER)));
+    assert_eq!(r.redirect_uris.len(), 2);
+    assert_eq!(r.scopes, None);
+    Ok(())
+}
+
+#[test]
+fn a_site_file_may_list_a_forgejo_as_gitea() -> Result<(), String> {
+    let (servers, problems) = servers::parse_config(
+        "[[server]]\naddress = \"https://codeberg.example\"\nservice = \"forgejo\"\nclient_id = \"abc\"\n[[server]]\naddress = \"https://x.example\"\nservice = \"svn\"\nclient_id = \"abc\"\n",
+    )?;
+    assert_eq!(servers.iter().map(|s| s.service).collect::<Vec<_>>(), [Service::Gitea]);
+    assert!(problems.len() == 1 && problems[0].contains("gitea"), "{problems:?}");
     Ok(())
 }

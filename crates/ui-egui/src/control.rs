@@ -93,6 +93,8 @@ impl App {
             "focus_mode": self.view.focus_mode,
             // The formatted view shows the commands it does not know as their text (#117).
             "hide_commands": self.prefs.hide_commands,
+            // How wide the formatted view's text is (#188), chosen by `view.text_width.<name>`.
+            "text_width": self.prefs.text_width.name(),
             // The source's file map (#156): the setting; it hides in a pane too narrow for it.
             "file_map": self.prefs.file_map,
             "pdf_window": self.view.pdf_window,

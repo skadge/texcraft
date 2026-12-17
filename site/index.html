@@ -21,8 +21,10 @@
       <a class="bar-brand" href="#top"><img src="img/texcraft-icon-1x.webp" alt="" width="24" height="24">TeXCraft</a>
       <nav aria-label="Sections">
         <ul>
+          <li><a href="#privacy">Privacy</a></li>
           <li><a href="#engine">Engine</a></li>
           <li><a href="#editing">Editing</a></li>
+          <li><a href="#bibliography">Bibliography</a></li>
           <li><a href="#slides">Slides</a></li>
           <li><a href="#output">Output</a></li>
           <li><a href="#templates">Templates</a></li>
@@ -30,7 +32,7 @@
           <li><a href="#platforms">Platforms</a></li>
         </ul>
       </nav>
-      <a class="bar-download" href="https://github.com/skadge/texcraft/releases/latest">Download TeXCraft</a>
+      <a class="bar-download" href="https://github.com/skadge/texcraft/releases">Download TeXCraft</a>
     </div>
   </header>
 
@@ -47,7 +49,7 @@
 	<p class="lede">The new <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor for the desktop and the browser. 2.5x faster than lualatex, advanced visual mode, multiple output formats, professional printing and accessibility. <strong><span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span>  made fun again</strong>.</p>
         <div class="actions">
           <a class="button primary" href="https://app.texcraft.online/">Open the editor in your browser</a>
-          <a class="button" href="https://github.com/skadge/texcraft/releases/latest">Download for Linux, Windows, macOS</a>
+          <a class="button" href="https://github.com/skadge/texcraft/releases">Download for Linux, Windows, macOS</a>
         </div>
         <p class="facts">Version 0.35.0, released 7 December 2026. The source code is on <a href="https://github.com/skadge/texcraft">GitHub</a>.</p>
       </div>
@@ -66,14 +68,46 @@
         </fieldset>
         <picture class="shot-light">
           <source type="image/avif" srcset="img/editor-light-1x.avif 1200w, img/editor-light-2x.avif 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
-          <img src="img/editor-light-1x.webp" srcset="img/editor-light-1x.webp 1200w, img/editor-light-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="745" fetchpriority="high" alt="TeXCraft’s main window in the light theme: the project’s files and outline on the left, a LaTeX source file in the middle and its typeset PDF on the right.">
+          <img src="img/editor-light-1x.webp" srcset="img/editor-light-1x.webp 1200w, img/editor-light-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="750" fetchpriority="high" alt="TeXCraft’s main window in the light theme: the project’s files and outline on the left, a LaTeX source file in the middle with the file map, the whole file drawn small, at its right edge, and its typeset PDF on the right.">
         </picture>
         <picture class="shot-dark">
           <source type="image/avif" srcset="img/editor-dark-1x.avif 1200w, img/editor-dark-2x.avif 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
-          <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="745" loading="lazy" alt="TeXCraft’s main window in the dark theme: the files on the left, a paper’s LaTeX source in the middle and its typeset PDF on the right.">
+          <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="750" loading="lazy" alt="TeXCraft’s main window in the dark theme: the files and outline on the left, a paper’s LaTeX source in the middle with the file map at its right edge, and its typeset two-column PDF on the right.">
         </picture>
-        <figcaption>The files and outline, the source and the <abbr>PDF</abbr> sit side by side. <span class="shot-light">This is the example project that comes with TeXCraft.</span><span class="shot-dark">This is a paper from retex’s samples, in the dark theme.</span></figcaption>
+        <figcaption>The files and outline, the source and the <abbr>PDF</abbr> sit side by side; at the source’s right edge, the file map shows the whole file small, and a click there brings that part into view. <span class="shot-light">This is the example project that comes with TeXCraft.</span><span class="shot-dark">This is a paper from retex’s samples, in the dark theme.</span></figcaption>
       </figure>
+    </section>
+
+    <section class="chapter" id="privacy" aria-labelledby="privacy-h">
+      <div class="chapter-head">
+        <p class="kicker">Privacy</p>
+        <h2 id="privacy-h">A privacy-first online <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor</h2>
+      </div>
+      <div class="chapter-body">
+        <div class="prose">
+          <p>Open TeXCraft in a browser tab and write: there is no account to make, and <strong>your project is not stored on our server</strong>.</p>
+          <ul class="points">
+            <li><strong>Your files stay in your browser.</strong> Projects, their history and your settings are kept in the browser’s own storage, on your computer. retex typesets in the page itself, so no server reads your text to build the <abbr>PDF</abbr>.</li>
+            <li><strong>The server only serves the app.</strong> It sends the app’s files and, when a document needs a package the app does not carry, that <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live package. Those requests name the package, not your text, and each package is checked against <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live’s signed list before it is used.</li>
+            <li><strong>You can host it yourself.</strong> The browser app is a folder of static files with no server code: put it on any web server. A <code>texcraft.toml</code> beside it chooses the forges people may use and the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live mirror; <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md">HOSTING_TEXCRAFT.md</a> explains it step by step.</li>
+            <li><strong>The desktop app works offline.</strong> It carries its own <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> tree, uses your <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live if you have one, and asks before it downloads a package it lacks. Spelling and English grammar are checked on your computer.</li>
+          </ul>
+          <p>TeXCraft has no analytics and no tracking. Clearing the browser’s data also clears the projects kept in it, so keep a copy: <em>Download Project as Zip</em>, or sync the project with a forge.</p>
+        </div>
+        <div class="prose">
+          <h3>What leaves your computer, when you ask</h3>
+          <dl class="spec">
+            <dt>Sync</dt>
+            <dd>A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Overleaf sync is on the desktop only.</dd>
+            <dt><abbr>AI</abbr></dt>
+            <dd>Off by default. Once you connect a model, the text each <abbr>AI</abbr> feature works on is sent to the provider you chose.</dd>
+            <dt>References</dt>
+            <dd><em>Add from DOI or arXiv</em> sends only the identifier, to doi.org or arXiv.</dd>
+            <dt>Updates</dt>
+            <dd>The desktop app asks gitlab.com for TeXCraft’s latest release once a day; Settings turns this off. The browser app asks only its own site.</dd>
+          </dl>
+        </div>
+      </div>
     </section>
 
     <section class="chapter" id="engine" aria-labelledby="engine-h">
@@ -123,7 +157,7 @@
           <p>Edit the <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> <em>Source</em>, or use the <em>Formatted</em> view to <strong>compose your document in a visual editor</strong>. Both edit the same file, share one undo history and keep the <abbr>PDF</abbr> beside them.</p>
           <dl class="pair">
             <dt>Source</dt>
-            <dd>A source editor made for <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span>: <strong>completion of citations and macros</strong>; errors, warnings and hints right in the code, with quick fixes; folding; several carets; <strong>find across the project</strong>, and a document navigator numbered as in the <abbr>PDF</abbr>. <strong>Vim key bindings</strong> are one setting away.</dd>
+            <dd>A source editor made for <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span>: <strong>completion of citations and macros</strong>; errors, warnings and hints right in the code, with quick fixes; folding; several carets; a <strong>file map</strong> of the whole file beside the text; <strong>find across the project</strong>, and a document navigator numbered as in the <abbr>PDF</abbr>. <strong>Vim key bindings</strong> are one setting away.</dd>
             <dt>Formatted</dt>
             <dd>Headings, paragraphs, lists, figures and captions are shown as they read. A <strong>visual table editor</strong> handles rows, columns, merged cells and booktabs rules; formulas are typeset on the desktop. Each change is written back as a small edit to the <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> source.</dd>
           </dl>
@@ -134,6 +168,33 @@
             <img src="img/formatted-article-1x.webp" srcset="img/formatted-article-1x.webp 800w, img/formatted-article-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Formatted view of the example article: its title, abstract and first section shown as set text, the preamble folded into a bar, and an included file marked where it starts, beside the typeset PDF.">
           </picture>
           <figcaption>Here the example article is open in the Formatted view. The preamble is folded away; a section kept in its own file is marked where it starts.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="chapter" id="bibliography" aria-labelledby="bibliography-h">
+      <div class="chapter-head">
+        <p class="kicker">Bibliography</p>
+        <h2 id="bibliography-h">Your BibTeX references, as a table you can edit</h2>
+      </div>
+      <div class="chapter-body wide-figure">
+        <div class="prose">
+          <p>A <code>.bib</code> file opens in <em>Source</em>, as text, or in <em>Tabular</em>, which shows its references as a table, with the selected one’s details in a form below it.</p>
+          <ul class="points">
+            <li><strong>One row per reference</strong>: its key, authors, title, year, type, and how many times the project cites it. <strong>Sort by any column</strong>, and <strong>search</strong> keys, authors, titles and years as you type.</li>
+            <li><strong>Edit a reference in its form</strong>: its type, its key and its fields, those its type needs first. <strong>A new key changes the citations</strong> of the old one in your <code>.tex</code> files too.</li>
+            <li><strong>Add references</strong> with <em>New Reference</em>, by pasting BibTeX text, or <strong>from a DOI or an arXiv identifier</strong>.</li>
+            <li><strong>Regenerate Keys</strong> gives references keys made from a pattern such as <code>{author:lower}{year}</code>, and updates their citations.</li>
+            <li><strong>Problems show in the table</strong>: a key cited in the project that no <code>.bib</code> file has, a key used twice, an entry that cannot be read.</li>
+          </ul>
+          <p>Every change is a small edit of the <code>.bib</code> text, the rest of the file left as you wrote it: undo, the history and git see it as if you had typed it.</p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="img/bib-tabular-1x.avif 800w, img/bib-tabular-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
+            <img src="img/bib-tabular-1x.webp" srcset="img/bib-tabular-1x.webp 800w, img/bib-tabular-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Tabular view of refs.bib: a table of six references with their keys, authors, titles, years, types and how often each is cited, the article Breaking Paragraphs into Lines selected; below it, its form: the type, the key, and the fields an article needs, author, title, journal and year.">
+          </picture>
+          <figcaption>The references of a paper from retex’s samples in the Tabular view. The selected one’s form is below the table; the count at the top says how many the paper cites.</figcaption>
         </figure>
       </div>
     </section>
@@ -305,7 +366,7 @@
             <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="img/editor-light-1x.avif 1200w, img/editor-light-2x.avif 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
             <source media="(prefers-color-scheme: dark)" type="image/webp" srcset="img/editor-light-1x.webp 1200w, img/editor-light-2x.webp 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
             <source type="image/avif" srcset="img/editor-dark-1x.avif 1200w, img/editor-dark-2x.avif 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
-            <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="1200" height="745" loading="lazy" decoding="async" alt="TeXCraft in the theme this page is not using: the same window of files, source and PDF, with the colours reversed.">
+            <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="1200" height="750" loading="lazy" decoding="async" alt="TeXCraft in the theme this page is not using: the same window of files, source and PDF, with the colours reversed.">
           </picture>
           <figcaption>This is the other theme: TeXCraft follows the system’s choice, or the one set in Settings.</figcaption>
         </figure>
@@ -317,7 +378,7 @@
       <p>TeXCraft is young and changes quickly; the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md">changelog</a> says what each release brought and the <a href="guide/">user guide</a> explains every part of it.</p>
       <div class="actions">
         <a class="button primary" href="https://app.texcraft.online/">Open the editor in your browser</a>
-        <a class="button" href="https://github.com/skadge/texcraft/releases/latest">Download for Linux, Windows, macOS</a>
+        <a class="button" href="https://github.com/skadge/texcraft/releases">Download for Linux, Windows, macOS</a>
       </div>
     </section>
   </main>

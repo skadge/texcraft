@@ -67,10 +67,11 @@ fn the_logs_offer_deletes_the_build_files_and_builds_again() -> Result<(), Strin
     offer.focus();
     h.run();
     h.key_press(egui::Key::Enter);
-    // The build runs on its thread; the window takes its outcome in a later frame.
+    // The build runs on its thread; the window takes its outcome in a later frame. Single frames:
+    // while it runs, the spinner keeps asking for more, so the window never settles.
     let started = std::time::Instant::now();
     while result(&mut h)["result"]["status"] != "built" && started.elapsed() < std::time::Duration::from_secs(20) {
-        h.run();
+        h.step();
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let r = result(&mut h);

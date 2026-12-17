@@ -156,3 +156,48 @@ fn a_build_making_pages_far_past_the_last_ones_is_stopped_and_says_why() {
     assert!(outcome.pages < 1000, "the build was not stopped early: {} pages", outcome.pages);
     assert!(outcome.diagnostics.iter().any(|d| d.message.contains("stopped at page")), "{:?}", outcome.diagnostics);
 }
+
+/// Builds as many pages as the main file's name says (`p300.tex` makes 300).
+struct ByName;
+
+impl Backend for ByName {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        Outcome::unavailable(job.id, "test")
+    }
+    fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
+        let name = job.main.as_str().trim_start_matches('p').trim_end_matches(".tex").to_owned();
+        let last: u32 = name.parse().unwrap_or(1);
+        for shipped in 1..=last {
+            report(Event::Pages { shipped, expected: None });
+        }
+        Outcome { status: texcraft_compile::Status::Built, pages: last, ..Outcome::unavailable(job.id, "") }
+    }
+    fn can_cancel(&self) -> bool {
+        true
+    }
+    fn canceller(&self) -> Option<texcraft_compile::Canceller> {
+        Some(Arc::new(|| {}))
+    }
+}
+
+#[test]
+fn a_long_main_file_built_after_a_short_one_is_not_stopped() {
+    let mut worker = Worker::new(Box::new(ByName));
+    let job = |id, main: &str| Job {
+        files: Vec::new(),
+        main: ProjectPath::new(main).unwrap(),
+        id,
+        options: Default::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+    };
+    worker.submit(job(1, "p13.tex"));
+    assert_eq!(worker.wait().map(|o| o.status), Some(texcraft_compile::Status::Built));
+    worker.submit(job(2, "p300.tex"));
+    let outcome = worker.wait().unwrap();
+    assert_eq!(outcome.status, texcraft_compile::Status::Built, "{:?}", outcome.diagnostics);
+}

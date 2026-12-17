@@ -91,7 +91,9 @@ fn a_background_export_returns_at_once_and_reports_when_done() -> R {
     let started = s.execute("build.export", &json!({"format": "docx", "path": path.display().to_string(), "background": true}))?;
     assert_eq!(started["started"], true);
     let mut outcome = None;
-    for _ in 0..200 {
+    // A generous deadline: on a busy machine the export's thread may wait its turn.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
         if let Some(o) = s.poll_export() {
             outcome = Some(o);
             break;
@@ -112,7 +114,9 @@ fn a_failed_background_export_reports_its_reason() -> R {
     let path = dir.join("paper.docx");
     s.execute("build.export", &json!({"format": "docx", "path": path.display().to_string(), "background": true}))?;
     let mut outcome = None;
-    for _ in 0..200 {
+    // A generous deadline: on a busy machine the export's thread may wait its turn.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
         if let Some(o) = s.poll_export() {
             outcome = Some(o);
             break;

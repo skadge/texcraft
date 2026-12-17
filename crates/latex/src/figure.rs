@@ -97,6 +97,91 @@ fn read(node: &Node) -> Option<Figure> {
     Some(fig)
 }
 
+/// The project folders `\graphicspath{{figures/}{img/}}` adds to where `\includegraphics` looks,
+/// in order, for the document whose main file is `main`: from the last `\graphicspath` the
+/// document reads, through the files it `\input`s and `\include`s (its preamble's included), as
+/// LaTeX keeps the last one. Each folder is taken from the main file's folder (where TeX runs) and
+/// ends with `/`. `read` gives a project file's text, `exists` whether it is one.
+pub fn graphics_path(main: &str, read: &dyn Fn(&str) -> Option<std::sync::Arc<str>>, exists: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let mut walk = GraphicsWalk { main, read, exists, open: Vec::new(), found: None };
+    walk.file(main);
+    let base = main.rsplit_once('/').map(|(f, _)| format!("{f}/")).unwrap_or_default();
+    walk.found
+        .unwrap_or_default()
+        .into_iter()
+        .map(|dir| {
+            let dir = dir.trim();
+            let dir = dir.strip_prefix("./").unwrap_or(dir);
+            let slash = if dir.is_empty() || dir.ends_with('/') { "" } else { "/" };
+            format!("{base}{dir}{slash}")
+        })
+        .collect()
+}
+
+/// How deep includes are followed for the graphics path.
+const DEEPEST_INCLUDE: usize = 16;
+
+struct GraphicsWalk<'a> {
+    main: &'a str,
+    read: &'a dyn Fn(&str) -> Option<std::sync::Arc<str>>,
+    exists: &'a dyn Fn(&str) -> bool,
+    /// The files being read, from the main file down.
+    open: Vec<String>,
+    /// The folders of the last `\graphicspath` read, as written.
+    found: Option<Vec<String>>,
+}
+
+impl GraphicsWalk<'_> {
+    fn file(&mut self, path: &str) {
+        if self.open.iter().any(|p| p == path) || self.open.len() >= DEEPEST_INCLUDE {
+            return;
+        }
+        let Some(text) = (self.read)(path) else { return };
+        self.open.push(path.to_owned());
+        self.nodes(&text, &tree::parse(&text));
+        self.open.pop();
+    }
+
+    fn nodes(&mut self, text: &str, nodes: &[Node]) {
+        for (i, n) in nodes.iter().enumerate() {
+            match &n.kind {
+                Kind::Command { name, .. } if name == "graphicspath" => {
+                    // Its argument is the group that follows, past spaces and comments.
+                    let arg = nodes.get(i + 1..).unwrap_or_default().iter().find(|m| match m.kind {
+                        Kind::Comment => false,
+                        Kind::Text => !text.get(m.range.clone()).unwrap_or_default().trim().is_empty(),
+                        _ => true,
+                    });
+                    if let Some(Node { kind: Kind::Group { body, closed: true }, .. }) = arg {
+                        let dirs = body
+                            .iter()
+                            .filter_map(|g| match g.kind {
+                                Kind::Group { closed: true, .. } => text.get(g.range.start + 1..g.range.end - 1).map(str::to_owned),
+                                _ => None,
+                            })
+                            .collect();
+                        self.found = Some(dirs);
+                    }
+                }
+                Kind::Command { name, args, .. } if name == "input" || name == "include" => {
+                    if let Some(arg) = required(args)
+                        && let Some(found) = text.get(arg.inner.clone()).and_then(|f| crate::numbers::resolve(self.main, f, self.exists))
+                    {
+                        self.file(&found);
+                    }
+                }
+                Kind::Command { args, .. } => {
+                    for a in args {
+                        self.nodes(text, &a.body);
+                    }
+                }
+                Kind::Environment { body, .. } | Kind::Group { body, .. } => self.nodes(text, body),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// A width as a fraction of `\linewidth` (or `\textwidth`, `\columnwidth`): `0.8\linewidth` is
 /// 0.8. `None` for another width (`5cm`) or none.
 pub fn width_fraction(options: &str) -> Option<f32> {

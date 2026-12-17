@@ -1,6 +1,7 @@
 //! Projects on a git forge (docs/forges.md; docs/ROADMAP.md, C5): GitLab, over its REST API
-//! (`/api/v4`), and GitHub, over its REST API and its Git Data API, both of which answer browsers
-//! too. A project's branch is read as its tree and its files' blobs, and changes go back as one
+//! (`/api/v4`), GitHub, over its REST API and its Git Data API, and Gitea and Forgejo, over their
+//! REST API (`/api/v1`); GitLab's and GitHub's answer browsers too, a Gitea's when its
+//! administrator lets them. A project's branch is read as its tree and its files' blobs, and changes go back as one
 //! commit. No git client is needed, on the desktop or in the browser. The sync logic is written
 //! once over a [`Forge`].
 //!
@@ -18,6 +19,7 @@ mod address;
 pub mod create;
 pub mod fake;
 mod forge;
+mod gitea;
 mod github;
 mod gitlab;
 mod http;
@@ -32,6 +34,7 @@ pub mod task;
 
 pub use address::{Address, GITHUB_COM, GITLAB_COM, Service, encode, encode_path};
 pub use forge::{Client, CommitInfo, Forge, Made, Target};
+pub use gitea::Gitea;
 pub use github::GitHub;
 pub use gitlab::{Branch, GitLab, ProjectInfo, TreeEntry};
 pub use http::{Request, Response, Sending, Transport, transport};
@@ -68,7 +71,8 @@ impl Token {
         if token.is_empty() {
             return Err(Error::Token("Give a personal access token: the forge's API needs one to open a project and commit to it.".to_owned()));
         }
-        if token.len() > 1024 || !token.chars().all(|c| c.is_ascii_graphic()) {
+        // Gitea's and Forgejo's OAuth tokens are signed JWTs, several hundred characters long.
+        if token.len() > 4096 || !token.chars().all(|c| c.is_ascii_graphic()) {
             return Err(Error::Token("This is not an access token: it has spaces or characters a token does not have.".to_owned()));
         }
         Ok(Self(token.to_owned()))
@@ -161,6 +165,10 @@ impl std::fmt::Display for Error {
                 f,
                 "GitHub refused a request ({what}): a fine-grained access token needs access to this repository with the Contents permission (read-only to open it, read and write to commit) and Pull requests (read and write) to open a pull request; a classic token needs the repo scope. Your access to the repository must allow it too."
             ),
+            Error::Forbidden { forge: Service::Gitea, what } => write!(
+                f,
+                "The server refused a request ({what}): the access token needs the read:repository scope to open a project and write:repository to commit or open a pull request, with read:user (and read:organization to make a repository in an organisation). Your access to the repository must allow it too."
+            ),
             Error::NotFound { forge: Service::GitHub, what } => write!(
                 f,
                 "GitHub cannot find what was asked for ({what}), or the access token cannot see it (a fine-grained token sees only the repositories it was given): check the address."
@@ -207,7 +215,7 @@ impl std::fmt::Display for Error {
                         f,
                         "The branch {branch} has new commits that change the same parts of files you changed ({files}): nothing was taken in or committed. Choose for each file whether to keep yours or take the branch's, or commit to a new branch and open a merge request."
                     ),
-                    Service::GitHub => write!(
+                    Service::GitHub | Service::Gitea => write!(
                         f,
                         "The branch {branch} has new commits that change the same parts of files you changed ({files}): nothing was taken in or committed. Choose for each file whether to keep yours or take the branch's, or commit to a new branch and open a pull request."
                     ),
@@ -217,7 +225,7 @@ impl std::fmt::Display for Error {
                 f,
                 "Nothing was committed: the branch {branch} is protected, or your role in the project cannot push to it. Commit to a new branch and open a merge request instead."
             ),
-            Error::CannotPush { forge: Service::GitHub, branch } => write!(
+            Error::CannotPush { forge: Service::GitHub | Service::Gitea, branch } => write!(
                 f,
                 "Nothing was committed: the branch {branch} is protected, or your access to the repository cannot push to it. Commit to a new branch and open a pull request instead."
             ),

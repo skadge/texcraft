@@ -54,6 +54,48 @@ impl Sync {
         {
             found = self.data.forward(bare, line, None);
         }
-        found.into_iter().map(|(page, r)| PageRect { page, x: r.x, y: r.y, width: r.width, height: r.height }).collect()
+        bounding(found.into_iter().map(|(page, r)| PageRect { page, x: r.x, y: r.y, width: r.width, height: r.height }))
+    }
+}
+
+/// One rectangle per page around all of `rects` on it, pages in the order they come (#171: a
+/// line's boxes, words and glyph runs, marked one by one, looked scattered).
+fn bounding(rects: impl IntoIterator<Item = PageRect>) -> Vec<PageRect> {
+    let mut out: Vec<PageRect> = Vec::new();
+    for r in rects {
+        match out.iter_mut().find(|o| o.page == r.page) {
+            Some(o) => {
+                let (right, bottom) = ((o.x + o.width).max(r.x + r.width), (o.y + o.height).max(r.y + r.height));
+                o.x = o.x.min(r.x);
+                o.y = o.y.min(r.y);
+                o.width = right - o.x;
+                o.height = bottom - o.y;
+            }
+            None => out.push(r),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PageRect, bounding};
+
+    fn rect(page: u32, x: f32, y: f32, width: f32, height: f32) -> PageRect {
+        PageRect { page, x, y, width, height }
+    }
+
+    #[test]
+    fn a_lines_boxes_are_one_rectangle_per_page_holding_them_all() {
+        let boxes = [rect(1, 100.0, 50.0, 20.0, 10.0), rect(0, 5.0, 5.0, 1.0, 1.0), rect(1, 80.0, 62.0, 30.0, 8.0), rect(1, 90.0, 40.0, 5.0, 5.0)];
+        let marked = bounding(boxes);
+        assert_eq!(marked.iter().map(|r| r.page).collect::<Vec<_>>(), [1, 0], "one per page, in the order found");
+        let around = marked[0];
+        for b in boxes.iter().filter(|b| b.page == 1) {
+            assert!(
+                around.x <= b.x && around.y <= b.y && around.x + around.width >= b.x + b.width && around.y + around.height >= b.y + b.height,
+                "{b:?} is outside {around:?}"
+            );
+        }
     }
 }

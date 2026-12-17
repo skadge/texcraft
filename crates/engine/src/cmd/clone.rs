@@ -170,7 +170,7 @@ fn clone_schema() -> Value {
         "url": {"type": "string", "description": "The repository's address over HTTPS: https://host/owner/name.git, an Overleaf project's git address, a GitLab or GitHub project's address."},
         "folder": {"type": "string", "description": "The whole path of the new folder to clone into; it must not exist yet, or be empty."},
         "branch": {"type": "string", "description": "The branch to check out: the repository's default branch if left out."},
-        "service": {"enum": ["gitlab", "github"], "description": "The forge the address is on, for a server not added (gitlab.com and github.com, and the servers added, are known by their address)."},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "The forge the address is on, for a server not added (gitlab.com and github.com, and the servers added, are known by their address)."},
         "instance": {"type": "string", "description": "The forge's server (https://host), with service."},
         "username": {"type": "string", "description": "The user name for the server, when it needs one (Overleaf: git, which is the default there)."},
         "token": {"type": "string", "description": "A password or an access token for the server (Overleaf: a git authentication token; GitLab: read_repository; GitHub: Contents read-only). Without it, a token given earlier, one remembered or a sign-in to the server is used, else none (a public repository)."},
@@ -216,14 +216,16 @@ fn can_clone(s: &Session) -> Result<()> {
 fn sources(s: &mut Session, _: &Value) -> Result<Value> {
     let browser = s.library.is_some() || cfg!(target_arch = "wasm32");
     let account = |service: Service| {
-        s.forge_grant(oauth::instance(service), service).and_then(|g| g.user.as_ref()).map(|u| json!({"name": u.name, "username": u.username}))
+        let instance = oauth::instance(service)?;
+        s.forge_grant(instance, service).and_then(|g| g.user.as_ref()).map(|u| json!({"name": u.name, "username": u.username}))
     };
-    let servers: Vec<Value> = s
-        .forge_servers()
-        .into_iter()
-        .filter(|v| v.service == Service::GitLab)
-        .map(|v| json!({"host": v.host(), "instance": v.instance, "signed_in": s.forge_grant(&v.instance, Service::GitLab).is_some()}))
-        .collect();
+    let servers_of = |service: Service| -> Vec<Value> {
+        s.forge_servers()
+            .into_iter()
+            .filter(|v| v.service == service)
+            .map(|v| json!({"host": v.host(), "instance": v.instance, "signed_in": s.forge_grant(&v.instance, service).is_some()}))
+            .collect()
+    };
     let desktop_only = "browser: git servers do not answer web pages (no CORS), so a page cannot reach them";
     let unavailable = |id: &str| json!({"id": id, "available": !browser, "why": browser.then_some(desktop_only)});
     let (git_servers, _) = s.git_hosts_saved();
@@ -231,7 +233,8 @@ fn sources(s: &mut Session, _: &Value) -> Result<Value> {
         json!({"id": "gitlab", "available": true, "account": account(Service::GitLab)}),
         json!({"id": "github", "available": true, "account": account(Service::GitHub), "token_only": browser}),
         unavailable("overleaf"),
-        json!({"id": "gitlab_server", "available": true, "servers": servers}),
+        json!({"id": "gitlab_server", "available": true, "servers": servers_of(Service::GitLab)}),
+        json!({"id": "gitea_server", "available": true, "servers": servers_of(Service::Gitea)}),
         unavailable("git"),
         json!({"id": "folder", "available": true}),
         json!({"id": "zip", "available": true}),
@@ -370,6 +373,7 @@ fn host_service(s: &Session, host: &str) -> &'static str {
         _ => match s.forge_servers().into_iter().find(|v| v.host().eq_ignore_ascii_case(host)).map(|v| v.service) {
             Some(Service::GitLab) => "gitlab",
             Some(Service::GitHub) => "github",
+            Some(Service::Gitea) => "gitea",
             None => "git",
         },
     }

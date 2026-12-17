@@ -87,6 +87,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("edit.comment", "Comment", "Insert", Some("Cmd+Alt+M")),
     ui("edit.next_comment", "Next Comment", "Edit", Some("F8")),
     ui("edit.previous_comment", "Previous Comment", "Edit", Some("Shift+F8")),
+    // A comment on the PDF (issue #186), written in the Review panel: `{page, x, y, width?,
+    // height?}` (page from 1, PDF points from its top left) gives the place; without them, the
+    // text selected on the current page, or its middle. Comment (Cmd+Alt+M) does it too while a
+    // page has the keyboard, and the page's menu has Add Comment Here.
+    ui("view.comment_on_pdf", "Comment on the PDF", "Edit", None),
     ui("edit.suggest_mode", "Suggest Changes", "Edit", Some("Cmd+Shift+E")),
     ui("edit.accept_all", "Accept All Suggestions", "Edit", None),
     // Sends the section at the caret to the connected model; its remarks arrive as comments.
@@ -213,10 +218,17 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("outline.collapse_all", "Collapse All", "View", None),
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
+    ui("view.review_list", "Comments in All Files", "View", None),
     ui("view.breadcrumbs", "Show Breadcrumbs", "View", None),
     ui("view.file_map", "Show File Map", "View", None),
     ui("view.formula_preview", "Show Formula Preview", "View", None),
     ui("view.hide_commands", "Hide Commands", "View", None),
+    // How wide the formatted view's text is (#188): a short line, one that grows with the pane
+    // (the default), a long one, or the pane's width. Settings › Editor has the same choice.
+    ui("view.text_width.narrow", "Narrow Text", "View", None),
+    ui("view.text_width.automatic", "Automatic Text Width", "View", None),
+    ui("view.text_width.wide", "Wide Text", "View", None),
+    ui("view.text_width.full", "Text as Wide as the Pane", "View", None),
     ui("view.logs", "Build Log", "View", None),
     // The editor toolbar's buttons (#128), an advanced tool: Customize Toolbar… opens their
     // dialog; `view.toolbar.set {view: "source" | "formatted", items: [id, …]}` sets one toolbar's
@@ -257,6 +269,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.pages.facing_even_right", "Facing Pages, Even on the Right", "View", None),
     ui("view.pages.overview", "Page Overview", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
+    ui("view.continuous", "Continuous Pages", "View", None),
     // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
     ui("view.zoom", "Zoom To", "View", None),
     ui("view.present", "Present the PDF", "View", Some("F5")),
@@ -411,7 +424,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.sync"),
             C("forge.commit"),
             C("forge.pull"),
-            Sub(tn!("Save Project to GitLab or GitHub"), &[C("forge.save_to_gitlab"), C("forge.save_to_github")]),
+            Sub(tn!("Save Project Online"), &[C("forge.save_to_gitlab"), C("forge.save_to_github"), C("forge.save_to_gitea")]),
             C("git.add_remote"),
             S,
             C("project.share"),
@@ -441,6 +454,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                 &[
                     C("edit.next_comment"),
                     C("edit.previous_comment"),
+                    C("view.comment_on_pdf"),
                     S,
                     C("edit.suggest_mode"),
                     C("edit.accept_all"),
@@ -563,10 +577,15 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                 ],
             ),
             C("view.comments"),
+            C("view.review_list"),
             C("view.breadcrumbs"),
             C("view.file_map"),
             C("view.formula_preview"),
             C("view.hide_commands"),
+            Sub(
+                tn!("Text Width"),
+                &[C("view.text_width.narrow"), C("view.text_width.automatic"), C("view.text_width.wide"), C("view.text_width.full")],
+            ),
             C("view.logs"),
             C("view.toolbar.customize"),
             S,
@@ -585,6 +604,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
                     C("view.pages.overview"),
                     S,
                     C("view.thumbnails"),
+                    C("view.continuous"),
                 ],
             ),
             Sub(tn!("PDF Zoom"), &[C("view.zoom_in"), C("view.zoom_out"), S, C("view.fit_width"), C("view.fit_page"), C("view.actual_size")]),
@@ -676,13 +696,17 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.file_map" => app.prefs.file_map,
         "view.formula_preview" => app.prefs.formula_preview,
         "view.hide_commands" => app.prefs.hide_commands,
+        id if id.starts_with("view.text_width.") => {
+            id.strip_prefix("view.text_width.").and_then(crate::prefs::TextWidth::from_name) == Some(app.prefs.text_width)
+        }
         id if id.starts_with("view.pages.") => {
             id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) == Some(app.pdf_layout().pages)
         }
         "view.thumbnails" => app.pdf_layout().thumbnails,
+        "view.continuous" => app.pdf_layout().continuous,
         "view.side.files" => app.view.side == Some(Side::Files),
         "view.side.outline" => app.view.side == Some(Side::Outline),
-        "view.side.review" => app.view.side == Some(Side::Review),
+        "view.side.review" => crate::review::on_view(app),
         "view.side.search" => app.view.side == Some(Side::Search),
         "view.side.history" => app.view.side == Some(Side::History),
         "view.side.ask" => app.view.side == Some(Side::Ask),
@@ -716,6 +740,10 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "project.share" if app.session.project().is_empty() => Err(tl!("Open a project to share first.").to_owned()),
         "edit.accept_all" | "edit.reject_all" if crate::review::open_suggestions_in_current(app) == 0 => {
             Err(tl!("There are no open suggestions in this file.").to_owned())
+        }
+        "view.comment_on_pdf" if !app.pdf.has_pdf() => Err(tl!("There is no PDF to comment on yet: compile the project first.").to_owned()),
+        "view.continuous" if app.pdf_layout().pages == crate::prefs::Pages::Overview => {
+            Err(tl!("The page overview always shows the pages one after the other.").to_owned())
         }
         "view.pdf_window" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser the PDF stays in the page: a web page cannot open a second window of the app.").to_owned())
@@ -756,6 +784,7 @@ pub const AI_COMMANDS: &[&str] =
 /// The advanced tools: in the menus only with Settings › Editor › Show advanced tools, so the menus
 /// stay approachable. A shortcut, All Commands and the automation interface reach them always.
 pub const ADVANCED_COMMANDS: &[&str] = &[
+    "view.continuous",
     "edit.case.title",
     "edit.case.sentence",
     "edit.part",
@@ -811,16 +840,26 @@ fn run_ai(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// `view.pages.*`: how the pages go; `view.thumbnails`: switched, or set by `{"on": bool}`. For
-/// where the PDF is (its own window, or beside the editor).
+/// `view.pages.*`: how the pages go; `view.thumbnails` and `view.continuous`: switched, or set by
+/// `{"on": bool}`. For where the PDF is (its own window, or beside the editor).
 fn page_layout(app: &mut App, id: &str, params: &serde_json::Value) {
     let mut layout = app.pdf_layout();
     if let Some(pages) = id.strip_prefix("view.pages.").and_then(crate::prefs::Pages::from_name) {
         layout.pages = pages;
+    } else if id == "view.continuous" {
+        layout.continuous = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!layout.continuous);
     } else {
         layout.thumbnails = params.get("on").and_then(serde_json::Value::as_bool).unwrap_or(!layout.thumbnails);
     }
     app.set_pdf_layout(layout);
+}
+
+/// `view.text_width.<name>`: how wide the formatted view's text is (#188).
+fn text_width(app: &mut App, id: &str) {
+    if let Some(width) = id.strip_prefix("view.text_width.").and_then(crate::prefs::TextWidth::from_name) {
+        app.prefs.text_width = width;
+        app.prefs_changed = true;
+    }
 }
 
 /// `view.accent`: the accent's `source`, or without one Settings › Appearance, where it is chosen.
@@ -848,9 +887,38 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
     // The start page's, and on it Find, which searches the projects.
     if crate::start::takes(app, id) {
         crate::start::command(app, id, params);
+    } else if id == "edit.comment" && app.pdf.has_keyboard() {
+        // Comment, while a page of the PDF has the keyboard: on the PDF.
+        comment_on_pdf(app, &json!({}));
     } else {
         run_view(app, id, params);
     }
+}
+
+/// `view.comment_on_pdf`: a comment on the place `params` give, or on the text selected on the
+/// current page, or on its middle.
+fn comment_on_pdf(app: &mut App, params: &serde_json::Value) {
+    if let Err(reason) = enabled(app, "view.comment_on_pdf") {
+        app.view.status = Some((reason, true));
+        return;
+    }
+    let number = |name: &str| params.get(name).and_then(serde_json::Value::as_f64).map(|v| v as f32);
+    let page = params.get("page").and_then(serde_json::Value::as_u64).and_then(|p| u32::try_from(p).ok());
+    let place = match (page, number("x"), number("y")) {
+        (Some(page), Some(x), Some(y)) if page >= 1 && page as usize <= app.pdf.page_count() => {
+            texcraft_engine::PageRect { page: page - 1, x, y, width: number("width").unwrap_or(0.0), height: number("height").unwrap_or(0.0) }
+        }
+        (None, None, None) => match app.pdf.comment_place() {
+            Some(place) => place,
+            None => return,
+        },
+        _ => {
+            let said = tl!("Give the place as a page of the PDF (from 1) and a point of it, x and y in PDF points from its top left corner.");
+            app.view.status = Some((said.to_owned(), true));
+            return;
+        }
+    };
+    crate::review::start_on_pdf(app, place);
 }
 
 /// Presentation mode from the slide in view, or from the first (`view.present_start`).
@@ -914,7 +982,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         },
         "view.side.files" => app.view.side = Some(Side::Files),
         "view.side.outline" => app.view.side = Some(Side::Outline),
-        "view.side.review" => app.view.side = Some(Side::Review),
+        "view.side.review" => crate::review::toggle(app),
+        "view.review_list" => crate::review::list_all(app),
         "view.side.live" => app.view.side = Some(Side::Live),
         "project.share" => crate::live::share_project(app),
         // From a menu, the panel's forms; with parameters (automation), at once.
@@ -948,6 +1017,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.hide_commands = !app.prefs.hide_commands;
             app.prefs_changed = true;
         }
+        "view.text_width.narrow" | "view.text_width.automatic" | "view.text_width.wide" | "view.text_width.full" => text_width(app, id),
         "view.logs" => app.view.logs = !app.view.logs,
         "view.toolbar.customize" => crate::toolbar_dialog::open(app, params),
         "view.toolbar.set" => crate::toolbar::set(app, params),
@@ -993,9 +1063,12 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),
-        "view.thumbnails" | "view.pages.single" | "view.pages.facing" | "view.pages.facing_even_right" | "view.pages.overview" => {
-            page_layout(app, id, params)
-        }
+        "view.thumbnails"
+        | "view.continuous"
+        | "view.pages.single"
+        | "view.pages.facing"
+        | "view.pages.facing_even_right"
+        | "view.pages.overview" => page_layout(app, id, params),
         "edit.spelling.replace" | "edit.spelling.add" | "edit.spelling.ignore" | "edit.spelling.next" => crate::spell::run(app, id, params),
         "edit.grammar.replace" | "edit.grammar.ignore" | "edit.grammar.rule_off" => crate::grammar::run(app, id, params),
         "edit.symbols" => crate::symbols::toggle(app),
@@ -1015,6 +1088,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         | "view.side.ask" => {
             run_ai(app, id, params);
         }
+        "view.comment_on_pdf" => comment_on_pdf(app, params),
         id if id.starts_with("edit.") => {
             if !crate::editor::edit_with(app, id, params) {
                 app.view.status = Some((tl!("Open a text file to edit it.").to_owned(), true));
@@ -1083,6 +1157,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "forge.pull" => crate::forge::pull(app),
         "forge.save_to_github" => crate::forge_save::ask(app, texcraft_engine::forge::Service::GitHub),
         "forge.save_to_gitlab" => crate::forge_save::ask(app, texcraft_engine::forge::Service::GitLab),
+        "forge.save_to_gitea" => crate::forge_save::ask(app, texcraft_engine::forge::Service::Gitea),
         "project.sync" => crate::sync::start(app, json!({})),
         // Link to a Repository (docs/design/add-remote.md): Import's dialog for a repository that
         // exists; `{source, url}` open it at a card. Unlink… asks first.
@@ -1184,6 +1259,7 @@ pub fn in_menus(app: &App, id: &str) -> bool {
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),
         "forge.save_to_gitlab" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitLab),
+        "forge.save_to_gitea" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::Gitea),
         "git.add_remote" => app.session.forge().is_none(),
         id if AI_COMMANDS.contains(&id) => crate::ai::offered(app),
         id if is_advanced(id) => app.prefs.advanced,

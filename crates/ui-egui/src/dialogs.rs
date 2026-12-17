@@ -46,6 +46,8 @@ pub(crate) enum Next {
     Restart,
     /// Reload the page, which loads the new version (the browser).
     Reload,
+    /// Reload the page, whose typesetting engine did not load (the browser, #192).
+    ReloadPage,
 }
 
 pub(crate) enum Dialog {
@@ -343,6 +345,7 @@ fn why_now(next: &Next) -> &'static str {
         Next::ImportProject(..) => tl!("The imported project is about to open in its place."),
         Next::Restart => tl!("TeXCraft is about to restart into the new version."),
         Next::Reload => tl!("The page is about to reload with the new version."),
+        Next::ReloadPage => tl!("The page is about to reload."),
     }
 }
 
@@ -420,7 +423,7 @@ fn unsaved_buttons(ui: &mut egui::Ui, t: &Tokens, keep: &str, drop: &str, forge:
         }
         // Only for a project opened from a forge: committing sends the changes there.
         if let Some(service) = forge {
-            let label = crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"));
+            let label = crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
             if secondary(ui, label, true).clicked() {
                 commit = true;
             }
@@ -578,6 +581,13 @@ fn not_ai(b: &craft_keymap::Bindable) -> bool {
     !crate::ui_cmd::is_ai(&b.command.id)
 }
 
+/// The Keyboard Shortcuts editor's options, in its dialog and on Settings › Shortcuts: AI's
+/// commands are listed only while AI is offered (issue #43); hidden, they keep their shortcuts.
+pub(crate) fn shortcut_options(app: &App) -> craft_keymap::ui::Options {
+    let ai = crate::ai::offered(app);
+    craft_keymap::ui::Options::default().with(|o| o.visible = (!ai).then_some(not_ai as fn(&craft_keymap::Bindable) -> bool))
+}
+
 /// The shared Keyboard Shortcuts dialog (craft-keymap): every command, its shortcuts, editing
 /// and conflicts. Changes are kept in the preferences.
 ///
@@ -590,7 +600,7 @@ fn shortcuts(app: &mut App, ctx: &egui::Context) {
     }
     let text = crate::i18n::keymap_text();
     let t = app.tokens;
-    let ai = crate::ai::offered(app);
+    let options = shortcut_options(app);
     let screen = ctx.content_rect().size();
     let size = (screen * 0.8).min(egui::vec2(1320.0, 900.0)).max(egui::vec2(240.0, 180.0)).min(screen - egui::vec2(48.0, 48.0));
     let mut outcome = None;
@@ -599,9 +609,6 @@ fn shortcuts(app: &mut App, ctx: &egui::Context) {
         let body = egui::vec2(size.x, (size.y - ui.min_rect().height()).max(120.0));
         ui.allocate_ui(body, |ui| {
             ui.set_min_size(body);
-            // AI's commands are listed only while AI is offered (issue #43); hidden, they keep
-            // their shortcuts.
-            let options = craft_keymap::ui::Options::default().with(|o| o.visible = (!ai).then_some(not_ai as fn(&craft_keymap::Bindable) -> bool));
             outcome = craft_keymap::ui::ShortcutsDialog::new(&mut app.keys.keymap, &text).options(&options).ui(ui, &mut app.keys.dialog);
         });
     });

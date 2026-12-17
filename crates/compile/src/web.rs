@@ -29,6 +29,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{MessageEvent, Worker};
 
+use crate::engine_load::Loading;
 use crate::records::{self, Record};
 use crate::warm_up::Stage;
 use crate::{Diagnostic, Draft, Engine, Event, Exported, Job, Outcome, Progress, Severity};
@@ -83,7 +84,94 @@ pub struct WebWorker {
     packages: crate::packages::PackageServer,
     /// The worker's script, to start another.
     url: String,
-    _onmessage: Option<Closure<dyn FnMut(MessageEvent)>>,
+    /// How far loading the engine is (#192), as the worker says it.
+    loading: Rc<RefCell<Loading>>,
+    _handlers: Option<Handlers>,
+}
+
+/// The handlers of a worker's events.
+struct Handlers {
+    _message: Closure<dyn FnMut(MessageEvent)>,
+    _error: Closure<dyn FnMut(web_sys::Event)>,
+}
+
+/// What a worker's handlers update, shared with [`WebWorker`].
+#[derive(Clone)]
+struct Shared {
+    inbox: Rc<RefCell<VecDeque<JsValue>>>,
+    preparing: Rc<RefCell<Option<Stage>>>,
+    prepares: Rc<Cell<u32>>,
+    quiet_since: Rc<Cell<f64>>,
+    loading: Rc<RefCell<Loading>>,
+}
+
+/// Seconds on the clock [`Loading`] is kept on.
+fn now_secs() -> f64 {
+    js_sys::Date::now() / 1000.0
+}
+
+/// The worker's news of loading the engine (`{type: "engine", ...}`, see [`crate::web_engine`]).
+fn engine_news(loading: &mut Loading, msg: &JsValue) {
+    let now = now_secs();
+    if let Some(why) = get(msg, "error").as_string() {
+        loading.failed(&why);
+        return;
+    }
+    match get(msg, "state").as_string().as_deref() {
+        Some("ready") => loading.ready(),
+        Some("preparing") => loading.preparing(now),
+        _ => {
+            if let Some(received) = get(msg, "received").as_f64() {
+                loading.downloading(received as u64, get(msg, "total").as_f64().map(|t| t as u64), now);
+            }
+        }
+    }
+}
+
+/// Starts a worker from the script at `url`, its events going to `shared`.
+fn spawn(url: &str, shared: &Shared) -> Result<(Worker, Handlers), String> {
+    let worker = Worker::new(url).map_err(|e| format!("The typesetting engine could not start in this browser ({e:?})."))?;
+    let s = shared.clone();
+    let message = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
+        let msg = e.data();
+        // The warm-up's stages and loading the engine, as they come, for the status bar; the
+        // rest waits for a poll.
+        match get(&msg, "type").as_string().as_deref() {
+            Some("preparing") => *s.preparing.borrow_mut() = Some(Stage::parse(&get(&msg, "stage").as_string().unwrap_or_default())),
+            Some("prepared") => {
+                *s.preparing.borrow_mut() = None;
+                s.prepares.set(s.prepares.get().saturating_sub(1));
+                s.quiet_since.set(js_sys::Date::now());
+            }
+            Some("engine") => engine_news(&mut s.loading.borrow_mut(), &msg),
+            Some("crash") => {
+                *s.preparing.borrow_mut() = None;
+                s.loading.borrow_mut().failed(&get(&msg, "error").as_string().unwrap_or_default());
+                s.inbox.borrow_mut().push_back(msg);
+            }
+            _ => s.inbox.borrow_mut().push_back(msg),
+        }
+    });
+    // The worker's script did not load, or threw where nothing caught it: before #192 nothing
+    // listened, and the editor waited for the engine for good. It is taken for a crash.
+    let s = shared.clone();
+    let error = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
+        e.prevent_default();
+        let why = match e.dyn_ref::<web_sys::ErrorEvent>().map(|e| e.message()).filter(|m| !m.is_empty()) {
+            Some(message) => message,
+            None => "its script could not be loaded".to_owned(),
+        };
+        log::error!("the engine's worker: {why}");
+        *s.preparing.borrow_mut() = None;
+        s.loading.borrow_mut().failed(&why);
+        let crash = Object::new();
+        let _ = Reflect::set(&crash, &"type".into(), &"crash".into());
+        let _ = Reflect::set(&crash, &"error".into(), &why.into());
+        s.inbox.borrow_mut().push_back(crash.into());
+    });
+    worker.set_onmessage(Some(message.as_ref().unchecked_ref()));
+    worker.set_onerror(Some(error.as_ref().unchecked_ref()));
+    Ok((worker, Handlers { _message: message, _error: error }))
 }
 
 /// Where the warm-up's second step is.
@@ -105,38 +193,20 @@ fn search_path(job: &Job) -> Option<String> {
 impl WebWorker {
     /// Starts the engine's worker from the script at `url` (the worker build's loader).
     pub fn new(url: &str) -> WebWorker {
-        let inbox: Rc<RefCell<VecDeque<JsValue>>> = Rc::default();
-        let preparing: Rc<RefCell<Option<Stage>>> = Rc::default();
-        let prepares: Rc<Cell<u32>> = Rc::default();
-        let quiet_since = Rc::new(Cell::new(js_sys::Date::now()));
-        let (sink, stage, steps, quiet) = (inbox.clone(), preparing.clone(), prepares.clone(), quiet_since.clone());
-        let onmessage = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
-            let msg = e.data();
-            // The warm-up's stages, as they come, for the status bar; the rest waits for a poll.
-            match get(&msg, "type").as_string().as_deref() {
-                Some("preparing") => *stage.borrow_mut() = Some(Stage::parse(&get(&msg, "stage").as_string().unwrap_or_default())),
-                Some("prepared") => {
-                    *stage.borrow_mut() = None;
-                    steps.set(steps.get().saturating_sub(1));
-                    quiet.set(js_sys::Date::now());
-                }
-                Some("crash") => {
-                    *stage.borrow_mut() = None;
-                    sink.borrow_mut().push_back(msg);
-                }
-                _ => sink.borrow_mut().push_back(msg),
-            }
-        });
-        let (worker, error) = match Worker::new(url) {
-            Ok(w) => {
-                w.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
-                (Some(w), None)
-            }
-            Err(e) => (None, Some(format!("The typesetting engine could not start in this browser ({e:?})."))),
+        let shared = Shared {
+            inbox: Rc::default(),
+            preparing: Rc::default(),
+            prepares: Rc::default(),
+            quiet_since: Rc::new(Cell::new(js_sys::Date::now())),
+            loading: Rc::default(),
+        };
+        let (worker, handlers, error) = match spawn(url, &shared) {
+            Ok((w, h)) => (Some(w), Some(h), None),
+            Err(e) => (None, None, Some(e)),
         };
         WebWorker {
             worker,
-            inbox,
+            inbox: shared.inbox,
             error,
             running: None,
             sources: None,
@@ -150,13 +220,31 @@ impl WebWorker {
             export: None,
             next_export: 0.0,
             crashed: None,
-            preparing,
-            prepares,
-            quiet_since,
+            preparing: shared.preparing,
+            prepares: shared.prepares,
+            quiet_since: shared.quiet_since,
             second: Second::NotYet,
             packages: crate::packages::PackageServer::default(),
             url: url.to_owned(),
-            _onmessage: Some(onmessage),
+            loading: shared.loading,
+            _handlers: handlers,
+        }
+    }
+
+    /// How far loading the engine is, now (#192).
+    pub fn engine_load(&self) -> crate::engine_load::Shown {
+        self.loading.borrow().shown(now_secs())
+    }
+
+    /// The size of retex's module, as the page knows it, for a download that does not say it.
+    pub fn expect_engine_size(&mut self, bytes: Option<u64>) {
+        self.loading.borrow_mut().expect(bytes);
+    }
+
+    /// The engine is needed: the wait for it starts, unless it did already.
+    fn needed(&mut self) {
+        if self.worker.is_some() {
+            self.loading.borrow_mut().asked(now_secs());
         }
     }
 
@@ -228,6 +316,7 @@ impl WebWorker {
         if self.worker.is_some() {
             self.prepares.set(self.prepares.get() + 1);
         }
+        self.needed();
         self.send(msg.into());
     }
 
@@ -249,6 +338,9 @@ impl WebWorker {
         }
         log::info!("warm-up: the second step stopped for a build");
         if let Some(worker) = self.worker.take() {
+            // Its messages on their way go nowhere: their handlers go with it.
+            worker.set_onmessage(None);
+            worker.set_onerror(None);
             worker.terminate();
         }
         self.second = Second::NotYet;
@@ -257,14 +349,21 @@ impl WebWorker {
         self.ready = false;
         self.unsent.clear();
         self.inbox.borrow_mut().clear();
-        match Worker::new(&self.url) {
-            Ok(w) => {
-                if let Some(onmessage) = &self._onmessage {
-                    w.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
-                }
+        let shared = Shared {
+            inbox: self.inbox.clone(),
+            preparing: self.preparing.clone(),
+            prepares: self.prepares.clone(),
+            quiet_since: self.quiet_since.clone(),
+            loading: self.loading.clone(),
+        };
+        match spawn(&self.url, &shared) {
+            Ok((w, h)) => {
                 self.worker = Some(w);
+                self._handlers = Some(h);
+                // The new worker loads the engine again.
+                self.loading.borrow_mut().restarted(now_secs());
             }
-            Err(e) => self.error = Some(format!("The typesetting engine could not start in this browser ({e:?}).")),
+            Err(e) => self.error = Some(e),
         }
     }
 
@@ -303,6 +402,7 @@ impl WebWorker {
         self.stop_second_step();
         let dir = main_dir(&job);
         let msg = message("build", job.id as f64, &job);
+        self.needed();
         self.send(msg.into());
         self.running = Some((job.id, dir, job.options));
         self.sources = Some(Box::new(job));
@@ -336,6 +436,7 @@ impl WebWorker {
         let msg = message("export", self.next_export, job);
         let _ = Reflect::set(&msg, &"format".into(), &format.into());
         self.export = Some((self.next_export, None));
+        self.needed();
         self.send(msg.into());
         Ok(())
     }

@@ -315,6 +315,8 @@ impl Kept {
             // A batch at a time, its reads all started before any is awaited (one after the
             // other, the tree's thousands of files take seconds).
             for batch in entries.chunks(KEEP_BATCH) {
+                // News for the editor, which takes a long silence for a stall (#192).
+                say_engine(&[("state", "preparing".into())]);
                 let reads: Vec<js_sys::Promise> = batch.iter().map(|(_, r)| cache.match_with_request(r)).collect();
                 let mut bodies = Vec::new();
                 for ((path, _), read) in batch.iter().zip(reads) {
@@ -453,19 +455,105 @@ async fn fetch_reply_once(url: &str, timeout_ms: u32) -> Reply {
     }
 }
 
-async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
-    response_bytes(url, scope().fetch_with_str(url)).await
+/// How long the engine's download may go without an answer, then without a byte, before it is
+/// taken for stalled and made again (once), in milliseconds (#192).
+const ENGINE_STALL_MS: i32 = 20_000;
+/// How often, at most, the download says how far it is, in milliseconds.
+const ENGINE_NEWS_MS: f64 = 200.0;
+
+/// Tells the editor how far loading the engine is (`{type: "engine", ...}`: `received` and
+/// `total` bytes of the download, a `state` of `preparing` or `ready`, or an `error`), whatever
+/// asked for it: the editor follows it apart from builds ([`crate::engine_load`]).
+fn say_engine(fields: &[(&str, JsValue)]) {
+    post("engine", -1.0, fields, &[]);
 }
 
-/// The body of the response `request` gives (a `fetch` of `url`).
-async fn response_bytes(url: &str, request: js_sys::Promise) -> Result<Vec<u8>, String> {
-    let resp: Response =
-        JsFuture::from(request).await.map_err(|e| format!("{url}: {e:?}"))?.dyn_into().map_err(|_| format!("{url}: not a response"))?;
+fn say_download(received: usize, total: Option<u64>) {
+    let mut fields = vec![("received", JsValue::from(received as f64))];
+    if let Some(total) = total {
+        fields.push(("total", JsValue::from(total as f64)));
+    }
+    say_engine(&fields);
+}
+
+/// `promise`'s value, or `None` when `ms` passed before it settled.
+async fn within(promise: js_sys::Promise, ms: i32) -> Result<Option<JsValue>, JsValue> {
+    let timer = js_sys::Promise::new(&mut |resolve, _| {
+        // Resolved with nothing: a fetch's answer and a read's result are objects.
+        let _ = scope().set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+    });
+    let first = JsFuture::from(js_sys::Promise::race(&Array::of2(&promise, &timer))).await?;
+    Ok((!first.is_undefined()).then_some(first))
+}
+
+/// Downloads retex's module at `url`, saying how far it is ([`say_download`]); a download that
+/// stalls ([`ENGINE_STALL_MS`] without an answer or a byte) is stopped and made once more, as a
+/// network error is. Before #192 the module came from a plain `fetch`, with no time limit and
+/// nothing said: a stalled download left the editor "downloading the engine" for good.
+async fn fetch_engine(url: &str) -> Result<Vec<u8>, String> {
+    match fetch_engine_once(url).await {
+        Err(why) if !why.contains("HTTP ") => {
+            log::info!("fetching {url} again: {why}");
+            fetch_engine_once(url).await
+        }
+        done => done,
+    }
+}
+
+/// One download of [`fetch_engine`].
+async fn fetch_engine_once(url: &str) -> Result<Vec<u8>, String> {
+    let controller = web_sys::AbortController::new().map_err(|e| format!("{url}: {e:?}"))?;
+    let init = RequestInit::new();
+    init.set_signal(Some(&controller.signal()));
+    let stalled = || {
+        controller.abort();
+        format!("{url}: nothing arrived for {} s", ENGINE_STALL_MS / 1000)
+    };
+    let failed = |e: JsValue| match e.dyn_ref::<js_sys::Error>() {
+        Some(e) => format!("{url}: {}", String::from(e.message())),
+        None => format!("{url}: {e:?}"),
+    };
+    let Some(resp) = within(scope().fetch_with_str_and_init(url, &init), ENGINE_STALL_MS).await.map_err(failed)? else {
+        return Err(stalled());
+    };
+    let resp: Response = resp.dyn_into().map_err(|_| format!("{url}: not a response"))?;
     if !resp.ok() {
         return Err(format!("{url}: HTTP {}", resp.status()));
     }
-    let buf = JsFuture::from(resp.array_buffer().map_err(|e| format!("{url}: {e:?}"))?).await.map_err(|e| format!("{url}: {e:?}"))?;
-    Ok(Uint8Array::new(&buf).to_vec())
+    // The size, for a body that comes as it is: a compressed one's length is the compressed
+    // size, while the body read is the module's.
+    let headers = resp.headers();
+    let encoded = headers.get("content-encoding").ok().flatten().is_some_and(|e| !e.is_empty() && e != "identity");
+    let total = if encoded { None } else { headers.get("content-length").ok().flatten().and_then(|l| l.trim().parse::<u64>().ok()) };
+    let Some(body) = resp.body() else {
+        let buf = JsFuture::from(resp.array_buffer().map_err(failed)?).await.map_err(failed)?;
+        return Ok(Uint8Array::new(&buf).to_vec());
+    };
+    let reader: web_sys::ReadableStreamDefaultReader = body.get_reader().unchecked_into();
+    let mut bytes = Vec::with_capacity(total.unwrap_or(0).min(1 << 30) as usize);
+    let mut said = 0.0;
+    say_download(0, total);
+    loop {
+        let Some(chunk) = within(reader.read(), ENGINE_STALL_MS).await.map_err(failed)? else {
+            let _ = reader.cancel();
+            return Err(stalled());
+        };
+        if get(&chunk, "done").as_bool() == Some(true) {
+            break;
+        }
+        if let Ok(part) = get(&chunk, "value").dyn_into::<Uint8Array>() {
+            let at = bytes.len();
+            bytes.resize(at + part.length() as usize, 0);
+            part.copy_to(&mut bytes[at..]);
+        }
+        let now = js_sys::Date::now();
+        if now - said >= ENGINE_NEWS_MS {
+            said = now;
+            say_download(bytes.len(), total);
+        }
+    }
+    say_download(bytes.len(), total);
+    Ok(bytes)
 }
 
 impl Engine {
@@ -481,18 +569,29 @@ impl Engine {
         if self.module.is_some() {
             return Ok(());
         }
+        let loaded = self.load(id).await;
+        match &loaded {
+            Ok(()) => say_engine(&[("state", "ready".into())]),
+            Err(why) => say_engine(&[("error", why.into())]),
+        }
+        loaded
+    }
+
+    /// [`Engine::init`]'s work: the module downloaded and compiled, its year, the kept files.
+    async fn load(&mut self, id: f64) -> Result<(), String> {
         post("line", id, &[("text", "{\"type\":\"progress\",\"note\":\"loading the typesetting engine\"}".into())], &[]);
         log::info!("loading retex.wasm");
         say_stage(id, &Stage::DownloadingEngine);
         let retex = retex_url();
         // Gone from the site: the site was updated since this page was loaded, and its engine with it.
-        let wasm = fetch_bytes(&retex).await.map_err(|e| {
+        let wasm = fetch_engine(&retex).await.map_err(|e| {
             if e.ends_with("HTTP 404") {
                 "TeXCraft has been updated since this page was opened: reload the page to use the new version.".to_owned()
             } else {
                 e
             }
         })?;
+        say_engine(&[("state", "preparing".into())]);
         let module: WebAssembly::Module = JsFuture::from(WebAssembly::compile(&Uint8Array::from(wasm.as_slice()).into()))
             .await
             .map_err(|e| format!("{retex}: {e:?}"))?

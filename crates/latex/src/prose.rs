@@ -176,6 +176,35 @@ fn accent(text: &str, node: &Node) -> bool {
     }
 }
 
+/// Where an option list that starts at `at` (`[…]`) ends, after its `]`: found in the source, so
+/// that a special character inside it (`_`, `#`), which ends a text node, does not end it (#181).
+/// Braces and brackets nest; `None` when no list starts there or it is not closed.
+fn option_end(text: &str, at: usize) -> Option<usize> {
+    let rest = text.get(at..)?;
+    if !rest.starts_with('[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut chars = rest.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '[' | '{' => depth += 1,
+            ']' | '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return (c == ']').then_some(at + i + 1);
+                }
+            }
+            '\n' if rest[..i].ends_with('\n') => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
 struct Walker<'a> {
     text: &'a str,
     opts: Options,
@@ -205,6 +234,8 @@ impl Walker<'_> {
         let mut skip = 0usize;
         // The end of the last command, where a `[…]` option list may start.
         let mut options_at: Option<usize> = None;
+        // The end of the option list being skipped: text before it is not prose.
+        let mut hidden_until = 0usize;
         for (i, n) in nodes.iter().enumerate() {
             let options = options_at.take();
             match &n.kind {
@@ -213,10 +244,16 @@ impl Walker<'_> {
                     let s = self.text.get(r.clone()).unwrap_or_default();
                     // An option list right after a command (`\hyperref[sec:a]`, `\\[2pt]`).
                     if (options == Some(r.start) || skip > 0) && s.starts_with('[') {
-                        match s.find(']') {
-                            Some(close) => r.start += close + 1,
+                        match option_end(self.text, r.start) {
+                            Some(close) => hidden_until = close,
                             None => continue,
                         }
+                    }
+                    if r.start < hidden_until {
+                        r.start = hidden_until.min(r.end);
+                    }
+                    if r.start == r.end {
+                        continue;
                     }
                     let rest = self.text.get(r.clone()).unwrap_or_default();
                     if skip > 0 {
@@ -275,12 +312,9 @@ impl Walker<'_> {
                         let skip_first = body.first().is_some_and(|f| f.range.start == begin.end && matches!(f.kind, Kind::Group { .. }));
                         let body = if skip_first { body.get(1..).unwrap_or_default() } else { body.as_slice() };
                         w.seq(body);
-                        let bracket = |r: &Range<usize>| r.start == begin.end && self.text.get(r.clone()).is_some_and(|s| s.starts_with('['));
+                        let options = option_end(self.text, begin.end).unwrap_or(0);
                         for mut r in w.out {
-                            if bracket(&r) {
-                                let s = self.text.get(r.clone()).unwrap_or_default();
-                                r.start += s.find(']').map_or(s.len(), |c| c + 1);
-                            }
+                            r.start = r.start.max(options.min(r.end));
                             self.push(r);
                         }
                     }

@@ -179,11 +179,12 @@ fn a_long_document_is_checked_in_the_background_its_findings_growing_as_they_com
 
 #[test]
 fn an_indented_line_or_two_spaces_are_not_flagged_as_tex_reads_them_as_one() -> R {
-    // As in an environment's body, indented; and two spaces after a word.
-    let text = "\\begin{abstract}\n  This short note checks what a paper\n  uses: sections  in files.\n\\end{abstract}\n";
+    // As in an environment's body, indented; two spaces after a word and after a sentence; and
+    // a sentence starting on an indented line after a command (#169: "French spaces").
+    let text = "\\begin{abstract}\n  This short note checks what a paper\n  uses: sections  in files.  It is short.\n  \\vspace{1em}\n    The next part reads them.\n\\end{abstract}\n";
     let mut s = session(text)?;
     let v = check(&mut s)?;
-    let spaces: Vec<Value> = problems(&v).into_iter().filter(|p| p["rule"] == "Spaces").collect();
-    assert!(spaces.is_empty(), "spaces TeX collapses were flagged: {spaces:?}");
+    let words = flagged(text, &v);
+    assert!(!words.iter().any(|w| w.chars().all(char::is_whitespace)), "spaces TeX collapses were flagged: {v}");
     Ok(())
 }

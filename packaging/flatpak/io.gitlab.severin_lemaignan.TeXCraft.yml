@@ -33,6 +33,10 @@ finish-args:
   # The build worker is this same binary started again inside this sandbox, so it needs nothing
   # more.
   - --filesystem=home
+  # The site's file, /etc/texcraft/texcraft.toml (HOSTING_TEXCRAFT.md), which an organisation
+  # installs on its computers: Flatpak cannot share a folder of /etc alone, so the host's /etc is
+  # shared, read-only, at /run/host/etc, where TeXCraft looks for it (texcraft_forge::site::folders).
+  - --filesystem=host-etc:ro
   # Where things live inside the sandbox (no setting needed): XDG_CACHE_HOME is
   # ~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/cache, so retex keeps its formats and caches in
   # cache/retex/<version>/, its built-in TeX Live packages (unpacked at the first build) in

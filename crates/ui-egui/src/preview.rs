@@ -52,6 +52,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         // draft never outlives its build (finished, failed or stopped).
         sync(app);
         app.pdf.paper = if app.prefs.dim_pdf { t.page_dim } else { egui::Color32::WHITE };
+        app.pdf.notes = crate::review::pdf_notes(app);
         if app.pdf.thumbnails() && app.pdf.has_pdf() {
             // The miniatures in a strip of their own on the left, the pages beside them.
             let width = t.thumbnail_width + 6.0 * t.unit + ui.spacing().scroll.bar_width;
@@ -70,6 +71,12 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         }
         if let Some((page, x, y)) = app.pdf.clicked.take() {
             go_to_source(app, page, x, y);
+        }
+        if let Some(id) = app.pdf.note_clicked.take() {
+            crate::review::open_from_pdf(app, id);
+        }
+        if let Some(place) = app.pdf.comment_at.take() {
+            crate::review::start_on_pdf(app, place);
         }
         if let Some(text) = app.pdf.copied.take() {
             let message = if text.trim().is_empty() {
@@ -602,8 +609,9 @@ fn export_menu(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// The Page Layout menu (issue #59): the thumbnails beside the pages, and how the pages go (one
-/// across, facing pairs, or an overview), each a command. What is chosen is kept for where the PDF is: beside the editor, or in its
+/// The Page Layout menu (issue #59): the thumbnails beside the pages, in advanced mode whether
+/// they are continuous (#163), and how the pages go (one across, facing pairs, or an overview),
+/// each a command. What is chosen is kept for where the PDF is: beside the editor, or in its
 /// own window.
 fn layout_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
@@ -619,6 +627,19 @@ fn layout_menu(app: &mut App, ui: &mut egui::Ui) {
         let mut on = layout.thumbnails;
         if ui.checkbox(&mut on, thumbnails).changed() {
             ui_cmd::run_with(app, "view.thumbnails", &json!({"on": on}));
+        }
+        // An advanced tool (#163): the pages one after the other, or one page (or spread) at a time.
+        if app.prefs.advanced {
+            let label = ui_cmd::menu_entry(app, "view.continuous").0;
+            let enabled = ui_cmd::command_enabled(app, "view.continuous");
+            let mut on = layout.continuous;
+            let r = ui.add_enabled(enabled.is_ok(), egui::Checkbox::new(&mut on, label));
+            if r.changed() {
+                ui_cmd::run_with(app, "view.continuous", &json!({"on": on}));
+            }
+            if let Err(why) = enabled {
+                let _ = r.on_disabled_hover_text(why);
+            }
         }
         ui.separator();
         // How the pages go, one choice of four (issue #131): chosen like a radio button, the menu

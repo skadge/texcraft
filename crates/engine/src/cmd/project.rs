@@ -422,12 +422,42 @@ fn open_dir(s: &Session, path: &str) -> Result<(Project, PathBuf)> {
 /// own folder only the files TeXCraft changed are written, and none that changed outside since
 /// TeXCraft last read or wrote it (docs/design/outside-changes.md): those are refused, so what
 /// was written there is never lost.
+/// In someone else's repository, tells git to add the files `paths` a save wrote for the first
+/// time (as `git add`): they were made in TeXCraft, so the next version holds them. A file found
+/// in the folder is never added: its owner decides (#179). TeXCraft's own repository versions
+/// every file anyway.
+#[cfg(not(target_arch = "wasm32"))]
+fn added_to_git(s: &Session, dir: &Path, new_folder: bool, paths: &[String]) {
+    use texcraft_history::{History, Owner};
+    if paths.is_empty() {
+        return;
+    }
+    let found;
+    let history = if new_folder {
+        found = History::find(dir).ok().flatten();
+        found.as_ref()
+    } else {
+        s.history.as_ref()
+    };
+    let Some(history) = history.filter(|h| h.owner() == Owner::Theirs) else { return };
+    if super::history::allowed(s, history, crate::file_access::Access::Write).is_err() {
+        return;
+    }
+    if let Err(e) = history.add(paths) {
+        log::warn!("{e}");
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn save_dir(s: &mut Session, dir: &Path) -> Result<Value> {
     if let Some(roots) = &s.roots {
         roots.check(dir, Access::Write)?;
     }
     let new_folder = s.dir.as_deref() != Some(dir);
+    // The files this save writes to the folder for the first time: made in TeXCraft (or the
+    // whole project, saved to a new folder).
+    let first_written: Vec<String> =
+        s.project.files().map(|(p, _)| p).filter(|p| new_folder || !s.disk.paths().any(|d| d == *p)).map(|p| p.as_str().to_owned()).collect();
     let refused = if new_folder {
         s.project.save_dir(dir).map_err(|e| e.to_string())?;
         s.disk = crate::outside::Disk::of(&s.project);
@@ -457,6 +487,7 @@ fn save_dir(s: &mut Session, dir: &Path) -> Result<Value> {
             }
         }
     }
+    added_to_git(s, dir, new_folder, &first_written);
     if !refused.is_empty() {
         let (conflicts, later): (Vec<_>, Vec<_>) = refused.iter().partition(|p| s.disk.in_conflict(p));
         let names = |paths: &[&texcraft_project::ProjectPath]| paths.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ");

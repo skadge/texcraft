@@ -908,14 +908,9 @@ fn kinds(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &Value) {
         } else {
             kind.sends().to_owned()
         };
-        crate::settings::setting(ui, t, kind.label(), &help, |ui| {
-            let mut on = state(kind) != "off";
-            let r = ui.add(egui::Checkbox::without_text(&mut on));
-            if r.changed() {
-                switched = Some((kind, on));
-            }
-            Some(r)
-        });
+        if let Some(on) = crate::settings::toggle(ui, t, kind.label(), &help, state(kind) != "off", true) {
+            switched = Some((kind, on));
+        }
     }
     if let Some((kind, on)) = switched {
         app.run("ai.switch", json!({"request": kind.request(), "on": on}));
@@ -1005,15 +1000,10 @@ fn use_ai(app: &mut App, ui: &mut egui::Ui, t: &Tokens) -> bool {
     } else {
         tl!("AI features are turned off: they are hidden everywhere, and nothing is sent. Turn this on to use them again.")
     };
-    crate::settings::setting(ui, t, tl!("Use AI features"), help, |ui| {
-        let mut on = app.session.ai_enabled();
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("ai.enabled", json!({"on": on}));
-            app.ai.filled = false;
-        }
-        Some(r)
-    });
+    if let Some(on) = crate::settings::toggle(ui, t, tl!("Use AI features"), help, app.session.ai_enabled(), true) {
+        app.run("ai.enabled", json!({"on": on}));
+        app.ai.filled = false;
+    }
     app.session.ai_enabled()
 }
 
@@ -1021,14 +1011,9 @@ fn typing_setting(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let help = tl!(
         "After a pause in typing at the end of a line, the paragraph up to the caret is sent and the model's next words are shown in grey after it: Tab takes them, typing on or Escape dismisses them."
     );
-    crate::settings::setting(ui, t, tl!("Suggest the next words as I type"), help, |ui| {
-        let mut on = app.prefs.ai_complete;
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            set_typing(app, on);
-        }
-        Some(r)
-    });
+    if let Some(on) = crate::settings::toggle(ui, t, tl!("Suggest the next words as I type"), help, app.prefs.ai_complete, true) {
+        set_typing(app, on);
+    }
 }
 
 fn field(ui: &mut egui::Ui, t: &Tokens, label: &str, value: &mut String, hint: &str, password: bool) -> egui::Response {
@@ -1093,14 +1078,9 @@ fn model(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &Value, busy: boo
 
 fn project(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &Value) {
     let help = tl!("Turned off, the project's sources are never sent; the choice is kept in its .texcraft folder.");
-    crate::settings::setting(ui, t, tl!("Use AI in this project"), help, |ui| {
-        let mut on = !status["project_off"].as_bool().unwrap_or(false);
-        let r = ui.add(egui::Checkbox::without_text(&mut on));
-        if r.changed() {
-            app.run("ai.project", json!({"enabled": on}));
-        }
-        Some(r)
-    });
+    if let Some(on) = crate::settings::toggle(ui, t, tl!("Use AI in this project"), help, !status["project_off"].as_bool().unwrap_or(false), true) {
+        app.run("ai.project", json!({"enabled": on}));
+    }
 }
 
 /// The request log: when, where, how much, how it ended; what was sent on demand, for the last

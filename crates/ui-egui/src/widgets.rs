@@ -756,6 +756,9 @@ pub struct Row<'a> {
     pub icon_color: Option<Color32>,
     /// Its label in the muted colour: a row that is there for context.
     pub muted: bool,
+    /// Its label in italics: with `muted`, a file no version holds (#179). Never the only sign:
+    /// the row says so in words too.
+    pub italic: bool,
 }
 
 /// Where a [`row`] at `depth`, drawn in `rect`, has its disclosure chevron: a click there folds
@@ -796,7 +799,13 @@ pub fn row_sensing(ui: &mut Ui, t: &Tokens, row: &Row<'_>, sense: Sense) -> Resp
     let icon_color = row.icon_color.unwrap_or(if row.selected { t.accent } else { t.text_muted });
     icons::paint(ui, icon_rect, row.icon, t.icon_size, icon_color);
     x += t.icon_size + 2.0 * t.unit;
-    let font = if row.selected { t.strong() } else { t.body() };
+    let font = if row.selected {
+        t.strong()
+    } else if row.italic {
+        t.italic()
+    } else {
+        t.body()
+    };
     let color = if row.muted { t.text_muted } else { t.text };
     let galley = ui.painter().layout_no_wrap(row.label.to_owned(), font, color);
     let text_pos = egui::pos2(x, rect.center().y - galley.size().y / 2.0);

@@ -418,14 +418,14 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
     out (`Site::offers_git`); other git servers are not forges, and are not affected.
   - **The interface offers only what it allows**: `import.sources` and `accounts.list`'s `add`
     leave out what the site does not offer, and so do the Import and Link to a Repository cards,
-    Add a Connection's, the Save Project to GitLab or GitHub menu items, the History panel's
+    Add a Connection's, the Save Project Online menu items, the History panel's
     buttons and the Save dialog's connections; a link that proposes a server says the site lets
     users add none. `forge.accounts` reports the site (`public`, `user_servers`, `unreadable`).
     The site's servers show as "Provided by your organisation." under their name, and cannot be
     removed or given another id in the interface (nor by `forge.add_server`).
   - It is the site's policy, not a security boundary: another copy of TeXCraft is not bound by it.
-    Limits: the Flatpak does not see the host's `/etc/texcraft/`; GitHub in the browser still
-    takes a personal access token.
+    Limits: GitHub in the browser still takes a personal access token. The Flatpak reads the
+    host's `/etc/texcraft/` through `--filesystem=host-etc:ro` (at `/run/host/etc/texcraft/`).
 - **Private certificate authorities** (desktop): the forges' HTTPS trusts the system's certificate
   store (rustls-native-certs) beside the bundled Mozilla roots (webpki-root-certs), so a server
   whose certificate comes from the organisation's own authority, installed on its computers, is

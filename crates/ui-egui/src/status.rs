@@ -3,6 +3,7 @@
 
 use egui::{Align, Layout, Sense, vec2};
 use texcraft_engine::Status;
+use texcraft_engine::engine_load::{Load, Shown};
 use texcraft_engine::warm_up::Stage;
 
 use crate::i18n::trn;
@@ -27,7 +28,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
         let (icon, color, text) = state(app);
         // The warm-up says its stages from another thread (or the browser's worker): read again
         // while it runs.
-        if app.session.preparing().is_some() {
+        let engine = app.session.engine_load();
+        let loading = engine.as_ref().is_some_and(|l| matches!(l.load, Load::Starting | Load::Downloading { .. } | Load::Preparing));
+        if app.session.preparing().is_some() || loading {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
         }
         // The start page has no build to speak of (nor the last project's): only messages.
@@ -42,6 +45,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
             // A phone's bar has the build's state alone, cut short when longer than the bar.
             let label = if app.view.narrow { ui.add(egui::Label::new(rich).truncate()) } else { ui.label(rich) };
             announce(ui, &label, &text);
+            // The engine's download, as a bar once its size is known.
+            if let Some(share) = engine.as_ref().filter(|l| matches!(l.load, Load::Downloading { .. })).and_then(|l| l.share) {
+                download_bar(ui, &t, share);
+            }
             // A print or accessible build's checks, a click from the dialog that lists them.
             if !app.start && !app.view.narrow && !app.session.is_building() {
                 let t = app.tokens;
@@ -49,6 +56,10 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
                     crate::ui_cmd::run(app, "view.checks");
                 }
             }
+        }
+        // The browser's engine does not load: a way out (#192), on the start page too.
+        if let Some(load) = engine.filter(|l| l.offer_reload) {
+            reload_offer(app, ui, &load);
         }
         // At the bar's end, made in the order they read: the caret, the language, the spelling
         // language, the comments, the engine, and focus mode's way out.
@@ -110,6 +121,10 @@ fn state(app: &App) -> (Option<&'static str>, egui::Color32, String) {
     if let Some(text) = crate::forge::busy_text(app) {
         return (None, t.text_muted, text);
     }
+    // The browser's engine downloading, for the warm-up or a build that waits for it (#192).
+    if let Some(Shown { load: Load::Downloading { received, total }, .. }) = app.session.engine_load() {
+        return (None, t.text_muted, download_text(received, total));
+    }
     if let Some(stage) = app.session.preparing() {
         // The browser's build waits for the warm-up; the desktop's runs beside it, and says its own
         // progress.
@@ -147,6 +162,51 @@ fn state(app: &App) -> (Option<&'static str>, egui::Color32, String) {
             trn(app.session.warnings_shown(), "Compiled with {n} warning", "Compiled with {n} warnings") + &seconds(o.seconds),
         ),
         Status::Built => (Some("circle-check"), t.success, tl!("Compiled").to_owned() + &seconds(o.seconds)),
+    }
+}
+
+/// The browser's engine downloading: how much arrived, of how much when known.
+fn download_text(received: u64, total: Option<u64>) -> String {
+    let mb = |bytes: u64| crate::i18n::measure(bytes as f64 / 1e6, 1, "{n} MB");
+    match total {
+        Some(total) => tl!("Downloading the typesetting engine… {done} of {total}")
+            .replace("{done}", &crate::i18n::number(received as f64 / 1e6, 1))
+            .replace("{total}", &mb(total)),
+        None => tl!("Downloading the typesetting engine… {done}").replace("{done}", &mb(received)),
+    }
+}
+
+/// A small bar of the download's `share`, which screen readers read as a percentage.
+fn download_bar(ui: &mut egui::Ui, t: &crate::theme::Tokens, share: f32) {
+    let bar = egui::ProgressBar::new(share).desired_width(t.unit * 20.0).desired_height(t.unit).fill(t.accent);
+    let r = ui.add(bar);
+    let name = tl!("Downloading the typesetting engine");
+    ui.ctx().accesskit_node_builder(r.id, |node| node.set_label(name));
+}
+
+/// The offer to reload the page when the browser's engine did not load, or stalled: what
+/// happened, and a button. Reloading first saves the project's changes, as for a new version.
+fn reload_offer(app: &mut App, ui: &mut egui::Ui, load: &Shown) {
+    let t = app.tokens;
+    let (text, color, why) = match &load.load {
+        Load::Failed(why) => (tl!("The typesetting engine did not load."), t.error, Some(crate::i18n::msg(why))),
+        _ => (tl!("The typesetting engine is taking longer than usual to load."), t.warning, None),
+    };
+    let rich = egui::RichText::new(text).font(t.small()).color(color);
+    let label = if app.view.narrow { ui.add(egui::Label::new(rich).truncate()) } else { ui.label(rich) };
+    announce(ui, &label, text);
+    let button = egui::Button::new(egui::RichText::new(tl!("Reload Page")).font(t.small()).color(t.text));
+    let r = ui.add(button);
+    widgets::focus_ring(ui, &t, &r, r.rect, t.corner());
+    let kept = tl!(
+        "Reloading the page often brings the engine back. Your projects stay in this browser, and changes not yet saved are saved first, or you are asked what to do with them."
+    );
+    let tip = match why {
+        Some(why) => format!("{why}\n\n{kept}"),
+        None => kept.to_owned(),
+    };
+    if r.on_hover_text(tip).clicked() {
+        app.guard(crate::dialogs::Next::ReloadPage);
     }
 }
 

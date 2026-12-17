@@ -220,3 +220,65 @@ fn a_right_click_opens_the_context_menu_and_it_stays_open() {
     assert!(entries.iter().any(|l| l.starts_with("Paste ")), "the context menu did not open, or closed again");
     assert!(entries.iter().any(|l| l.starts_with("Bold ")), "the context menu offers no formatting");
 }
+
+/// A one-pixel PNG.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+#[test]
+fn an_image_is_found_in_the_folders_of_the_graphics_path_an_input_file_sets() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let main = "\\documentclass{article}\n\\input{setup}\n\\begin{document}\n\n\\begin{figure}\n  \\includegraphics{kiln}\n  \\caption{A kiln.}\n\\end{figure}\n\n\\end{document}\n";
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": main})).is_ok());
+    assert!(s.execute("file.new", &json!({"path": "setup.tex", "text": "\\usepackage{graphicx}\n\\graphicspath{{figures/}}\n"})).is_ok());
+    assert!(s.execute("file.import", &json!({"path": "figures/kiln.png", "data": PNG})).is_ok());
+    assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Image, "Image kiln").is_some(), "the image in figures/ was not shown");
+    assert!(h.query_by_label_contains("is not among the project's files").is_none(), "the image was not found");
+}
+
+/// The width of a long paragraph's lines in the formatted view of a window `width` wide, with
+/// View › Text Width set by `command` (#188).
+fn column(width: f32, command: Option<&str>) -> Result<f32, String> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let words = "The kiln was fired slowly through the night. ".repeat(40);
+    s.execute("file.write", &json!({"path": "main.tex", "text": format!("{words}\n")}))?;
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(width, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    // The editor alone, so the pane is the window less the side panel.
+    h.state_mut().control("engine.execute", &json!({"command": "view.layout.editor"}));
+    h.run();
+    h.get_by_label("Formatted").click();
+    h.run();
+    if let Some(id) = command {
+        let reply = h.state_mut().control("engine.execute", &json!({"command": id}));
+        if reply.get("error").is_some() {
+            return Err(format!("{id}: {reply}"));
+        }
+        h.run();
+        let inspected = h.state_mut().control("ui.inspect", &json!({}));
+        let chosen = id.strip_prefix("view.text_width.").unwrap_or_default();
+        assert_eq!(inspected["result"]["text_width"], chosen, "the width chosen is not the one inspected");
+    }
+    // Its lines, each a node of its own: the widest is the column's width.
+    let lines = h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Paragraph));
+    let widest = lines.filter(|n| n.accesskit_node().label().is_some_and(|l| l.contains("kiln"))).map(|n| n.rect().width()).fold(0.0, f32::max);
+    if widest > 0.0 { Ok(widest) } else { Err("no line of the paragraph is shown".into()) }
+}
+
+#[test]
+fn the_formatted_text_grows_with_the_pane_and_its_width_is_a_setting() -> Result<(), String> {
+    let (narrow_pane, wide_pane) = (column(1000.0, None)?, column(2600.0, None)?);
+    assert!(wide_pane > narrow_pane + 50.0, "the text did not grow with the pane: {narrow_pane} then {wide_pane}");
+    let narrow = column(2600.0, Some("view.text_width.narrow"))?;
+    let wide = column(2600.0, Some("view.text_width.wide"))?;
+    let full = column(2600.0, Some("view.text_width.full"))?;
+    assert!(narrow < wide_pane && wide_pane < wide && wide < full, "narrow {narrow}, automatic {wide_pane}, wide {wide}, full {full}");
+    // Full width stays inside the window.
+    assert!(full < 2600.0, "the text is wider than the window: {full}");
+    Ok(())
+}

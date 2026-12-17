@@ -1,4 +1,4 @@
-use texcraft_review::{Author, Error, Filter, Id, Message, State, format};
+use texcraft_review::{Author, Error, Filter, Id, Message, PdfPlace, State, format};
 
 use super::{ada, at, one_thread};
 
@@ -66,4 +66,23 @@ fn the_filter_keeps_threads_by_file_state_and_author() {
     r.reopen(other).unwrap();
     assert_eq!(r.get(other).unwrap().state, State::Open);
     assert!(r.reply(id, Message::new(Id::new(6_000, 1), bob, at(7), "  ")).is_err(), "an empty reply was taken");
+}
+
+#[test]
+fn a_place_on_the_pdf_is_kept_in_the_file_and_files_without_one_still_read() {
+    // A file as version 1 wrote it before comments on the PDF.
+    let old = r#"{"version": 1, "kind": "thread", "id": "01JD3Q8Z5X6V7W8Y9ZABCDEFGH",
+        "anchor": {"path": "main.tex", "start": 0, "end": 4, "quote": {"exact": "some"}},
+        "state": {"state": "open"}, "messages": []}"#;
+    let thread = format::read(old).unwrap();
+    assert_eq!(thread.pdf, None);
+    assert!(!format::write(&thread).unwrap().contains("pdf"), "a thread not made on the PDF gained a place on it");
+
+    let (mut r, id) = one_thread("some text", 0, 4).unwrap();
+    let figure = PdfPlace::new(2, 72.5, 140.0, 200.0, 120.0).unwrap();
+    r.set_pdf(id, Some(figure)).unwrap();
+    let file = format::write(r.get(id).unwrap()).unwrap();
+    assert!(file.contains("\"version\": 1"), "the format's version changed: {file}");
+    assert_eq!(format::read(&file).unwrap().pdf, Some(figure));
+    assert!(PdfPlace::new(0, 1.0, 1.0, 0.0, 0.0).is_none() && PdfPlace::new(1, f32::NAN, 1.0, 0.0, 0.0).is_none(), "a place off the pages");
 }

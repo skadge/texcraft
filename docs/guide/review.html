@@ -33,6 +33,7 @@
         <li><a href="keyboard.html">Keyboard and accessibility</a></li>
         <li><a href="settings.html">Settings</a></li>
         <li><a href="agents.html">Agents and automation</a></li>
+        <li><a href="self-hosting.html">Hosting TeXCraft</a></li>
         <li><a href="troubleshooting.html">Troubleshooting</a></li>
       </ul>
     </nav>
@@ -51,20 +52,32 @@
       <ul>
         <li><strong>To comment</strong>, select some text and choose <span class="ui">Insert › Comment</span> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>), the toolbar's <span class="ui">Add Comment</span> button, or <span class="ui">Add a Comment</span> in the text's right-click menu. In Vim mode, <code>:comment</code> comments on the Visual selection.</li>
         <li>A thread sits in the margin beside its passage, in the source and in the formatted view alike, with <span class="ui">Reply…</span> and <span class="ui">Resolve</span>. A resolved thread can be reopened. You can edit or delete what you wrote; the thread's menu has <span class="ui">Delete Thread</span>.</li>
-        <li>The <span class="ui">Review</span> section of the side panel lists every thread, filtered by <span class="ui">All</span>, <span class="ui">Open</span>, <span class="ui">Resolved</span> or <span class="ui">Mine</span>. <span class="ui">Edit › Next Comment</span> (<kbd>F8</kbd>) and <span class="ui">Previous Comment</span> (<kbd>Shift</kbd>+<kbd>F8</kbd>) go from one to the next.</li>
+        <li>The rail's <span class="ui">Review</span> button (<kbd>Ctrl</kbd>+<kbd>J</kbd>) shows or hides the margin, even beside a file with no comments yet. The margin's <span class="ui">…</span> menu has <span class="ui">Comments in All Files</span>, which lists every thread in the side panel, filtered by <span class="ui">All</span>, <span class="ui">Open</span>, <span class="ui">Resolved</span> or <span class="ui">Mine</span>. <span class="ui">Edit › Next Comment</span> (<kbd>F8</kbd>) and <span class="ui">Previous Comment</span> (<kbd>Shift</kbd>+<kbd>F8</kbd>) go from one to the next.</li>
         <li>Comments follow their passage as the text is edited. When a passage changes beyond recognition or is deleted, its thread says so.</li>
-        <li>The margin can be hidden with its <span class="ui">Hide</span> button; the Review section still lists the comments. When the editor is too narrow for the margin, the comments are shown in the Review section.</li>
+        <li>The margin can be hidden with its <span class="ui">Hide</span> button; the <span class="ui">Review</span> button shows it again. When the editor is too narrow for the margin, the <span class="ui">Review</span> button lists the comments in the side panel instead.</li>
       </ul>
+
+      <h2 id="pdf">Comments on the PDF</h2>
+      <p>Some things are easier to point at in the PDF than in the source: a figure, a table's layout, a page break. You can comment on a place of the PDF, or on an area of it.</p>
+      <ul>
+        <li><strong>On a point</strong>, right-click it in the PDF and choose <span class="ui">Add Comment Here</span>. With text selected in the PDF, the same menu has <span class="ui">Comment on the Selected Text</span>.</li>
+        <li><strong>On an area</strong>, such as a figure, hold <kbd>Shift</kbd> and drag a rectangle over it.</li>
+        <li><strong>From the keyboard</strong>, give a page the keyboard (click it, or reach it with <kbd>F6</kbd> and <kbd>Tab</kbd>), then press <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key for the same menu; or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>, which comments on the text selected on the current page, or on the page's middle. <span class="ui">Edit › Review › Comment on the PDF</span> does the same.</li>
+        <li>The comment is written in the <span class="ui">Review</span> panel, which says where it goes. It becomes an ordinary thread on the source line that made that place of the PDF, with replies and <span class="ui">Resolve</span>, in the margin and the list like any other; it also keeps its place on the PDF, where a marker shows it (and frames its area). Choosing the marker selects the thread.</li>
+        <li>Knowing the source line needs a build of the project. When no source line is known for the place, the comment goes on the start of the main document, and TeXCraft says so.</li>
+      </ul>
+      <p>When a later build moves the comment's source line, to another place or another page, its marker moves with it and stays as far from the line as when the comment was made. Choosing a marker scrolls the Review panel to its comment.</p>
+      <p class="not-yet"><strong>Not yet:</strong> a comment made where the build gave no source place stays where it was made, as does one whose line the latest build does not place.</p>
 
       <h2 id="suggest">Suggested changes</h2>
       <p>In Suggest mode, what you type is proposed instead of made. Turn it on with the <span class="ui">Suggest</span> switch above the editor, <span class="ui">Edit › Review › Suggest Changes</span> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>), or <code>:suggest</code> in Vim mode; the same turns it off.</p>
       <ul>
         <li>Text you delete is struck through and text you add is underlined, in your colour; each change also has a card in the margin.</li>
         <li>On a card, <span class="ui">Accept</span> makes the change in the file and <span class="ui">Reject</span> leaves the text as it is; both can be undone. Replies work as on comments. You can withdraw your own suggestion.</li>
-        <li><span class="ui">Edit › Review › Accept All Suggestions</span> and <span class="ui">Reject All Suggestions</span> act on every open suggestion in the file, as one step to undo.</li>
+        <li><span class="ui">Edit › Review › Accept All Suggestions</span> and <span class="ui">Reject All Suggestions</span> (also in the margin's <span class="ui">…</span> menu) act on every open suggestion in the file, as one step to undo.</li>
         <li>A suggestion whose passage changed since is marked as outdated: reject it, or suggest again.</li>
       </ul>
-      <p>By default the PDF shows the text as it is. <span class="ui">Show suggestions in the PDF</span> builds it with the open suggestions applied, without changing the files: useful to see a proposal typeset.</p>
+      <p>By default the PDF shows the text as it is. <span class="ui">Show suggestions in the PDF</span>, in the margin's <span class="ui">…</span> menu, builds it with the open suggestions applied, without changing the files: useful to see a proposal typeset.</p>
       <p>Changes proposed by <a href="ai.html">AI assistance</a> and by <a href="agents.html">agents</a> arrive as suggestions too, under their own name, for you to accept or reject.</p>
       <div class="not-yet">
         <p><strong>Not yet:</strong> while a file shows suggestions, completion and hover are off in it; the formatted view is read-only in Suggest mode (suggest in the source); and outside Suggest mode, a suggested replacement shows only in its card, not in the text.</p>

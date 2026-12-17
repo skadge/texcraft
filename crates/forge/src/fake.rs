@@ -1,7 +1,9 @@
 //! A forge in memory, for tests: one project, its branches and commits, answering the API's calls
 //! that [`crate::GitLab`] makes as gitlab.com does (pagination, raw blobs, commits with actions,
-//! error statuses), or those [`crate::GitHub`] makes as github.com does (trees, blobs in base64,
-//! the Git Data API's blobs, trees, commits and references, pull requests). No test reaches the
+//! error statuses), those [`crate::GitHub`] makes as github.com does (trees, blobs in base64,
+//! the Git Data API's blobs, trees, commits and references, pull requests), or those
+//! [`crate::Gitea`] makes as Gitea 1.24 does (trees in pages, the contents API's commits with
+//! each file's blob id checked, branches made at a commit, pull requests). No test reaches the
 //! network.
 
 use std::collections::BTreeMap;
@@ -143,6 +145,12 @@ impl Fake {
         let changes: Vec<(&str, Option<&[u8]>)> = files.iter().map(|(p, b)| (*p, Some(*b))).collect();
         fake.push("main", &changes);
         fake
+    }
+
+    /// A Gitea (or Forgejo): repository `path` (`owner/repository`) on `instance`, whose API
+    /// accepts `token`, with a branch `main` holding `files`.
+    pub fn gitea(instance: &str, path: &str, token: &str, files: &[(&str, &[u8])]) -> Self {
+        Self::with(Service::Gitea, instance, path, token, files)
     }
 
     /// An account named `user` on `instance` (github.com for GitHub) with no repository yet,
@@ -478,6 +486,9 @@ impl State {
         }
         if self.service == Service::GitHub {
             return self.github(request);
+        }
+        if self.service == Service::Gitea {
+            return self.gitea(request);
         }
         let api = format!("{}/api/v4", self.instance);
         if request.method == "GET" && request.url == format!("{api}/user") {
@@ -993,7 +1004,8 @@ impl State {
     /// next page's number (GitLab's `X-Next-Page`) and address (`Link`).
     fn page(&self, request: &Request, all: Vec<Value>) -> Response {
         let q = query(&request.url);
-        let per_page = q.get("per_page").and_then(|p| p.parse().ok()).unwrap_or(20usize).clamp(1, self.per_page);
+        let asked = q.get("per_page").or_else(|| q.get("limit"));
+        let per_page = asked.and_then(|p| p.parse().ok()).unwrap_or(20usize).clamp(1, self.per_page);
         let page: usize = q.get("page").and_then(|p| p.parse().ok()).unwrap_or(1).max(1);
         let start = (page - 1) * per_page;
         let items: Vec<Value> = all.iter().skip(start).take(per_page).cloned().collect();
@@ -1003,7 +1015,10 @@ impl State {
         if self.service == Service::GitLab {
             response.headers.push(("x-next-page".to_owned(), next.clone()));
         }
-        if more && (self.link_header || self.service == Service::GitHub) {
+        if self.service == Service::Gitea {
+            response.headers.push(("x-total-count".to_owned(), all.len().to_string()));
+        }
+        if more && (self.link_header || self.service != Service::GitLab) {
             let base = request.url.split("&page=").next().unwrap_or(&request.url);
             response.headers.push(("link".to_owned(), format!("<{base}&page={next}>; rel=\"next\"")));
         }
@@ -1128,6 +1143,265 @@ impl State {
             &json!({"id": 42, "path_with_namespace": path, "web_url": format!("{}/{path}", self.instance), "http_url_to_repo": format!("{}/{path}.git", self.instance), "default_branch": "main", "visibility": body["visibility"]}),
         )
     }
+}
+
+/// Gitea's answers.
+impl State {
+    fn gitea(&mut self, request: &Request) -> Response {
+        let api = format!("{}/api/v1", self.instance);
+        let body = serde_json::from_slice::<Value>(request.body.as_deref().unwrap_or_default()).unwrap_or(Value::Null);
+        if request.method == "GET" && request.url == format!("{api}/user") {
+            return json_response(200, &json!({"id": 1, "login": self.user, "username": self.user, "full_name": ""}));
+        }
+        if request.method == "GET" && request.url.starts_with(&format!("{api}/user/orgs")) {
+            let orgs: Vec<Value> = self.groups.iter().map(|(id, path)| json!({"id": id, "username": path, "name": path})).collect();
+            return json_response(200, &Value::Array(orgs));
+        }
+        if request.method == "GET" && request.url.starts_with(&format!("{api}/user/repos?")) {
+            let all: Vec<Value> = self.listed.iter().filter(|l| l.member).map(gitea_repo).collect();
+            return self.page(request, all);
+        }
+        if request.method == "GET" && request.url.starts_with(&format!("{api}/users/search?")) {
+            let q = query(&request.url).get("q").cloned().unwrap_or_default();
+            let data: Vec<Value> = self.users.iter().filter(|u| u.contains(q.as_str())).map(|u| json!({"login": u, "full_name": ""})).collect();
+            return json_response(200, &json!({"ok": true, "data": data}));
+        }
+        if request.method == "GET" && request.url.starts_with(&format!("{api}/repos/search?")) {
+            let q = query(&request.url).get("q").cloned().unwrap_or_default().to_lowercase();
+            let all: Vec<Value> = self.listed.iter().filter(|l| l.path.to_lowercase().contains(&q)).map(gitea_repo).collect();
+            let mut response = json_response(200, &json!({"ok": true, "data": all}));
+            response.headers.push(("x-total-count".to_owned(), all.len().to_string()));
+            return response;
+        }
+        if request.method == "POST" && (request.url == format!("{api}/user/repos") || request.url.starts_with(&format!("{api}/orgs/"))) {
+            let Some(name) = body["name"].as_str() else { return message(422, "[Name]: Required") };
+            let owner = match request.url.strip_prefix(&format!("{api}/orgs/")).and_then(|r| r.strip_suffix("/repos")) {
+                Some(org) if self.groups.iter().any(|(_, g)| g == org) => org.to_owned(),
+                Some(_) => return message(404, "The target couldn't be found."),
+                None => self.user.clone(),
+            };
+            let path = format!("{owner}/{name}");
+            if !self.make_repository(path.clone(), &body) {
+                return message(409, "The repository with the same name already exists.");
+            }
+            return json_response(
+                201,
+                &json!({"id": 7, "full_name": path, "html_url": format!("{}/{path}", self.instance), "clone_url": format!("{}/{path}.git", self.instance), "default_branch": "main", "empty": true, "private": body["private"]}),
+            );
+        }
+        if request.method == "GET" && self.taken.iter().any(|p| request.url == format!("{api}/repos/{p}")) {
+            return json_response(200, &json!({"id": 8, "full_name": &request.url[api.len() + "/repos/".len()..]}));
+        }
+        let prefix = format!("{api}/repos/{}", self.path);
+        let Some(rest) = request.url.strip_prefix(&prefix) else { return message(404, "The target couldn't be found.") };
+        let route = rest.split('?').next().unwrap_or_default().to_owned();
+        if request.method != "GET" && !self.can_push {
+            return message(403, "user should have a permission to write to a repo");
+        }
+        match (request.method, route.as_str()) {
+            ("GET", "") => json_response(
+                200,
+                &json!({
+                    "id": 77,
+                    "full_name": self.path,
+                    "default_branch": self.default_branch.clone().unwrap_or_else(|| "main".to_owned()),
+                    "empty": self.branches.is_empty(),
+                    "html_url": format!("{}/{}", self.instance, self.path),
+                    "owner": {"login": self.path.split('/').next().unwrap_or_default()},
+                    "permissions": {"admin": false, "push": self.can_push, "pull": true},
+                }),
+            ),
+            // Gitea's collaborators leave the owner out, and do not say what each may do.
+            ("GET", "/collaborators") => {
+                let all: Vec<Value> = self.members.keys().map(|u| json!({"login": u, "full_name": ""})).collect();
+                json_response(200, &Value::Array(all))
+            }
+            ("GET", r) if r.starts_with("/collaborators/") && r.ends_with("/permission") => {
+                let login = decode(&r["/collaborators/".len()..r.len() - "/permission".len()]);
+                match self.members.get(&login) {
+                    Some(level) => json_response(200, &json!({"permission": if *level >= 30 { "write" } else { "read" }, "user": {"login": login}})),
+                    None => message(404, "The target couldn't be found."),
+                }
+            }
+            ("GET", r) if r.starts_with("/collaborators/") => {
+                let login = decode(&r["/collaborators/".len()..]);
+                Response { status: if self.members.contains_key(&login) { 204 } else { 404 }, ..Default::default() }
+            }
+            // Added at once, no invitation; one already there gets the permission given.
+            ("PUT", r) if r.starts_with("/collaborators/") => {
+                let login = decode(&r["/collaborators/".len()..]);
+                if !self.users.contains(&login) {
+                    return message(422, "user does not exist");
+                }
+                let level = if body["permission"] == "read" { 20 } else { 30 };
+                self.members.insert(login, level);
+                Response { status: 204, ..Default::default() }
+            }
+            ("DELETE", r) if r.starts_with("/collaborators/") => {
+                self.members.remove(&decode(&r["/collaborators/".len()..]));
+                Response { status: 204, ..Default::default() }
+            }
+            ("GET", "/branches") => {
+                let all = self.branch_list(|name, commit, protected| json!({"name": name, "commit": {"id": commit}, "protected": protected}));
+                self.page(request, all)
+            }
+            ("GET", r) if r.starts_with("/branches/") => {
+                let name = decode(&r["/branches/".len()..]);
+                match self.branches.get(&name) {
+                    Some(commit) => {
+                        let protected = self.protected.contains(&name);
+                        json_response(
+                            200,
+                            &json!({"name": name, "commit": {"id": commit}, "protected": protected, "user_can_push": self.can_push && !protected}),
+                        )
+                    }
+                    None => message(404, "The target couldn't be found."),
+                }
+            }
+            ("POST", "/branches") => {
+                let Some(name) = body["new_branch_name"].as_str() else { return message(422, "[NewBranchName]: Required") };
+                if self.branches.contains_key(name) {
+                    return message(409, "The branch already exists.");
+                }
+                let from = body["old_ref_name"].as_str().unwrap_or_default();
+                let Some(at) = self.commits.contains_key(from).then(|| from.to_owned()).or_else(|| self.branches.get(from).cloned()) else {
+                    return message(404, "The old branch does not exist");
+                };
+                self.branches.insert(name.to_owned(), at.clone());
+                json_response(201, &json!({"name": name, "commit": {"id": at}, "protected": false, "user_can_push": true}))
+            }
+            ("DELETE", r) if r.starts_with("/branches/") => {
+                self.branches.remove(&decode(&r["/branches/".len()..]));
+                Response { status: 204, ..Default::default() }
+            }
+            ("GET", r) if r.starts_with("/git/trees/") => self.gitea_tree(request, &r["/git/trees/".len()..]),
+            ("GET", r) if r.starts_with("/git/blobs/") => match self.blobs.get(&r["/git/blobs/".len()..]) {
+                Some(bytes) => {
+                    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+                    let id = &r["/git/blobs/".len()..];
+                    let response = json_response(200, &json!({"sha": id, "size": bytes.len(), "content": encoded, "encoding": "base64"}));
+                    if response.body.len() as u64 > request.max_body {
+                        Response { status: 200, too_large: true, ..Default::default() }
+                    } else {
+                        response
+                    }
+                }
+                None => message(400, "object does not exist"),
+            },
+            ("POST", "/contents") => self.gitea_contents(&body),
+            ("POST", "/pulls") => {
+                let (Some(head), Some(base), Some(title)) = (body["head"].as_str(), body["base"].as_str(), body["title"].as_str()) else {
+                    return message(422, "[Head]: Required");
+                };
+                if !self.branches.contains_key(head) || !self.branches.contains_key(base) {
+                    return message(404, "The target couldn't be found.");
+                }
+                let iid = self.merge_requests.len() as u64 + 1;
+                self.merge_requests.push(FakeMergeRequest { iid, source: head.to_owned(), target: base.to_owned(), title: title.to_owned() });
+                json_response(201, &json!({"number": iid, "html_url": format!("{}/{}/pulls/{iid}", self.instance, self.path)}))
+            }
+            _ => message(404, "The target couldn't be found."),
+        }
+    }
+
+    /// A commit's or a tree's entries, folders too, in pages (`per_page`, no more than the fake's
+    /// own), `truncated` while more pages follow, as Gitea lists them.
+    fn gitea_tree(&self, request: &Request, id: &str) -> Response {
+        let id = self.branches.get(id).map_or(id, String::as_str);
+        let Some(files) = self.commits.get(id).map(|c| &c.files) else { return message(400, "sha not found") };
+        let mut entries: BTreeMap<String, Value> = BTreeMap::new();
+        for (path, e) in files {
+            let mut at = 0;
+            while let Some(i) = path[at..].find('/') {
+                let dir = &path[..at + i];
+                entries.entry(dir.to_owned()).or_insert_with(|| json!({"path": dir, "mode": "040000", "type": "tree", "sha": id_of(dir)}));
+                at += i + 1;
+            }
+            let kind = if e.mode == "160000" { "commit" } else { "blob" };
+            entries.insert(path.clone(), json!({"path": path, "mode": e.mode, "type": kind, "sha": e.id}));
+        }
+        let all: Vec<Value> = entries.into_values().collect();
+        let q = query(&request.url);
+        let per_page = q.get("per_page").and_then(|p| p.parse().ok()).unwrap_or(1000usize).clamp(1, self.per_page);
+        let page: usize = q.get("page").and_then(|p| p.parse().ok()).unwrap_or(1).max(1);
+        let start = (page - 1) * per_page;
+        let items: Vec<Value> = all.iter().skip(start).take(per_page).cloned().collect();
+        let tree = if items.is_empty() { Value::Null } else { Value::Array(items) };
+        let truncated = self.truncated || start + per_page < all.len();
+        json_response(200, &json!({"sha": id, "tree": tree, "truncated": truncated, "page": page, "total_count": all.len()}))
+    }
+
+    /// The contents API: the operations put on the branch's head as it is now (after any race),
+    /// each update, deletion and move refused when its blob id is not the file's there.
+    fn gitea_contents(&mut self, body: &Value) -> Response {
+        run_race(self);
+        let (Some(branch), Some(ops)) = (body["branch"].as_str(), body["files"].as_array()) else { return message(422, "files are required") };
+        self.last_actions = ops.clone();
+        self.last_paths = ops.iter().filter_map(|o| o["path"].as_str().map(str::to_owned)).collect();
+        if self.protected.contains(branch) {
+            return message(403, "user cannot commit to repo");
+        }
+        let parent = match self.branches.get(branch) {
+            Some(head) => Some(head.clone()),
+            None if self.branches.is_empty() => None,
+            None => return message(404, &format!("branch does not exist [name: {branch}]")),
+        };
+        let mut files = parent.as_ref().and_then(|p| self.commits.get(p)).map(|c| c.files.clone()).unwrap_or_default();
+        for o in ops {
+            let path = o["path"].as_str().unwrap_or_default().to_owned();
+            let bytes = o["content"].as_str().and_then(|c| base64::engine::general_purpose::STANDARD.decode(c).ok());
+            let from = o["from_path"].as_str().filter(|f| !f.is_empty()).map(str::to_owned);
+            let checked = from.clone().unwrap_or_else(|| path.clone());
+            match o["operation"].as_str() {
+                Some("create") => {
+                    if files.contains_key(&path) {
+                        return message(422, &format!("repository file already exists [path: {path}]"));
+                    }
+                    let bytes = bytes.unwrap_or_default();
+                    let id = texcraft_history::store::blob_id(&bytes).unwrap_or_default();
+                    self.blobs.insert(id.clone(), bytes);
+                    files.insert(path, Entry { mode: "100644".to_owned(), id });
+                }
+                Some(op @ ("update" | "delete")) => {
+                    let Some(entry) = files.get(&checked).cloned() else {
+                        return message(500, &format!("object does not exist [id: , rel_path: {checked}]"));
+                    };
+                    if let Some(sha) = o["sha"].as_str()
+                        && sha != entry.id
+                    {
+                        return message(422, &format!("sha does not match [given: {sha}, expected: {}]", entry.id));
+                    }
+                    files.remove(&checked);
+                    if op == "update" {
+                        if from.is_some() && files.contains_key(&path) {
+                            return message(422, &format!("repository file already exists [path: {path}]"));
+                        }
+                        // Without contents, Gitea leaves the file empty.
+                        let bytes = bytes.unwrap_or_default();
+                        let id = texcraft_history::store::blob_id(&bytes).unwrap_or_default();
+                        self.blobs.insert(id.clone(), bytes);
+                        files.insert(path, Entry { mode: entry.mode, id });
+                    }
+                }
+                _ => return message(422, "operation is create, update or delete"),
+            }
+        }
+        let id = new_commit(self, branch, parent.clone(), files);
+        json_response(201, &json!({"commit": {"sha": id, "parents": parent.iter().map(|p| json!({"sha": p})).collect::<Vec<_>>()}, "files": []}))
+    }
+}
+
+/// A repository as Gitea's lists give it.
+fn gitea_repo(l: &FakeListed) -> Value {
+    json!({
+        "full_name": l.path,
+        "private": l.visibility == "private",
+        "internal": l.visibility == "internal",
+        "default_branch": l.default_branch,
+        "empty": l.default_branch.is_none(),
+        "updated_at": l.activity,
+        "description": format!("The {} project", l.path),
+    })
 }
 
 impl Transport for FakeGitLab {

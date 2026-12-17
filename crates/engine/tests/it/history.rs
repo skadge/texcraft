@@ -185,3 +185,126 @@ fn an_agent_never_reaches_a_repository_outside_its_roots() -> R {
     std::fs::remove_dir_all(&top)?;
     Ok(())
 }
+
+/// #179: in someone else's repository a version holds the files made in TeXCraft, never the ones
+/// found in the folder that git does not track (ignored or not), and its message says only what
+/// it holds.
+#[test]
+fn a_version_in_someone_elses_repository_leaves_out_files_git_was_never_told_to_add() -> R {
+    let dir = temp("untracked")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("history.commit", &json!({"message": "One"}))?;
+    // Left in the folder by other programs: one file the ignore rules leave out, one they don't.
+    std::fs::write(dir.join(".gitignore"), "*.log\n")?;
+    std::fs::write(dir.join("notes.txt"), "mine, not the paper's")?;
+    std::fs::write(dir.join("build.log"), "log")?;
+
+    let mut t = session();
+    t.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    t.execute("file.new", &json!({"path": "chapter.tex", "text": "made here"}))?;
+    write(&mut t, "main.tex", "two")?;
+    t.execute("project.save", &json!({}))?;
+    let made = t.execute("history.version", &json!({"automatic": true}))?;
+    assert!(made["commit"].is_string(), "{made}");
+    let log = messages_and_changes(&mut t)?;
+    let (message, changes) = &log[0];
+    assert!(changes.contains(&"added chapter.tex".to_owned()), "the file made in TeXCraft is not in the version: {changes:?}");
+    for found in ["notes.txt", "build.log"] {
+        assert!(!changes.iter().any(|c| c.ends_with(found)), "{found} was committed: {changes:?}");
+        assert!(!message.contains(found), "the message names {found}, which the version does not hold: {message}");
+    }
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+/// #177: git moves the branch outside TeXCraft (a `git pull`) and the folder's files with it: the
+/// project, taken in, is as the latest commit holds it, so there is nothing to send.
+#[test]
+fn after_a_pull_outside_texcraft_the_project_has_nothing_left_to_send() -> R {
+    let dir = temp("pulled")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("history.commit", &json!({"message": "One"}))?;
+    assert!(!s.unversioned());
+    // As a pull would: a new commit on the branch, its file written in the folder.
+    let history = texcraft_history::History::find(&dir)?.ok_or("no repository")?;
+    let theirs = texcraft_history::Snapshot { files: vec![("main.tex".to_owned(), b"two".to_vec())], owned_dirs: Vec::new() };
+    history.commit(&theirs, "Theirs", None, chrono::Utc::now())?;
+    std::fs::write(dir.join("main.tex"), "two")?;
+    let taken = crate::outside::settle(&mut s)?;
+    assert_eq!(taken["reloaded"], json!(["main.tex"]), "{taken}");
+    assert!(!s.unversioned(), "the project is the branch's latest commit, yet it has changes to send");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+/// #178: what a Sync would send, said before it runs: the project's files in a version's words,
+/// and the folder's files git does not track, which it never sends.
+#[test]
+fn the_sync_summary_names_what_a_sync_sends_and_what_git_does_not_track() -> R {
+    let dir = temp("summary")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "https://example.org/paper.git"}))?;
+    std::fs::write(dir.join("notes.txt"), "mine")?;
+    let mut t = session();
+    t.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    t.execute("file.new", &json!({"path": "chapter.tex", "text": "made here"}))?;
+    t.execute("project.save", &json!({}))?;
+    let summary = t.execute("project.sync_summary", &json!({}))?;
+    let send = summary["send"].as_str().unwrap_or_default();
+    assert!(send.contains("chapter.tex"), "{summary}");
+    assert!(!send.contains("notes.txt"), "{summary}");
+    assert_eq!(summary["left_out"], json!(["notes.txt"]), "{summary}");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+/// #179: in someone else's repository, a file found in the folder is marked as one git does not
+/// track (an ignored one as ignored) and stays out of versions until Add to Git adds it; then the
+/// next version holds it. An ignored file is refused, saying why, and nothing is added.
+#[test]
+fn add_to_git_adds_a_file_found_in_the_folder_and_refuses_an_ignored_one() -> R {
+    use texcraft_engine::Tracking;
+    use texcraft_engine::project::ProjectPath;
+    let dir = temp("add-to-git")?;
+    their_repository(&dir)?;
+    let mut s = session();
+    write(&mut s, "main.tex", "one")?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    s.execute("history.commit", &json!({"message": "One"}))?;
+    std::fs::write(dir.join(".gitignore"), "*.log\n")?;
+    std::fs::write(dir.join("notes.tex"), "found in the folder")?;
+    std::fs::write(dir.join("build.log"), "log")?;
+
+    let mut t = session();
+    t.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    t.refresh_git_marks();
+    let mark = |t: &Session, p: &str| ProjectPath::new(p).ok().and_then(|p| t.git_mark(&p));
+    assert_eq!(mark(&t, "main.tex"), None, "a file git tracks is not marked");
+    assert_eq!(mark(&t, "notes.tex"), Some(Tracking::Untracked));
+    assert_eq!(mark(&t, "build.log"), Some(Tracking::Ignored));
+
+    let refused = t.execute("file.add_to_git", &json!({"path": "build.log"})).unwrap_err();
+    assert!(refused.contains(".gitignore"), "the refusal says why: {refused}");
+    let added = t.execute("file.add_to_git", &json!({"path": "notes.tex"}))?;
+    assert_eq!(added["added"], json!(["notes.tex"]), "{added}");
+    t.refresh_git_marks();
+    assert_eq!(mark(&t, "notes.tex"), None, "once added, it is in git");
+    assert_eq!(mark(&t, "build.log"), Some(Tracking::Ignored));
+
+    write(&mut t, "main.tex", "two")?;
+    t.execute("history.version", &json!({}))?;
+    let log = messages_and_changes(&mut t)?;
+    assert!(log[0].1.contains(&"added notes.tex".to_owned()), "the next version holds the file added: {:?}", log[0].1);
+    assert!(!log[0].1.iter().any(|c| c.ends_with("build.log")), "{:?}", log[0].1);
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

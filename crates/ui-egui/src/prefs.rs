@@ -107,6 +107,8 @@ pub struct Prefs {
     /// The formatted view shows the commands it does not know as the text of their arguments, not
     /// as their source (#117).
     pub hide_commands: bool,
+    /// How wide the formatted view's text is (#188).
+    pub text_width: TextWidth,
     /// A wide editor shows the open file's comments in a margin beside the text.
     pub review_margin: bool,
     /// The editor closes brackets and environments as they are typed.
@@ -212,19 +214,68 @@ impl Pages {
     }
 }
 
-/// How the PDF's pages are laid out: the thumbnails beside them, and how the pages go.
+/// How wide the formatted view's text is (#188), in characters of its text, so it follows the
+/// text's size; never wider than the pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextWidth {
+    /// A short line, as a printed page's.
+    Narrow,
+    /// A comfortable line that grows with the pane, up to a long one.
+    #[default]
+    Automatic,
+    /// A long line.
+    Wide,
+    /// As wide as the pane.
+    Full,
+}
+
+impl TextWidth {
+    pub const ALL: [Self; 4] = [Self::Narrow, Self::Automatic, Self::Wide, Self::Full];
+
+    /// Its name in the preferences, the automation interface and its command's id
+    /// (`view.text_width.<name>`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Narrow => "narrow",
+            Self::Automatic => "automatic",
+            Self::Wide => "wide",
+            Self::Full => "full",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.name() == name)
+    }
+}
+
+/// How the PDF's pages are laid out: the thumbnails beside them, and how the pages go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "SavedPdfLayout", into = "SavedPdfLayout")]
 pub struct PdfLayout {
     pub thumbnails: bool,
     pub pages: Pages,
+    /// The pages one after the other, scrolled through; off, one page (or one spread) at a time
+    /// (#163). The overview is always continuous.
+    pub continuous: bool,
+}
+
+impl Default for PdfLayout {
+    fn default() -> Self {
+        Self::PANE
+    }
 }
 
 impl PdfLayout {
     /// Beside the editor, where room is short: one page across, no thumbnails.
-    pub const PANE: Self = Self { thumbnails: false, pages: Pages::Single };
+    pub const PANE: Self = Self { thumbnails: false, pages: Pages::Single, continuous: true };
     /// In its own window: the thumbnails and the pages side by side (issue #57).
-    pub const WINDOW: Self = Self { thumbnails: true, pages: Pages::Overview };
+    pub const WINDOW: Self = Self { thumbnails: true, pages: Pages::Overview, continuous: true };
+
+    /// Whether one page (or one spread) is shown at a time: not continuous, and not the overview.
+    pub fn page_at_a_time(self) -> bool {
+        !self.continuous && self.pages != Pages::Overview
+    }
 }
 
 /// [`PdfLayout`] as saved. Before issue #131 the pages were `two_pages`, on or off: on is now
@@ -238,6 +289,8 @@ struct SavedPdfLayout {
     pages: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     two_pages: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    continuous: Option<bool>,
 }
 
 impl From<SavedPdfLayout> for PdfLayout {
@@ -247,13 +300,18 @@ impl From<SavedPdfLayout> for PdfLayout {
             (None, Some(true)) => Pages::Overview,
             (None, _) => Pages::Single,
         };
-        Self { thumbnails: saved.thumbnails, pages }
+        Self { thumbnails: saved.thumbnails, pages, continuous: saved.continuous.unwrap_or(true) }
     }
 }
 
 impl From<PdfLayout> for SavedPdfLayout {
     fn from(layout: PdfLayout) -> Self {
-        Self { thumbnails: layout.thumbnails, pages: Some(layout.pages.name().to_owned()), two_pages: Some(layout.pages != Pages::Single) }
+        Self {
+            thumbnails: layout.thumbnails,
+            pages: Some(layout.pages.name().to_owned()),
+            two_pages: Some(layout.pages != Pages::Single),
+            continuous: Some(layout.continuous),
+        }
     }
 }
 
@@ -333,6 +391,7 @@ impl Default for Prefs {
             reflow_width: 65,
             formula_preview: true,
             hide_commands: false,
+            text_width: TextWidth::Automatic,
             review_margin: true,
             auto_close: true,
             system_title_bar: false,

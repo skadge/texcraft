@@ -603,7 +603,7 @@ impl History {
             return Ok(());
         }
         Err(format!(
-            "These files are changed on disk and not committed, or are in the way: {}. Commit them (or move them away), then try again.",
+            "The remote's changes would write over these files of the project's folder, which no version holds as they are: {}. Move them out of the folder, or make a version of them (adding them to git first), then try again.",
             changed.join(", ")
         ))
     }

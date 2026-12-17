@@ -1,6 +1,7 @@
 //! TeXCraft without a window.
 //!
-//! - `texcraft-cli compile FOLDER [--output FILE.pdf]`: builds the project in FOLDER.
+//! - `texcraft-cli compile FOLDER|FILE.tex [--output FILE.pdf] [--missing-packages auto|manual|off]`:
+//!   builds the project in FOLDER, or FILE.tex as the main document of the folder it is in.
 //! - `texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR`: the agent tools
 //!   over stdio; it refuses to start without both roots (AGENTS.md rule 18).
 
@@ -12,11 +13,23 @@ use texcraft_engine::Session;
 use texcraft_engine::file_access::AutomationRoots;
 
 const USAGE: &str = "usage:
-  texcraft-cli compile FOLDER [--output FILE.pdf]
+  texcraft-cli compile FOLDER|FILE.tex [--output FILE.pdf] [--missing-packages auto|manual|off]
   texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR
-  texcraft-cli --version";
+  texcraft-cli --version
+
+compile builds a project: FOLDER is the project's folder, built from its main document (the PDF
+goes to FOLDER/output.pdf); FILE.tex is built as the main document of the folder it is in (the
+PDF goes beside it, FILE.pdf). TeX Live packages that are not installed are not downloaded unless
+--missing-packages auto says so; they come from TeX Live's repository.";
 
 fn main() -> ExitCode {
+    // Started again as the build worker (retex's `worker`): run that, and nothing else.
+    if let Some(code) = texcraft_compile::worker_entry() {
+        return code;
+    }
+    // Builds go to a worker running this program, as in the window: only it downloads missing
+    // packages (`--missing-packages auto`); a build in this process never does.
+    texcraft_compile::use_this_program_as_worker();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("compile") => compile(&args[1..]),
@@ -73,10 +86,35 @@ fn mcp(args: &[String]) -> Result<(), String> {
 }
 
 fn compile(args: &[String]) -> Result<(), String> {
-    let folder = args.first().filter(|a| !a.starts_with('-')).ok_or_else(|| USAGE.to_owned())?;
+    let given = args.first().filter(|a| !a.starts_with('-')).ok_or_else(|| USAGE.to_owned())?;
     let output = values(args, "--output")?.pop();
+    let missing = values(args, "--missing-packages")?.pop();
+    // A .tex file: its folder, with it as the main document.
+    let given = PathBuf::from(given);
+    let (folder, main, default_output) = if given.is_file() {
+        if given.extension().is_none_or(|e| e != "tex") {
+            return Err(format!("{}: give the project's folder or a .tex file", given.display()));
+        }
+        let folder = given.parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from);
+        let name = given.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        (folder, Some(name), given.with_extension("pdf"))
+    } else {
+        let out = given.join("output.pdf");
+        (given, None, out)
+    };
     let mut session = Session::new();
-    session.execute("project.open", &json!({"path": folder}))?;
+    if let Some(missing) = &missing {
+        if missing == "ask" {
+            return Err("--missing-packages takes auto, manual or off: without a window nothing can ask".to_owned());
+        }
+        session.execute("build.missing_packages", &json!({"value": missing}))?;
+    }
+    session.execute("project.open", &json!({"path": folder.display().to_string()}))?;
+    if let Some(main) = main {
+        // Also the file shown, since a build follows the document shown when it is one.
+        session.execute("file.set_main", &json!({"path": main}))?;
+        session.execute("file.open", &json!({"path": main}))?;
+    }
     let result = session.execute("build.compile", &json!({"wait": true}))?;
     if let Some(diagnostics) = result.get("diagnostics").and_then(|d| d.as_array()) {
         for d in diagnostics {
@@ -92,14 +130,18 @@ fn compile(args: &[String]) -> Result<(), String> {
     if let Some(lacked) = result["missingPackages"]["lacked"].as_array() {
         let names: Vec<&str> = lacked.iter().map(|l| l["package"].as_str().or(l["file"].as_str()).unwrap_or("TeX Live")).collect();
         eprintln!("missing TeX Live packages: {}", names.join(", "));
-        eprintln!("{}", result["missingPackages"]["how"].as_str().unwrap_or_default());
+        if result["missingPackages"]["downloads"].as_bool() == Some(true) {
+            eprintln!("{}", result["missingPackages"]["how"].as_str().unwrap_or_default());
+        } else {
+            eprintln!("Nothing was downloaded: --missing-packages auto downloads them from TeX Live's repository.");
+        }
     }
     let status = result["result"]["status"].as_str().unwrap_or("none");
     if status == "unavailable" {
         return Err(result["result"]["reason"].as_str().unwrap_or("no engine").to_owned());
     }
     let pdf = session.pdf().ok_or("the build wrote no PDF")?;
-    let target = output.map_or_else(|| PathBuf::from(folder).join("output.pdf"), PathBuf::from);
+    let target = output.map_or(default_output, PathBuf::from);
     craft_atomic::atomic_write(&target, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", target.display()))?;
     eprintln!("wrote {} ({} pages, {:.1} s)", target.display(), result["pages"], result["seconds"].as_f64().unwrap_or(0.0));
     Ok(())

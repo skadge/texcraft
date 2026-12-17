@@ -76,14 +76,49 @@ fn the_margin_of_comments_can_be_hidden_and_shown_again() {
     ui_cmd::run(h.state_mut(), "view.comments");
     h.run();
     assert!(h.query_by_label_contains("Comment by Ada").is_some(), "the View command did not show it again");
-    // Hidden again, it comes back from the Review panel (#94).
+    // Hidden again, the Review button shows it again (#94), and not the Review panel beside it
+    // too (#175: one place for the comments).
     h.get_by_role_and_label(Role::Button, "Hide the comments beside the text").click();
     h.run();
     ui_cmd::run(h.state_mut(), "view.side.review");
     h.run();
-    h.get_by_role_and_label(Role::CheckBox, "Show comments beside the text").click();
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_some(),
+        "the Review button did not show the margin again"
+    );
+    assert_ne!(side(&mut h), "review", "the Review panel opened beside the margin");
+    // The Review button hides it again.
+    ui_cmd::run(h.state_mut(), "view.side.review");
     h.run();
-    assert!(h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_some(), "the Review panel did not show the margin again");
+    assert!(h.query_by_label_contains("Comment by Ada").is_none(), "the Review button did not hide the margin");
+}
+
+fn side(h: &mut Harness<'static, App>) -> String {
+    let inspect = h.state_mut().control("ui.inspect", &json!({}));
+    inspect["result"]["side"].as_str().unwrap_or_default().to_owned()
+}
+
+/// #175: the Review button opens the margin beside a file with no comments yet, saying how to
+/// add one; its … menu lists every file's comments in the side panel.
+#[test]
+fn the_review_button_opens_the_margin_beside_a_file_without_comments() {
+    let mut h = harness("one two three\n").unwrap();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Hide the comments beside the text").is_none(), "a margin without comments shows unasked");
+    ui_cmd::run(h.state_mut(), "view.side.review");
+    h.run();
+    assert!(h.query_by_label("No comments in this file").is_some(), "the Review button did not open the margin");
+    assert_ne!(side(&mut h), "review", "the Review panel opened too");
+    // Its Add a Comment starts one on the selection.
+    ui_cmd::run(h.state_mut(), "edit.select_all");
+    h.get_by_role_and_label(Role::Button, "Add a Comment").click();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::MultilineTextInput, "Comment").is_some(), "Add a Comment wrote no comment");
+    h.get_by_label("More review actions").click();
+    h.run();
+    h.get_by_label("Comments in All Files").click();
+    h.run();
+    assert_eq!(side(&mut h), "review", "the list of every file's comments did not open");
 }
 
 #[test]
@@ -161,4 +196,39 @@ fn the_formatted_view_shows_the_comments_beside_their_passages() {
 
 fn status(h: &mut Harness<'_, App>) -> String {
     h.state_mut().control("ui.inspect", &json!({}))["result"]["status"]["text"].as_str().unwrap_or_default().to_owned()
+}
+
+/// #174: Add a Comment on a selection far down a file, with no margin shown yet: the margin
+/// opens with the comment being written beside the selection, which stays selected and in view.
+#[test]
+fn a_comment_started_far_down_a_file_without_a_margin_shows_beside_its_selection() {
+    let text: String = (1..=200).map(|n| format!("Line {n} of a long file.\n")).collect();
+    let mut h = harness(&text).unwrap();
+    h.run();
+    h.get_by_label("main.tex source").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::End);
+    for _ in 0..12 {
+        h.key_press(egui::Key::ArrowUp);
+    }
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::End);
+    h.run();
+    let line = |h: &mut Harness<'_, App>| h.state_mut().control("ui.inspect", &json!({}))["result"]["cursor"]["line"].as_u64();
+    let before = line(&mut h);
+    assert!(before.is_some_and(|l| l > 150), "the caret did not go down the file: {before:?}");
+    ui_cmd::run(h.state_mut(), "edit.comment");
+    h.run();
+    h.run();
+    h.run();
+    let field = h.get_by_role_and_label(Role::MultilineTextInput, "Comment").rect();
+    assert!(field.top() >= 0.0 && field.bottom() <= 800.0, "the comment being written is out of view: {field:?}");
+    assert_eq!(line(&mut h), before, "the editor lost its place");
+    h.get_by_role_and_label(Role::MultilineTextInput, "Comment").type_text("Why?");
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Comment").click();
+    h.run();
+    h.run();
+    let threads = h.state_mut().session().review().threads().to_vec();
+    assert_eq!(threads.len(), 1, "no comment was made");
+    assert!(threads[0].anchor.quote.exact.starts_with("Line 189"), "the comment is not on the selection: {:?}", threads[0].anchor.quote.exact);
 }

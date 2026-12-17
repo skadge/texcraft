@@ -22,13 +22,16 @@ use texcraft_project::{Project, ProjectPath};
 
 pub mod checks;
 pub mod engine_choice;
+pub mod engine_load;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod formulas;
 pub mod missing;
 pub mod packages;
+pub mod pdf_fonts;
 pub mod places;
 pub mod prefetch;
 pub mod records;
+pub mod repeats;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]

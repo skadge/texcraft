@@ -59,6 +59,16 @@ impl Session {
     pub fn set_git_http(&mut self, make: impl Fn() -> Box<dyn texcraft_gitwire::Http> + Send + Sync + 'static) {
         self.git_http = Arc::new(make);
     }
+
+    /// Where the repository's branch and the remote branch it follows are: their commits, so
+    /// that a view of them knows when git moved them outside TeXCraft (#177). None without a
+    /// repository.
+    pub fn git_stamp(&self) -> Option<String> {
+        let h = self.history.as_ref()?;
+        let head = h.head().ok().flatten();
+        let tracking = h.upstream().ok().flatten().and_then(|(remote, branch)| h.ref_id(&format!("refs/remotes/{remote}/{branch}")).ok().flatten());
+        Some(format!("{head:?} {tracking:?}"))
+    }
 }
 
 fn history(s: &Session) -> Result<&History> {
@@ -152,7 +162,7 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         }
         _ => (None, None),
     };
-    Ok(json!({
+    let value = json!({
         "repository": true,
         "branch": h.branch(),
         "head": head,
@@ -172,6 +182,39 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         "ahead": ahead,
         "behind": behind,
         "running": s.git_busy(),
+    });
+    // The branch holds every commit of the remote's (a pull outside TeXCraft, say): the files
+    // settled for the next Sync had their merge already, and nothing waits to be received (#177).
+    if behind == Some(0) && s.git_busy().is_none() && s.has_settled_for_sync() {
+        s.remote_done();
+    }
+    Ok(value)
+}
+
+/// `project.sync_summary` for the folder's remote: the project as a version would hold it,
+/// against the remote branch as last fetched.
+pub(super) fn sync_summary(s: &mut Session) -> Result<Value> {
+    let remote = remotes(s)?;
+    if remote["remote"].is_null() {
+        return Err("The project has no remote to sync with.".to_owned());
+    }
+    let mut snapshot = super::super::history::snapshot(s)?;
+    let h = history(s)?;
+    let left_out = h.left_out(&snapshot)?;
+    snapshot.files.retain(|(p, _)| !left_out.contains(p));
+    let tracking = remote["tracking"].as_str();
+    let before = match tracking {
+        Some(at) => h.ids_at(at)?,
+        None => Vec::new(),
+    };
+    let old_text = |path: &str| tracking.and_then(|at| h.file_at(at, path).ok().flatten());
+    let send = crate::describe::message_if_changed(&before, &snapshot.files, &old_text);
+    Ok(json!({
+        "to": format!("{}/{}", remote["remote"].as_str().unwrap_or_default(), remote["remote_branch"].as_str().unwrap_or_default()),
+        "send": send,
+        "ahead": remote["ahead"],
+        "behind": remote["behind"],
+        "left_out": left_out,
     }))
 }
 
@@ -194,7 +237,8 @@ fn check_committed(s: &mut Session, doing: &str) -> Result<()> {
     }
     let snapshot = snapshot(s)?;
     if history(s)?.uncommitted(&snapshot)? {
-        return Err(format!("Some changes are not committed: commit them first (history.commit), then try again: {doing}."));
+        // A Sync makes its version first, so only a push or a pull alone comes here.
+        return Err(format!("Some changes are in no version yet: make a version of them first (or Sync, which makes one), then try again: {doing}."));
     }
     Ok(())
 }

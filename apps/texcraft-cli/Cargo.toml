@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 craft-atomic.workspace = true
 texcraft-engine = { workspace = true, features = ["retex", "bundled", "templates-download", "grammar"] }
+texcraft-compile = { workspace = true, features = ["retex"] }
 texcraft-mcp = { workspace = true }
 serde_json = { workspace = true }
 dirs = { workspace = true }

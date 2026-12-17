@@ -8150,9 +8150,9 @@ dependencies = [
 
 [[package]]
 name = "retex"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dce42be0b132b57492a33c79939550b17b4d7c989a7c7c3bc0e95ef58a495114"
+checksum = "6bd203b6563733c9cd3926628ad19b63cb52b7606b1814e8aa9e3d4df1529987"
 dependencies = [
  "landlock",
  "libc",
@@ -8182,15 +8182,15 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "221389d30f7efcfcb2eb6d1234c49f9e7d0961a9e241321dea06ce7f5f03a679"
+checksum = "45b1c71d9c99b0718bbe8c525749ea043efcef44e1ab039e6f4476da3fdb0c56"
 
 [[package]]
 name = "retex-bib"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f130fa108aa6ebba6444fc6595c1acc0f218a0bc30cde197f399bb81bdebb606"
+checksum = "ecb138647c4d617ce7baff6f7ccb3be8aa6b73f874c88d83188fa6df0982788c"
 dependencies = [
  "roxmltree 0.21.2",
  "thiserror 2.0.21",
@@ -8204,15 +8204,15 @@ checksum = "2bfa7408759cf911e160a14384f89ecbfcb11df645bf44c4092e37219939b3d2"
 
 [[package]]
 name = "retex-diag"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96614fda3d9d4b6304205e032b0d3b06dace9b05ae79478170e0d12f07f91b3c"
+checksum = "7126ad482028f59193bf7c654020ad234224e68c64d738d8d5a71d4a3e477ea5"
 
 [[package]]
 name = "retex-engine"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ead2f99d68ebd770cc3dd89d79d11ca651bfc1566d4fbfb3cad89cf4137e0681"
+checksum = "9abf6199da51b796955876490d00c664fb632d7158b1c5ad75282158f4b35c31"
 dependencies = [
  "flate2",
  "retex-arith",
@@ -8227,9 +8227,9 @@ dependencies = [
 
 [[package]]
 name = "retex-font"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81b0bcbffc2e3897ceb15cc9c3bb4c44ef0311272809aa870372581e19a9f3c2"
+checksum = "ea33d3f5e8c359266b6b1430a34cf37699249c6883ec2b58d64d34db63ab0a71"
 dependencies = [
  "flate2",
  "harfrust 0.14.0",
@@ -8240,33 +8240,33 @@ dependencies = [
 
 [[package]]
 name = "retex-fragments"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3d20095ef03f325b18676f42e343766a54275798e2f5caa30e60b29b77fb7bb"
+checksum = "e46a7ed0d60f3d8c7ce879b08950608d65daba13546db4731eefcf7e5281b76f"
 
 [[package]]
 name = "retex-highlight"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8e014058406b68f90ae6b00e51a2b01aeac32c0839519bd79d964e6cef50098"
+checksum = "99004bce6bd7adb05792dbad0645756f7329bbc9b778acfdf080fe23812a642f"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-hyph"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fbc89baed0abf8fd92d7bad0b61d9af1251eb6d2c7a02a891c79b6b6caab8070"
+checksum = "23577726863ec2573c4a0535c95fe71b4366e4140d1187eb93cdb85f13e69b5f"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-image"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ee62ccdfd3d3d29b34da12693f991620efec610c956df0925ce94fc345cdcf3"
+checksum = "ce9791dad5ebdd042015e314b71a9603fefb92c6858c84962f8e68f629dd4df5"
 dependencies = [
  "flate2",
  "gif",
@@ -8283,36 +8283,36 @@ dependencies = [
 
 [[package]]
 name = "retex-index"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ac574c5039a6baec4329b16ef41e76d622a97a664916a817480f52938811ac5"
+checksum = "00bc875257535cfc2de55990081fb08cadebd7e8a2142b0aeca68622b6b9a434"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-kpath"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dfa770c4d700050e92563efbd7d4ac60fbc7f3e1f1375de8b65ce6f359e2250"
+checksum = "add07ebc298bda56e6de2f9e48f4369eef4d8d5f7153688aa49fc0c058d79a60"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75813a46d7e27c3be545fe2a78b085c55a5451d30f7756fa9e30fbfaec924906"
+checksum = "4821a54439dbdde3d59a37b1f48da86f74c1abca2bcb5c345fb7e54b3bda22f9"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lsp"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9375a7c3e0c0e1c0fb9c7f36b5ca1219f3b1f3aea9693832c5c38b7933a744c0"
+checksum = "3801cdb8acb05347ff1c16b685a3e6dbf95d38f202374cc23a7729eae2dae46b"
 dependencies = [
  "retex-diag",
  "serde_json",
@@ -8320,9 +8320,9 @@ dependencies = [
 
 [[package]]
 name = "retex-lua"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29f8d0c3d4215197564da09770e63606220d6a8e53a9afda0ccbf3df6b32800d"
+checksum = "dc1bd60a191947d0f63c7683c8278ab7e2bce9795009be68910f1f9a8ccb38c7"
 dependencies = [
  "flate2",
  "mlua",
@@ -8337,15 +8337,15 @@ dependencies = [
 
 [[package]]
 name = "retex-mp"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ac4818adbce833ff499c82bc33b95f97431b3ee4b021fb4389f059976d72828"
+checksum = "b7a556d3f591da41ab0673ef3eb9a69f0c5efd9398572f534d80a9fecea8062f"
 
 [[package]]
 name = "retex-odf"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b086351210522fda8cbc26912837cb46e63e015d2807fd612a53156d16071427"
+checksum = "ab5877fa2abf24863af3758c85697a3d990a570c57d766fa2516da480002e0fc"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -8358,9 +8358,9 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "431354874370d8dd081c4bd30cf053919bd616cae4a86f63847f7ef8485a56f7"
+checksum = "d99433b7f65aa10a57665bfe053f5afc08f61039481ccafa6cd6a4bf4a11dddc"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -8370,9 +8370,9 @@ dependencies = [
 
 [[package]]
 name = "retex-pdfx"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "024ce19ff5c129a56717c1bfa340c8d4a3c64d208e63a3424ad94acee27fa218"
+checksum = "adf1307f2380660f7ebed9340b5b8f8178e0c45c45b6eb82e3be20c4fbcc69d9"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -8388,9 +8388,9 @@ dependencies = [
 
 [[package]]
 name = "retex-svg"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7906687dd1766db32d713eb2ad7733694280eddc46e53210aaf4dc3fd48a376f"
+checksum = "f3f44317f73219cbee2de40654574bb38a8d225af8610dafb84db6f43605b60d"
 dependencies = [
  "flate2",
  "png 0.18.1",
@@ -8401,18 +8401,18 @@ dependencies = [
 
 [[package]]
 name = "retex-synctex"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7dc7ebec75bbcd419b25fc30a275584e123a275734edff70da82048a838b78bd"
+checksum = "925881d1067344a312322249c470b33954c3d43615df5031ed39bd2d49adda2e"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "retex-texlive"
-version = "2.10.6"
+version = "2.10.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b9cd80e3a37e45f51cf596ae6ae3d89e948aeaf5948e8f343a7c20bed2ca2f5"
+checksum = "615b58c8701ab6b798f064806f9040bda0ab27c9ca03a57feec78c1607b7aec4"
 dependencies = [
  "lzma-rust2",
  "retex-kpath",
@@ -9476,7 +9476,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "chrono",
  "craft-atomic",
@@ -9508,7 +9508,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-buffer"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "ropey",
  "thiserror 2.0.21",
@@ -9516,18 +9516,19 @@ dependencies = [
 
 [[package]]
 name = "texcraft-cli"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "craft-atomic",
  "dirs 6.0.0",
  "serde_json",
+ "texcraft-compile",
  "texcraft-engine",
  "texcraft-mcp",
 ]
 
 [[package]]
 name = "texcraft-collab"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -9557,7 +9558,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-compile"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "js-sys",
  "log",
@@ -9575,7 +9576,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-engine"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9615,7 +9616,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-forge"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9638,7 +9639,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-gitwire"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "base64 0.22.1",
  "gix",
@@ -9647,7 +9648,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-history"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "chrono",
  "craft-atomic",
@@ -9657,7 +9658,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-latex"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "retex-bib",
  "retex-lsp",
@@ -9666,7 +9667,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-mcp"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "craft-mcp-server",
  "serde_json",
@@ -9675,7 +9676,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-preview"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "craft-pdf",
  "epaint_default_fonts",
@@ -9688,7 +9689,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-project"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "craft-atomic",
  "serde",
@@ -9697,7 +9698,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-review"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "chrono",
  "serde",
@@ -9708,7 +9709,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-templates"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "log",
  "retex-kpath",
@@ -9721,7 +9722,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-ui-egui"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -9754,7 +9755,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-vim"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "regex",
  "texcraft-buffer",
@@ -9762,7 +9763,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-wasi"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -9770,7 +9771,7 @@ dependencies = [
 
 [[package]]
 name = "texcraft-web"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "craft-platform",
  "eframe",
@@ -11980,7 +11981,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.37.0-beta.2"
+version = "0.37.0"
 dependencies = [
  "craft-xtask",
  "png 0.18.1",

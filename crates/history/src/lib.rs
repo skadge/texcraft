@@ -91,6 +91,16 @@ impl Owner {
     }
 }
 
+/// Why no version holds a file of the project ([`History::tracking`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tracking {
+    /// The repository's ignore rules (`.gitignore`) leave it out.
+    Ignored,
+    /// Git was never told to add it: in someone else's repository, a file found in the folder
+    /// stays out of versions until it is added (`git add`, or TeXCraft's Add to Git).
+    Untracked,
+}
+
 /// The files to commit, by path from the project's folder (`/`-separated).
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {

@@ -26,13 +26,16 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                 // AI Chat only while AI is offered (issue #43): nothing of AI's shows otherwise.
                 let ai = crate::ai::offered(app);
                 for (side, icon, label) in sections.into_iter().filter(|(side, _, _)| *side != Side::Ask || ai) {
-                    let active = app.view.side == Some(side);
+                    // Review is the comments beside the text, or the panel without room (#175).
+                    let active = if side == Side::Review { crate::review::on_view(app) } else { app.view.side == Some(side) };
                     let r = widgets::rail_button(ui, &t, icon, label, Some(active));
                     app.region(crate::Region::Rail, r.id);
                     if active {
                         app.view.rail_active = Some(r.id);
                     }
-                    if r.clicked() {
+                    if r.clicked() && side == Side::Review {
+                        crate::ui_cmd::run(app, "view.side.review");
+                    } else if r.clicked() {
                         app.view.side = if active { None } else { Some(side) };
                         if !active {
                             app.view.rail_active = Some(r.id);

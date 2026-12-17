@@ -161,7 +161,7 @@ fn forges(s: &Session) -> Vec<(String, Service, Option<servers::Server>)> {
     let mut out: Vec<(String, Service, Option<servers::Server>)> = [Service::GitLab, Service::GitHub]
         .into_iter()
         .filter(|&service| s.forge_site().offers_public(service))
-        .map(|service| (oauth::instance(service).to_owned(), service, None))
+        .filter_map(|service| Some((oauth::instance(service)?.to_owned(), service, None)))
         .collect();
     out.extend(s.forge_servers().into_iter().map(|server| (server.instance.clone(), server.service, Some(server))));
     out
@@ -280,6 +280,7 @@ fn list(s: &mut Session, _: &Value) -> Result<Value> {
         json!({"id": "github", "available": true, "sign_in": sign_in(Service::GitHub), "commands": ["forge.sign_in", "accounts.add"]}),
         json!({"id": "gitlab_server", "available": true, "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]}),
         json!({"id": "github_server", "available": !browser, "why": browser.then_some(ghes_why), "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]}),
+        json!({"id": "gitea_server", "available": true, "commands": ["forge.check_server", "forge.add_server", "forge.sign_in", "accounts.add"]}),
         json!({"id": "overleaf", "available": !browser, "why": browser.then_some(DESKTOP_ONLY), "commands": ["accounts.add"]}),
         json!({"id": "git", "available": !browser, "why": browser.then_some(DESKTOP_ONLY), "commands": ["accounts.add"]}),
     ];
@@ -306,7 +307,7 @@ pub fn kind_offered(site: &texcraft_forge::site::Site, kind: &str) -> bool {
     match kind {
         "gitlab" => site.offers_public(Service::GitLab),
         "github" => site.offers_public(Service::GitHub),
-        "gitlab_server" | "github_server" => site.user_servers(),
+        "gitlab_server" | "github_server" | "gitea_server" => site.user_servers(),
         "overleaf" => site.offers_overleaf(),
         _ => true,
     }
@@ -329,8 +330,8 @@ fn target_of(s: &Session, kind: &str, host: Option<&str>) -> Result<(String, Opt
         host.map(str::trim).filter(|h| !h.is_empty()).map(str::to_ascii_lowercase).ok_or_else(|| format!("host: give the server's host for {kind}."))
     };
     match kind {
-        "gitlab" => Ok((oauth::instance(Service::GitLab).to_owned(), Some(Service::GitLab))),
-        "github" => Ok((oauth::instance(Service::GitHub).to_owned(), Some(Service::GitHub))),
+        "gitlab" => Ok((texcraft_forge::GITLAB_COM.to_owned(), Some(Service::GitLab))),
+        "github" => Ok((texcraft_forge::GITHUB_COM.to_owned(), Some(Service::GitHub))),
         "overleaf" => Ok((format!("https://{OVERLEAF_HOST}"), None)),
         "server" => {
             let host = need_host()?;

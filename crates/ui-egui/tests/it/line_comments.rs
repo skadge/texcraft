@@ -113,3 +113,22 @@ fn delete_line_takes_the_carets_or_the_selections_lines() {
     run(&mut h, "edit.delete_line");
     assert_eq!(text(&mut h), "Two.\nThree.\n", "a selection of the first line, to the second's start");
 }
+
+/// #172: the text's context menu on a selection comments its lines out and back in.
+#[test]
+fn the_context_menu_toggles_the_selected_lines_comments() {
+    let mut h = harness();
+    let toggle = |h: &mut Harness<'_, App>| {
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F10);
+        h.run();
+        h.run();
+        h.get_by_label_contains("Toggle Line Comment").click();
+        h.run();
+        h.run();
+    };
+    toggle(&mut h);
+    let out = text(&mut h);
+    assert!(out.lines().filter(|l| !l.trim().is_empty()).all(|l| l.trim_start().starts_with('%')), "not all commented out: {out:?}");
+    toggle(&mut h);
+    assert_eq!(text(&mut h), TEXT, "the second toggle did not bring the lines back");
+}

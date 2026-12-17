@@ -73,6 +73,9 @@ pub struct Tokens {
     pub page_dim: Color32,
     /// The fold between facing PDF pages: a thin dark line over the paper.
     pub page_fold: Color32,
+    /// The outline of a mark drawn over a PDF page (a comment's marker): dark on the paper in
+    /// every theme, as the paper is light in every theme.
+    pub page_mark: Color32,
     // Syntax
     pub syntax_command: Color32,
     pub syntax_comment: Color32,
@@ -84,14 +87,20 @@ pub struct Tokens {
     pub font_size: f32,
     pub small_size: f32,
     pub title_size: f32,
+    /// A page's title in a dialog of pages (Settings).
+    pub page_title_size: f32,
     pub code_size: f32,
     pub code_line_height: f32,
     /// The formatted view's text (docs/design.md, Type).
     pub reading_size: f32,
     /// Its line height, as a multiple of the size.
     pub reading_leading: f32,
-    /// Its measure, in average characters.
+    /// Its measure, in average characters: the shortest the automatic width gives (#188), which
+    /// grows with the pane up to `reading_measure_max`; and the narrow and wide widths.
     pub reading_measure: f32,
+    pub reading_measure_max: f32,
+    pub reading_measure_narrow: f32,
+    pub reading_measure_wide: f32,
     /// Its headings, from `\part` (0) to `\subparagraph` (6).
     pub heading_sizes: [f32; 7],
     // Shape
@@ -120,6 +129,13 @@ pub struct Tokens {
     pub file_map_row: f32,
     /// The grid unit; gaps are multiples of it.
     pub unit: f32,
+    /// Settings: the dialog's width at most, its sidebar's, the form's column of names, a
+    /// drop-down's or a field's width, and the search field's.
+    pub settings_width: f32,
+    pub settings_sidebar_width: f32,
+    pub settings_label_width: f32,
+    pub settings_field_width: f32,
+    pub settings_search_width: f32,
 }
 
 const fn rgb(hex: u32) -> Color32 {
@@ -169,6 +185,7 @@ impl Tokens {
             presentation: Color32::BLACK,
             page_dim: Color32::WHITE,
             page_fold: Color32::from_black_alpha(140),
+            page_mark: Color32::from_black_alpha(210),
             syntax_command: rgb(0x2050C0),
             syntax_comment: rgb(0x5A6B4E),
             syntax_group: rgb(0x6A3FA0),
@@ -217,6 +234,7 @@ impl Tokens {
             presentation: Color32::BLACK,
             page_dim: rgb(0xC4C6CA),
             page_fold: Color32::from_black_alpha(140),
+            page_mark: Color32::from_black_alpha(210),
             syntax_command: rgb(0x82AEFF),
             syntax_comment: rgb(0x93A38D),
             syntax_group: rgb(0xC3A6F0),
@@ -226,11 +244,15 @@ impl Tokens {
             font_size: 13.0,
             small_size: 12.0,
             title_size: 16.0,
+            page_title_size: 20.0,
             code_size: 13.5,
             code_line_height: 21.0,
             reading_size: 16.0,
             reading_leading: 1.6,
             reading_measure: 70.0,
+            reading_measure_max: 100.0,
+            reading_measure_narrow: 60.0,
+            reading_measure_wide: 130.0,
             heading_sizes: [30.0, 26.0, 22.0, 18.5, 16.5, 16.0, 16.0],
             radius: 6,
             radius_large: 8,
@@ -249,6 +271,11 @@ impl Tokens {
             file_map_width: 80.0,
             file_map_row: 2.0,
             unit: 4.0,
+            settings_width: 920.0,
+            settings_sidebar_width: 184.0,
+            settings_label_width: 184.0,
+            settings_field_width: 240.0,
+            settings_search_width: 280.0,
         }
     }
 
@@ -291,12 +318,21 @@ impl Tokens {
         FontId::proportional(self.small_size)
     }
 
+    /// The interface face in italics, at the body size.
+    pub fn italic(&self) -> FontId {
+        FontId::new(self.font_size, crate::fonts::italic())
+    }
+
     pub fn strong(&self) -> FontId {
         FontId::new(self.font_size, crate::fonts::semibold())
     }
 
     pub fn title(&self) -> FontId {
         FontId::new(self.title_size, crate::fonts::semibold())
+    }
+
+    pub fn page_title(&self) -> FontId {
+        FontId::new(self.page_title_size, crate::fonts::semibold())
     }
 
     /// The formatted view's text face at `size`, in its weight and slant.

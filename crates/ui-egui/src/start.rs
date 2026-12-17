@@ -349,7 +349,8 @@ fn wide(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         // As many template cards across as about two fifths of the width holds: two or three.
         let step = crate::gallery::CARD.x + 12.0;
         let across = ((content * 0.38 + 12.0) / step).floor().clamp(2.0, 3.0);
-        let right_width = across * step - 12.0;
+        // Wide enough for the start page's buttons on one row too, up to half the width.
+        let right_width = (across * step - 12.0).max(buttons_width(app, ui, t).min(content / 2.0));
         let top = ui.cursor().top();
         let bottom = ui.max_rect().bottom();
         let projects_rect = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(left + content - right_width - GAP, bottom));
@@ -556,6 +557,16 @@ fn open_button(app: &App, t: &Tokens) -> (&'static str, egui::Button<'static>) {
         let b = egui::Button::image_and_text(icons::image("folder-open", t.icon_size, t.text), tl!("Open Folder…"));
         ("project.open", b.min_size(vec2(0.0, 34.0)))
     }
+}
+
+/// The width the start page's buttons take on one row ([`buttons`], spaced as in [`new_column`]).
+fn buttons_width(app: &App, ui: &egui::Ui, t: &Tokens) -> f32 {
+    let open = if app.session.library().is_some() { tl!("Import from Your Computer…") } else { tl!("Open Folder…") };
+    let body = egui::TextStyle::Button.resolve(ui.style());
+    let spacing = &ui.style().spacing;
+    let labels = [(tl!("New Project"), t.strong()), (open, body.clone()), (tl!("Import…"), body)];
+    let text: f32 = labels.into_iter().map(|(label, font)| ui.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font, t.text).size().x)).sum();
+    text + 3.0 * (t.icon_size + spacing.icon_spacing + 2.0 * spacing.button_padding.x) + 2.0 * t.unit * 2.0 + 1.0
 }
 
 /// The start page's buttons with their commands, the main one first: New Project, the way to open

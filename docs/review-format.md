@@ -56,8 +56,17 @@ This page describes format **version 1**, written by `texcraft-review` (`crates/
 | `messages[].author` | `name`: the display name, which may repeat. `key`: the author's ed25519 public key in hex, which tells two people of the same name apart; empty for an author without one (an agent, for now). |
 | `messages[].time`, `edited` | RFC 3339 times in UTC; `edited` only after the text changed. |
 | `messages[].deleted` | `true` once its author deleted it; the text is then empty, and the message keeps its place. |
+| `pdf` | Only on a comment made on the PDF: where. `page` (from 1), `x` and `y` (PDF points from the page's top left corner), and for an area (a figure) its `width` and `height`. The anchor is then the source line the build's SyncTeX data gives for the place, or the main document's start when none was known. `line`, when the build placed the source line: the top left of that line's boxes then (`page`, `x`, `y`). A later build that puts the line elsewhere shows the comment moved by as much; what is stored stays as made. |
 
 Unknown fields are ignored, so a later minor addition does not need a new version.
+
+A comment made on the PDF (issue #186) carries a `pdf` field:
+
+```json
+  "pdf": { "page": 3, "x": 120.5, "y": 210, "width": 240, "height": 160, "line": { "page": 3, "x": 72, "y": 198.4 } }
+```
+
+It came within version 1: a reader that does not know it ignores it and shows the thread on its source line.
 
 ## A suggestion
 

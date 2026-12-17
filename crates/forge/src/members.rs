@@ -5,7 +5,9 @@
 //! GitLab: project members, added with the Developer role (30) to edit or the Reporter role (20)
 //! to read; access as `permissions` says, the higher of the project's and its group's. GitHub:
 //! collaborators with the `push` or the `pull` permission, who accept GitHub's invitation first;
-//! access as the repository's `permissions`.
+//! access as the repository's `permissions`. Gitea (and Forgejo): collaborators with the `write`
+//! or the `read` permission, added at once (no invitation); access as the repository's
+//! `permissions`, as on GitHub.
 
 use serde_json::{Value, json};
 
@@ -71,7 +73,7 @@ impl Members {
     fn repo(&self) -> String {
         let api = self.address.api();
         match self.service() {
-            Service::GitHub => format!("{api}/repos/{}", self.address.path),
+            Service::GitHub | Service::Gitea => format!("{api}/repos/{}", self.address.path),
             Service::GitLab => format!("{api}/projects/{}", encode(&self.address.path)),
         }
     }
@@ -79,7 +81,7 @@ impl Members {
     async fn send(&self, method: &'static str, url: String, body: Option<Value>) -> Result<crate::Response> {
         let mut headers = vec![("Authorization".to_owned(), self.token.header())];
         match self.service() {
-            Service::GitLab => headers.push(("Accept".to_owned(), "application/json".to_owned())),
+            Service::GitLab | Service::Gitea => headers.push(("Accept".to_owned(), "application/json".to_owned())),
             Service::GitHub => {
                 headers.push(("Accept".to_owned(), "application/vnd.github+json".to_owned()));
                 headers.push(("X-GitHub-Api-Version".to_owned(), API_VERSION.to_owned()));
@@ -111,7 +113,7 @@ impl Members {
     pub async fn me(&self) -> Result<String> {
         let user = self.json("GET", format!("{}/user", self.address.api()), None, "the signed-in account").await?;
         let login = match self.service() {
-            Service::GitHub => user["login"].as_str(),
+            Service::GitHub | Service::Gitea => user["login"].as_str(),
             Service::GitLab => user["username"].as_str(),
         };
         login.map(str::to_owned).ok_or_else(|| Error::Invalid("the account has no name".to_owned()))
@@ -127,7 +129,7 @@ impl Members {
         let response = check(self.service(), response, "the repository")?;
         let v: Value = serde_json::from_slice(&response.body).map_err(|e| Error::Invalid(e.to_string()))?;
         Ok(match self.service() {
-            Service::GitHub => {
+            Service::GitHub | Service::Gitea => {
                 let p = &v["permissions"];
                 if p["push"] == json!(true) || p["admin"] == json!(true) || p["maintain"] == json!(true) {
                     Access::Write
@@ -167,21 +169,30 @@ impl Members {
                 let v = self.json("GET", format!("{api}/users?search={}&per_page=10", encode(query)), None, "the users").await?;
                 v.as_array().cloned().unwrap_or_default()
             }
+            Service::Gitea => {
+                let v = self.json("GET", format!("{api}/users/search?q={}&limit=10", encode(query)), None, "the users").await?;
+                v["data"].as_array().cloned().unwrap_or_default()
+            }
         };
         Ok(found.iter().filter_map(|u| user_of(self.service(), u)).collect())
     }
 
     /// The repository's members (GitLab, with those inherited from its groups) or collaborators
-    /// (GitHub), each with what they may do.
+    /// (GitHub, Gitea), each with what they may do.
     pub async fn list(&self) -> Result<Vec<User>> {
+        if self.service() == Service::Gitea {
+            return self.gitea_list().await;
+        }
         let all = match self.service() {
-            Service::GitHub => self.json("GET", format!("{}/collaborators?per_page=100", self.repo()), None, "the collaborators").await?,
+            Service::GitHub | Service::Gitea => {
+                self.json("GET", format!("{}/collaborators?per_page=100", self.repo()), None, "the collaborators").await?
+            }
             Service::GitLab => self.json("GET", format!("{}/members/all?per_page=100", self.repo()), None, "the members").await?,
         };
         let access = |u: &Value| match self.service() {
             Service::GitHub if u["permissions"]["push"] == json!(true) || u["permissions"].is_null() => Access::Write,
             Service::GitHub if u["permissions"]["pull"] == json!(true) => Access::Read,
-            Service::GitHub => Access::None,
+            Service::GitHub | Service::Gitea => Access::None,
             Service::GitLab => match u["access_level"].as_u64().unwrap_or(0) {
                 l if l >= GITLAB_WRITE => Access::Write,
                 l if l >= GITLAB_READ => Access::Read,
@@ -239,14 +250,49 @@ impl Members {
                 check(self.service(), response, "the new member")?;
                 Ok(Added::Member)
             }
+            Service::Gitea => {
+                let url = format!("{}/collaborators/{}", self.repo(), encode(login));
+                // A collaborator answers 204, anyone else 404.
+                let already = self.send("GET", url.clone(), None).await?.status == 204;
+                let permission = if access == Access::Write { "write" } else { "read" };
+                let response = self.send("PUT", url, Some(json!({"permission": permission}))).await?;
+                if response.status == 404 || response.status == 422 {
+                    return Err(Error::NoUser { forge: Service::Gitea, login: login.to_owned() });
+                }
+                check(self.service(), response, "the new collaborator")?;
+                Ok(if already { Added::Already } else { Added::Member })
+            }
         }
+    }
+
+    /// Gitea's repository owner and collaborators, each with the permission the server gives them
+    /// (its list does not say it).
+    async fn gitea_list(&self) -> Result<Vec<User>> {
+        // The owner is no collaborator, and writes.
+        let repo = self.json("GET", self.repo(), None, "the repository").await?;
+        let mut users: Vec<User> = user_of(Service::Gitea, &repo["owner"]).map(|u| User { access: Some(Access::Write), ..u }).into_iter().collect();
+        let all = self.json("GET", format!("{}/collaborators?limit=50", self.repo()), None, "the collaborators").await?;
+        for u in all.as_array().into_iter().flatten() {
+            let Some(user) = user_of(Service::Gitea, u) else { continue };
+            let url = format!("{}/collaborators/{}/permission", self.repo(), encode(&user.login));
+            let p = self.json("GET", url, None, "the collaborator's permission").await?;
+            let access = match p["permission"].as_str().unwrap_or_default() {
+                "write" | "admin" | "owner" => Access::Write,
+                "read" => Access::Read,
+                _ => Access::None,
+            };
+            if access > Access::None {
+                users.push(User { access: Some(access), ..user });
+            }
+        }
+        Ok(users)
     }
 
     /// Takes `login`'s access away (their membership or collaboration).
     pub async fn remove(&self, login: &str) -> Result<()> {
         let login = login.trim().trim_start_matches('@');
         let url = match self.service() {
-            Service::GitHub => format!("{}/collaborators/{}", self.repo(), encode(login)),
+            Service::GitHub | Service::Gitea => format!("{}/collaborators/{}", self.repo(), encode(login)),
             Service::GitLab => format!("{}/members/{}", self.repo(), self.user_id(login).await?),
         };
         let response = self.send("DELETE", url, None).await?;
@@ -270,9 +316,10 @@ impl Members {
 
 fn user_of(service: Service, u: &Value) -> Option<User> {
     let login = match service {
-        Service::GitHub => u["login"].as_str(),
+        Service::GitHub | Service::Gitea => u["login"].as_str(),
         Service::GitLab => u["username"].as_str(),
     }?;
-    let name = u["name"].as_str().filter(|n| !n.is_empty() && *n != login).map(str::to_owned);
+    let name = if service == Service::Gitea { &u["full_name"] } else { &u["name"] };
+    let name = name.as_str().filter(|n| !n.is_empty() && *n != login).map(str::to_owned);
     Some(User { login: login.to_owned(), name, access: None })
 }

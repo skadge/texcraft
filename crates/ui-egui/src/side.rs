@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use egui::{Align, Layout};
 use serde_json::json;
+use texcraft_engine::Tracking;
 use texcraft_engine::project::ProjectPath;
 
 use crate::dialogs::{Confirm, Dialog, Prompt};
@@ -277,13 +278,18 @@ enum Action {
     Move(ProjectPath, String),
     NewIn(&'static str, String),
     Delete(ProjectPath),
+    /// A file or a folder git does not track, to add (#179).
+    AddToGit(String),
     /// A folder, and whether it is open.
     Toggle(String, bool),
     DeleteFolder(String),
+    RenameFolder(String),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
+    // Read again only when something changed it (#179): not git every frame.
+    app.session.refresh_git_marks();
     let root = tree(app.session.project().paths(), app.session.empty_folders());
     let current = app.session.current().map(|p| p.as_str().to_owned());
     let mut folders = Vec::new();
@@ -368,6 +374,18 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 params: json!({"path": dir}),
             }));
         }
+        Some(Action::RenameFolder(dir)) => {
+            let from = dir.clone();
+            app.view.dialog = Some(Dialog::Prompt(Prompt {
+                title: tl!("Rename Folder"),
+                label: tl!("Its new path in the project; the files in it move with it"),
+                value: dir,
+                action: tl!("Rename"),
+                command: "file.rename_folder",
+                params: Box::new(move |to| json!({"from": from, "to": to})),
+                focus: true,
+            }));
+        }
         Some(Action::Toggle(dir, open)) => {
             app.view.folders.insert(dir, !open);
         }
@@ -407,6 +425,9 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 prompt.value = format!("{dir}/");
             }
         }
+        Some(Action::AddToGit(path)) => {
+            app.run("file.add_to_git", json!({"path": path}));
+        }
         Some(Action::Delete(p)) => {
             app.view.dialog = Some(Dialog::Confirm(Confirm {
                 title: tl!("Delete {file}?").replace("{file}", p.file_name()),
@@ -434,6 +455,7 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             tag: None,
             icon_color: None,
             muted: false,
+            italic: false,
         };
         let r = widgets::row(ui, &t, &row);
         if r.clicked() {
@@ -451,8 +473,17 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
                 *action = Some(Action::NewIn("file.new_folder", path.clone()));
             }
             ui.separator();
+            if crate::top_bar::item(ui, &t, Some("pencil"), tl!("Rename Folder…"), None, Ok(())) {
+                *action = Some(Action::RenameFolder(path.clone()));
+            }
             if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete Folder…"), None, Ok(())) {
                 *action = Some(Action::DeleteFolder(path.clone()));
+            }
+            if let Some(can) = can_add_folder(app, sub) {
+                ui.separator();
+                if crate::top_bar::item(ui, &t, Some("plus"), tl!("Add to Git"), None, can) {
+                    *action = Some(Action::AddToGit(path.clone()));
+                }
             }
         });
         if open {
@@ -465,6 +496,8 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         let is_main = main == Some(path);
         // A file in conflict says so, in words and with its icon.
         let conflict = app.session.conflict(path).is_some();
+        // A file no version holds is dimmed and in italics, and says why in words (#179).
+        let mark = app.session.git_mark(path);
         let row = Row {
             depth,
             icon: if conflict { "triangle-exclamation-point" } else { file_icon(path) },
@@ -473,7 +506,8 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             disclosure: None,
             tag: if conflict { Some(tl!("in conflict")) } else { is_main.then(|| tl!("main")) },
             icon_color: if conflict { Some(t.warning) } else { is_main.then_some(t.accent) },
-            muted: false,
+            muted: mark.is_some(),
+            italic: mark.is_some(),
         };
         let image = texcraft_engine::cmd::is_image(path);
         let r = widgets::row_sensing(ui, &t, &row, egui::Sense::click_and_drag());
@@ -494,6 +528,9 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         if conflict {
             described.push(tl!("In conflict").to_owned());
         }
+        if let Some(mark) = mark {
+            described.push(git_mark_words(mark).to_owned());
+        }
         if comments > 0 {
             widgets::badge(ui, &t, egui::pos2(r.rect.right() - 4.0 * t.unit, r.rect.center().y), comments, t.text_muted);
             described.push(crate::i18n::trn(comments, "{n} open comment", "{n} open comments"));
@@ -501,6 +538,10 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         if !described.is_empty() {
             ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(described.join(", ")));
         }
+        let r = match mark {
+            Some(mark) => r.on_hover_text(git_mark_why(mark)),
+            None => r,
+        };
         if r.clicked() {
             *action = Some(if conflict { Action::OpenConflict(path.clone()) } else { Action::Open(path.clone()) });
         }
@@ -531,8 +572,55 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete…"), None, Ok(())) {
                 *action = Some(Action::Delete(path.clone()));
             }
+            if let Some(mark) = mark {
+                ui.separator();
+                let can = match mark {
+                    Tracking::Untracked => Ok(()),
+                    Tracking::Ignored => Err(tl!("Git ignores this file: the repository's ignore rules (.gitignore) leave it out.").to_owned()),
+                };
+                if crate::top_bar::item(ui, &t, Some("plus"), tl!("Add to Git"), None, can) {
+                    *action = Some(Action::AddToGit(path.as_str().to_owned()));
+                }
+            }
         });
     }
+}
+
+/// What a file's row says of a file no version holds, after its name.
+fn git_mark_words(mark: Tracking) -> &'static str {
+    match mark {
+        Tracking::Untracked => tl!("Not in git"),
+        Tracking::Ignored => tl!("Ignored by git"),
+    }
+}
+
+/// The same, on hover: why, and what to do.
+fn git_mark_why(mark: Tracking) -> &'static str {
+    match mark {
+        Tracking::Untracked => tl!("Not in git: versions leave this file out until it is added (Add to Git, in its menu)."),
+        Tracking::Ignored => tl!("Ignored by git: the repository's ignore rules (.gitignore) leave this file out of versions."),
+    }
+}
+
+/// Add to Git on a folder's menu: offered when a file in it is one git does not track (enabled
+/// when one of them can be added, else why not); none when every file is in git.
+fn can_add_folder(app: &App, node: &Folder) -> Option<Result<(), String>> {
+    fn marks(app: &App, node: &Folder, out: &mut Vec<Tracking>) {
+        out.extend(node.files.iter().filter_map(|p| app.session.git_mark(p)));
+        for sub in node.folders.values() {
+            marks(app, sub, out);
+        }
+    }
+    let mut found = Vec::new();
+    marks(app, node, &mut found);
+    if found.is_empty() {
+        return None;
+    }
+    Some(if found.contains(&Tracking::Untracked) {
+        Ok(())
+    } else {
+        Err(tl!("Git ignores every file of this folder that it does not track: the ignore rules (.gitignore) leave them out.").to_owned())
+    })
 }
 
 /// The context menu of row `r`, which opens from the keyboard too (Shift+F10, the Menu key), at
@@ -647,6 +735,7 @@ fn file_outline(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, text: &str
                 tag: None,
                 icon_color: None,
                 muted: false,
+                italic: false,
             };
             let r = widgets::row(ui, &t, &row);
             match fold.react(ui, &t, &r, i, depth) {
@@ -731,6 +820,7 @@ fn document_outline(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, entrie
                 tag: starts.then_some(name),
                 icon_color: None,
                 muted: !ours,
+                italic: false,
             };
             let r = widgets::row(ui, &t, &row);
             // Where it is, for the screen reader: the file's name the row shows at a part's

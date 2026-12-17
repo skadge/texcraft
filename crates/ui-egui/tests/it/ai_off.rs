@@ -106,7 +106,7 @@ fn ai_shown(h: &mut Harness<'_, App>) -> Vec<String> {
 fn use_ai(h: &mut Harness<'_, App>) {
     ui_cmd::run(h.state_mut(), "app.settings");
     h.run();
-    h.get_by_label("AI").click();
+    h.get_by_role_and_label(Role::Tab, "AI").click();
     h.run();
     h.get_by_role_and_label(Role::CheckBox, "Use AI features").focus();
     h.run();
