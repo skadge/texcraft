@@ -5,6 +5,26 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.38.0-beta.1 (2026-12-17)
+
+The beta of working together live, now on top of 0.37.0: everything in that release (comments on
+the PDF that follow the text, Settings in groups and sections, the files git does not track shown in
+the file tree, Gitea and Forgejo servers, the engine's loading shown in the browser), with the Live
+panel, sharing and joining of 0.37.0-beta.2. In the browser it is at https://beta.texcraft.online.
+
+### What to try, and what is known
+
+- **Please try:** sharing a project and inviting someone; joining from the Projects page with a
+  link; editing the same file together; changing someone's access from their row; Follow. And
+  comments made on the PDF during a live session.
+- **New with this beta:** your name and key are on the General page of Settings, at the top of the
+  new sidebar. Members of a project on a Gitea or Forgejo server are listed and invited as on
+  GitLab and GitHub (tried only against a test server so far).
+- **Not yet:** sharing a project from the Live panel onto a Gitea or Forgejo server; asking to join
+  from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
 ## 0.37.0 (2026-12-16)
 
 Comments on the PDF itself; Settings reorganised; the files git does not track shown in the file tree; the outline follows every `\input`; the formatted view's text as wide as you like; the browser shows the engine loading and offers a way out.

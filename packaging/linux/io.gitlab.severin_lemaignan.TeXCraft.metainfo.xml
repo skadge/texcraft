@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.38.0-beta.1" type="development" date="2026-12-17">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.38.0-beta.1</url>
+      <description>
+        <p>Beta: working together live, on top of 0.37.0. Share a project through its GitLab or GitHub repository, invite people to edit or view, join from a link, and edit together.</p>
+      </description>
+    </release>
     <release version="0.37.0" date="2026-12-16" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.37.0</url>
       <description>
