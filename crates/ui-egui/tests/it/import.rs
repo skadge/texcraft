@@ -88,7 +88,10 @@ pub(crate) fn settle(h: &mut Harness<'_, App>) {
     for _ in 0..45 {
         h.step();
     }
-    for _ in 0..600 {
+    // By the clock, not a count of frames: a clone on a loaded machine (CI building beside it) can
+    // take far longer than a few seconds.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while std::time::Instant::now() < until {
         h.step();
         if h.state().session().import_busy().is_none() && h.state().session().forge_busy().is_none() {
             break;
