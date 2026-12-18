@@ -212,6 +212,45 @@ fn u_undoes_one_change_at_a_time() {
 }
 
 #[test]
+fn a_search_moves_the_caret_as_it_is_typed() {
+    let table: &[(&str, &str, &str)] = &[
+        // The caret goes to the first match after it with each key, before Enter.
+        ("|foo bar baz", "/ba", "foo |bar baz"),
+        ("|foo bar baz", "/baz", "foo bar |baz"),
+        // Backspace goes back to the shorter pattern's match.
+        ("|foo bar baz", "/baz<BS><BS>", "foo |bar baz"),
+        // Escape goes back to where the search started; Enter keeps the match.
+        ("|foo bar baz", "/baz<Esc>", "|foo bar baz"),
+        ("|foo bar baz", "/ba<CR>", "foo |bar baz"),
+        // Not found yet: the caret stays.
+        ("|foo bar", "/x", "|foo bar"),
+        // `?` searches backwards from the caret.
+        ("foo bar fo|o", "?fo", "foo bar |foo"),
+        ("foo bar fo|o", "?ba", "foo |bar foo"),
+        ("foo bar fo|o", "?ba<Esc>", "foo bar fo|o"),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after) in table {
+        let got = run(before, keys).text;
+        if got != *after {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
+#[test]
+fn a_search_being_typed_shows_its_matches() {
+    let mut buffer = Buffer::new("foo bar baz");
+    let mut selection = Selection::point(0);
+    let mut vim = Vim::new();
+    type_keys(&mut vim, &mut buffer, &mut selection, "/ba");
+    assert!(vim.highlighted().is_some_and(|re| re.is_match("bar")), "the matches are not shown while the search is typed");
+    type_keys(&mut vim, &mut buffer, &mut selection, "<Esc>");
+    assert!(vim.highlighted().is_none(), "the matches stayed after Escape");
+}
+
+#[test]
 fn modes_change_with_their_keys() {
     assert_eq!(run("|abc", "i").mode, Mode::Insert);
     assert_eq!(run("|abc", "i<Esc>").mode, Mode::Normal);

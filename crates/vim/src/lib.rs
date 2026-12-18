@@ -236,6 +236,9 @@ pub struct Vim {
     search: Option<Search>,
     highlight: bool,
     line: Option<(LineKind, String)>,
+    /// While a search is typed: where the caret was before it, and the pattern typed so far, whose
+    /// matches are shown and whose next match the caret is on (Vim's `incsearch`).
+    typed_search: Option<(usize, Option<Regex>)>,
     insert: Option<InsertSession>,
     insert_register: bool,
     oneshot: bool,
@@ -276,6 +279,7 @@ impl Vim {
             search: None,
             highlight: false,
             line: None,
+            typed_search: None,
             insert: None,
             insert_register: false,
             oneshot: false,
@@ -329,8 +333,11 @@ impl Vim {
         self.recording.as_ref().map(|(r, _)| *r)
     }
 
-    /// The last search, while its matches are highlighted.
+    /// The search being typed, or else the last search while its matches are highlighted.
     pub fn highlighted(&self) -> Option<&Regex> {
+        if let Some((_, typed)) = &self.typed_search {
+            return typed.as_ref();
+        }
         self.search.as_ref().filter(|_| self.highlight).map(|s| &s.re)
     }
 
@@ -340,6 +347,9 @@ impl Vim {
     pub fn leave(&mut self, ctx: &mut Ctx) {
         self.pending.clear();
         self.line = None;
+        if let Some((origin, _)) = self.typed_search.take() {
+            self.cursor = origin;
+        }
         if self.mode.is_inserting() {
             self.finish_insert(ctx);
         }
@@ -350,6 +360,7 @@ impl Vim {
         self.mode = Mode::Normal;
         self.pending.clear();
         self.line = None;
+        self.typed_search = None;
         self.insert = None;
         self.marks.clear();
         self.jumps.clear();
@@ -1156,6 +1167,7 @@ impl Vim {
             }
             Simple::SearchForward | Simple::SearchBackward => {
                 self.line = Some((LineKind::Search { forward: s == Simple::SearchForward }, String::new()));
+                self.typed_search = Some((pos, None));
             }
             Simple::CommandLine => {
                 let text = if visual {
@@ -1522,6 +1534,7 @@ impl Vim {
 
     fn line_key(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) {
         let Some((kind, text)) = self.line.as_mut() else { return };
+        let before = text.clone();
         match key {
             Key::Esc | Key::Ctrl('[' | 'c') => self.line = None,
             Key::Char(c) => text.push(c),
@@ -1537,6 +1550,11 @@ impl Vim {
             Key::Enter => {
                 let (kind, text) = (*kind, std::mem::take(text));
                 self.line = None;
+                // The search typed starts from where the caret was before it, as if not typed
+                // incrementally.
+                if let Some((origin, _)) = self.typed_search.take() {
+                    self.cursor = origin;
+                }
                 match kind {
                     // Whatever the command changes is one undo step (`:%s`, `:norm` over lines).
                     LineKind::Command => {
@@ -1546,9 +1564,35 @@ impl Vim {
                     }
                     LineKind::Search { forward } => self.search_for(&text, forward, ctx, out),
                 }
+                return;
             }
             _ => {}
         }
+        match &self.line {
+            // Left without Enter: the caret goes back to where it was.
+            None => {
+                if let Some((origin, _)) = self.typed_search.take() {
+                    self.cursor = origin;
+                }
+            }
+            Some((LineKind::Search { forward }, text)) if *text != before => {
+                let (forward, text) = (*forward, text.clone());
+                self.preview_search(&text, forward, ctx);
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// The search typed so far: the caret goes to its next match from where it was before the
+    /// search, and its matches are shown; with nothing typed, or a pattern not yet whole (`\(`),
+    /// the caret stays where it was.
+    fn preview_search(&mut self, text: &str, forward: bool, ctx: &mut Ctx) {
+        let Some((origin, _)) = self.typed_search else { return };
+        let re = (!text.is_empty()).then(|| ex::pattern(text, self.ignorecase, self.smartcase).ok()).flatten();
+        // Messages ("not found", "went on from the start") wait for Enter.
+        let mut quiet = Outcome { handled: true, effects: Vec::new() };
+        self.cursor = re.as_ref().and_then(|re| find(ctx.buffer, re, origin, forward, &mut quiet)).unwrap_or(origin);
+        self.typed_search = Some((origin, re));
     }
 
     fn search_for(&mut self, text: &str, forward: bool, ctx: &mut Ctx, out: &mut Outcome) {
