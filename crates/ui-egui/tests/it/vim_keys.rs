@@ -146,6 +146,23 @@ fn normal_mode_redoes_with_ctrl_r_and_not_with_ctrl_y() {
     assert_eq!(text(&mut h), "bc", "Ctrl+R redoes");
 }
 
+/// In Vim, Ctrl+W starts a window command (Ctrl+W w, Ctrl+W j); TeXCraft has none of Vim's
+/// windows. It says so, takes the key after it, and leaves the file open.
+#[test]
+fn ctrl_w_in_normal_mode_is_vims_window_prefix_not_close() {
+    let mut h = vim("one two\n");
+    let open = tabs(&h);
+    ctrl(&mut h, egui::Key::W);
+    typed(&mut h, "w");
+    assert_eq!(tabs(&h), open, "Ctrl+W closed the file in Normal mode");
+    assert!(h.query_by_label_contains("Window commands (Ctrl+W) are not supported").is_some(), "Ctrl+W did not say it is not supported");
+    // The w was the window command's, not a move to the next word: x deletes the first letter.
+    typed(&mut h, "x");
+    assert_eq!(text(&mut h), "ne two\n");
+    assert_eq!(mode(&h).as_deref(), Some("NORMAL"));
+    assert!(editor_has_keyboard(&h));
+}
+
 #[test]
 fn ctrl_v_is_vims_block_mode_not_paste() {
     let mut h = vim("abc\n");
@@ -302,12 +319,15 @@ fn window_commands_vim_leaves_alone_still_run() {
     assert_eq!(inspect(&mut h)["focus_mode"], true, "Ctrl+Shift+M did not run from Normal mode");
 }
 
-/// Ctrl+W on the command line is not Vim's yet: it closes the file, as in Normal mode (not tested
-/// here, to be fixed).
 #[test]
-fn the_command_line_edits_with_ctrl_u_and_ctrl_h_and_escape_leaves_it() {
+fn the_command_line_edits_with_ctrl_w_ctrl_u_and_ctrl_h_and_escape_leaves_it() {
     let mut h = vim("a a\n");
+    let open = tabs(&h);
     typed(&mut h, ":foo bar");
+    ctrl(&mut h, egui::Key::W);
+    assert_eq!(tabs(&h), open, "Ctrl+W on the command line closed the file");
+    assert!(h.query_by_label(":foo \u{258F}").is_some(), "Ctrl+W deletes the word before the caret on the command line");
+    typed(&mut h, "bar");
     ctrl(&mut h, egui::Key::H);
     assert!(h.query_by_label(":foo ba\u{258F}").is_some(), "Ctrl+H deletes the last character of the command line");
     ctrl(&mut h, egui::Key::U);

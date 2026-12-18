@@ -503,14 +503,17 @@ impl Default for SourceEditor {
     }
 }
 
-/// Vim's Ctrl keys, by mode: taken before the window's shortcuts.
-fn vim_claims(mode: Mode, key: egui::Key) -> bool {
+/// Vim's Ctrl keys, by mode (the command line apart, `line`): taken before the window's
+/// shortcuts. Ctrl+W is Vim's everywhere: it deletes a word in Insert mode and on the command
+/// line, and starts a window command in Normal and Visual mode, never the window's Close.
+fn vim_claims(mode: Mode, line: bool, key: egui::Key) -> bool {
     use egui::Key as K;
     match mode {
-        Mode::Insert | Mode::Replace => matches!(key, K::W | K::U | K::O | K::R | K::H | K::OpenBracket),
+        Mode::Insert | Mode::Replace if !line => matches!(key, K::W | K::U | K::O | K::R | K::H | K::OpenBracket),
+        // Normal mode's keys, which the command line drops, and its own Ctrl+W, Ctrl+U, Ctrl+H.
         _ => matches!(
             key,
-            K::R | K::D | K::U | K::F | K::B | K::O | K::I | K::V | K::A | K::X | K::E | K::Y | K::N | K::P | K::H | K::J | K::OpenBracket
+            K::W | K::R | K::D | K::U | K::F | K::B | K::O | K::I | K::V | K::A | K::X | K::E | K::Y | K::N | K::P | K::H | K::J | K::OpenBracket
         ),
     }
 }
@@ -565,12 +568,12 @@ impl SourceEditor {
         if !ctx.memory(|m| m.has_focus(id)) {
             return;
         }
-        let mode = vim.mode();
+        let (mode, line) = (vim.mode(), vim.command_line().is_some());
         let mut claimed = Vec::new();
         ctx.input_mut(|i| {
             i.events.retain(|e| match e {
                 egui::Event::Key { key, pressed: true, modifiers, .. }
-                    if modifiers.command && !modifiers.shift && !modifiers.alt && vim_claims(mode, *key) =>
+                    if modifiers.command && !modifiers.shift && !modifiers.alt && vim_claims(mode, line, *key) =>
                 {
                     claimed.push(e.clone());
                     false

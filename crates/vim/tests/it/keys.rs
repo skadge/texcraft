@@ -350,6 +350,11 @@ fn window_shortcuts_are_left_to_the_window_and_unsupported_commands_say_so() {
     assert_eq!(r.handled, [false], "Ctrl+S was kept from the window's Save");
     let r = run("|abc", "<C-v>");
     assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))), "Visual block mode was not reported as unsupported");
+    // Ctrl-W starts a window command: it says it is not supported, and the key after it is its
+    // own, not a motion.
+    let r = run("|abc def", "<C-w>w");
+    assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))), "window commands were not reported as unsupported");
+    assert_eq!(r.text, "|abc def");
     let r = run("|abc", "==");
     assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))));
     assert_eq!(r.text, "|abc");

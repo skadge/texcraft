@@ -1,0 +1,1 @@
+- **Ctrl+W in Vim mode no longer closes the file (#219).** On the `:` command line and in a search it deletes the word before the caret, as in Insert mode; in Normal and Visual mode it starts one of Vim's window commands, which TeXCraft does not have: it says so and takes the key after it.

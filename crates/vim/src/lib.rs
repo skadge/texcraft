@@ -6,8 +6,8 @@
 //!
 //! Behaviour follows Vim's documentation (`:help`); Vim's code is not read (clean room). What is
 //! not supported yet says so through [`Effect::Error`] instead of doing something else: Visual
-//! block mode, `=`, back-references in search patterns, case changes in replacements, and `:s`
-//! with confirmation.
+//! block mode, `=`, window commands (`Ctrl-W`), back-references in search patterns, case changes
+//! in replacements, and `:s` with confirmation.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -1185,6 +1185,7 @@ impl Vim {
                 }
             }
             Simple::VisualBlock => out.effects.push(Effect::Error("Visual block mode is not supported yet".to_owned())),
+            Simple::Window => out.effects.push(Effect::Error("Window commands (Ctrl+W) are not supported yet".to_owned())),
             Simple::Reselect => {
                 let (Some(s), Some(e), Some(mode)) = (self.mark_pos('<', ctx), self.mark_pos('>', ctx), self.last_visual) else {
                     out.effects.push(Effect::Error("There is no earlier selection".to_owned()));
