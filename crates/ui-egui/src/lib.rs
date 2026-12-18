@@ -949,6 +949,7 @@ impl App {
                 Change::Saved(..) | Change::Deleted(_) => tl!("{project} could not be kept in this browser: {error}"),
                 Change::Versions { .. } => tl!("A version of {project} could not be kept in this browser: {error}"),
                 Change::Thread { .. } => tl!("A comment of {project} could not be kept in this browser: {error}"),
+                Change::Settings { .. } => tl!("The project settings of {project} could not be kept in this browser: {error}"),
             };
             let mut said = what.replace("{project}", project).replace("{error}", error);
             if !matches!(change, Change::Deleted(_)) {

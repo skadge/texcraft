@@ -79,7 +79,7 @@ fn locate(s: &mut Session, p: &Value) -> Result<Value> {
 /// Every check of the last print or accessible build, by category, each with its status and its
 /// findings' places; or why there are none.
 fn checks(s: &mut Session, _: &Value) -> Result<Value> {
-    let (stale, building, output) = (s.is_stale(), s.is_building(), s.settings.build.output);
+    let (stale, building, output) = (s.is_stale(), s.is_building(), s.build_options().output);
     let Some(o) = s.last_outcome() else {
         return Ok(
             json!({"status": "none", "reason": "Nothing has been built yet: build the project for print or as an accessible PDF to check it.", "output": output, "building": building}),

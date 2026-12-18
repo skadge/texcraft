@@ -281,6 +281,11 @@ impl Shell {
                     self.blobs.remove(&name);
                 }
                 Change::Thread { .. } => {}
+                Change::Settings { project, text } => {
+                    if let Some(stored) = self.projects.get_mut(&project) {
+                        stored.settings = text;
+                    }
+                }
                 Change::Versions { project, versions, blobs, removed } => {
                     let kept = self.versions.entry(project.clone()).or_default();
                     kept.retain(|v| !removed.contains(&v.id));
@@ -411,4 +416,40 @@ fn a_project_downloaded_as_a_zip_opens_again_as_the_same_project() {
     other.execute("project.import", &json!({"source": zip.display().to_string()})).unwrap();
     assert_eq!(files(&other), before, "the zip does not open as the same project");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #206: a project's own settings are kept with it in the browser's storage, apart from its files
+/// (as a folder keeps them in `.retex/`): set before it has a name, they are stored with it; set
+/// after, at once; and they come back on the next visit and move with a renamed project.
+#[test]
+fn a_projects_own_settings_are_stored_with_it_apart_from_its_files() -> Result<(), String> {
+    let mut shell = Shell::default();
+    let mut s = session();
+    write(&mut s, "one\n")?;
+    s.execute("project.settings", &json!({"engine": "pdflatex"}))?;
+    assert_eq!(s.execute("project.settings", &json!({}))?["kept"], "session");
+    s.execute("project.save_as", &json!({"path": "Paper"}))?;
+    let files: Vec<String> = s.project().paths().map(|p| p.as_str().to_owned()).collect();
+    shell.keep(s.take_library_changes());
+    assert!(shell.projects["Paper"].settings.as_deref().is_some_and(|t| t.contains("pdflatex")), "not stored with the project");
+
+    s.execute("project.settings", &json!({"crop_marks": false}))?;
+    let changes = s.take_library_changes();
+    assert!(
+        matches!(&changes[..], [Change::Settings { project, text: Some(t) }] if project == "Paper" && t.contains("crop_marks = false")),
+        "a change is not stored at once, on its own: {changes:?}"
+    );
+    assert!(!s.is_dirty(), "a project setting made the project unsaved");
+    shell.keep(changes);
+    s.execute("project.rename", &json!({"name": "Thesis"}))?;
+    shell.keep(s.take_library_changes());
+
+    let mut s = session();
+    s.use_library(shell.reload());
+    s.execute("project.open", &json!({"path": "Thesis"}))?;
+    let options = s.build_options();
+    assert_eq!((options.engine, options.crop_marks), (texcraft_compile::Engine::PdfLatex, false), "the settings did not come back");
+    assert_eq!(s.project().paths().map(|p| p.as_str().to_owned()).collect::<Vec<_>>(), files, "the settings became a file of the project");
+    assert!(shell.projects["Thesis"].files.iter().all(|(p, _)| !p.contains("texcraft")), "the settings were stored as a file");
+    Ok(())
 }

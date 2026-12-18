@@ -338,15 +338,25 @@ pub(super) fn save_to(s: &mut Session, dir: &Path) -> Result<Value> {
 pub(super) fn write_to(s: &mut Session, dir: &Path) -> Result<Value> {
     let now = s.now().timestamp_millis();
     let mut result = json!({"path": dir.display().to_string()});
+    let moved = s.dir.as_deref() != Some(dir);
+    let settings = s.project_settings_text();
     match &mut s.library {
         Some(library) => {
             let review = s.review.files(&s.project).map_err(|e| format!("The review could not be saved: {e}"))?;
-            library.save(&dir.display().to_string(), &s.project, review, now, s.forge.clone());
+            library.save(&dir.display().to_string(), &s.project, review, now, s.forge.clone(), settings);
         }
         None => result["removed"] = save_dir(s, dir)?,
     }
     s.dir = Some(dir.to_path_buf());
     s.dirty = false;
+    // The project's own settings go with this copy to its new folder (the library kept them
+    // above). The project is saved either way; what became of them is said.
+    if moved
+        && s.library.is_none()
+        && let Err(why) = s.project_settings_moved()
+    {
+        result["settings"] = json!({"kept": false, "why": why});
+    }
     Ok(result)
 }
 

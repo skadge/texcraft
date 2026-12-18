@@ -38,6 +38,8 @@ serde_json = { workspace = true }
 # arXiv's answers (Atom) for Add from DOI or arXiv (MIT OR Apache-2.0; retex-bib's already).
 roxmltree = "0.21"
 regex = { workspace = true }
+# The project's own settings, in its .retex/texcraft-project.toml (#206).
+toml = { workspace = true }
 retex-lsp = { workspace = true }
 retex-synctex = { workspace = true }
 log = { workspace = true }
