@@ -75,6 +75,7 @@ mod output_log;
 mod outside;
 mod paste;
 mod pdf_comments;
+mod pdf_memory;
 mod pdf_preview;
 mod pdf_window;
 mod phone_dialogs;
