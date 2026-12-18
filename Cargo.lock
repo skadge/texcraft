@@ -1766,7 +1766,6 @@ dependencies = [
  "async-channel",
  "async-io",
  "async-process",
- "egui",
  "futures-lite",
  "js-sys",
  "wasm-bindgen",

@@ -7,6 +7,7 @@
 
 mod accent;
 mod control;
+mod desktop_theme;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod placement;
@@ -358,7 +359,7 @@ fn run() -> eframe::Result {
             let accent = accent::DesktopAccent::start(cc.egui_ctx.clone());
             // The desktop's light or dark preference, followed as it changes (on Linux through
             // the settings portal, which the window system often does not pass on).
-            if let Some(theme) = craft_platform::appearance::egui_service() {
+            if let Some(theme) = desktop_theme::service(&cc.egui_ctx) {
                 app.set_system_theme(theme);
             }
             Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement }))
