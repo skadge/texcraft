@@ -26,6 +26,7 @@ pub mod commands;
 mod conflicts;
 pub mod control;
 mod dialogs;
+mod dispatch;
 mod drop;
 mod editor;
 mod fields;

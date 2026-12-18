@@ -4,10 +4,10 @@
 //! preferences. While the editor has the keyboard, plain keys and the text-editing chords stay with
 //! it; command chords (Ctrl+S, Ctrl+B) still run.
 
-use craft_keymap::egui::Dispatcher;
 use craft_keymap::{Active, Bindable, Binding, Chord, Key, Keymap, Overrides, Platform, Scope, Scopes};
 use texcraft_engine::cmd;
 
+use crate::dispatch::Dispatcher;
 use crate::ui_cmd::{ALSO, FIRST_OFF_MAC, UI_COMMANDS};
 
 pub(crate) struct Keys {
@@ -60,7 +60,7 @@ impl Keys {
         let typing = ctx.egui_wants_keyboard_input();
         let active = Active { panel: None, contexts: &[], typing };
         let hits = ctx.input_mut(|i| self.dispatcher.dispatch(i, &self.keymap, &active));
-        hits.into_iter().map(|h| h.command.key()).collect()
+        hits.iter().map(craft_keymap::CommandRef::key).collect()
     }
 
     /// The chords with Ctrl or ⌘ that run a command, for the browser, whose own action for such a
