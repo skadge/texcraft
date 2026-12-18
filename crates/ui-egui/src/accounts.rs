@@ -455,10 +455,60 @@ fn row_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, narrow: boo
                         }
                         ui.add_space(t.unit);
                         actions(app, ui, t, row, acts);
+                        versions_identity(app, ui, t, &row.host);
                     });
                 });
             });
     });
+}
+
+/// The name and email of versions in projects whose remote is on `host` (#205): empty, the
+/// general ones (Settings › Review), which the fields show greyed.
+fn versions_identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens, host: &str) {
+    let known = app.session.execute("git.identity", &json!({})).unwrap_or_default();
+    let own = &known["forges"][host];
+    let general_name = known["texcraft"]["name"].as_str().filter(|n| !n.is_empty()).or(known["name"].as_str()).unwrap_or_default().to_owned();
+    let general_email =
+        known["texcraft"]["email"].as_str().filter(|e| !e.is_empty()).or(known["git"]["email"].as_str()).unwrap_or_default().to_owned();
+    let mut name = own["name"].as_str().unwrap_or_default().to_owned();
+    let saved_email = own["email"].as_str().unwrap_or_default().to_owned();
+    let mut email = app.view.forge_email_drafts.get(host).cloned().unwrap_or_else(|| saved_email.clone());
+    let (mut name_changed, mut email_field) = (false, None);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = t.unit * 2.0;
+        let label = ui.label(RichText::new(tl!("Name in versions")).font(t.small()).color(t.text_muted));
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut name).hint_text(general_name.as_str()).desired_width(t.settings_field_width))
+            .labelled_by(label.id);
+        name_changed = r.changed();
+        let _ = r.accessible_name(tl!("Name in versions on {host}").replace("{host}", host));
+        let label = ui.label(RichText::new(tl!("Email in versions")).font(t.small()).color(t.text_muted));
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut email).hint_text(general_email.as_str()).desired_width(t.settings_field_width))
+            .labelled_by(label.id);
+        email_field = Some(r.clone().accessible_name(tl!("Email in versions on {host}").replace("{host}", host)));
+    });
+    if name_changed {
+        app.run("git.set_identity", json!({"forge": host, "name": name.trim()}));
+    }
+    let Some(field) = email_field else { return };
+    if field.changed() {
+        let typed = email.trim();
+        if typed.is_empty() || texcraft_engine::cmd::identity::check_email(typed).is_ok() {
+            app.run("git.set_identity", json!({"forge": host, "email": typed}));
+            app.view.forge_email_drafts.remove(host);
+        } else {
+            app.view.forge_email_drafts.insert(host.to_owned(), email.clone());
+        }
+    }
+    if app.view.forge_email_drafts.contains_key(host) && !field.has_focus() {
+        let said = tl!("Not an email yet: it reads as name@example.org. Versions keep the one before.");
+        let label = ui.label(RichText::new(said).font(t.small()).color(t.error));
+        crate::status::announce(ui, &label, said);
+    } else {
+        let help = tl!("Versions of projects whose remote is here carry these; empty, your name and email of Settings › Review.");
+        ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
+    }
 }
 
 /// A row's actions.

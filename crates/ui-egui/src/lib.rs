@@ -225,6 +225,8 @@ pub(crate) struct View {
     pub email_declined: bool,
     /// Settings › Review's email as typed, until it is one git can carry.
     pub email_draft: Option<String>,
+    /// Settings › Accounts' email for a forge's versions as typed, by host, until git can carry it.
+    pub forge_email_drafts: std::collections::HashMap<String, String>,
     /// Settings › Building's address of another package server, while it is typed (the browser
     /// build); `None` when the field shows the setting.
     pub package_server_draft: Option<String>,
@@ -461,6 +463,7 @@ impl App {
                 identity_draft: prefs::system_user_name(),
                 email_declined: false,
                 email_draft: None,
+                forge_email_drafts: std::collections::HashMap::new(),
                 package_server_draft: None,
                 rename: None,
                 menu_nav: None,

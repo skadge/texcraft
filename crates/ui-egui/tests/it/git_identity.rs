@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use serde_json::{Value, json};
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
@@ -94,4 +94,28 @@ fn cancelling_leaves_the_version_unmade_and_says_why() {
     assert!(ui["status"]["text"].as_str().is_some_and(|t| t.contains("email")), "{ui}");
     assert_eq!(commits(&mut h).len(), before, "a version made all the same");
     assert_eq!(std::fs::read_to_string(dir.join("main.tex")).unwrap_or_default(), "two\n", "the changes are not saved");
+}
+
+/// Settings › Accounts: a connection's own email for versions, which `git.identity` then lists
+/// for its host; the general one shows greyed until then.
+#[test]
+fn a_connection_takes_its_own_email_for_versions() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.set_git_globals(Configured::default());
+    let prefs = Prefs { auto_compile: false, ..Prefs::default() };
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    h.step();
+    // Once the window runs: its preferences' (none) replace the session's.
+    assert_eq!(engine(&mut h, "git.set_identity", json!({"email": "ada@home.example"}))["ok"], true);
+    assert_eq!(engine(&mut h, "forge.add_server", json!({"address": "git.example.org", "client_id": "lab-app"}))["ok"], true);
+    texcraft_ui_egui::ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "accounts"}));
+    h.run();
+    let field = h.get_by_label("Email in versions on git.example.org");
+    assert_eq!(field.accesskit_node().placeholder(), Some("ada@home.example"), "the general email is not shown");
+    field.click();
+    h.run();
+    h.get_by_label("Email in versions on git.example.org").type_text("ada@example.org");
+    h.run();
+    let forges = engine(&mut h, "git.identity", json!({}))["result"]["forges"].clone();
+    assert_eq!(forges, json!({"git.example.org": {"name": "", "email": "ada@example.org"}}));
 }

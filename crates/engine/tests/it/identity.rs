@@ -106,3 +106,49 @@ fn an_email_git_cannot_carry_is_refused() -> R {
     assert_eq!(s.execute("git.identity", &json!({}))?["email"], Value::Null);
     Ok(())
 }
+
+#[test]
+fn a_project_whose_remote_is_on_a_forge_commits_with_that_forge_s_identity() -> R {
+    let dir = temp("forge")?;
+    let mut s = session(Configured::default());
+    s.set_asks_for_email(true);
+    s.execute("git.set_identity", &json!({"name": "Ada", "email": "ada@home.example"}))?;
+    s.execute("git.set_identity", &json!({"forge": "GitLab.com", "email": "ada@gitlab.example"}))?;
+    s.execute("file.write", &json!({"path": "main.tex", "text": "one"}))?;
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
+    assert_eq!(latest(&mut s)?["email"], "ada@home.example", "no remote yet: the general identity");
+
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "https://gitlab.com/ada/paper.git"}))?;
+    edit_and_version(&mut s, "two")?;
+    let commit = latest(&mut s)?;
+    assert_eq!(
+        (commit["author"].as_str(), commit["email"].as_str()),
+        (Some("Ada"), Some("ada@gitlab.example")),
+        "the forge's email, the general name"
+    );
+    let said = s.execute("git.identity", &json!({}))?;
+    assert_eq!(
+        (said["forge"].as_str(), said["email_from"].as_str(), said["name_from"].as_str()),
+        (Some("gitlab.com"), Some("forge"), Some("texcraft"))
+    );
+
+    // A remote on another forge: the general identity again.
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "git@github.com:ada/paper.git"}))?;
+    edit_and_version(&mut s, "three")?;
+    assert_eq!(latest(&mut s)?["email"], "ada@home.example");
+
+    // The repository's own configuration wins over the forge's.
+    s.execute("git.set_remote", &json!({"name": "origin", "url": "https://gitlab.com/ada/paper.git"}))?;
+    let config = dir.join(".git").join("config");
+    let mut text = std::fs::read_to_string(&config)?;
+    text.push_str("[user]\n\temail = ada@work.example\n");
+    std::fs::write(&config, text)?;
+    s.execute("project.open", &json!({"path": dir.display().to_string()}))?;
+    edit_and_version(&mut s, "four")?;
+    assert_eq!(latest(&mut s)?["email"], "ada@work.example");
+
+    // Emptied, the forge's identity is forgotten.
+    s.execute("git.set_identity", &json!({"forge": "gitlab.com", "email": ""}))?;
+    assert_eq!(s.execute("git.identity", &json!({}))?["forges"], json!({}));
+    Ok(())
+}
