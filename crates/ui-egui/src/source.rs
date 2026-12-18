@@ -49,11 +49,14 @@ pub(crate) struct Doc {
     folds: Vec<(MarkId, FoldKind)>,
     /// How its text is coloured.
     pub syntax: Syntax,
+    /// Where its view was when another file was shown: a mark at the start of the line then
+    /// first in view, which follows edits, and how far below that line's top the view began.
+    view: Option<(MarkId, f32)>,
 }
 
 impl Doc {
     pub fn new(text: &str) -> Self {
-        Self { buffer: Buffer::new(text), selection: Selection::point(0), folds: Vec::new(), syntax: Syntax::default() }
+        Self { buffer: Buffer::new(text), selection: Selection::point(0), folds: Vec::new(), syntax: Syntax::default(), view: None }
     }
 }
 
@@ -626,13 +629,32 @@ impl SourceEditor {
 
     /// Takes the shown document away, to put it aside while another is shown ([`Self::set_doc`]).
     /// Vim's insert in progress ends in it first: it is one undo step there.
+    /// Its caret and selection stay in it, and where its view was, to come back to.
     pub fn take_doc(&mut self) -> Doc {
         self.leave_vim();
-        std::mem::take(&mut self.doc)
+        let view = match self.anchor.take() {
+            // A view to restore not drawn yet: still the one to restore.
+            Some(anchor) => Some(anchor),
+            None if !self.layout.tops.is_empty() => {
+                let b = &self.doc.buffer;
+                let first = self.view.0.min(b.len_lines().saturating_sub(1));
+                let top = self.layout.tops.get(first).copied().unwrap_or(0.0) + TEXT_MARGIN.y;
+                let start = b.line_to_char(first);
+                Some((self.doc.buffer.add_mark(start, Bias::Right), self.offset - top))
+            }
+            None => None,
+        };
+        let mut doc = std::mem::take(&mut self.doc);
+        if let Some((old, _)) = std::mem::replace(&mut doc.view, view) {
+            doc.buffer.remove_mark(old);
+        }
+        doc
     }
 
-    pub fn set_doc(&mut self, doc: Doc) {
-        self.anchor = None;
+    /// Shows `doc`: where its view was when it was put away ([`Self::take_doc`]), its caret and
+    /// selection as they were; a document not shown before, from its caret.
+    pub fn set_doc(&mut self, mut doc: Doc) {
+        self.anchor = doc.view.take();
         self.doc = doc;
         self.layout = Layout::default();
         self.regions = (None, Vec::new());
@@ -642,7 +664,9 @@ impl SourceEditor {
         if let Some(vim) = &mut self.vim {
             vim.switch_buffer();
         }
-        self.reveal = true;
+        // Vim's caret is the document's.
+        self.vim_sync();
+        self.reveal = self.anchor.is_none();
     }
 
     pub fn set_vim(&mut self, on: bool) {

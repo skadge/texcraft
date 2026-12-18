@@ -1,5 +1,5 @@
 //! The editor's tab strip: its context menu (#120), a middle click (#132) and the mouse wheel
-//! (#130).
+//! (#130), and each tab keeping its caret and view (#207).
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -96,4 +96,73 @@ fn the_main_documents_tab_is_marked() {
     assert!(h.state_mut().control("engine.execute", &json!({"command": "file.set_main", "params": {"path": "two.tex"}}))["ok"] == json!(true));
     h.run();
     assert!(marked(&h, "two.tex") && !marked(&h, "one.tex"), "the mark did not follow the main document");
+}
+
+const LINES: usize = 200;
+
+fn long_file(vim: bool) -> Harness<'static, App> {
+    let text: Vec<String> = (1..=LINES).map(|n| format!("Line {n} of the file.")).collect();
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text.join("\n")})).is_ok());
+    assert!(s.execute("file.new", &json!({"path": "other.tex", "text": "x"})).is_ok());
+    assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, vim, ..Prefs::default() });
+    let mut h =
+        Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h
+}
+
+/// The lines of the long file drawn in the window, by number.
+fn lines_shown(h: &Harness<'_, App>) -> Vec<usize> {
+    let window = 0.0..800.0;
+    (1..=LINES)
+        .filter(|n| {
+            let line = format!("Line {n} of the file.");
+            h.query_all_by_role(egui::accesskit::Role::TextRun)
+                .any(|r| r.value().is_some_and(|v| v.trim_end() == line) && window.contains(&r.rect().center().y))
+        })
+        .collect()
+}
+
+fn caret(h: &mut Harness<'_, App>) -> serde_json::Value {
+    h.state_mut().control("ui.inspect", &json!({}))["result"]["cursor"].clone()
+}
+
+#[test]
+fn a_tab_shown_again_has_its_caret_and_view_where_they_were() {
+    for vim in [false, true] {
+        let mut h = long_file(vim);
+        h.get_by_label("main.tex source").focus();
+        h.run();
+        // The caret to the last line, then the view scrolled up away from it.
+        if vim {
+            h.get_by_label("main.tex source").type_text("G");
+        } else {
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::End);
+        }
+        h.run_steps(10);
+        let at = egui::pos2(600.0, 400.0);
+        h.event(egui::Event::PointerMoved(at));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 2000.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(30);
+        let (was_caret, was_shown) = (caret(&mut h), lines_shown(&h));
+        assert!(
+            was_shown.first().is_some_and(|&n| n > 1) && !was_shown.contains(&LINES),
+            "the view is not between the top and the caret: {was_shown:?}"
+        );
+
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "other.tex").click();
+        h.run_steps(10);
+        h.get_by_role_and_label(egui::accesskit::Role::Tab, "main.tex").click();
+        h.run_steps(10);
+        assert_eq!(caret(&mut h), was_caret, "the caret moved (Vim: {vim})");
+        assert_eq!(lines_shown(&h), was_shown, "the view moved (Vim: {vim})");
+    }
 }
