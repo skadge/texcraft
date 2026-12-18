@@ -31,7 +31,6 @@ mod fields;
 mod figure_dialog;
 mod figure_view;
 mod find_bar;
-mod first_steps;
 pub mod fonts;
 mod forge;
 mod forge_pick;
@@ -1325,7 +1324,6 @@ impl App {
             if self.view.side.is_some() && !self.view.narrow {
                 side::show(self, ui);
             }
-            first_steps::show(self, ui);
         }
         self.panes(ui);
         status::show(self, ui, status);

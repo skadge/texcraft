@@ -1,0 +1,1 @@
+- **The first-steps strip is gone (#212).** The line above the editor and the PDF that pointed newcomers at the Formatted switch was hard to see and added noise for little; it no longer shows. The tip of the day still mentions the Formatted switch, and Help › First Steps opens the guide's first steps. A preferences file that still says the strip was dismissed is read as before.

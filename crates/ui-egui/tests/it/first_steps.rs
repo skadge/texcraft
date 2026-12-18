@@ -1,6 +1,6 @@
 //! A new user's first steps (docs/ROADMAP.md, A14): the empty start page says what to do first, the
 //! example project opens from it, the template cards say what each template is and whether it is
-//! ready offline, the tip of the day, and the first-steps hint that stays dismissed.
+//! ready offline, and the tip of the day.
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -214,36 +214,6 @@ fn a_tip_s_button_runs_its_command() {
     }
     click(&mut h, button);
     assert_eq!(dialog(&mut h), "settings", "the tip's button did not open Settings");
-}
-
-#[test]
-fn the_first_steps_hint_shows_with_a_project_and_stays_dismissed() {
-    let s = Session::with_backend(Box::new(Unavailable("tests".into())));
-    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
-    run(&mut h);
-    let hint = h.query_by_role_and_label(Role::Region, "First steps");
-    assert!(hint.is_some(), "no first-steps hint");
-    let text = region_text(&h, "First steps").unwrap_or_default();
-    assert!(text.contains("Formatted"), "it does not point at the formatted view: {text}");
-    assert!(!text.contains("log") && !text.contains("Guide"), "it sends a newcomer to the log or the guide: {text}");
-    // One line, Dismiss at its end: no taller than the button with a little room.
-    let strip = region_rect(&h, "First steps");
-    let dismiss = h.get_by_role_and_label(Role::Button, "Dismiss").rect();
-    assert!(strip.height() < 1.5 * dismiss.height(), "the hint is {} high, Dismiss {}", strip.height(), dismiss.height());
-    assert!(h.query_by_role_and_label(Role::Button, "Open the Guide").is_none(), "it still offers the guide");
-    click(&mut h, "Dismiss");
-    assert!(h.query_by_role_and_label(Role::Region, "First steps").is_none(), "Dismiss did not hide it");
-    assert!(status(&mut h).contains("First Steps"), "where to find it again is not said");
-    let prefs = h.state_mut().take_changed_prefs().unwrap_or_default();
-    assert!(prefs.first_steps_seen, "dismissing it is not kept");
-    let again = App::with_prefs(Session::with_backend(Box::new(Unavailable("tests".into()))), prefs);
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), again);
-    run(&mut h);
-    assert!(h.query_by_role_and_label(Role::Region, "First steps").is_none(), "it came back at the next start");
-    texcraft_ui_egui::ui_cmd::run(h.state_mut(), "help.first_steps");
-    run(&mut h);
-    assert!(h.query_by_role_and_label(Role::Region, "First steps").is_some(), "Help › First Steps does not show it again");
 }
 
 #[test]

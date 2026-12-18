@@ -1098,7 +1098,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "app.restart_to_update" => crate::updates::restart(app),
         "app.settings" => crate::settings::open(app, params),
         "help.example" => app.open_example(),
-        "help.first_steps" => crate::first_steps::open(app),
+        "help.first_steps" => app.ctx.open_url(egui::OpenUrl::new_tab(guide_page("getting-started.html"))),
         "app.start" => app.start = true,
         "view.menu_bar" => crate::top_bar::toggle_menu_bar(app),
         "view.focus_mode" => {

@@ -144,8 +144,6 @@ pub struct Prefs {
     /// kept apart, so the own window's thumbnails do not follow the PDF back (issue #59).
     pub pdf_pane: PdfLayout,
     pub pdf_window: PdfLayout,
-    /// The first-steps hint above the editor was dismissed (it shows with the first project).
-    pub first_steps_seen: bool,
     /// The kinds of build message hidden in every project (Hide Messages Like This).
     pub hidden_messages: Vec<String>,
     /// Where the browser build downloads missing TeX Live packages (Settings › Building).
@@ -391,7 +389,6 @@ impl Default for Prefs {
             dim_pdf: false,
             pdf_pane: PdfLayout::PANE,
             pdf_window: PdfLayout::WINDOW,
-            first_steps_seen: false,
             clone_folder: None,
             git_hosts: Vec::new(),
             remember_in_browser: true,
