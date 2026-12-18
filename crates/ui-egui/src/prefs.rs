@@ -487,8 +487,8 @@ pub enum Indent {
 }
 
 /// The fewest and the most spaces one level can be.
-pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = 1..=8;
+pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = texcraft_engine::project_settings::INDENT_WIDTHS;
 
 /// The narrowest and widest a reflowed line can be set to.
-pub const REFLOW_MIN: usize = 20;
-pub const REFLOW_MAX: usize = 200;
+pub const REFLOW_MIN: usize = *texcraft_engine::project_settings::REFLOW_WIDTHS.start();
+pub const REFLOW_MAX: usize = *texcraft_engine::project_settings::REFLOW_WIDTHS.end();

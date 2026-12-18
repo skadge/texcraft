@@ -779,6 +779,7 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
     if let Some(done) = structure_in_source(app, id, params) {
         return done;
     }
+    let reflow_width = crate::project_settings::reflow_width(app);
     let source = &mut app.editor.source;
     match id {
         "edit.find" | "edit.replace" => {
@@ -797,7 +798,7 @@ pub(crate) fn edit_with(app: &mut App, id: &str, params: &serde_json::Value) -> 
             return true;
         }
         "edit.reflow" => {
-            source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
+            source.reflow_width = reflow_width;
             if !source.reflow() {
                 app.view.status = Some((tl!("Nothing to reflow: these lines already fit Settings › Editor › Reflow width.").to_owned(), false));
             }
@@ -1784,7 +1785,7 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     app.editor.source.accept_drop = egui::DragAndDrop::has_payload_of_type::<crate::side::ImageDrag>(ui.ctx());
     app.editor.caret_before = app.editor.source.caret();
     let indent = indent_unit(app, ui);
-    app.editor.source.reflow_width = app.prefs.reflow_width.max(crate::prefs::REFLOW_MIN);
+    app.editor.source.reflow_width = crate::project_settings::reflow_width(app);
     app.editor.source.file_map = app.prefs.file_map.then(|| path.file_name().to_owned());
     let out = crate::review::with_margin(app, ui, path, |app, ui| app.editor.source.show(ui, &t, id, &markers, &name, &indent));
     crate::review::follow_caret(app, path);
@@ -1907,10 +1908,11 @@ pub(crate) fn indent_unit(app: &App, ui: &egui::Ui) -> String {
 
 /// [`indent_unit`], with `detected` giving how the file indents when the setting follows it.
 fn unit_with(app: &App, detected: impl FnOnce() -> Option<texcraft_latex::indent::Unit>) -> String {
-    use crate::prefs::{INDENT_WIDTHS, Indent};
+    use crate::prefs::Indent;
     use texcraft_latex::indent::Unit;
-    let spaces = Unit::Spaces(app.prefs.indent_width.clamp(*INDENT_WIDTHS.start(), *INDENT_WIDTHS.end()));
-    let unit = match app.prefs.indent {
+    let (indent, width) = crate::project_settings::indent(app);
+    let spaces = Unit::Spaces(width);
+    let unit = match indent {
         Indent::Tab => Unit::Tab,
         Indent::Spaces => spaces,
         Indent::Detect => detected().unwrap_or(spaces),

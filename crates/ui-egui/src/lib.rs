@@ -71,6 +71,7 @@ mod panes;
 mod picks;
 mod preflight;
 mod preview;
+mod project_settings;
 mod rail;
 mod review;
 mod search;

@@ -109,6 +109,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("conflict.take_all_theirs", "Take All Theirs", "Edit", Some("Cmd+Alt+Shift+T")),
     ui("conflict.close", "Back to the Text", "Edit", None),
     ui("app.settings", "Settings…", "Edit", Some("Cmd+,")),
+    // The open project's own settings, kept with this copy in .retex/texcraft-project.toml (#206).
+    ui("view.project_settings", "Project Settings…", "File", None),
     // Settings › Accounts' Add a Connection… (`{"kind": "gitlab"}` at that card's page).
     ui("app.add_connection", "Add a Connection…", "Edit", None),
     // Every command in a searchable list (`commands.rs`): what the menus leave out is there.
@@ -412,6 +414,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("build.save_pdf"),
             C("view.checks"),
             C("view.word_count"),
+            C("view.project_settings"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
             S,
@@ -1096,6 +1099,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "app.restart_to_update" => crate::updates::restart(app),
         "app.settings" => crate::settings::open(app, params),
+        "view.project_settings" => crate::project_settings::open(app),
         "help.example" => app.open_example(),
         "help.first_steps" => app.ctx.open_url(egui::OpenUrl::new_tab(guide_page("getting-started.html"))),
         "app.start" => app.start = true,

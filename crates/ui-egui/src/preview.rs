@@ -522,7 +522,7 @@ fn compile_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     ui.set_min_width(260.0);
     // The engine the next build runs, and why.
-    let engine = engine_said(app.session.settings.build.engine, app.session.engine_choice().as_ref());
+    let engine = engine_said(app.session.build_options().engine, app.session.engine_choice().as_ref());
     ui.label(RichText::new(engine).font(t.small()).color(t.text_muted));
     ui.separator();
     let mut auto = app.session.settings.auto_compile;
@@ -910,7 +910,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                 });
             });
             // Which engine typeset it, and why (the document's choice, or the settings').
-            let engine = engine_said(app.session.settings.build.engine, app.session.built_engine());
+            let engine = engine_said(app.session.build_options().engine, app.session.built_engine());
             ui.label(RichText::new(engine).font(t.small()).color(t.text_muted));
             if hidden_count > 0 {
                 ui.horizontal(|ui| {
