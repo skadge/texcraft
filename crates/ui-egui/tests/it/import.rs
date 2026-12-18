@@ -461,7 +461,7 @@ fn without_a_kept_token_overleaf_asks_for_it_first_and_enter_goes_on_to_the_proj
     // The token's step first, the keyboard in its box; the project's address waits.
     assert!(h.query_by_label("Project address").is_none(), "the project is asked for before the token");
     assert!(
-        h.query_by_role_and_label(Role::Button, "Open Overleaf Settings in Your Browser").is_some(),
+        h.query_by_role_and_label(Role::Button, "Open Overleaf settings in your browser").is_some(),
         "no way to the page where the token is made"
     );
     assert!(h.get_by_label("Git token").is_focused(), "the token's box does not have the keyboard");

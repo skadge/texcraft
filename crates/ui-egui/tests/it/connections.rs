@@ -112,7 +112,7 @@ fn overleaf_s_token_page_opens_overleaf_s_settings_in_the_browser() {
     ui_cmd::run_with(h.state_mut(), "app.add_connection", &json!({"kind": "overleaf"}));
     h.run();
     // Where the token is asked for, a button to where it is made (#199).
-    let button = "Open Overleaf Settings in Your Browser";
+    let button = "Open Overleaf settings in your browser";
     h.get_by_role_and_label(Role::Button, button).click();
     h.step();
     assert!(opened(&h, "https://www.overleaf.com/user/settings"), "Overleaf's settings were not opened");

@@ -1846,11 +1846,11 @@ fn secret(ui: &mut egui::Ui, value: &mut String, show: &mut bool, label: egui::I
     .inner
 }
 
-/// Open Overleaf Settings in Your Browser: Overleaf's account settings, where its git tokens are
+/// Open Overleaf settings in your browser: Overleaf's account settings, where its git tokens are
 /// made, in the system's browser (a new tab in the browser build). Wherever a token for Overleaf
 /// is asked for (#199).
 pub(crate) fn overleaf_settings_button(ui: &mut egui::Ui) {
-    if crate::dialogs::secondary(ui, tl!("Open Overleaf Settings in Your Browser"), true).clicked() {
+    if crate::dialogs::secondary(ui, tl!("Open Overleaf settings in your browser"), true).clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(OVERLEAF_TOKENS));
     }
 }
@@ -1875,7 +1875,7 @@ fn overleaf_intro(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 /// Overleaf's token step, when no token for Overleaf is kept on this computer (or Overleaf refused
-/// it): why TeXCraft needs one, Open Overleaf Settings in Your Browser and the steps there, the token's box
+/// it): why TeXCraft needs one, Open Overleaf settings in your browser and the steps there, the token's box
 /// (given the keyboard; Enter goes on), Remember, Continue and Cancel. No request checks a token
 /// alone: the project step's check does, with the first project (`git.check_address`), and a
 /// refusal comes back here. Whether the step was left for the project's (its field then gets the
