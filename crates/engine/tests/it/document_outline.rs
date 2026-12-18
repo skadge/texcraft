@@ -41,3 +41,22 @@ fn the_outline_follows_the_includes_and_follows_their_edits() {
     let after = s.execute("file.document_outline", &json!({})).unwrap_or_default();
     assert!(titles(&after).len() > titles(&outline).len(), "an edit of an included file did not reach the outline");
 }
+
+/// A chapter's standalone file, opened, is the document built for a while (#151); back on the
+/// main file, the outline is the main file's document again, not the standalone file's (#203).
+#[test]
+fn the_outline_follows_the_document_built_back_to_the_main_file() {
+    let main = "\\documentclass{book}\n\\begin{document}\n\\chapter{Preface}\n\\input{ch/one}\n\\end{document}\n";
+    let standalone = "\\documentclass{book}\n\\begin{document}\n\\input{ch/one}\n\\end{document}\n";
+    let mut s = session(&[("main.tex", main), ("ch/one.tex", "\\chapter{Method}\n"), ("ch/standalone.tex", standalone)]);
+    assert!(s.execute("file.open", &json!({"path": "ch/standalone.tex"})).is_ok());
+    let alone = s.execute("file.document_outline", &json!({})).unwrap_or_default();
+    assert_eq!(titles(&alone), [("Method".to_owned(), "ch/one.tex".to_owned())], "the standalone file is the document built while it is shown");
+    assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
+    let whole = s.execute("file.document_outline", &json!({})).unwrap_or_default();
+    assert_eq!(
+        titles(&whole),
+        [("Preface".to_owned(), "main.tex".to_owned()), ("Method".to_owned(), "ch/one.tex".to_owned())],
+        "back on the main file, the outline is still the standalone file's"
+    );
+}
