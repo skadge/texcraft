@@ -19,6 +19,7 @@ fn parse_keys(s: &str) -> Vec<Key> {
                 "BS" => Some(Key::Backspace),
                 "Del" => Some(Key::Delete),
                 "Tab" => Some(Key::Tab),
+                "Left" => Some(Key::Left),
                 "C-Left" => Some(Key::CtrlLeft),
                 "C-Right" => Some(Key::CtrlRight),
                 "S-Left" => Some(Key::ShiftLeft),
@@ -180,6 +181,29 @@ fn the_keystroke_table() {
     let mut failures = Vec::new();
     for (before, keys, after) in table {
         let got = run(before, keys).text;
+        if got != *after {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
+#[test]
+fn u_undoes_one_change_at_a_time() {
+    let table: &[(&str, &str, &str)] = &[
+        // Each insert, from entering Insert mode to leaving it, is one change.
+        ("|", "iabc<Esc>idef<Esc>u", "abc"),
+        ("|", "oabc<Esc>odef<Esc>u", "\nabc"),
+        // A caret moved in Insert mode starts a new change (`:help i_<Left>`).
+        ("|", "iabc<Left>def<Esc>u", "abc"),
+        // Typing after an undo inside an insert does not join the change before it.
+        ("|", "iab<Esc>icd<C-o>uef<Esc>u", "ab"),
+        // An Ex command is one change, however many lines it edits.
+        ("|a\nb", "x:%norm Ax<CR>u", "\nb"),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after) in table {
+        let got = run(before, keys).text.replacen('|', "", 1);
         if got != *after {
             failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
         }

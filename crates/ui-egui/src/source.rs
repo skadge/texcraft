@@ -624,6 +624,13 @@ impl SourceEditor {
         self.reveal = false;
     }
 
+    /// Takes the shown document away, to put it aside while another is shown ([`Self::set_doc`]).
+    /// Vim's insert in progress ends in it first: it is one undo step there.
+    pub fn take_doc(&mut self) -> Doc {
+        self.leave_vim();
+        std::mem::take(&mut self.doc)
+    }
+
     pub fn set_doc(&mut self, doc: Doc) {
         self.anchor = None;
         self.doc = doc;
@@ -646,9 +653,30 @@ impl SourceEditor {
                 self.doc.selection = Selection::single(r.anchor, r.head);
                 self.vim = Some(Vim::new());
             }
-            (false, true) => self.vim = None,
+            (false, true) => {
+                self.leave_vim();
+                self.vim = None;
+            }
             _ => {}
         }
+    }
+
+    /// Ends Vim's insert or command line in progress on the shown text, before it is put away or
+    /// Vim mode is turned off ([`Vim::leave`]).
+    fn leave_vim(&mut self) {
+        let Some(vim) = &mut self.vim else { return };
+        let (top, rows) = self.view;
+        let mut vctx = Ctx {
+            buffer: &mut self.doc.buffer,
+            selection: &mut self.doc.selection,
+            now: 0.0,
+            view_top: top,
+            view_rows: rows,
+            clipboard: None,
+            indent: "  ",
+            reflow: None,
+        };
+        vim.leave(&mut vctx);
     }
 
     pub fn caret(&self) -> usize {

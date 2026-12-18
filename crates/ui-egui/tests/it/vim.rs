@@ -107,3 +107,41 @@ fn colon_w_saves_the_file_and_compiles() -> std::io::Result<()> {
     assert!(h.query_all_by_label_contains("No engine in this test.").next().is_some(), ":w did not compile");
     Ok(())
 }
+
+fn path_text(harness: &mut Harness<'_, App>, path: &str) -> String {
+    let path = ProjectPath::new(path).ok();
+    path.and_then(|p| harness.state_mut().session().project().text(&p).ok().map(str::to_owned)).unwrap_or_default()
+}
+
+/// Shows `path`'s tab.
+fn show_tab(harness: &mut Harness<'_, App>, path: &str) {
+    harness.get_by_role_and_label(egui::accesskit::Role::Tab, path).click();
+    harness.run();
+}
+
+#[test]
+fn an_insert_left_for_another_tab_is_one_undo_step_of_its_own() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": ""})).unwrap();
+    s.execute("file.new", &json!({"path": "other.tex", "text": "x"})).unwrap();
+    s.execute("file.open", &json!({"path": "main.tex"})).unwrap();
+    let app = App::with_prefs(s, Prefs { auto_compile: false, vim: true, ..Prefs::default() });
+    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    harness.run();
+    harness.get_by_label("main.tex source").focus();
+    harness.run();
+    // Still in Insert mode when the other tab is shown.
+    harness.get_by_label("main.tex source").type_text("iabc");
+    harness.run();
+    show_tab(&mut harness, "other.tex");
+    show_tab(&mut harness, "main.tex");
+    harness.get_by_label("main.tex source").focus();
+    harness.run();
+    harness.get_by_label("main.tex source").type_text("Adef");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(path_text(&mut harness, "main.tex"), "abcdef");
+    harness.get_by_label("main.tex source").type_text("u");
+    harness.run();
+    assert_eq!(path_text(&mut harness, "main.tex"), "abc", "u took back more than the last insert");
+}

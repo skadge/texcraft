@@ -71,6 +71,24 @@ fn edits_inside_a_group_are_undone_as_one_and_redone_as_one() {
 }
 
 #[test]
+fn edits_after_an_undo_inside_a_group_do_not_join_an_earlier_group() {
+    // Vim's insert session is a group: Ctrl+Z inside it, then more typing.
+    let mut b = Buffer::new("");
+    let s = Selection::point(0);
+    b.begin_group();
+    b.edit(Transaction::insert(0, "abc"), &s, &s, EditKind::Other).unwrap();
+    b.end_group();
+    b.begin_group();
+    b.edit(Transaction::insert(3, "def"), &s, &s, EditKind::Other).unwrap();
+    b.undo();
+    assert_eq!(b.text(), "abc");
+    b.edit(Transaction::insert(3, "ghi"), &s, &s, EditKind::Other).unwrap();
+    b.end_group();
+    b.undo();
+    assert_eq!(b.text(), "abc", "the earlier group was undone with the later typing");
+}
+
+#[test]
 fn a_new_edit_after_undo_drops_the_redo() {
     let mut b = Buffer::new("a");
     let s = Selection::point(0);

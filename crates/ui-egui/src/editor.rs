@@ -91,7 +91,7 @@ impl Editor {
             return;
         }
         if let Some(old) = self.path.take() {
-            let doc = std::mem::take(&mut self.source.doc);
+            let doc = self.source.take_doc();
             self.parked.insert(old, (doc, self.revision));
         }
         self.parked.retain(|p, _| project.get(p).is_some());

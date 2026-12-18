@@ -334,6 +334,17 @@ impl Vim {
         self.search.as_ref().filter(|_| self.highlight).map(|s| &s.re)
     }
 
+    /// The buffer in `ctx` is about to be put away (another file is shown, Vim mode is turned
+    /// off): an insert in progress ends there, as Escape would end it, so that it is one undo step
+    /// of that buffer and later edits do not join it.
+    pub fn leave(&mut self, ctx: &mut Ctx) {
+        self.pending.clear();
+        self.line = None;
+        if self.mode.is_inserting() {
+            self.finish_insert(ctx);
+        }
+    }
+
     /// Another file is shown: its marks are not this one's, and commands in progress stop.
     pub fn switch_buffer(&mut self) {
         self.mode = Mode::Normal;
@@ -395,6 +406,9 @@ impl Vim {
         if self.written.as_ref() != Some(&*ctx.selection) {
             let r = ctx.selection.primary();
             if r.is_empty() {
+                if self.mode.is_inserting() && r.head != self.cursor {
+                    self.break_insert(ctx);
+                }
                 self.cursor = r.head;
                 if self.mode.is_visual() {
                     self.mode = Mode::Normal;
@@ -1419,6 +1433,22 @@ impl Vim {
             Key::PageUp | Key::PageDown => {}
             Key::Ctrl(_) => out.handled = false,
         }
+        let moves = matches!(
+            key,
+            Key::Left | Key::Right | Key::CtrlLeft | Key::CtrlRight | Key::ShiftLeft | Key::ShiftRight | Key::Up | Key::Down | Key::Home | Key::End
+        );
+        if moves && self.cursor != pos {
+            self.break_insert(ctx);
+        }
+    }
+
+    /// The caret moved in Insert mode (an arrow key, a click): as in Vim (`:help i_<Left>`), what
+    /// was typed before and what is typed after are undone separately.
+    fn break_insert(&mut self, ctx: &mut Ctx) {
+        if self.replaying == 0 && self.insert.is_some() {
+            ctx.buffer.end_group();
+            ctx.buffer.begin_group();
+        }
     }
 
     /// Types `text` at the caret: inserted, or over the line's characters in Replace mode.
@@ -1508,7 +1538,12 @@ impl Vim {
                 let (kind, text) = (*kind, std::mem::take(text));
                 self.line = None;
                 match kind {
-                    LineKind::Command => self.ex(&text, ctx, out),
+                    // Whatever the command changes is one undo step (`:%s`, `:norm` over lines).
+                    LineKind::Command => {
+                        ctx.buffer.begin_group();
+                        self.ex(&text, ctx, out);
+                        ctx.buffer.end_group();
+                    }
                     LineKind::Search { forward } => self.search_for(&text, forward, ctx, out),
                 }
             }
