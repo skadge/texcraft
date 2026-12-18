@@ -1,0 +1,1 @@
+- **Outline: a main file made only of `\input`s shows the whole document (#203).** With such a main file open, the Outline showed that file's own headings, none, instead of the chapters it includes; it now shows the document's outline, as for any file of it.

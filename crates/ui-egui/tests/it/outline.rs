@@ -55,6 +55,30 @@ fn rows(h: &Harness<'_, App>) -> Vec<(String, String)> {
     found.into_iter().map(|(_, l, d)| (l, d)).collect()
 }
 
+/// A main file of `\input`s alone, every one found (#203): its outline is the document's.
+#[test]
+fn a_main_file_of_inputs_alone_shows_the_included_files_headings() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let main = "\\documentclass{book}\n\\begin{document}\n\\input{chapters/one}\n\\input{chapters/two}\n\\end{document}\n";
+    for (path, text) in [("chapters/one.tex", ONE), ("chapters/two.tex", "\\chapter{Results}\n"), ("main.tex", main)] {
+        let _ = s.execute("file.new", &json!({"path": path}));
+        assert!(s.execute("file.write", &json!({"path": path, "text": text})).is_ok());
+    }
+    assert!(s.execute("file.set_main", &json!({"path": "main.tex"})).is_ok());
+    assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
+    let prefs = Prefs { auto_compile: false, side: "outline".to_owned(), ..Prefs::default() };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_max_steps(10)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    for _ in 0..3 {
+        h.run();
+    }
+    let names: Vec<String> = rows(&h).into_iter().map(|(l, _)| l).collect();
+    let order: Vec<&str> = names.iter().map(|n| n.rsplit("  ").next().unwrap_or_default()).collect();
+    assert_eq!(order, ["Method", "Detail", "Results"], "the included files' headings are not shown for the main file: {names:?}");
+}
+
 #[test]
 fn the_outline_is_the_whole_document_s_with_the_shown_file_s_part_marked() {
     let mut h = harness();

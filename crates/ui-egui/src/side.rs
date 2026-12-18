@@ -690,7 +690,10 @@ fn outline(app: &mut App, ui: &mut egui::Ui) {
     };
     let text = text.to_owned();
     let document = app.session.document_outline();
-    let in_document = document.iter().any(|e| e.file == path.as_str());
+    // The main file is the document's even with no entry of its own: a main file of `\input`s
+    // alone, every one found, adds none (issue #203).
+    let is_main = app.session.project().main() == Some(&path);
+    let in_document = !document.is_empty() && (is_main || document.iter().any(|e| e.file == path.as_str()));
     if !in_document {
         file_outline(app, ui, &path, &text);
         return;
