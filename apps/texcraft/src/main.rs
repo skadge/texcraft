@@ -74,12 +74,24 @@ impl Shell {
         }
         self.dialogs.show_pending(Some(frame));
         for (pick, answer) in self.dialogs.take_answers() {
-            match answer {
-                Answer::Paths(paths) if !paths.is_empty() => self.app.picked(pick, paths),
-                Answer::Unavailable(reason) => self.app.pick_failed(reason),
-                _ => {}
+            match picked(answer) {
+                Some(Ok(paths)) => self.app.picked(pick, paths),
+                Some(Err(reason)) => self.app.pick_failed(reason),
+                None => {}
             }
         }
+    }
+}
+
+/// What a file dialog's answer hands the window: the paths chosen (a Save panel's one name
+/// included), why no dialog could be shown, or nothing (cancelled, or a message box's button,
+/// which TeXCraft does not ask for).
+fn picked(answer: Answer) -> Option<Result<Vec<std::path::PathBuf>, String>> {
+    match answer {
+        Answer::Paths(paths) if !paths.is_empty() => Some(Ok(paths)),
+        Answer::Saved { path, .. } => Some(Ok(vec![path])),
+        Answer::Unavailable(reason) => Some(Err(reason)),
+        Answer::Paths(_) | Answer::Cancelled | Answer::Message(_) => None,
     }
 }
 
@@ -371,4 +383,21 @@ fn run() -> eframe::Result {
             Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement }))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Save panel answers with `Answer::Saved` (craft-dialogs since late 2026), not `Paths`: its
+    /// name must reach the window, or Export and Save as Zip would write nothing.
+    #[test]
+    fn a_save_panel_answer_hands_its_path_to_the_window() {
+        let path = std::path::PathBuf::from("/tmp/paper.pdf");
+        assert_eq!(picked(Answer::Saved { path: path.clone(), filter: Some(0) }), Some(Ok(vec![path.clone()])));
+        assert_eq!(picked(Answer::Paths(vec![path.clone()])), Some(Ok(vec![path])));
+        assert_eq!(picked(Answer::Cancelled), None);
+        assert_eq!(picked(Answer::Paths(Vec::new())), None);
+        assert!(matches!(picked(Answer::Unavailable("no portal".into())), Some(Err(_))));
+    }
 }
