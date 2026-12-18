@@ -26,6 +26,8 @@ fn parse_keys(s: &str) -> Vec<Key> {
                 "C-Right" => Some(Key::CtrlRight),
                 "S-Left" => Some(Key::ShiftLeft),
                 "S-Right" => Some(Key::ShiftRight),
+                "Undo" => Some(Key::Undo),
+                "Redo" => Some(Key::Redo),
                 _ => name.strip_prefix("C-").and_then(|c| c.chars().next()).map(Key::Ctrl),
             };
             if let Some(key) = key {
@@ -330,6 +332,36 @@ fn a_search_recalled_with_up_moves_the_caret_to_its_match() {
     vim.switch_buffer();
     type_keys(&mut vim, &mut buffer, &mut selection, "/<Up>");
     assert_eq!((vim.command_line(), vim.cursor()), at("/baz", 8), "the history was lost with another file shown");
+}
+
+/// The window's Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) take back or redo one change in every mode,
+/// and leave Insert mode as it is.
+#[test]
+fn the_windows_undo_and_redo_work_in_every_mode() {
+    let table: &[(&str, &str, &str, Mode)] = &[
+        // Normal mode: `u` and Ctrl-R.
+        ("|", "iabc<Esc>idef<Esc><Undo>", "abc", Mode::Normal),
+        ("|", "iabc<Esc>u<Redo>", "abc", Mode::Normal),
+        // Visual mode ends, then the change is undone (its own `u` lowercases).
+        ("|abc", "xvl<Undo>", "abc", Mode::Normal),
+        // Insert mode: what this insert typed so far, then the change before it.
+        ("|", "iabc<Esc>Adef<Undo>", "abc", Mode::Insert),
+        ("|", "iabc<Esc>Adef<Undo><Undo>", "", Mode::Insert),
+        ("|", "iabc<Esc>Adef<Undo><Redo>", "abcdef", Mode::Insert),
+        // What is typed after it is a change of its own, which `u` takes back alone.
+        ("|", "iabc<Esc>Adef<Undo>gh<Esc>u", "abc", Mode::Normal),
+        // On the command line, nothing.
+        ("|", "iabc<Esc>:<Undo><Esc>", "abc", Mode::Normal),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after, mode) in table {
+        let r = run(before, keys);
+        let got = r.text.replacen('|', "", 1);
+        if got != *after || r.mode != *mode {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?} in {mode:?}, got {got:?} in {:?}", r.mode));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
 }
 
 #[test]

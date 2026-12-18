@@ -526,6 +526,9 @@ fn vim_key(key: egui::Key, modifiers: egui::Modifiers) -> Option<Key> {
         (K::ArrowRight, true, _) => return Some(Key::CtrlRight),
         (K::ArrowLeft, false, true) => return Some(Key::ShiftLeft),
         (K::ArrowRight, false, true) => return Some(Key::ShiftRight),
+        // The window's Undo and Redo, which Vim has no other use for: one change in every mode.
+        (K::Z, true, false) => return Some(Key::Undo),
+        (K::Z, true, true) => return Some(Key::Redo),
         _ => {}
     }
     if modifiers.command || modifiers.ctrl {

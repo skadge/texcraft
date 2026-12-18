@@ -265,21 +265,34 @@ fn insert_mode_indents_with_tab_and_keeps_the_keyboard() {
     assert!(editor_has_keyboard(&h), "Tab moved the keyboard on");
 }
 
-/// Ctrl+Z is a text-editing chord, left to the editor, and Vim has no use for it (`u` undoes): it
-/// does nothing, in Normal and Insert mode, and types nothing.
+/// Ctrl+Z undoes one change in every mode, as `u` does, and Ctrl+Shift+Z redoes it; in Insert
+/// mode they keep Insert mode, and what is typed after is a change of its own.
 #[test]
-fn ctrl_z_does_nothing_in_normal_and_insert_mode() {
+fn ctrl_z_undoes_and_ctrl_shift_z_redoes_in_every_mode() {
+    let redo = |h: &mut Harness<'_, App>| {
+        h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, egui::Key::Z);
+        h.run();
+    };
     let mut h = vim("abc");
     typed(&mut h, "x");
     ctrl(&mut h, egui::Key::Z);
-    assert_eq!(text(&mut h), "bc", "Ctrl+Z in Normal mode");
+    assert_eq!(text(&mut h), "abc", "Ctrl+Z in Normal mode");
+    redo(&mut h);
+    assert_eq!(text(&mut h), "bc", "Ctrl+Shift+Z in Normal mode");
+    ctrl(&mut h, egui::Key::Z);
     typed(&mut h, "AXY");
     ctrl(&mut h, egui::Key::Z);
-    assert_eq!(text(&mut h), "bcXY", "Ctrl+Z in Insert mode");
-    assert_eq!(mode(&h).as_deref(), Some("INSERT"));
+    assert_eq!(text(&mut h), "abc", "Ctrl+Z in Insert mode");
+    assert_eq!(mode(&h).as_deref(), Some("INSERT"), "Ctrl+Z left Insert mode");
+    typed(&mut h, "!");
     press(&mut h, egui::Key::Escape);
+    assert_eq!(text(&mut h), "abc!");
     typed(&mut h, "u");
-    assert_eq!(text(&mut h), "bc", "u undoes the insert");
+    assert_eq!(text(&mut h), "abc", "u takes back what was typed after Ctrl+Z, alone");
+    typed(&mut h, "xvl");
+    ctrl(&mut h, egui::Key::Z);
+    assert_eq!(text(&mut h), "abc", "Ctrl+Z in Visual mode");
+    assert_eq!(mode(&h).as_deref(), Some("NORMAL"));
     assert!(editor_has_keyboard(&h));
 }
 

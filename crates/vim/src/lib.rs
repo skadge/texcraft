@@ -50,6 +50,10 @@ pub enum Key {
     End,
     PageUp,
     PageDown,
+    /// The window's Undo and Redo (Ctrl+Z, Ctrl+Shift+Z): one change back or forward in every
+    /// mode, as `u` and `Ctrl-R` in Normal mode.
+    Undo,
+    Redo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,7 +435,9 @@ impl Vim {
     }
 
     fn key_inner(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) {
-        if self.line.is_some() {
+        if let Key::Undo | Key::Redo = key {
+            self.window_undo(key == Key::Redo, ctx, out);
+        } else if self.line.is_some() {
             self.line_key(key, ctx, out);
         } else if self.mode.is_inserting() {
             self.insert_key(key, ctx, out);
@@ -1017,6 +1023,48 @@ impl Vim {
         }
     }
 
+    /// One change undone, or redone; false, with a message, when there is none.
+    fn undo_step(&mut self, redo: bool, ctx: &mut Ctx, out: &mut Outcome) -> bool {
+        let sel = if redo { ctx.buffer.redo() } else { ctx.buffer.undo() };
+        match sel {
+            Some(sel) => {
+                self.cursor = sel.primary().start().min(ctx.buffer.len_chars());
+                true
+            }
+            None => {
+                let which = if redo { "Already at the newest change" } else { "Already at the oldest change" };
+                out.effects.push(Effect::Message(which.to_owned()));
+                false
+            }
+        }
+    }
+
+    /// The window's Undo and Redo ([`Key::Undo`], [`Key::Redo`]). In Normal mode they are `u` and
+    /// `Ctrl-R`; Visual mode ends first (its `u` lowercases). In Insert mode the insert stays: its
+    /// undo group is open, so Undo takes back what this insert typed so far, then the changes
+    /// before it, and what is typed after makes a new change, ended by Escape. On the command line
+    /// they do nothing.
+    fn window_undo(&mut self, redo: bool, ctx: &mut Ctx, out: &mut Outcome) {
+        if self.line.is_some() {
+            return;
+        }
+        if self.mode.is_inserting() {
+            // What `.` and a count would repeat is no longer there.
+            if let Some(s) = &mut self.insert {
+                s.typed.clear();
+                s.replaced.clear();
+            }
+            self.dot_rec = None;
+            self.undo_step(redo, ctx, out);
+            return;
+        }
+        self.pending.clear();
+        if self.mode.is_visual() {
+            self.leave_visual(ctx);
+        }
+        self.normal_key(if redo { Key::Ctrl('r') } else { Key::Char('u') }, ctx, out);
+    }
+
     fn leave_visual(&mut self, ctx: &mut Ctx) {
         let (s, e) = (self.anchor.min(self.cursor), self.anchor.max(self.cursor));
         self.set_mark('<', s, ctx);
@@ -1111,14 +1159,8 @@ impl Vim {
             Simple::Put { before } => self.put(p.register, before, n, ctx, out),
             Simple::Undo | Simple::Redo => {
                 for _ in 0..n {
-                    let sel = if s == Simple::Undo { ctx.buffer.undo() } else { ctx.buffer.redo() };
-                    match sel {
-                        Some(sel) => self.cursor = sel.primary().start(),
-                        None => {
-                            let which = if s == Simple::Undo { "Already at the oldest change" } else { "Already at the newest change" };
-                            out.effects.push(Effect::Message(which.to_owned()));
-                            break;
-                        }
+                    if !self.undo_step(s == Simple::Redo, ctx, out) {
+                        break;
                     }
                 }
             }
@@ -1472,7 +1514,7 @@ impl Vim {
             }
             Key::Home => self.cursor = b.line_to_char(line),
             Key::End => self.cursor = b.line_end(line),
-            Key::PageUp | Key::PageDown => {}
+            Key::PageUp | Key::PageDown | Key::Undo | Key::Redo => {}
             Key::Ctrl(_) => out.handled = false,
         }
         let moves = matches!(
