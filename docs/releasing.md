@@ -71,6 +71,13 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
 
 GitHub Actions on the mirror (`.github/workflows/experimental-builds.yml`) builds them on each tag that GitLab's `mirror` job pushes, and attaches a Windows zip and an ad-hoc-signed macOS app to the tag's GitHub release. GitHub's hosted runners for those systems are free for the public mirror and spare the GitLab runner. The mirror's token cannot push workflow files: a change to `.github/workflows/` is pushed to GitHub over SSH (`git push github main`) before GitLab's mirror job pushes the same commit. Start a run by hand with `gh workflow run experimental-builds -R skadge/texcraft --ref main`.
 
+Both carry retex's TeX Live packages as a separate file, copied by `cargo xtask texlive-bundle`
+after the build: the Windows zip has `retex-core-2026.tar.xz` and its `.sha256` beside
+`texcraft.exe`, where retex looks; the macOS app has them in `Contents/Resources/`, where retex does
+not look: TeXCraft does (`texcraft_compile::texlive_bundle`) and gives the file to retex
+(`Retex::bundle` in its own process, the worker's `bundle`, which reaches the worker as
+`RETEX_BUNDLE`).
+
 ## What CI does on a tag
 
 | Stage | Job | What it does |
@@ -155,7 +162,17 @@ convention) before starting a released AppImage: it is then offered the latest r
   `ln -s TeXCraft-X.Y.Z-x86_64.AppImage texcraft-cli; ./texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR`.
 - The build worker is the app started again from `std::env::current_exe()`, which is
   `usr/bin/texcraft` inside the mounted image; the mount lasts while the app runs.
-- TeX Live: the binaries carry retex's bundle of TeX Live 2026 packages (retex's feature `bundled`, about 9.7 MB), unpacked once into `~/.cache/retex/bundle/`; an installed TeX Live of the same year comes first, and other packages are downloaded into `~/.cache/retex/texlive/`, as for a source build.
+- TeX Live: retex's bundle of TeX Live 2026 packages ships as a separate, unchanged file,
+  `usr/share/retex/retex-core-2026.tar.xz` with its `.sha256` (about 9.7 MB, from the crate
+  retex-data that `Cargo.lock` pins, copied by `cargo xtask texlive-bundle --out target/release`
+  before `build-appimage.sh`, which refuses to pack without it and checks that the packed AppImage
+  has it). The binaries are built without it (`cargo xtask texlive-bundle --check`, in `ci`, fails
+  when an app links retex-data). retex finds it in `../share/retex/` from `usr/bin/` and unpacks
+  it once into `~/.cache/retex/bundle/`; an installed TeX Live of the same year comes first, and
+  other packages are downloaded into `~/.cache/retex/texlive/`, as for a source build. Without the
+  file, builds fall back to an installed TeX Live and downloads, and Settings › Building ›
+  Built-in packages, `build.builtin_packages` and the messages of a build that lacked a package
+  say it was not found and where it was looked for.
 
 ### Flatpak
 
@@ -164,7 +181,9 @@ convention) before starting a released AppImage: it is then offered the latest r
   (TeX Live downloads, templates, the control channel on the loopback) and the home folder
   (projects as folders, opened by path, with files written beside them).
 - TeX Live inside the sandbox: the host's TeX Live is not visible; retex builds with its bundle of
-  TeX Live packages (compiled in, unpacked into
+  TeX Live packages (the file `/app/share/retex/retex-core-2026.tar.xz`: in CI the AppImage job's
+  copy from `prebuilt/`, in a build from source the vendored crate retex-data's, checked against
+  its `core.lock`; the `flatpak` job checks the built tree has it; unpacked into
   `~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/cache/retex/bundle/` at the first build) and
   downloads other packages into `cache/retex/texlive/` there. TeXCraft's settings and kept templates are under
   `~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/` too.
