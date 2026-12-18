@@ -337,6 +337,28 @@ fn check_size(path: &ProjectPath, contents: &Contents) -> Result<()> {
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 
+/// Writes `bytes` to `path` in one step (craft-atomic: a temporary file, flushed, renamed over
+/// it). A write whose file is in place, with only the flush of its folder after the rename failed,
+/// counts as written: every reader sees the new file, and only a power loss before the system
+/// writes the folder out could lose it, as with every save before craft-atomic reported that case
+/// (`NotFlushed`). Saying the save failed would keep the document unsaved while its file is on
+/// disk. It is logged.
+pub fn write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    written(craft_atomic::atomic_write(path, bytes))
+}
+
+/// `result` of a craft-atomic write, with a write that is in place but whose folder was not
+/// flushed (`NotFlushed`) as a success (logged); see [`write_file`].
+pub fn written(result: std::io::Result<()>) -> std::io::Result<()> {
+    match result {
+        Err(e) if craft_atomic::written_but_not_flushed(&e) => {
+            log::warn!("{e}");
+            Ok(())
+        }
+        other => other,
+    }
+}
+
 const BLANK_DOCUMENT: &str = "\\documentclass{article}\n\
 \\title{Untitled}\n\
 \\author{}\n\

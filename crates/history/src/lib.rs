@@ -25,6 +25,20 @@ pub use stub::{History, global_configured};
 
 pub mod store;
 
+/// Writes `bytes` to `path` in one step (craft-atomic). A write whose file is in place, with only
+/// the flush of its folder failing after it (craft-atomic's `NotFlushed`), counts as written, as
+/// in texcraft-project's `write_file`; it is logged.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    match craft_atomic::atomic_write(path, bytes) {
+        Err(e) if craft_atomic::written_but_not_flushed(&e) => {
+            log::warn!("{e}");
+            Ok(())
+        }
+        other => other,
+    }
+}
+
 /// A project's history as it is read: a repository on disk, or the versions a shell keeps.
 pub trait Versioned {
     /// The versions that changed the project, newest first, at most `limit`.

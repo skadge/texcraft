@@ -20,7 +20,6 @@ grammar = ["dep:harper-core", "dep:getrandom03"]
 templates-download = ["texcraft-templates/download"]
 
 [dependencies]
-craft-atomic.workspace = true
 texcraft-project = { workspace = true }
 base64 = "0.22"
 texcraft-latex = { workspace = true }

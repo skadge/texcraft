@@ -777,7 +777,7 @@ pub(super) fn prepare_push(s: &mut Session, p: &Value) -> Result<Prepared> {
         None
     } else {
         let text = crate::import::gitignore();
-        craft_atomic::atomic_write(&ignore, text.as_bytes()).map_err(|e| format!("{} cannot be written: {e}", ignore.display()))?;
+        texcraft_project::write_file(&ignore, text.as_bytes()).map_err(|e| format!("{} cannot be written: {e}", ignore.display()))?;
         Some(text)
     };
     if s.dirty || s.history.is_none() {

@@ -150,7 +150,7 @@ fn compile(args: &[String]) -> Result<(), String> {
     }
     let pdf = session.pdf().ok_or("the build wrote no PDF")?;
     let target = output.map_or(default_output, PathBuf::from);
-    craft_atomic::atomic_write(&target, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", target.display()))?;
+    texcraft_engine::project::write_file(&target, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", target.display()))?;
     eprintln!("wrote {} ({} pages, {:.1} s)", target.display(), result["pages"], result["seconds"].as_f64().unwrap_or(0.0));
     Ok(())
 }

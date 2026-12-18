@@ -12,5 +12,6 @@ workspace = true
 
 [dependencies]
 craft-atomic.workspace = true
+log = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
