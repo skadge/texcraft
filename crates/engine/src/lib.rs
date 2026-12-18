@@ -19,6 +19,7 @@ mod git_marks;
 pub mod grammar;
 pub mod hidden;
 mod language;
+pub mod message_groups;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;

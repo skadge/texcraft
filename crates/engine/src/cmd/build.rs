@@ -579,6 +579,18 @@ fn silent_failure_of(o: &crate::Outcome) -> Value {
     json!({"step": step, "message": said, "logTail": o.log_tail(crate::LOG_TAIL)})
 }
 
+/// The build's messages, each with its category (#208, [`crate::message_groups`]).
+fn with_categories(diagnostics: &[texcraft_compile::Diagnostic]) -> Vec<Value> {
+    diagnostics
+        .iter()
+        .map(|d| {
+            let mut v = json!(d);
+            v["category"] = json!(crate::message_groups::Category::of(d).id());
+            v
+        })
+        .collect()
+}
+
 fn result(s: &mut Session, _: &Value) -> Result<Value> {
     s.refresh_hidden();
     // The running build's draft PDF, while its later passes run.
@@ -596,7 +608,14 @@ fn result(s: &mut Session, _: &Value) -> Result<Value> {
         "warnings": o.warnings(),
         "hidden": s.hidden_count(),
         "pdfBytes": o.pdf.as_ref().map(|p| p.len()),
-        "diagnostics": o.diagnostics,
+        "diagnostics": with_categories(&o.diagnostics),
+        // The messages by category (#208), as the Build Log groups them: errors' groups first.
+        "groups": crate::message_groups::groups(o.diagnostics.iter().enumerate()).iter().map(|g| json!({
+            "category": g.category.id(),
+            "severity": g.severity,
+            "count": g.messages.len(),
+            "messages": g.messages,
+        })).collect::<Vec<_>>(),
         "draft": draft,
         "output": o.output,
         "engine": engine_of(s),

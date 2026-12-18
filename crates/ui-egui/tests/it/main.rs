@@ -68,6 +68,7 @@ mod line_comments;
 mod link;
 mod log_and_pdf;
 mod log_copy;
+mod log_groups;
 mod menu_bar;
 mod missing_packages;
 mod mode_switch;

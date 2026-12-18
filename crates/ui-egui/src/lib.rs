@@ -190,6 +190,9 @@ pub(crate) struct View {
     pub settings_search_focus: bool,
     /// Which messages the build log lists.
     pub log_filter: preview::Filter,
+    /// The Build Log's groups the user unfolded (true) or folded (false); the others are as
+    /// [`preview::group_open_by_default`] says (#208).
+    pub log_groups: std::collections::HashMap<texcraft_engine::message_groups::Category, bool>,
     /// The build log lists the messages of hidden kinds too, to show them again.
     pub log_hidden: bool,
     /// The raw log's search.
@@ -428,6 +431,7 @@ impl App {
                 dialog: None,
                 cursor: None,
                 log_filter: preview::Filter::All,
+                log_groups: std::collections::HashMap::new(),
                 log_hidden: false,
                 log_search: preview::LogSearch::default(),
                 settings_tab: 0,

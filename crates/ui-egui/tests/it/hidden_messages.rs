@@ -56,6 +56,9 @@ fn hiding_a_kind_hides_its_messages_and_settings_shows_them_again() -> Result<()
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();
     assert!(h.query_by_label("Back to PDF").is_some());
+    // The overfull boxes' group, folded at first (#208), unfolded.
+    h.get_by_label("Overfull and underfull boxes").click();
+    h.run();
     // The first overfull box's card: Hide Like This, in this project.
     h.query_all_by_label("Hide Like This").next().ok_or("no card offers to hide its kind")?.click();
     h.run();
