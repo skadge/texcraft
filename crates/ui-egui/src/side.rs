@@ -280,6 +280,12 @@ enum Action {
     Toggle(String, bool),
     DeleteFolder(String),
     RenameFolder(String),
+    /// A file or a folder, for Paste (#211).
+    Copy(String),
+    /// Paste into this folder ("" is the top level).
+    Paste(String),
+    /// A file or a folder copied beside itself.
+    Duplicate(String),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
@@ -329,6 +335,14 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
         drop_target(ui, &t, &rest);
         if let Some(p) = dropped(&rest) {
             action = Some(Action::Move(p, String::new()));
+        }
+        // The space below the rows: Paste at the top level.
+        if !app.view.copied_files.is_empty() {
+            context_menu(ui, &rest, |ui| {
+                if crate::top_bar::item(ui, &t, None, tl!("Paste"), None, Ok(())) {
+                    action = Some(Action::Paste(String::new()));
+                }
+            });
         }
     });
     match action {
@@ -381,6 +395,19 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 params: Box::new(move |to| json!({"from": from, "to": to})),
                 focus: true,
             }));
+        }
+        Some(Action::Copy(path)) => {
+            let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+            app.view.copied_files = vec![path];
+            app.view.status = Some((tl!("{name} is copied: Paste puts a copy of it in a folder.").replace("{name}", &name), false));
+        }
+        Some(Action::Paste(folder)) => {
+            let paths = app.view.copied_files.clone();
+            pasted(app, json!({"paths": paths, "to": folder}));
+        }
+        Some(Action::Duplicate(path)) => {
+            let folder = path.rsplit_once('/').map_or("", |(f, _)| f).to_owned();
+            pasted(app, json!({"paths": [path], "to": folder}));
         }
         Some(Action::Toggle(dir, open)) => {
             app.view.folders.insert(dir, !open);
@@ -461,6 +488,9 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         if let Some(p) = dropped(&r) {
             *action = Some(Action::Move(p, path.clone()));
         }
+        if let Some(a) = clipboard_keys(ui, &r, &path, &path) {
+            *action = Some(a);
+        }
         context_menu(ui, &r, |ui| {
             if crate::top_bar::item(ui, &t, Some("file-plus"), tl!("New File…"), None, Ok(())) {
                 *action = Some(Action::NewIn("file.new", path.clone()));
@@ -474,6 +504,10 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             }
             if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete Folder…"), None, Ok(())) {
                 *action = Some(Action::DeleteFolder(path.clone()));
+            }
+            ui.separator();
+            if let Some(a) = clipboard_items(app, ui, &t, &path, &path) {
+                *action = Some(a);
             }
             if let Some(can) = can_add_folder(app, sub) {
                 ui.separator();
@@ -541,6 +575,9 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
         if r.clicked() {
             *action = Some(if conflict { Action::OpenConflict(path.clone()) } else { Action::Open(path.clone()) });
         }
+        if let Some(a) = clipboard_keys(ui, &r, path.as_str(), folder_of(path)) {
+            *action = Some(a);
+        }
         context_menu(ui, &r, |ui| {
             if crate::top_bar::item(ui, &t, Some("file-text"), tl!("Open"), None, Ok(())) {
                 *action = Some(Action::Open(path.clone()));
@@ -568,6 +605,10 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             if crate::top_bar::item(ui, &t, Some("trash"), tl!("Delete…"), None, Ok(())) {
                 *action = Some(Action::Delete(path.clone()));
             }
+            ui.separator();
+            if let Some(a) = clipboard_items(app, ui, &t, path.as_str(), folder_of(path)) {
+                *action = Some(a);
+            }
             if let Some(mark) = mark {
                 ui.separator();
                 let can = match mark {
@@ -579,6 +620,51 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
                 }
             }
         });
+    }
+}
+
+/// Runs `file.copy` with `params` (Paste, Duplicate) and says what was made.
+fn pasted(app: &mut App, params: serde_json::Value) {
+    let Some(done) = app.run("file.copy", params) else { return };
+    let made: Vec<&str> = done["copied"].as_array().into_iter().flatten().filter_map(|c| c["to"].as_str()).collect();
+    if !made.is_empty() {
+        app.view.status = Some((tl!("Copied as {paths}.").replace("{paths}", &made.join(", ")), false));
+    }
+}
+
+/// Copy, Paste (into `into`) and Duplicate in the menu of the row of `path`.
+fn clipboard_items(app: &App, ui: &mut egui::Ui, t: &Tokens, path: &str, into: &str) -> Option<Action> {
+    let mut action = None;
+    if crate::top_bar::item(ui, t, Some("copy"), tl!("Copy"), app.keys.shortcut_text("edit.copy"), Ok(())) {
+        action = Some(Action::Copy(path.to_owned()));
+    }
+    let can_paste = if app.view.copied_files.is_empty() { Err(tl!("Copy a file or a folder first.").to_owned()) } else { Ok(()) };
+    if crate::top_bar::item(ui, t, None, tl!("Paste"), app.keys.shortcut_text("edit.paste"), can_paste) {
+        action = Some(Action::Paste(into.to_owned()));
+    }
+    if crate::top_bar::item(ui, t, None, tl!("Duplicate"), None, Ok(())) {
+        action = Some(Action::Duplicate(path.to_owned()));
+    }
+    action
+}
+
+/// Ctrl+C (Cmd+C) and Ctrl+V on the row of `path` while it has the keyboard: Copy it, Paste into
+/// `into` (the folder itself, or a file's folder).
+fn clipboard_keys(ui: &egui::Ui, r: &egui::Response, path: &str, into: &str) -> Option<Action> {
+    if !r.has_focus() {
+        return None;
+    }
+    let (copy, paste) = ui.input_mut(|i| {
+        let copy = i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::C);
+        let paste = i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::V);
+        (copy, paste)
+    });
+    if copy {
+        Some(Action::Copy(path.to_owned()))
+    } else if paste {
+        Some(Action::Paste(into.to_owned()))
+    } else {
+        None
     }
 }
 

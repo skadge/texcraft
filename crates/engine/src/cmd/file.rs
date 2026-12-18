@@ -211,6 +211,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.copy",
+            label: "Copy Files",
+            menu: &[],
+            shortcut: None,
+            params: copy_schema,
+            enabled: always,
+            run: copy,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.add_to_git",
             label: "Add to Git",
             menu: &[],
@@ -260,6 +270,14 @@ fn optional_path_schema() -> Value {
 
 fn path_schema() -> Value {
     json!({"type": "object", "properties": {"path": {"type": "string", "description": "A path in the project, such as `chapters/intro.tex`."}}, "required": ["path"], "additionalProperties": false})
+}
+
+fn copy_schema() -> Value {
+    json!({"type": "object", "description": "Copies files and folders of the project (a folder with everything in it) into a folder of the project: Copy and Paste in the file tree, and Duplicate (into the folder they are in). A name already there gets ` copy`, then ` copy 2`, … before its extension (`main copy.tex`). Text and binary files alike; the copies are new files, not opened. Gives each copy's path.",
+        "properties": {
+        "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "The files and folders to copy, as project paths."},
+        "to": {"type": "string", "description": "The folder to copy them into; empty or left out: the project's top level."}
+    }, "required": ["paths"], "additionalProperties": false})
 }
 
 fn add_to_git_schema() -> Value {
@@ -805,6 +823,79 @@ fn rename_folder(s: &mut Session, p: &Value) -> Result<Value> {
     }
     renamed.sort();
     Ok(json!({"renamed": renamed}))
+}
+
+/// `name` (a file's or a folder's), as its copy is named: ` copy`, then ` copy 2`, … (`n` from 1)
+/// before a file's extension. A name that starts with its only dot (`.latexmkrc`) has none.
+pub fn copy_name(name: &str, folder: bool, n: usize) -> String {
+    let (stem, ext) = match name.rfind('.') {
+        Some(at) if !folder && at > 0 => name.split_at(at),
+        _ => (name, ""),
+    };
+    if n <= 1 { format!("{stem} copy{ext}") } else { format!("{stem} copy {n}{ext}") }
+}
+
+/// Whether `path` names a file or a folder of the session's project.
+fn taken(s: &Session, path: &str) -> bool {
+    let inside = format!("{path}/");
+    s.project.paths().any(|f| f.as_str() == path || f.as_str().starts_with(&inside)) || s.folders.iter().any(|f| f.as_str() == path)
+}
+
+/// `file.copy` (#211): each of `paths` into folder `to`, under its own name when that is free
+/// there, else its copy's ([`copy_name`]).
+fn copy(s: &mut Session, p: &Value) -> Result<Value> {
+    let sources: Vec<ProjectPath> = p
+        .get("paths")
+        .and_then(Value::as_array)
+        .ok_or("the parameter `paths` (a list of paths) is missing")?
+        .iter()
+        .map(|v| v.as_str().ok_or_else(|| "`paths` holds paths, as strings".to_owned()).and_then(|p| ProjectPath::new(p).map_err(|e| e.to_string())))
+        .collect::<Result<_>>()?;
+    let to = p.get("to").and_then(Value::as_str).unwrap_or_default().trim().trim_matches('/').to_owned();
+    if !to.is_empty() {
+        let folder = ProjectPath::new(&to).map_err(|e| e.to_string())?;
+        if s.project.get(&folder).is_some() {
+            return Err(format!("`{to}` is a file, not a folder: copy into the folder it is in"));
+        }
+    }
+    let mut copied = Vec::new();
+    for source in sources {
+        let inside = format!("{}/", source.as_str());
+        let is_file = s.project.get(&source).is_some();
+        // What to copy, read before anything is added: a folder copied into itself copies once.
+        let files: Vec<(String, Contents)> = s
+            .project
+            .paths()
+            .filter(|f| if is_file { **f == source } else { f.as_str().starts_with(&inside) })
+            .filter_map(|f| s.project.get(f).map(|c| (f.as_str().to_owned(), c.clone())))
+            .collect();
+        let empty: Vec<String> =
+            s.folders.iter().filter(|f| **f == source || f.as_str().starts_with(&inside)).map(|f| f.as_str().to_owned()).collect();
+        if files.is_empty() && empty.is_empty() {
+            return Err(format!("there is no file or folder `{source}` in the project"));
+        }
+        let in_to = |name: &str| if to.is_empty() { name.to_owned() } else { format!("{to}/{name}") };
+        let name = source.file_name();
+        let mut dest = in_to(name);
+        let mut n = 1;
+        while taken(s, &dest) {
+            dest = in_to(&copy_name(name, !is_file, n));
+            n += 1;
+        }
+        let moved = |path: &str| if is_file { dest.clone() } else { format!("{dest}{}", &path[source.as_str().len()..]) };
+        for (path, contents) in files {
+            let new = ProjectPath::new(&moved(&path)).map_err(|e| e.to_string())?;
+            s.project.add(new, contents).map_err(|e| e.to_string())?;
+        }
+        for folder in empty {
+            if let Ok(new) = ProjectPath::new(&moved(&folder)) {
+                s.folders.insert(new);
+            }
+        }
+        copied.push(json!({"from": source.as_str(), "to": dest}));
+    }
+    s.touch();
+    Ok(json!({"copied": copied}))
 }
 
 fn set_main(s: &mut Session, p: &Value) -> Result<Value> {

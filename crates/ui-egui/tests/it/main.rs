@@ -21,6 +21,7 @@ mod connections;
 mod consistency;
 mod contrast;
 mod control;
+mod copy_files;
 mod drop;
 mod editor_menu;
 mod engine_load;

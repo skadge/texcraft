@@ -200,6 +200,9 @@ pub(crate) struct View {
     /// The file tree's folders opened (true) or folded (false) by the user; the others are as
     /// the side panel's default has them (folded in a long tree).
     pub folders: std::collections::HashMap<String, bool>,
+    /// The files and folders the file tree's Copy took, for its Paste (#211): TeXCraft's own,
+    /// not the system's clipboard.
+    pub copied_files: Vec<String>,
     /// Entries folded in the outline, for the session: by document (its main file, or the file
     /// shown for one the document does not include), the entries' keys (`side::fold_key`).
     pub outline_folded: std::collections::HashMap<String, std::collections::HashSet<String>>,
@@ -448,6 +451,7 @@ impl App {
                 focus_into_modal: false,
                 focus_fallback: None,
                 folders: std::collections::HashMap::new(),
+                copied_files: Vec::new(),
                 outline_folded: std::collections::HashMap::new(),
                 status: None,
                 last_edit: Some(0.0),

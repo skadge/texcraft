@@ -9,6 +9,7 @@ mod clone;
 mod command_sweep;
 mod conflicts;
 mod connections;
+mod copy;
 mod deleted;
 mod document_outline;
 mod draft;
