@@ -92,7 +92,7 @@
         <dt>The AppImage does not start</dt>
         <dd>It needs glibc 2.36 or newer (Debian 12, Ubuntu 24.04, Fedora 37 and later; not Ubuntu 22.04) and FUSE 3 (<code>fusermount3</code>). Without FUSE, run it with <code>--appimage-extract-and-run</code>. Make sure it is executable (<code>chmod +x</code>).</dd>
         <dt>The Flatpak does not use my TeX Live</dt>
-        <dd>The sandbox cannot see it. The Flatpak builds with its <a href="#builtin-packages">built-in packages</a> and keeps the packages it downloads inside its sandbox. It can open projects in your home folder.</dd>
+        <dd>It reads, read-only, your distribution's TeX Live (in <code>/usr/share</code>, with the files it generates in <code>/var/lib/texmf</code>) or one installed with TeX Live's installer in <code>/usr/local/texlive</code> or <code>/opt/texlive</code>. A TeX Live installed somewhere else, or one whose files the sandbox cannot all read, is not used: the Flatpak then builds with its <a href="#builtin-packages">built-in packages</a> and keeps the packages it downloads inside its sandbox, as an older Flatpak of TeXCraft always does. It can open projects in your home folder.</dd>
         <dt>Windows or macOS refuses to open it</dt>
         <dd>These builds are not signed yet. On Windows choose <span class="ui">More info › Run anyway</span>; on macOS, right-click the app and choose <span class="ui">Open</span> the first time.</dd>
         <dt>"The preferences cannot be saved"</dt>

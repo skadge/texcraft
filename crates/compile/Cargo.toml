@@ -14,7 +14,7 @@ workspace = true
 default = ["retex"]
 # The in-process retex engine (desktop and CLI). The web build leaves it out until the WASI engine
 # host lands (docs/ROADMAP.md).
-retex = ["dep:retex"]
+retex = ["dep:retex", "dep:retex-kpath"]
 # retex's bundle of TeX Live packages built in (retex's feature `bundled`, the crate retex-data,
 # about 9.7 MB): common documents build with no TeX Live installed and no network (ROADMAP W14).
 bundled = ["retex", "retex/bundled"]
@@ -36,6 +36,8 @@ web-sys = { version = "0.3", features = ["Worker", "MessageEvent", "DedicatedWor
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 retex = { workspace = true, optional = true }
+# Checks that kpathsea finds LaTeX in the host's TeX Live, in a Flatpak (host_texlive).
+retex-kpath = { workspace = true, optional = true }
 
 [dev-dependencies]
 texcraft-preview = { workspace = true }

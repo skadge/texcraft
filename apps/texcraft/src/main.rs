@@ -254,6 +254,9 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
 }
 
 fn main() -> std::process::ExitCode {
+    // In a Flatpak, the host's TeX Live (#197): first, since it may start this program again
+    // with TEXMFCNF set, which the build worker and its builds then inherit.
+    texcraft_compile::host_texlive::use_host_texlive();
     // Started again as the build worker (retex's `worker`): run that, and nothing of the window.
     if let Some(code) = texcraft_compile::worker_entry() {
         return code;

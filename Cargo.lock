@@ -9244,6 +9244,7 @@ dependencies = [
  "js-sys",
  "log",
  "retex",
+ "retex-kpath",
  "serde",
  "serde_json",
  "texcraft-preview",

@@ -229,5 +229,6 @@ Since 2026-12-11 (0.36), TeXCraft is served from the operator's server rather th
 - The translation catalogs are new: what they lack shows in English.
 - The packages are not signed, and the AppImage carries no AppImageUpdate information: it
   updates itself through TeXCraft's own check (above).
-- The Flatpak does not use a host TeX Live.
+- The Flatpak uses a host TeX Live in the usual places only (a distribution's under /usr, the
+  installer's in /usr/local/texlive or /opt/texlive).
 - The Flatpak job needs a runner that runs containers privileged (bubblewrap's user namespaces).

@@ -25,6 +25,8 @@ pub mod engine_choice;
 pub mod engine_load;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod formulas;
+#[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
+pub mod host_texlive;
 pub mod missing;
 pub mod packages;
 pub mod pdf_fonts;

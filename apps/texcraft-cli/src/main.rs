@@ -23,6 +23,9 @@ PDF goes beside it, FILE.pdf). TeX Live packages that are not installed are not 
 --missing-packages auto says so; they come from TeX Live's repository.";
 
 fn main() -> ExitCode {
+    // In a Flatpak, the host's TeX Live (#197): first, since it may start this program again
+    // with TEXMFCNF set, which the build worker and its builds then inherit.
+    texcraft_compile::host_texlive::use_host_texlive();
     // Started again as the build worker (retex's `worker`): run that, and nothing else.
     if let Some(code) = texcraft_compile::worker_entry() {
         return code;

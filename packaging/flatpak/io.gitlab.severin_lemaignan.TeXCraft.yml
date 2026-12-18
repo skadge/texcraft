@@ -37,11 +37,23 @@ finish-args:
   # installs on its computers: Flatpak cannot share a folder of /etc alone, so the host's /etc is
   # shared, read-only, at /run/host/etc, where TeXCraft looks for it (texcraft_forge::site::folders).
   - --filesystem=host-etc:ro
+  # A TeX Live installed on the host (#197), read-only. The runtime's /usr replaces the host's, so
+  # the host's system is shared at /run/host (/run/host/usr, with TeX Live's installer's
+  # /usr/local/texlive), and what the distributions generate for their TeX Live (Debian's and
+  # Ubuntu's ls-R file databases, language.dat, font maps; Fedora's and Arch's too) in
+  # /var/lib/texmf, which Flatpak shares at its own path. /opt/texlive is the installer's other
+  # usual place. TeXCraft writes a texmf.cnf with these paths in its cache and points TEXMFCNF at
+  # it (texcraft_compile::host_texlive); the host's TeX configuration in /etc/texmf is read
+  # through host-etc above. Without a TeX Live on the host, or one whose files are not all
+  # visible, TeXCraft uses its built-in packages and downloads the others, as before.
+  - --filesystem=host-os:ro
+  - --filesystem=/var/lib/texmf:ro
+  - --filesystem=/opt/texlive:ro
   # Where things live inside the sandbox (no setting needed): XDG_CACHE_HOME is
   # ~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/cache, so retex keeps its formats and caches in
   # cache/retex/<version>/, its built-in TeX Live packages (unpacked at the first build) in
-  # cache/retex/bundle/ and the packages it downloads in cache/retex/texlive/ there. A TeX Live
-  # installed on the host is not visible (the runtime's /usr replaces the host's), so common
+  # cache/retex/bundle/ and the packages it downloads in cache/retex/texlive/ there; the texmf.cnf
+  # for the host's TeX Live is cache/texcraft/host-texlive/. With no TeX Live on the host, common
   # documents build from the built-in packages, offline too. TeXCraft's own data (settings,
   # kept templates, thumbnails, control tokens) is under ~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/.
 

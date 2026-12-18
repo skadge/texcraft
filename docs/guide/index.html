@@ -80,7 +80,7 @@
         <dd>An AppImage and a Flatpak bundle (x86_64) are on the <a href="https://github.com/skadge/texcraft/releases">releases page</a>.
           <ul>
             <li><strong>AppImage:</strong> make it executable and run it: <code>chmod +x TeXCraft-*.AppImage</code>, then <code>./TeXCraft-*.AppImage</code>. It needs glibc 2.36 or newer (Debian 12, Ubuntu 24.04, Fedora 37 and later) and FUSE 3; without FUSE, run it with <code>--appimage-extract-and-run</code>.</li>
-            <li><strong>Flatpak:</strong> <code>flatpak install --user TeXCraft-*.flatpak</code>, then start TeXCraft from your applications menu or with <code>flatpak run io.gitlab.severin_lemaignan.TeXCraft</code>. The Flatpak does not see a TeX Live installed on your system: it keeps its own, downloaded as documents need it, so its first build needs the network.</li>
+            <li><strong>Flatpak:</strong> <code>flatpak install --user TeXCraft-*.flatpak</code>, then start TeXCraft from your applications menu or with <code>flatpak run io.gitlab.severin_lemaignan.TeXCraft</code>. The Flatpak uses the TeX Live installed on your system, read-only (your distribution's, or one from TeX Live's installer in <code>/usr/local/texlive</code> or <code>/opt/texlive</code>); without one, it builds with its built-in packages and downloads the others as documents need them.</li>
           </ul>
         </dd>
         <dt>Windows and macOS <span class="tag">Experimental</span></dt>
