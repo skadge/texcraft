@@ -259,7 +259,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let (main, menu) = widgets::primary_split(ui, &t, icon, label, name, building, tone);
         app.region(crate::Region::Preview, main.id);
         if main.clicked() {
-            app.run("build.compile", json!({}));
+            ui_cmd::run(app, "build.compile");
         }
         let tip = app.keys.shortcut_text("build.compile").map_or_else(|| tip.to_owned(), |k| format!("{tip} ({k})"));
         let _ = main.on_hover_text(tip);

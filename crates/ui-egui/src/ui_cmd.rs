@@ -1182,6 +1182,13 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.save" if app.session.dir().is_none() => run(app, "project.save_as"),
         "file.new" => ask(app, tl!("New File"), tl!("Its path in the project, such as chapters/intro.tex"), tl!("Create"), "file.new"),
         "file.new_folder" => ask(app, tl!("New Folder"), tl!("Its path in the project, such as chapters/figures"), tl!("Create"), "file.new_folder"),
+        // Compiling from the button, its shortcut, a menu or All Commands shows the PDF again
+        // when the build log was shown in its place (#209). The automatic build leaves the log
+        // where it is: it runs while the log is read.
+        "build.compile" => {
+            app.view.logs = false;
+            app.run(id, json!({}));
+        }
         "build.auto" => {
             let on = !app.session.settings.auto_compile;
             app.run("build.auto", json!({"on": on}));

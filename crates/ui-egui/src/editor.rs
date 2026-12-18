@@ -417,6 +417,11 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
     }
     match action {
         Some((id, Some(path))) => {
+            // Choosing another tab shows the PDF again, when the build log was shown in its
+            // place (#209).
+            if id == "file.open" && current.as_ref() != Some(&path) {
+                app.view.logs = false;
+            }
             app.run(id, json!({"path": path.as_str()}));
         }
         Some((id, None)) => {

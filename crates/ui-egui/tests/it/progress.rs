@@ -50,8 +50,9 @@ fn the_page_being_built_shows_in_the_pdf_pane_while_the_build_runs() {
     let s = Session::with_backend(Box::new(Paused(Arc::new(Mutex::new(paused)))));
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
-    ui_cmd::run(harness.state_mut(), "view.logs");
+    // The log shown after Compile, which shows the PDF (#209).
     ui_cmd::run(harness.state_mut(), "build.compile");
+    ui_cmd::run(harness.state_mut(), "view.logs");
     // In the status bar (announced) and beside the PDF (not announced again).
     assert!(until(&mut harness, |h| h.query_all_by_label(SHOWN).count() >= 2), "the progress is not shown in both places");
     let live = harness.query_all_by_label(SHOWN).filter(|n| n.accesskit_node().live() != egui::accesskit::Live::Off).count();
