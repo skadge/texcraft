@@ -1,6 +1,7 @@
 //! The editor's tab strip: its context menu (#120), a middle click (#132) and the mouse wheel
-//! (#130), and each tab keeping its caret and view (#207).
+//! (#130), each tab keeping its caret and view (#207), and too many tabs to fit (#213).
 
+use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::json;
@@ -165,4 +166,113 @@ fn a_tab_shown_again_has_its_caret_and_view_where_they_were() {
         assert_eq!(caret(&mut h), was_caret, "the caret moved (Vim: {vim})");
         assert_eq!(lines_shown(&h), was_shown, "the view moved (Vim: {vim})");
     }
+}
+
+/// #213: more tabs than the strip has room for, with long names of one length, in a narrow window;
+/// the second tab is shown.
+fn crowded() -> Harness<'static, App> {
+    crowded_in(1000.0)
+}
+
+/// The tabs of [`crowded`] in a window `width` wide.
+fn crowded_in(width: f32) -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "x"})).is_ok());
+    for n in 1..=16 {
+        assert!(s.execute("file.new", &json!({"path": format!("chapter-{n:02}-with-a-rather-long-name.tex"), "text": "x"})).is_ok());
+    }
+    assert!(s.execute("file.open", &json!({"path": "chapter-01-with-a-rather-long-name.tex"})).is_ok());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder().with_size(egui::vec2(width, 700.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    assert!(tabs(&h).len() > 16);
+    h
+}
+
+/// The tab named `name` is wholly in the strip's view, between its arrow buttons when they show.
+fn in_view(h: &Harness<'_, App>, name: &str) -> bool {
+    let r = h.get_by_role_and_label(Role::Tab, name).rect();
+    let left = h.query_by_label("Scroll tabs left").is_none_or(|a| r.left() >= a.rect().right() - 0.5);
+    let right = h.query_by_label("Scroll tabs right").is_none_or(|a| r.right() <= a.rect().left() + 0.5);
+    left && right && r.right() <= 1000.0
+}
+
+#[test]
+fn with_too_many_tabs_the_arrows_reach_every_tab() {
+    let mut h = crowded();
+    assert!(h.query_by_label("Scroll tabs right").is_some(), "the tabs fit, or no arrow scrolls them");
+    let back_to_the_start = |h: &mut Harness<'_, App>| {
+        for _ in 0..40 {
+            if h.query_by_label("Scroll tabs left").is_none() {
+                break;
+            }
+            h.get_by_label("Scroll tabs left").click();
+            h.run();
+        }
+    };
+    back_to_the_start(&mut h);
+    for name in tabs(&h) {
+        for _ in 0..40 {
+            if in_view(&h, &name) {
+                break;
+            }
+            h.get_by_label("Scroll tabs right").click();
+            h.run();
+        }
+        assert!(in_view(&h, &name), "{name} could not be scrolled into view");
+        h.get_by_role_and_label(Role::Tab, &name).click();
+        h.run();
+        assert_eq!(shown(&h).as_deref(), Some(name.as_str()), "a click on {name} did not show it");
+    }
+    assert!(h.query_by_label("Scroll tabs right").is_none(), "the right arrow stayed at the last tab");
+    back_to_the_start(&mut h);
+    assert!(in_view(&h, "main.tex"), "the left arrow did not go back to the first tab");
+}
+
+#[test]
+fn with_too_many_tabs_names_are_shortened_but_said_whole() {
+    let wide = crowded_in(8000.0);
+    assert!(wide.query_by_label("Scroll tabs right").is_none() && wide.query_by_label("Scroll tabs left").is_none(), "the tabs do not fit");
+    let h = crowded();
+    let width = |h: &Harness<'_, App>, name: &str| h.get_by_role_and_label(Role::Tab, name).rect().width();
+    let shown = "chapter-01-with-a-rather-long-name.tex";
+    assert!(width(&h, shown) > width(&h, "chapter-02-with-a-rather-long-name.tex"), "the shown tab is not the widest");
+    // Every tab is there for a screen reader by its whole name, the others shortened.
+    for name in tabs(&h).iter().filter(|n| n.starts_with("chapter-") && n.as_str() != shown) {
+        assert!(width(&h, name) < width(&wide, name), "{name}, not shown, was not shortened");
+    }
+}
+
+#[test]
+fn a_tab_shown_or_reached_from_the_keyboard_is_scrolled_into_view() {
+    let mut h = crowded();
+    let names = tabs(&h);
+    let last = names.last().unwrap().clone();
+    assert!(!in_view(&h, &last), "the last tab is in view before it is shown");
+    assert!(h.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": last}}))["ok"] == json!(true));
+    h.run();
+    assert!(in_view(&h, &last), "the tab shown is not in view");
+    // The keyboard on a tab out of view (Tab, or a screen reader) brings it into view.
+    assert!(!in_view(&h, &names[0]));
+    h.get_by_role_and_label(Role::Tab, &names[0]).focus();
+    h.run();
+    assert!(in_view(&h, &names[0]), "the tab with the keyboard is not in view");
+}
+
+#[test]
+fn with_too_many_tabs_the_wheel_scrolls_them_rather_than_switching() {
+    let mut h = crowded();
+    let before = shown(&h).unwrap();
+    let at = h.get_by_role_and_label(Role::Tab, &before).rect();
+    h.hover_at(at.center());
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -3.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(8);
+    assert!(h.get_by_role_and_label(Role::Tab, &before).rect().left() < at.left(), "the wheel down did not scroll the tabs");
+    assert_eq!(shown(&h), Some(before), "the wheel switched tabs while they do not fit");
 }

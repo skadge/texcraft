@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use egui::{Align, Align2, Layout, Rect, Sense, vec2};
+use egui::{Align, Layout, Rect, Sense, vec2};
 use serde_json::json;
 use texcraft_buffer::{EditKind, Selection, Transaction};
 use texcraft_engine::Severity;
@@ -346,29 +346,120 @@ fn empty(ui: &mut egui::Ui, t: &Tokens, icon: &str, title: &str, detail: &str) {
     widgets::pane_empty(ui, t, icon, title, detail);
 }
 
+/// How the tab strip is scrolled when its tabs do not fit (#213): by how much, and the tab shown,
+/// the number of tabs and the control with the keyboard when it was last drawn, so that a tab
+/// newly shown or reached from the keyboard is scrolled into view.
+#[derive(Clone, Default)]
+struct TabScroll {
+    offset: f32,
+    shown: Option<ProjectPath>,
+    count: usize,
+    focused: Option<egui::Id>,
+}
+
 fn tabs(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     let open: Vec<ProjectPath> = app.session.open_files().to_vec();
     let current = app.session.current().cloned();
     let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), t.tab_height), Sense::hover());
     ui.painter().rect_filled(strip, 0.0, t.frame);
-    let mut x = strip.left();
     let mut action = None;
     let count = open.len();
     let main = app.session.project().chosen_main().cloned();
     const STAR: f32 = 12.0;
+    let scope = ui.scope_id();
+    let shown_at = current.as_ref().and_then(|c| open.iter().position(|p| p == c));
+    // Each tab's name width and the width around it: icon, star, close button and gaps.
+    let sizes: Vec<(f32, f32)> = open
+        .iter()
+        .enumerate()
+        .map(|(i, path)| {
+            let font = if Some(i) == shown_at { t.strong() } else { t.body() };
+            let text_w = ui.painter().layout_no_wrap(path.file_name().to_owned(), font, t.text).size().x;
+            let star_w = if main.as_ref() == Some(path) { t.unit + STAR } else { 0.0 };
+            (text_w, 3.0 * t.unit + t.icon_size + 2.0 * t.unit + star_w + 2.0 * t.unit + 20.0 + 2.0 * t.unit)
+        })
+        .collect();
+    // Too many tabs for the strip: the names of the tabs not shown are shortened; past their
+    // narrowest, the strip scrolls between two arrow buttons.
+    let (cap, overflow) = fit_tabs(&sizes, shown_at, strip.width(), t.tab_name_min);
+    let arrow = t.tab_height;
+    let view = if overflow { Rect::from_min_max(strip.min + vec2(arrow, 0.0), strip.max - vec2(arrow, 0.0)) } else { strip };
+    let names: Vec<f32> = sizes
+        .iter()
+        .enumerate()
+        .map(|(i, (name, around))| if Some(i) == shown_at { name.min((view.width() - around).max(t.tab_name_min)) } else { name.min(cap) })
+        .collect();
+    let widths: Vec<f32> = sizes.iter().zip(&names).map(|((_, around), name)| around + name).collect();
+    let starts: Vec<f32> = widths
+        .iter()
+        .scan(0.0, |x, w| {
+            let start = *x;
+            *x += w;
+            Some(start)
+        })
+        .collect();
+    let max_offset = (widths.iter().sum::<f32>() - view.width()).max(0.0);
+    let state_id = scope.with("tab-scroll");
+    let mut state: TabScroll = ui.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    // Into view: a tab newly shown (chosen, opened, closed beside), or reached from the keyboard.
+    let focused = ui.memory(|m| m.focused());
+    let keyed = open.iter().position(|p| [("tab", p.as_str()), ("tab-close", p.as_str())].into_iter().any(|k| Some(scope.with(k)) == focused));
+    let reveal = if state.shown != current || state.count != count {
+        shown_at
+    } else if focused != state.focused {
+        keyed
+    } else {
+        None
+    };
+    if let Some(i) = reveal {
+        let (start, end) = (starts[i], starts[i] + widths[i]);
+        if start < state.offset {
+            state.offset = start;
+        } else if end > state.offset + view.width() {
+            state.offset = end - view.width();
+        }
+    }
+    (state.shown, state.count, state.focused) = (current.clone(), count, focused);
+    if overflow {
+        state.offset += wheel_scroll(ui, &t, strip);
+        state.offset = state.offset.clamp(0.0, max_offset);
+        let left = Rect::from_min_size(strip.min, vec2(arrow, t.tab_height));
+        let right = Rect::from_min_size(egui::pos2(strip.right() - arrow, strip.top()), vec2(arrow, t.tab_height));
+        // Each arrow brings the next tab hidden that way, or the hidden part of one, into view.
+        if state.offset > 0.5
+            && scroll_button(ui, &t, left, "chevron-left", tl!("Scroll tabs left"), scope.with("tab-scroll-left"))
+            && let Some(i) = (0..count).rev().find(|&i| starts[i] < state.offset - 0.5)
+        {
+            state.offset = starts[i];
+        }
+        if state.offset < max_offset - 0.5
+            && scroll_button(ui, &t, right, "chevron-right", tl!("Scroll tabs right"), scope.with("tab-scroll-right"))
+            && let Some(i) = (0..count).find(|&i| starts[i] + widths[i] > state.offset + view.width() + 0.5)
+        {
+            state.offset = starts[i] + widths[i] - view.width();
+        }
+        state.offset = state.offset.clamp(0.0, max_offset);
+        ui.painter().line_segment([view.left_top(), view.left_bottom()], t.hairline());
+        ui.painter().line_segment([view.right_top(), view.right_bottom()], t.hairline());
+    } else {
+        state.offset = 0.0;
+    }
+    let offset = state.offset;
+    ui.data_mut(|d| d.insert_temp(state_id, state));
+    // The tabs, cut at the strip's view: one partly hidden is drawn and clicked only where it shows.
+    let mut strip_ui = ui.new_child(egui::UiBuilder::new().max_rect(view));
+    strip_ui.set_clip_rect(view.intersect(ui.clip_rect()));
+    let ui = &mut strip_ui;
     for (i, path) in open.into_iter().enumerate() {
         let selected = current.as_ref() == Some(&path);
         let name = path.file_name();
         // The main document's tab has a star after its name, as the files list marks it "main".
         let is_main = main.as_ref() == Some(&path);
         let font = if selected { t.strong() } else { t.body() };
-        let text_w = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), t.text).size().x;
-        let star_w = if is_main { t.unit + STAR } else { 0.0 };
-        let width = 3.0 * t.unit + t.icon_size + 2.0 * t.unit + text_w + star_w + 2.0 * t.unit + 20.0 + 2.0 * t.unit;
-        let rect = Rect::from_min_size(egui::pos2(x, strip.top()), vec2(width, t.tab_height));
-        x += width;
-        let r = ui.interact(rect, ui.scope_id().with(("tab", path.as_str())), Sense::click());
+        let rect = Rect::from_min_size(egui::pos2(view.left() + starts[i] - offset, strip.top()), vec2(widths[i], t.tab_height));
+        let r = ui.interact(rect, scope.with(("tab", path.as_str())), Sense::click());
+        // The whole name, however short the tab shows it.
         crate::widgets::item_info(&r, egui::Role::Tab, true, selected, name);
         if is_main {
             // Said to screen readers too, not shown by the star alone.
@@ -385,20 +476,28 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         if selected {
             ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), 2.0)), 0.0, t.accent);
         }
+        if r.has_focus() {
+            ui.painter().rect_stroke(rect.shrink(1.0), 0.0, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        }
         ui.painter().line_segment([rect.right_top(), rect.right_bottom()], t.hairline());
         let icon_rect = Rect::from_min_size(rect.min + vec2(3.0 * t.unit, 0.0), vec2(t.icon_size, t.tab_height));
         icons::paint(ui, icon_rect, "file-code", t.icon_size - 2.0, if selected { t.accent } else { t.text_muted });
         let color = if selected { t.text } else { t.text_muted };
-        let text = ui.painter().text(egui::pos2(icon_rect.right() + 2.0 * t.unit, rect.center().y), Align2::LEFT_CENTER, name, font, color);
+        // A name too long for its tab ends in "…".
+        let mut job = egui::text::LayoutJob::simple_singleline(name.to_owned(), font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(names[i] + 0.5);
+        let galley = ui.painter().layout_job(job);
+        let text = Rect::from_min_size(egui::pos2(icon_rect.right() + 2.0 * t.unit, rect.center().y - galley.size().y / 2.0), galley.size());
+        ui.painter().galley(text.min, galley, color);
         if is_main {
             let star = Rect::from_center_size(egui::pos2(text.right() + t.unit + STAR / 2.0, rect.center().y), vec2(STAR, STAR));
             icons::paint(ui, star, "star", STAR, t.accent);
         }
         let close = Rect::from_center_size(egui::pos2(rect.right() - 2.0 * t.unit - 10.0, rect.center().y), vec2(20.0, 20.0));
-        let c = ui.interact(close, ui.scope_id().with(("tab-close", path.as_str())), Sense::click());
+        let c = ui.interact(close, scope.with(("tab-close", path.as_str())), Sense::click());
         c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {name}", tl!("Close"))));
-        if selected || r.hovered() || c.hovered() {
-            if c.hovered() {
+        if selected || r.hovered() || c.hovered() || c.has_focus() {
+            if c.hovered() || c.has_focus() {
                 ui.painter().rect_filled(close, 4, blend(fill, t.hover));
             }
             icons::paint(ui, close, "x", 14.0, if c.hovered() { t.text } else { t.text_muted });
@@ -412,7 +511,8 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         tab_menu(app, ui, &r, &path, i + 1 < count, &mut action);
         let _ = r.on_hover_text(path.as_str());
     }
-    if action.is_none() {
+    // The wheel goes from tab to tab when they all fit (#130); it scrolls them when they do not.
+    if action.is_none() && !overflow {
         action = wheel_step(app, ui, strip).map(|path| ("file.open", Some(path)));
     }
     match action {
@@ -429,6 +529,67 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         }
         None => {}
     }
+}
+
+/// The widest the names of the tabs not shown may be for all the tabs to fit in `width` (#213),
+/// and whether they still overflow with those names `min` wide (then the names are `min` wide).
+/// `sizes` are the tabs' name widths and the widths around them; the shown tab's name is whole.
+fn fit_tabs(sizes: &[(f32, f32)], shown: Option<usize>, width: f32, min: f32) -> (f32, bool) {
+    if sizes.iter().map(|(name, around)| name + around).sum::<f32>() <= width {
+        return (f32::INFINITY, false);
+    }
+    let fixed: f32 = sizes.iter().enumerate().map(|(i, (name, around))| if Some(i) == shown { name + around } else { *around }).sum();
+    let mut names: Vec<f32> = sizes.iter().enumerate().filter(|(i, _)| Some(*i) != shown).map(|(_, (name, _))| *name).collect();
+    names.sort_by(f32::total_cmp);
+    // The shortest names stay whole while the room left, shared by the others, is wider.
+    let mut room = width - fixed;
+    for (k, name) in names.iter().enumerate() {
+        let left = (names.len() - k) as f32;
+        if name * left >= room {
+            let cap = room / left;
+            return if cap < min { (min, true) } else { (cap, false) };
+        }
+        room -= name;
+    }
+    (min, false)
+}
+
+/// The mouse wheel over the tab strip, when its tabs do not fit: by how much it scrolls them
+/// (#213), a vertical wheel as a horizontal one, down or right to the tabs after.
+fn wheel_scroll(ui: &egui::Ui, t: &Tokens, strip: Rect) -> f32 {
+    let over = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| strip.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
+    if !over {
+        return 0.0;
+    }
+    ui.input(|i| {
+        i.events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::MouseWheel { unit, delta, modifiers, .. } if !(modifiers.command || modifiers.ctrl) => {
+                    let along = if delta.y.abs() >= delta.x.abs() { -delta.y } else { -delta.x };
+                    Some(match unit {
+                        egui::MouseWheelUnit::Point => along,
+                        egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => along * 2.0 * t.tab_height,
+                    })
+                }
+                _ => None,
+            })
+            .sum()
+    })
+}
+
+/// An arrow button at an end of the tab strip that scrolls its tabs (#213).
+fn scroll_button(ui: &mut egui::Ui, t: &Tokens, rect: Rect, icon: &str, name: &str, id: egui::Id) -> bool {
+    let r = ui.interact(rect, id, Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    ui.painter().rect_filled(rect, 0.0, widgets::state_fill(t, &r, t.frame));
+    if r.has_focus() {
+        ui.painter().rect_stroke(rect.shrink(1.0), 0.0, egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+    }
+    icons::paint(ui, rect, icon, t.icon_size, if r.hovered() || r.has_focus() { t.text } else { t.text_muted });
+    let clicked = r.clicked();
+    let _ = r.on_hover_text(name);
+    clicked
 }
 
 /// A tab's context menu (#120): closing it, the others, those to its right or all, and reopening
