@@ -40,9 +40,9 @@ pub(crate) fn bar_space(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) {
     if !app.bar_is_title_bar() {
         return;
     }
-    // craft-window's title bar: a drag moves the window, a double-click does what the system
-    // says (macOS's setting; maximize elsewhere), and the bar's controls keep their own clicks.
-    craft_window::title_bar::empty_area(ui, bar);
+    // A drag moves the window, a double-click does what the system says (macOS's setting;
+    // maximize elsewhere), and the bar's controls keep their own clicks.
+    crate::title_bar::empty_area(ui, bar);
 }
 
 /// After the frame: on macOS, whether a drag in the title-bar band moves the window (not from the

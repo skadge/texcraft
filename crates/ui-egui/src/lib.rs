@@ -82,6 +82,7 @@ mod suggest;
 mod sync;
 mod system_menu;
 mod tips;
+mod title_bar;
 mod top_bar;
 mod touch;
 pub mod ui_cmd;
