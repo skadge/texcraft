@@ -26,14 +26,26 @@ fn junk() -> Vec<Value> {
     ]
 }
 
-/// A zip of `entries`, in base64.
+/// A zip of `entries`, in base64, their names as given: craft-zip's writer refuses a name that would leave
+/// the folder, so each is written under a stand-in of the same length and put back in the bytes.
 fn hostile_zip(entries: &[(&str, &[u8])]) -> String {
     use base64::Engine as _;
+    let stand_in = |name: &str| name.chars().map(|c| if matches!(c, '.' | '/' | ':' | '\\') { '_' } else { c }).collect::<String>();
     let mut w = craft_zip::Writer::new();
     for (name, data) in entries {
-        let _ = w.add(name, data, craft_zip::Compression::Level(9));
+        let _ = w.add(&stand_in(name), data, craft_zip::Compression::Level(9));
     }
-    base64::engine::general_purpose::STANDARD.encode(w.finish().unwrap_or_default())
+    let mut bytes = w.finish().unwrap_or_default();
+    for (name, _) in entries {
+        let from = stand_in(name);
+        let mut at = 0;
+        while let Some(found) = bytes.get(at..).and_then(|b| b.windows(from.len()).position(|w| w == from.as_bytes())) {
+            let start = at + found;
+            bytes[start..start + name.len()].copy_from_slice(name.as_bytes());
+            at = start + name.len();
+        }
+    }
+    base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 #[test]

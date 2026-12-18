@@ -21,7 +21,10 @@ fn start_page(s: Session, prefs: Prefs, today: chrono::NaiveDate) -> Harness<'st
     let mut app = App::with_prefs(s, Prefs { auto_compile: false, ..prefs });
     app.show_start_page();
     app.set_today(today);
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 1600.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     run(&mut h);
     h
 }

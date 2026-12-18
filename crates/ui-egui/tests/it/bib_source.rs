@@ -19,7 +19,10 @@ fn showing(path: &str) -> Result<Harness<'static, App>, String> {
     s.execute("file.new", &json!({"path": "refs.bib", "text": BIB}))?;
     s.execute("file.open", &json!({"path": path}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.run();
     if h.query_by_label(&format!("{path} source")).is_none() {
@@ -73,7 +76,10 @@ fn a_bib_files_source_has_the_bib_tools_and_a_new_reference_goes_after_the_caret
     s.execute("file.new", &json!({"path": "refs.bib", "text": two}))?;
     s.execute("file.open", &json!({"path": "refs.bib"}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.run();
     for latex in ["Heading", "Bold", "Formula", "Figure"] {

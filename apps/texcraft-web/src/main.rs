@@ -994,7 +994,17 @@ mod web {
                 writing: Rc::default(),
                 reloading: false,
             };
-            let started = eframe::WebRunner::new().start(canvas, eframe::WebOptions::default(), Box::new(|_cc| Ok(Box::new(shell)))).await;
+            let started = eframe::WebRunner::new()
+                .start(
+                    canvas,
+                    eframe::WebOptions::default(),
+                    Box::new(|cc| {
+                        // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host).
+                        texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
+                        Ok(Box::new(shell))
+                    }),
+                )
+                .await;
             if let Err(e) = started {
                 log::error!("TeXCraft could not start: {e:?}");
             }

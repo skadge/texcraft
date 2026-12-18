@@ -26,6 +26,7 @@ fn harness() -> Harness<'static, App> {
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let prefs = Prefs { auto_compile: false, side: "outline".to_owned(), ..Prefs::default() };
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 900.0))
         // Opening an entry scrolls the editor to its line, which takes six frames to settle.
         .with_max_steps(10)
@@ -68,6 +69,7 @@ fn a_main_file_of_inputs_alone_shows_the_included_files_headings() {
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let prefs = Prefs { auto_compile: false, side: "outline".to_owned(), ..Prefs::default() };
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 900.0))
         .with_max_steps(10)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
@@ -185,6 +187,7 @@ fn choosing_an_entry_scrolls_the_pdf_to_its_heading_too() {
     assert!(s.execute("build.compile", &json!({"wait": true})).is_ok());
     let prefs = Prefs { auto_compile: false, side: "outline".to_owned(), layout: "split".to_owned(), ..Prefs::default() };
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 900.0))
         .with_max_steps(10)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));

@@ -1098,6 +1098,13 @@ impl SourceEditor {
         let ctx = ui.ctx().clone();
         let focused = ctx.memory(|m| m.has_focus(id));
         let vim_mode = self.vim.as_ref().map(Vim::mode);
+        // The window's document canvas for the craft-ui runtime, with Vim's Ctrl chords claimed.
+        let keys = match &self.vim {
+            None => crate::host::EditorKeys::Standard,
+            Some(vim) if matches!(vim.mode(), Mode::Insert | Mode::Replace) && vim.command_line().is_none() => crate::host::EditorKeys::VimInsert,
+            Some(_) => crate::host::EditorKeys::VimNormal,
+        };
+        crate::host::declare_editor(&ctx, id, keys);
         ctx.memory_mut(|m| {
             m.set_focus_lock_filter(
                 id,

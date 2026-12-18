@@ -54,7 +54,10 @@ fn the_logs_offer_adds_the_folder_and_builds_again() -> Result<(), String> {
     s.execute("file.new", &json!({"path": "style/lab.sty", "text": "\\ProvidesPackage{lab}\n"}))?;
     s.execute("build.compile", &json!({}))?;
     s.wait();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();
     assert!(h.query_by_label_contains("TEXINPUTS").is_none(), "the log shows retex's shell advice");
@@ -88,7 +91,10 @@ fn the_logs_offer_also_opens_the_search_folders_in_settings() -> Result<(), Stri
     s.execute("file.new", &json!({"path": "style/lab.sty", "text": "\\ProvidesPackage{lab}\n"}))?;
     s.execute("build.compile", &json!({}))?;
     s.wait();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();
     assert!(h.query_by_label("Add a search folder").is_none(), "Settings is open already");

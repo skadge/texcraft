@@ -27,7 +27,10 @@ fn the_status_bar_says_the_warm_up_s_stage_while_it_runs_and_clears_after() {
     let preparing = Preparing::started();
     s.set_preparing(preparing.clone());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     steps(&mut harness);
     assert!(harness.query_all_by_label_contains(PREPARING).count() > 0, "the warm-up does not show");
 

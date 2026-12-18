@@ -13,7 +13,10 @@ fn edited() -> Result<App, String> {
 
 #[test]
 fn closing_with_unsaved_changes_waits_for_the_users_answer() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), edited().unwrap());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), edited().unwrap());
     harness.run();
     assert!(harness.state_mut().close_requested(), "the close goes through without asking");
     harness.run();
@@ -26,7 +29,10 @@ fn closing_with_unsaved_changes_waits_for_the_users_answer() {
 
 #[test]
 fn cancelling_keeps_the_window_open() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), edited().unwrap());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), edited().unwrap());
     harness.run();
     assert!(harness.state_mut().close_requested());
     harness.run();
@@ -39,7 +45,10 @@ fn cancelling_keeps_the_window_open() {
 #[test]
 fn the_question_says_what_is_about_to_replace_the_project() {
     use egui_kittest::kittest::NodeT as _;
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), edited().unwrap());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), edited().unwrap());
     harness.run();
     texcraft_ui_egui::ui_cmd::run(harness.state_mut(), "project.import_dialog");
     harness.run();
@@ -56,7 +65,10 @@ fn in_the_browser_the_question_offers_to_keep_the_changes_in_the_browser() -> Re
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.use_library(texcraft_engine::library::Library::default());
     s.execute("file.write", &json!({"path": "main.tex", "text": "changed"}))?;
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.run();
     texcraft_ui_egui::ui_cmd::run(h.state_mut(), "project.new");
     h.run();

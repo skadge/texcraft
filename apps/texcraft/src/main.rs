@@ -14,6 +14,8 @@ mod placement;
 mod thumbnails;
 
 use std::sync::Arc;
+
+use craft_ui::shell::embed::CloseDecision;
 use std::time::Instant;
 
 use craft_dialogs::{Answer, Dialogs, FileDialog};
@@ -106,29 +108,24 @@ impl Shell {
 
 impl eframe::App for Shell {
     /// The system menu's key equivalents go back into egui's input as the key presses they were.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        self.app.system_menu_input(raw_input);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+        self.app.system_menu_poll(ctx);
     }
 
-    /// Runs before `ui`, also while the window is hidden: closing asks about unsaved changes first.
-    /// A close the app lets through quits the platform's own way where closing the window is not
-    /// safe (craft-quit's `quit`: on macOS the window stays for the quit to close).
+    /// Runs before `ui`, also while the window is hidden: closing asks about unsaved changes first,
+    /// the window staying and coming forward meanwhile. A close the app lets through quits the
+    /// platform's own way where closing the window is not safe (the craft-ui runtime's close path,
+    /// through craft-quit: on macOS the window stays for the quit to close).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if ctx.input(|i| i.viewport().close_requested()) {
-            if self.app.close_requested() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            } else if craft_quit::quit() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            }
-        }
+        let app = &mut self.app;
+        craft_ui::shell::embed::logic(ctx, || if app.close_requested() { CloseDecision::Hold } else { CloseDecision::Close });
         if self.app.take_quit() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        craft_ui::shell::embed::before_ui(ui.ctx(), frame);
         if let Some(control) = &self.control {
             control.answer(&mut self.app, ui.ctx());
         }
@@ -335,7 +332,7 @@ fn run() -> eframe::Result {
     let frame = craft_window::policy::decide_for(craft_window::Prefix::new("TEXCRAFT"), backend, craft_window::policy::TitleBarPref::Integrated);
     app.set_frame_decision(frame.clone());
     let wanted = if system_title_bar && frame.overridden.is_none() { craft_window::policy::Frame::Native } else { frame.frame };
-    let viewport = egui::ViewportBuilder::default().with_title("TeXCraft").with_app_id("io.gitlab.severin_lemaignan.TeXCraft");
+    let viewport = egui::ViewportBuilder::default().with_title("TeXCraft").with_app_id(texcraft_ui_egui::APP_ID);
     // Where the window was left (craft-window's restore).
     let placement = placement::Remembered::open(backend == craft_window::policy::Backend::Wayland);
     let viewport = placement.apply(viewport);
@@ -349,12 +346,15 @@ fn run() -> eframe::Result {
         "TeXCraft",
         options,
         Box::new(|cc| {
+            // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host): before
+            // the first frame, and before the system menu, whose key equivalents it delivers.
+            texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
             // In the creator, so that winit's default menu doesn't stay up.
             #[cfg(target_os = "macos")]
             let mut app = mac_menu::install(app, &cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             let wake = ctx.clone();
-            let dialogs = Dialogs::new(Arc::new(move || wake.request_repaint()));
+            let dialogs = Dialogs::new(craft_dialogs::Wake::new(move || wake.request_repaint()));
             let control = match args.control {
                 Some(port) => control::Control::start(port, ctx).unwrap_or_else(|e| {
                     eprintln!("{e}");

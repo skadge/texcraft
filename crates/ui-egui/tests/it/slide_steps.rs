@@ -40,7 +40,10 @@ fn shown() -> Harness<'static, App> {
     assert!(s.execute("file.set_main", &json!({"path": "main.tex"})).is_ok());
     assert!(s.execute("build.compile", &json!({"wait": true})).is_ok());
     let prefs = Prefs { auto_compile: false, ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 1400.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 1400.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     for _ in 0..40 {
         h.step();
         if h.query_by_label_contains("1 / 5").is_some() {

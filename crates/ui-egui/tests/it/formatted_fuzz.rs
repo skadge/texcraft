@@ -136,6 +136,7 @@ fn formatted(main: &str) -> Harness<'static, App> {
     // clicks come quickly enough to count together (a quarter second each, they never did), and
     // as many as make the second the frames have to settle in.
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(SIZE)
         .with_step_dt(0.02)
         .with_max_steps(50)

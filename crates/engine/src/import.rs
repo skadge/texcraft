@@ -247,10 +247,17 @@ impl Gathered {
         let mut entries = Vec::new();
         for index in 0..zip.len() {
             let name = |e: craft_zip::Error| e.to_string();
-            let Some(raw) = zip.entry_name(index).map_err(name)? else { continue };
             if zip.entry_is_dir(index).map_err(name)? == Some(true) {
                 continue;
             }
+            // craft-zip gives no name for one that would leave the folder (`..`, an absolute
+            // path, a drive, a NUL): it is not read, and the report says it was left out.
+            let Some(raw) = zip.entry_name(index).map_err(name)? else {
+                if let Some(raw) = zip.raw_entry_name(index).map_err(name)? {
+                    g.skip(raw, Skip::UnsafeName);
+                }
+                continue;
+            };
             if zip.entry_is_symlink(index).map_err(name)? == Some(true) {
                 g.skip(raw, Skip::Link);
                 continue;

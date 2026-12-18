@@ -19,7 +19,10 @@ fn formatted(text: &str) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     harness.get_by_label("Formatted").click();
     harness.run();
@@ -100,7 +103,10 @@ fn a_click_in_the_text_keeps_the_keyboard_for_typed_and_composed_text() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "First paragraph.\n\nSecond one.\n"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();
@@ -143,7 +149,11 @@ fn a_double_click_selects_the_word_a_triple_click_the_paragraph_and_ctrl_double_
         assert!(s.execute("file.write", &json!({"path": "main.tex", "text": start})).is_ok());
         let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
         // Short frames, so the clicks come quickly enough to count together.
-        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(0.02).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+        let mut h = Harness::builder()
+            .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+            .with_size(egui::vec2(1200.0, 800.0))
+            .with_step_dt(0.02)
+            .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
         h.run();
         h.get_by_label("Formatted").click();
         h.run();
@@ -336,7 +346,10 @@ fn an_image_inserted_as_a_figure_leaves_the_caret_in_its_caption() {
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "\\begin{document}\nText.\n\\end{document}\n"})).is_ok());
     assert!(s.execute("file.import", &json!({"path": "kiln.png", "data": "iVBORw0KGgo="})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();

@@ -28,7 +28,10 @@ pub(crate) fn saved_twice(dir: &std::path::Path) -> Result<Session, String> {
 
 fn harness(s: Session) -> Harness<'static, App> {
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     harness
 }

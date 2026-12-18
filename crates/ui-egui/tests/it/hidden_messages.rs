@@ -52,7 +52,10 @@ fn hiding_a_kind_hides_its_messages_and_settings_shows_them_again() -> Result<()
     s.execute("file.write", &json!({"path": "main.tex", "text": "One.\nTwo.\nThree.\n"}))?;
     s.execute("build.compile", &json!({}))?;
     s.wait();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();
     assert!(h.query_by_label("Back to PDF").is_some());

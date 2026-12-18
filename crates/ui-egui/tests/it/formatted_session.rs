@@ -99,7 +99,11 @@ fn open_files(name: &str, files: &[(&str, &str)]) -> Harness<'static, App> {
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = crate::support::app(s);
     // A character a build without craft-fonts lacks is drawn as a box: this checks editing.
-    let mut h = Harness::builder().with_size(SIZE).allow_missing_glyphs().build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(SIZE)
+        .allow_missing_glyphs()
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();

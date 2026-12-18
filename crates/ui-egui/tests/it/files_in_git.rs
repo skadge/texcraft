@@ -34,7 +34,10 @@ fn harness(dir: &std::path::Path, theirs: bool) -> Result<Harness<'static, App>,
     let mut opened = Session::with_backend(Box::new(Unavailable("tests".into())));
     opened.execute("project.open", &json!({"path": dir.display().to_string()}))?;
     let app = crate::support::app(opened);
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run_steps(10);
     Ok(h)
 }

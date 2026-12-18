@@ -74,8 +74,11 @@ fn a_long_pdf_scrolled_through_keeps_only_the_drawings_near_view() {
     let prefs = Prefs { auto_compile: false, ..Prefs::default() };
     let app = App::with_prefs(Session::with_backend(Box::new(Long)), prefs);
     // Twice the pixels: a page drawn at the actual size takes 7.7 MB.
-    let mut h =
-        Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_pixels_per_point(2.0).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_pixels_per_point(2.0)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     ui_cmd::run(h.state_mut(), "build.compile");
     let first = format!("Page 1 of {PAGES}");
     for _ in 0..400 {

@@ -23,6 +23,7 @@ struct Stop {
 fn window(prefs: Prefs) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(Unavailable("tests".into())));
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 800.0))
         .with_max_steps(60)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, Prefs { auto_compile: false, ..prefs }));

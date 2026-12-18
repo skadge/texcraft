@@ -47,7 +47,10 @@ fn with_system_menu(app: App) -> (Harness<'static, App>, Shared<MenuBar>, Shared
     let (synced, events) = (fake.synced.clone(), fake.events.clone());
     let mut app = app;
     app.set_system_menu(NativeMenu::new(Box::new(fake)));
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run_steps(10);
     (h, synced, events)
 }
@@ -55,15 +58,15 @@ fn with_system_menu(app: App) -> (Harness<'static, App>, Shared<MenuBar>, Shared
 /// The system menu reports `command` chosen; the next frames run it.
 fn choose(h: &mut Harness<'_, App>, events: &Shared<Event>, command: CommandRef) {
     events.borrow_mut().push(Event::Click(command));
-    let mut raw = egui::RawInput::default();
-    h.state_mut().system_menu_input(&mut raw);
+    let ctx = h.ctx.clone();
+    h.state_mut().system_menu_poll(&ctx);
     // Frames by number, not until settled: opening a project starts a build, whose spinner
     // keeps asking for frames for as long as it lasts.
     h.run_steps(10);
 }
 
 fn default_chord(shortcut: Option<&str>) -> Option<Chord> {
-    shortcut.and_then(|s| Binding::parse(s).ok()).map(|b| b.trigger.chord)
+    shortcut.and_then(|s| Binding::parse(s).ok()).and_then(|b| b.trigger.chord())
 }
 
 /// The tree is the menus' one definition ([`MENU_BAR`]): each command that applies here is in

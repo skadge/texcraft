@@ -49,7 +49,10 @@ fn the_page_being_built_shows_in_the_pdf_pane_while_the_build_runs() {
     let (resume, paused) = channel();
     let s = Session::with_backend(Box::new(Paused(Arc::new(Mutex::new(paused)))));
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     // The log shown after Compile, which shows the PDF (#209).
     ui_cmd::run(harness.state_mut(), "build.compile");
     ui_cmd::run(harness.state_mut(), "view.logs");

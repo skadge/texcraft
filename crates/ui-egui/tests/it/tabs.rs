@@ -17,7 +17,10 @@ fn harness() -> Harness<'static, App> {
     assert!(s.execute("file.new", &json!({"path": "two.tex", "text": "2"})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }
@@ -108,8 +111,11 @@ fn long_file(vim: bool) -> Harness<'static, App> {
     assert!(s.execute("file.new", &json!({"path": "other.tex", "text": "x"})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, vim, ..Prefs::default() });
-    let mut h =
-        Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }
@@ -183,7 +189,10 @@ fn crowded_in(width: f32) -> Harness<'static, App> {
     }
     assert!(s.execute("file.open", &json!({"path": "chapter-01-with-a-rather-long-name.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(width, 700.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(width, 700.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     assert!(tabs(&h).len() > 16);
     h

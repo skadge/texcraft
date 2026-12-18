@@ -18,7 +18,10 @@ fn harness(size: egui::Vec2) -> Result<Harness<'static, App>, String> {
     let mut app = App::with_prefs(s, prefs);
     // A fixed day: which tip of the day shows must not decide what these tests find.
     app.set_today(chrono::NaiveDate::from_ymd_opt(2026, 11, 26).unwrap_or_default());
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.state_mut().show_start_page();
     run(&mut h);
     Ok(h)

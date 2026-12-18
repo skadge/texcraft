@@ -16,7 +16,10 @@ fn harness(saved_as: Option<&str>) -> Result<Harness<'static, App>, String> {
         s.execute("project.save_as", &json!({"path": name}))?;
     }
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    Ok(Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app))
+    Ok(Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app))
 }
 
 fn type_name(h: &mut Harness<'_, App>, button: &str, name: &str, key: egui::Key) {

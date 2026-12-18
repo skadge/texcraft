@@ -72,7 +72,11 @@ pub(crate) fn session(sent: &Arc<Mutex<Vec<String>>>) -> Result<Session, String>
 pub(crate) fn harness(s: Session) -> Harness<'static, App> {
     let prefs = Prefs { auto_compile: false, ai: s.ai_saved().0.clone(), ..Prefs::default() };
     let app = App::with_prefs(s, prefs);
-    Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app)
+    Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app)
 }
 
 /// Runs frames until no AI request is in flight. Bounded by time, not by frames: Make with AI
@@ -168,6 +172,7 @@ fn a_kind_switched_off_in_settings_disables_its_entry_and_another_model_asks_aga
     // Tall enough for the whole of Settings › AI.
     let prefs = Prefs { auto_compile: false, ai: s.ai_saved().0.clone(), ..Prefs::default() };
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 2000.0))
         .with_max_steps(60)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
@@ -207,7 +212,11 @@ fn a_kind_switched_off_in_settings_disables_its_entry_and_another_model_asks_aga
     let mut again = compiled(&prompts)?;
     again.restore_ai(prefs.ai.clone());
     let app = App::with_prefs(again, Prefs { auto_compile: false, ..prefs });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.state_mut().control("engine.execute", &json!({"command": "view.logs"}));
     h.run();
     let explain = h.get_by_role_and_label(egui::accesskit::Role::Button, "Explain");
@@ -267,6 +276,7 @@ pub(crate) fn editor(
     let prefs =
         Prefs { auto_compile: false, layout: "editor".to_owned(), ai: s.ai_saved().0.clone(), ai_complete: complete, vim, ..Prefs::default() };
     Ok(Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1500.0, 800.0))
         .with_max_steps(60)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs)))

@@ -50,7 +50,7 @@ pub(crate) fn bar_space(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) {
 pub(crate) fn after_frame(app: &mut App, ctx: &egui::Context) {
     #[cfg(target_os = "macos")]
     if matches!(app.window_frame(), craft_window::policy::Frame::Inset(_)) {
-        craft_window::title_bar::sync_movable(ctx, &mut app.movable);
+        craft_window::mac::set_movable(crate::title_bar::window_movable(ctx), &mut app.movable);
     }
     let _ = (app, ctx);
 }
@@ -106,6 +106,8 @@ fn draw_controls(app: &mut App, ui: &mut egui::Ui, close: &str, which: &[craft_w
                 craft_window::Button::Minimize => ("window.minimize", "minus", tl!("Minimize"), false),
                 craft_window::Button::Maximize => ("window.maximize", if is_max { "copy" } else { "square" }, restore, false),
                 craft_window::Button::Close => ("window.close", "x", tl!("Close"), true),
+                // A button craft-window adds later is not drawn until TeXCraft knows it.
+                _ => continue,
             };
             if button(ui, &t, icon, label, danger).clicked() {
                 chosen = Some(id);

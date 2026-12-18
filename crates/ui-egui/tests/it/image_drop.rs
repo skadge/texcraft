@@ -38,8 +38,11 @@ fn an_image_dropped_on_the_source_is_included_there() {
     s.execute("file.import", &json!({"path": "figures/plot.png", "data": "iVBORw0KGgo="})).unwrap();
     s.execute("file.open", &json!({"path": "main.tex"})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness =
-        Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     let editor = harness.get_by_label("main.tex source").rect();
     // Below the text: the end of the file.
@@ -67,7 +70,10 @@ fn the_keyboard_inserts_an_image_at_the_caret_from_the_files_menu() {
     s.execute("file.import", &json!({"path": "plot.png", "data": "iVBORw0KGgo="})).unwrap();
     s.execute("file.open", &json!({"path": "main.tex"})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     let before = main_text(&mut harness);
     harness.get_by_role_and_label(egui::accesskit::Role::TreeItem, "plot.png").focus();

@@ -21,7 +21,10 @@ fn harness(size: egui::Vec2) -> Result<Harness<'static, App>, String> {
     s.execute("file.open", &json!({"path": "main.tex"}))?;
     // What a wide window was left with: the split layout and the files beside it.
     let prefs = Prefs { auto_compile: false, layout: "split".to_owned(), side: "files".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     run(&mut h);
     Ok(h)
 }

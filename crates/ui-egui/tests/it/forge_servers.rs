@@ -46,6 +46,7 @@ fn harness(script: &Script) -> Harness<'static, App> {
     s.set_forge_loopback("127.0.0.1:0");
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 900.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(60)
@@ -203,6 +204,7 @@ fn university_harness() -> Result<Harness<'static, App>, String> {
     s.set_forge_site(site, Vec::new());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 900.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(60)

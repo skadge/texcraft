@@ -184,6 +184,10 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
 
 /// The window's open dialog, if any.
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
+    // Over Settings, when opened from there.
+    if !matches!(app.view.dialog, Some(Dialog::Shortcuts)) {
+        shortcuts_dialog(app, ctx);
+    }
     if own_window(app, ctx) {
         return;
     }
@@ -582,53 +586,64 @@ fn confirm(ui: &mut egui::Ui, t: &Tokens, c: &Confirm) -> Outcome {
 }
 
 /// Whether the Keyboard Shortcuts dialog lists `b` while AI is not offered: not when it is AI's.
-fn not_ai(b: &craft_keymap::Bindable) -> bool {
+fn not_ai(b: &craft_keymap::CommandDef) -> bool {
     !crate::ui_cmd::is_ai(&b.command.id)
 }
 
-/// The Keyboard Shortcuts editor's options, in its dialog and on Settings › Shortcuts: AI's
-/// commands are listed only while AI is offered (issue #43); hidden, they keep their shortcuts.
-pub(crate) fn shortcut_options(app: &App) -> craft_keymap::ui::Options {
+/// The Keyboard Shortcuts editor's options: AI's commands are listed only while AI is offered
+/// (issue #43); hidden, they keep their shortcuts.
+pub(crate) fn shortcut_options(app: &App) -> craft_menu::shortcuts::Options {
     let ai = crate::ai::offered(app);
-    craft_keymap::ui::Options::default().with(|o| o.visible = (!ai).then_some(not_ai as fn(&craft_keymap::Bindable) -> bool))
+    craft_menu::shortcuts::Options::default().with(|o| {
+        o.title = Some(tl!("Keyboard Shortcuts").to_owned());
+        o.visible = (!ai).then_some(not_ai as fn(&craft_keymap::CommandDef) -> bool);
+    })
 }
 
-/// The shared Keyboard Shortcuts dialog (craft-keymap): every command, its shortcuts, editing
-/// and conflicts. Changes are kept in the preferences.
-///
-/// The dialog's body is hosted in a modal of ours, so the window behind it cannot take the keyboard
-/// while it is open; the body draws its own OK and Cancel and handles Escape.
+/// Help › Keyboard Shortcuts: opens the suite's dialog (below) with nothing else open.
 fn shortcuts(app: &mut App, ctx: &egui::Context) {
-    // A state closed with OK or Cancel shows nothing: opening the dialog again starts a new one.
-    if !app.keys.dialog.is_open() {
-        app.keys.dialog = craft_keymap::ui::DialogState::new();
+    if app.keys.dialog.is_none() {
+        open_shortcuts(app, None);
     }
-    let text = crate::i18n::keymap_text();
-    let t = app.tokens;
+    shortcuts_dialog(app, ctx);
+}
+
+/// Opens the Keyboard Shortcuts dialog over what is open (Settings, for one), at `command`'s row
+/// when one is given.
+pub(crate) fn open_shortcuts(app: &mut App, command: Option<&craft_keymap::CommandRef>) {
+    let mut state = craft_menu::shortcuts::DialogState::new();
+    if let Some(command) = command {
+        state.select(command);
+    }
+    app.keys.dialog = Some(state);
+}
+
+/// The suite's Keyboard Shortcuts dialog (craft-menu), while it is open: every command, its
+/// shortcuts, recording, conflicts, undo and redo. It is a modal of its own over whatever is open,
+/// with its own title, Cancel and OK, in the framework's look. Each change shows at once in the
+/// menus and is kept in the preferences; Cancel puts back the shortcuts as they were when it opened.
+pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
+    if app.keys.dialog.is_none() {
+        return;
+    }
     let options = shortcut_options(app);
-    let screen = ctx.content_rect().size();
-    let size = (screen * 0.8).min(egui::vec2(1320.0, 900.0)).max(egui::vec2(240.0, 180.0)).min(screen - egui::vec2(48.0, 48.0));
     let mut outcome = None;
-    egui::Modal::new(egui::Id::unique("texcraft-shortcuts")).frame(crate::widgets::dialog_frame(ctx)).show(ctx, |ui| {
-        title(ui, &t, tl!("Keyboard Shortcuts"));
-        let body = egui::vec2(size.x, (size.y - ui.min_rect().height()).max(120.0));
-        ui.allocate_ui(body, |ui| {
-            ui.set_min_size(body);
-            outcome = craft_keymap::ui::ShortcutsDialog::new(&mut app.keys.keymap, &text).options(&options).ui(ui, &mut app.keys.dialog);
-        });
+    // The dialog opens its own modal layer; the area only hands it a `Ui`.
+    egui::Area::new(egui::Id::unique("texcraft-shortcuts")).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
+        if let Some(state) = app.keys.dialog.as_mut() {
+            outcome = craft_menu::shortcuts::ShortcutsDialog::new(&mut app.keys.keymap).options(&options).show(ui, state).outcome;
+        }
     });
-    match outcome {
-        Some(craft_keymap::ui::Outcome::Ok) => {
-            app.prefs.shortcuts = app.keys.keymap.overrides().clone();
-            app.prefs_changed = true;
+    use craft_menu::shortcuts::Outcome;
+    if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
+        app.prefs.shortcuts = app.keys.keymap.overrides().clone();
+        app.prefs_changed = true;
+    }
+    if !app.keys.dialog.as_ref().is_some_and(craft_menu::shortcuts::DialogState::is_open) {
+        app.keys.dialog = None;
+        if matches!(app.view.dialog, Some(Dialog::Shortcuts)) {
             app.view.dialog = None;
         }
-        Some(craft_keymap::ui::Outcome::Changed) => {
-            app.prefs.shortcuts = app.keys.keymap.overrides().clone();
-            app.prefs_changed = true;
-        }
-        Some(craft_keymap::ui::Outcome::Cancel) => app.view.dialog = None,
-        _ => {}
     }
 }
 

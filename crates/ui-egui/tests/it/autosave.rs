@@ -31,7 +31,10 @@ fn saved(dir: &Path) -> Result<Session, String> {
 }
 
 fn harness(s: Session) -> Harness<'static, App> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.step();
     h
 }
@@ -385,7 +388,10 @@ fn on_a_phone_the_sync_button_stays_whole_beside_the_title() {
     let mut s = saved(&dir).unwrap();
     s.execute("git.set_remote", &json!({"name": "origin", "url": "https://git@git.overleaf.com/69cb8d545624606190d85c57"})).unwrap();
     let width = 400.0;
-    let mut h = Harness::builder().with_size(egui::vec2(width, 820.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(width, 820.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     steps(&mut h, 4);
     let sync = h.get_by_label_contains("Sync with Overleaf:").rect();
     let title = h.get_by_label_contains(": rename the project").rect();

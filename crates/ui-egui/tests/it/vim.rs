@@ -17,7 +17,10 @@ fn vim_keys_typed_into_the_editor_edit_the_file_and_its_ctrl_keys_reach_it() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": ""})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, vim: true, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     harness.get_by_label("main.tex source").focus();
     harness.run();
@@ -40,7 +43,10 @@ fn a_click_moves_vims_caret_at_once() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": "abc\ndef"})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, vim: true, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     // The second line's first character: the source's top left is laid out as the window draws it.
     let line_one = harness.get_by_label("main.tex source").rect();
@@ -58,7 +64,10 @@ fn ctrl_arrows_move_vims_caret_by_words() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": "one two three"})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, vim: true, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     harness.get_by_label("main.tex source").focus();
     harness.run();
@@ -84,7 +93,10 @@ fn colon_w_saves_the_file_and_compiles() -> std::io::Result<()> {
         Prefs { auto_compile: false, vim: true, ..Prefs::default() },
     );
     app.open_project(&dir.display().to_string());
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("main.tex source").focus();
     h.run();
@@ -126,7 +138,10 @@ fn an_insert_left_for_another_tab_is_one_undo_step_of_its_own() {
     s.execute("file.new", &json!({"path": "other.tex", "text": "x"})).unwrap();
     s.execute("file.open", &json!({"path": "main.tex"})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, vim: true, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     harness.get_by_label("main.tex source").focus();
     harness.run();

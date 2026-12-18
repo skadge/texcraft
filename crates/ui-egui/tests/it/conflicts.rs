@@ -44,7 +44,10 @@ fn in_conflict(dir: &Path, size: egui::Vec2) -> Result<Harness<'static, App>, St
     std::fs::write(dir.join("main.tex"), paper("Tomato", "a theorem")).map_err(|e| e.to_string())?;
     let mut app = crate::support::app(s);
     app.set_outside_checks(0.0, 0.0);
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     for _ in 0..40 {
         h.step();
         if h.query_by_label("Choose Passage by Passage: main.tex").is_some() {

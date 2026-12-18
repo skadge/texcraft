@@ -16,7 +16,10 @@ fn harness() -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": "Hello.\n"}))?;
     let prefs = Prefs { auto_compile: false, layout: "split".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(WIDTH, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(WIDTH, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     Ok(h)
 }
@@ -68,7 +71,10 @@ fn choosing_a_layout_brings_the_pdf_back_into_the_main_window() {
 fn built() -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(crate::pdf_preview::Sample));
     let prefs = Prefs { auto_compile: false, layout: "split".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(WIDTH, 1000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(WIDTH, 1000.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     texcraft_ui_egui::ui_cmd::run(h.state_mut(), "build.compile");
     for _ in 0..400 {
         h.step();

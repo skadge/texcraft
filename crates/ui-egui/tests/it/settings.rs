@@ -12,7 +12,10 @@ use texcraft_ui_egui::{App, ui_cmd};
 fn harness(size: egui::Vec2, language: &str) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(texcraft_compile::Unavailable("tests".into())));
     let prefs = Prefs { auto_compile: false, language: language.to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     h
 }
@@ -247,8 +250,10 @@ fn every_page_is_reached_from_the_sidebar_by_keyboard() {
     }
 }
 
-/// Settings › Shortcuts: the shortcuts' editor as a page of Settings. A shortcut added there is
-/// kept in the preferences at once, and Escape still closes Settings, the shortcut kept.
+/// Settings › Shortcuts opens the Keyboard Shortcuts dialog (craft-menu's, since the craft-libs
+/// port) over Settings. A shortcut added there is kept in the preferences at once and after OK;
+/// Escape then still closes Settings, the shortcut kept. Escape in the dialog is its Cancel, which
+/// puts the shortcuts back as they were when it opened.
 #[test]
 fn the_shortcuts_page_keeps_a_new_shortcut_and_escape_still_closes_settings() {
     let mut h = harness(egui::vec2(1200.0, 800.0), "en");
@@ -257,18 +262,36 @@ fn the_shortcuts_page_keeps_a_new_shortcut_and_escape_still_closes_settings() {
     h.run();
     assert!(h.query_by_role_and_label(Role::Heading, "Shortcuts").is_some(), "the page is not shown");
     let _ = h.state_mut().take_changed_prefs();
-    h.get_by_label("Add a shortcut to Save").click();
-    h.run();
-    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT | egui::Modifiers::SHIFT, egui::Key::K);
-    h.run();
-    h.run();
-    h.run();
+    let add = |h: &mut Harness<'static, App>| {
+        h.get_by_label("Change Shortcuts…").click();
+        h.run();
+        h.run();
+        h.get_by_label("Add a shortcut to Save").click();
+        // Frames by number: the recorder asks for frames while it waits for the keys' release.
+        h.run_steps(3);
+        h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT | egui::Modifiers::SHIFT, egui::Key::K);
+        h.run_steps(5);
+    };
+    // Added, then cancelled with Escape: back as it was, Settings still open.
+    add(&mut h);
     let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
     assert_eq!(kept, Some(false), "the new shortcut is not kept in the preferences");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(5);
+    assert!(h.query_by_label("Add a shortcut to Save").is_none(), "Escape did not close the shortcuts dialog");
+    assert!(h.query_by_label("Search settings").is_some(), "Escape in the shortcuts dialog also closed Settings");
+    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
+    assert_eq!(kept, Some(true), "Cancel did not put the shortcuts back");
+    // Added and confirmed with OK: kept, and Escape closes Settings.
+    add(&mut h);
+    h.get_by_label("OK").click();
+    h.run_steps(5);
+    assert!(h.query_by_label("Add a shortcut to Save").is_none(), "OK did not close the shortcuts dialog");
+    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
+    assert_ne!(kept, Some(true), "OK undid the new shortcut");
     h.key_press(egui::Key::Escape);
     h.run();
     h.run();
     assert!(h.query_by_label("Search settings").is_none(), "Escape does not close Settings from its Shortcuts page");
-    let kept = h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty());
-    assert_ne!(kept, Some(true), "leaving with Escape undid the new shortcut");
+    assert_ne!(h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty()), Some(true), "leaving with Escape undid the new shortcut");
 }

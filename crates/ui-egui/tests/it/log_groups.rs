@@ -51,7 +51,10 @@ fn harness() -> Harness<'static, App> {
         && s.execute("build.compile", &json!({})).is_ok();
     assert!(ok);
     s.wait();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();
     h

@@ -28,7 +28,10 @@ fn window(dir: &Path) -> Harness<'static, App> {
     assert!(ok, "the project is saved");
     s.set_asks_for_email(true);
     let prefs = Prefs { auto_compile: false, autosave: false, identity: Identity::new("Ada").ok(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.step();
     h
 }
@@ -103,7 +106,10 @@ fn a_connection_takes_its_own_email_for_versions() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.set_git_globals(Configured::default());
     let prefs = Prefs { auto_compile: false, ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.step();
     // Once the window runs: its preferences' (none) replace the session's.
     assert_eq!(engine(&mut h, "git.set_identity", json!({"email": "ada@home.example"}))["ok"], true);

@@ -16,10 +16,8 @@
 //! app (that is how the strip's own controls work), and AppKit does not zoom the window. It does
 //! move the window when a drag starts anywhere in the band, on the strip's controls and on any
 //! in-window panel that lies over the band, unless the window is not movable. [`empty_area`]
-//! notes when the pointer is on one of those, and craft-window's `title_bar::sync_movable`, which
-//! reads that note under the same id, sets the window's `movable` flag from it before the press.
-//! craft-libs' `main` has `mac::set_movable` for that, fed from [`window_movable`] here: the pin
-//! move switches to it.
+//! notes when the pointer is on one of those, and after each frame craft-window's
+//! `mac::set_movable` sets the window's `movable` flag from [`window_movable`] before the press.
 //!
 //! In full screen the strip is not a title bar: neither a drag nor a double-click acts on the
 //! window.
@@ -138,7 +136,7 @@ fn covers(top: egui::LayerId, strip: egui::LayerId, empty_hovered: bool) -> bool
     if top == strip { !empty_hovered } else { top.order == egui::Order::Middle }
 }
 
-/// The same id as craft-window's, whose `sync_movable` reads it until the pin move.
+/// Where [`empty_area`] notes whether the window may move from the band.
 fn movable_id() -> egui::Id {
     egui::Id::unique("title_bar_window_movable")
 }
@@ -146,9 +144,9 @@ fn movable_id() -> egui::Id {
 /// Whether AppKit may move the window when a drag starts in the title-bar band: false while the
 /// pointer is on one of the strip's controls or on an in-window panel over the strip, so pressing
 /// and dragging there does not move the window. True when neither this pass nor the one before
-/// drew a title bar. Until the pin move, craft-window's `sync_movable` reads it itself.
-#[cfg(test)]
-fn window_movable(ctx: &egui::Context) -> bool {
+/// drew a title bar.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn window_movable(ctx: &egui::Context) -> bool {
     match ctx.data(|d| d.get_temp::<(u64, bool)>(movable_id())) {
         Some((pass, movable)) if ctx.cumulative_pass_nr().saturating_sub(pass) <= 1 => movable,
         _ => true,
@@ -270,16 +268,5 @@ mod tests {
 
         bar.fullscreen = true;
         assert_eq!(bar.drag(EMPTY), 0, "drag in full screen");
-    }
-
-    /// craft-window's `sync_movable`, which sets the macOS window's `movable` flag until the pin
-    /// move, reads what this copy writes.
-    #[test]
-    fn craft_window_reads_where_the_window_is_movable() {
-        let mut bar = Bar::new();
-        for (p, movable) in [(EMPTY, true), (BUTTON, false), (FLOAT, false)] {
-            bar.hover(p);
-            assert_eq!(craft_window::title_bar::window_movable(&bar.ctx), movable, "{p:?}");
-        }
     }
 }

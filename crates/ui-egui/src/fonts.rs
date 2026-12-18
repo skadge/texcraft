@@ -4,7 +4,7 @@
 //! head craft-ui's font stack, which adds faces for other scripts and emoji behind them, and on the
 //! desktop the installed fonts last. Without the craft-fonts checkout, egui's bundled faces stand in.
 
-use craft_ui::fonts::{Family, I18nScripts, UiFonts};
+use craft_ui::fonts::{Family, FontRef, I18nScripts, UiFonts};
 use egui::{FontData, FontFamily};
 
 include!(concat!(env!("OUT_DIR"), "/ui_faces.rs"));
@@ -34,6 +34,19 @@ pub fn reading_semibold() -> FontFamily {
     FontFamily::Name("reading-semibold".into())
 }
 
+/// The stack's handle of `family`.
+fn font_ref(family: &FontFamily) -> FontRef {
+    match family {
+        FontFamily::Proportional => FontRef::proportional(),
+        FontFamily::Monospace => FontRef::monospace(),
+        FontFamily::Name(name) => FontRef::named(name),
+    }
+}
+
+fn refs(families: &[FontFamily]) -> Vec<FontRef> {
+    families.iter().map(font_ref).collect()
+}
+
 pub fn install(ctx: &egui::Context) {
     // The named families are declared, so they exist with egui's faces when this build has none of
     // craft-fonts' (CI, a checkout without them): craft-ui sets up only the families it is told of.
@@ -47,7 +60,7 @@ pub fn install(ctx: &egui::Context) {
     if UI_FACES.is_empty() {
         // egui's bundled faces stand in for craft-fonts' (docs/design.md, Type).
         let text = [FontFamily::Proportional, semibold(), italic(), reading(), reading_italic(), reading_semibold()];
-        fonts = fonts.egui_face("Ubuntu-Light", &text).egui_face("Hack", &[FontFamily::Monospace]);
+        fonts = fonts.egui_face("Ubuntu-Light", &refs(&text)).egui_face("Hack", &[FontRef::monospace()]);
     }
     for (name, bytes) in UI_FACES {
         let families = match *name {
@@ -59,11 +72,12 @@ pub fn install(ctx: &egui::Context) {
             "Serif-Semibold" => vec![reading_semibold()],
             _ => vec![FontFamily::Proportional],
         };
-        fonts = fonts.app_face(name, FontData::from_static(bytes), &families);
+        fonts = fonts.app_face(name, FontData::from_static(bytes), &refs(&families));
     }
     // Arrows and other symbols come from egui's Hack, emoji (which documents contain, also in
     // source text) from egui's emoji faces; installed fonts follow on the desktop, for what none
     // of these draw.
+    let all = refs(&all);
     fonts = fonts.egui_face("Hack", &all).egui_face("Ubuntu-Light", &all).egui_face("NotoEmoji-Regular", &all).egui_face("emoji-icon-font", &all);
     fonts.install(ctx);
     svg_fonts();

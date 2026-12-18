@@ -35,7 +35,10 @@ fn menu_for(main: &str) -> Result<(f32, f32), String> {
     s.execute("file.write", &json!({"path": "main.tex", "text": main}))?;
     s.execute("file.set_main", &json!({"path": "main.tex"}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Export").click();
     h.run();
@@ -79,7 +82,10 @@ fn the_export_pill_turns_while_a_file_is_exported_and_the_status_says_when_it_is
     s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\begin{document}\\end{document}\n"}))?;
     s.execute("file.set_main", &json!({"path": "main.tex"}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     // A pill with its name, wider than the icon buttons beside it.
     let pill = h.get_by_role_and_label(egui::accesskit::Role::Button, "Export").rect();
@@ -120,7 +126,10 @@ fn in_the_browser_the_pdf_can_be_downloaded_from_the_pdf_pane() {
     use egui_kittest::kittest::NodeT as _;
     let mut s = Session::with_backend(Box::new(super::pdf_preview::Sample));
     s.use_library(texcraft_engine::library::Library::default());
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     texcraft_ui_egui::ui_cmd::run(h.state_mut(), "build.compile");
     for _ in 0..400 {
         h.step();

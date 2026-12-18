@@ -157,12 +157,11 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                 area = area.vertical_scroll_offset(0.0);
             }
             if shows_shortcuts(app) {
-                // The shortcuts' table scrolls by itself, under the page's title.
                 ui.vertical(|ui| {
                     ui.set_height(room);
                     page_title(app, ui, &t);
                     ui.add_space(t.unit * 3.0);
-                    close |= shortcuts_page(app, ui);
+                    shortcuts_page(app, ui, &t);
                 });
                 return;
             }
@@ -181,8 +180,9 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         app.view.settings_page = false;
         app.view.settings_focus = true;
     }
-    // Escape while a shortcut is being recorded is the recording's, not a way out of Settings.
-    let recording = shows_shortcuts(app) && app.keys.dialog.is_recording();
+    // Escape while the Keyboard Shortcuts dialog is open over Settings is the dialog's, not a way
+    // out of Settings.
+    let recording = app.keys.dialog.is_some();
     if close || (shown.close && !recording) {
         app.view.dialog = None;
         app.view.settings_page = false;
@@ -1607,18 +1607,12 @@ fn keyboard(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     });
 }
 
-/// Keyboard shortcuts, with Change Shortcuts…, which shows Settings › Shortcuts (on a phone, the
-/// Keyboard Shortcuts dialog, which has the room for them).
+/// Keyboard shortcuts, with Change Shortcuts…, which opens the Keyboard Shortcuts dialog over
+/// Settings.
 fn shortcuts_row(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Keyboard shortcuts"), tl!("See and change the shortcut of every command."), |ui| {
         if ui.button(tl!("Change Shortcuts…")).clicked() {
-            if crate::sheet::narrow(ui.ctx(), t) {
-                app.view.dialog = Some(Dialog::Shortcuts);
-            } else {
-                app.view.settings_search.clear();
-                choose_tab(app, "shortcuts");
-                app.view.settings_focus = true;
-            }
+            crate::dialogs::open_shortcuts(app, None);
         }
         None
     });
@@ -1631,41 +1625,15 @@ pub(crate) fn shows_shortcuts(app: &App) -> bool {
         && PAGES.get(app.view.settings_tab).is_some_and(|p| p.page == Page::Shortcuts)
 }
 
-/// Settings › Shortcuts: the shared shortcuts editor (craft-keymap) in the page's room. A change is
-/// kept in the preferences at once, as every setting is; its Cancel puts back the shortcuts as
-/// they were when the page was shown, and OK keeps them as they are. Escape, when the editor has
-/// nothing of its own to close, closes Settings as on every page, the changes kept: gives whether
-/// it did.
-fn shortcuts_page(app: &mut App, ui: &mut egui::Ui) -> bool {
-    // Shown again after another page, or closed with OK or Cancel: the editor starts afresh.
-    let key = egui::Id::unique("texcraft-settings-shortcuts-pass");
-    let pass = ui.ctx().cumulative_pass_nr();
-    let last: Option<u64> = ui.data(|d| d.get_temp(key));
-    ui.data_mut(|d| d.insert_temp(key, pass));
-    if !app.keys.dialog.is_open() || last.is_none_or(|l| l + 1 < pass) {
-        app.keys.dialog = craft_keymap::ui::DialogState::new();
+/// Settings › Shortcuts: what the page is for, and Change Shortcuts…, which opens the Keyboard
+/// Shortcuts dialog over Settings (craft-menu's, a modal of its own since craft-libs moved it
+/// onto its UI runtime). Each change in it is kept in the preferences at once.
+fn shortcuts_page(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    ui.add(egui::Label::new(RichText::new(tl!("See and change the shortcut of every command.")).color(t.text_muted)).wrap());
+    ui.add_space(t.unit * 3.0);
+    if ui.button(tl!("Change Shortcuts…")).clicked() {
+        crate::dialogs::open_shortcuts(app, None);
     }
-    let text = crate::i18n::keymap_text();
-    let options = crate::dialogs::shortcut_options(app);
-    let size = ui.available_size();
-    let before = app.keys.keymap.overrides().clone();
-    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    let mut outcome = None;
-    ui.allocate_ui(size, |ui| {
-        ui.set_min_size(size);
-        outcome = craft_keymap::ui::ShortcutsDialog::new(&mut app.keys.keymap, &text).options(&options).ui(ui, &mut app.keys.dialog);
-    });
-    use craft_keymap::ui::Outcome;
-    // The editor's Escape, with nothing else to close, is its Cancel: here a way out instead.
-    let leave = escape && matches!(outcome, Some(Outcome::Cancel));
-    if leave {
-        app.keys.keymap.set_overrides(before);
-    }
-    if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
-        app.prefs.shortcuts = app.keys.keymap.overrides().clone();
-        app.prefs_changed = true;
-    }
-    leave
 }
 
 /// One level of indentation in the source (#122): as the file indents, a tab, or a number of

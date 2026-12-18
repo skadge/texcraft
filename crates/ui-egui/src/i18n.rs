@@ -169,11 +169,6 @@ pub fn use_system_language() {
     CURRENT.set(I18N.system_lang());
 }
 
-/// The shared Keyboard Shortcuts dialog's words, in the current language.
-pub fn keymap_text() -> craft_keymap::ui::I18nText<'static> {
-    craft_keymap::ui::I18nText { i18n: &I18N, lang: CURRENT.get() }
-}
-
 /// An `@msg` row whose English has placeholders: its literal parts and placeholder names, in order,
 /// and the translation.
 #[derive(Debug)]

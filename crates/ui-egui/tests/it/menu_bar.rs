@@ -13,7 +13,10 @@ fn harness() -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": "Hello.\n"}))?;
     let prefs = Prefs { auto_compile: false, ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     h.get_by_label("main.tex source").focus();
     h.run();
@@ -94,7 +97,10 @@ fn each_menu_fits_on_a_phone_screen() {
     const PHONE: egui::Vec2 = egui::vec2(400.0, 820.0);
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     let _ = s.execute("file.write", &json!({"path": "main.tex", "text": "Hello.\n"}));
-    let mut h = Harness::builder().with_size(PHONE).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(PHONE)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.run();
     // Each menu's last entry here.
     for (menu, last) in

@@ -65,6 +65,7 @@ mod toolbar_dialog;
 pub use picks::{Pick, PickKind, PickRequest};
 pub use start::{BrowserStorage, THUMBNAIL_WIDTH, Thumbnail};
 mod history;
+pub mod host;
 mod ime;
 mod import;
 mod panes;
@@ -98,6 +99,9 @@ use texcraft_engine::Session;
 use texcraft_engine::project::ProjectPath;
 
 use theme::{Scheme, Tokens};
+
+/// The app id every TeXCraft window carries (Wayland's app id, the desktop file's name).
+pub const APP_ID: &str = "io.gitlab.severin_lemaignan.TeXCraft";
 
 /// A region of the window, for F6 and Shift+F6.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1212,11 +1216,15 @@ impl App {
     /// Draws one frame into the window's root `ui`. Called by the desktop and web shells from
     /// `eframe::App::ui`.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
+        // An Escape or a paste the craft-ui runtime took as the window's (nothing had the
+        // keyboard) is TeXCraft's, as before it hosted the runtime.
+        host::give_back_window_keys(ui.ctx(), self.keys.dialog.is_some());
         self.draw(ui);
         // After the frame, so the system's menus show what it changed.
         self.sync_system_menu();
         let ctx = ui.ctx().clone();
         window::after_frame(self, &ctx);
+        host::after_pass(&ctx, self.tokens.scheme == Scheme::Dark);
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) {
@@ -1423,10 +1431,10 @@ impl App {
 
     /// Focus mode: Escape leaves it when nothing had the keyboard (in the standard bindings, the
     /// first Escape leaves the editor, the second focus mode) and nothing else is open to close.
-    /// Whether the Keyboard Shortcuts dialog, or Settings › Shortcuts, is open: the keys pressed
-    /// then are for it, and run no command (#160).
+    /// Whether the Keyboard Shortcuts dialog is open: the keys pressed then are for it, and run no
+    /// command (#160).
     pub(crate) fn choosing_shortcuts(&self) -> bool {
-        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts)) || settings::shows_shortcuts(self)
+        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts)) || self.keys.dialog.is_some()
     }
 
     fn escape_focus_mode(&mut self, ctx: &egui::Context) {

@@ -24,7 +24,10 @@ fn harness(main: &str, others: &[(&str, &str)], size: egui::Vec2) -> Harness<'st
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": main})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let prefs = Prefs { auto_compile: false, layout: "split".to_owned(), side: "files".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     for _ in 0..4 {
         h.run();
     }

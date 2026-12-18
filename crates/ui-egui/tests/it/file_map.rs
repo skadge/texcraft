@@ -31,7 +31,10 @@ fn harness(size: egui::Vec2, file_map: bool) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text()})).is_ok());
     let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), file_map, ..Prefs::default() };
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     h.get_by_label(SOURCE).focus();
     h.run_steps(2);

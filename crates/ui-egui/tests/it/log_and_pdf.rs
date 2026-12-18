@@ -18,7 +18,10 @@ fn window() -> Harness<'static, App> {
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     assert!(s.execute("file.new", &json!({"path": "other.tex", "text": "Text.\n"})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "other.tex"})).is_ok());
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.run();
     h
 }

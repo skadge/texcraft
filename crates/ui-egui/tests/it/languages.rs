@@ -21,7 +21,10 @@ fn harness(language: &str) -> Result<Harness<'static, App>, String> {
     s.execute("file.open", &json!({"path": "main.tex"}))?;
     let prefs =
         Prefs { auto_compile: false, language: language.to_owned(), layout: "split".to_owned(), side: "files".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(WINDOW).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(WINDOW)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     run(&mut h);
     Ok(h)
 }
@@ -160,7 +163,10 @@ fn longer_languages_fit_the_formatted_view_and_its_table_toolbar() {
         side: "files".to_owned(),
         ..Prefs::default()
     };
-    let mut h = Harness::builder().with_size(WINDOW).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(WINDOW)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     run(&mut h);
     tap(&mut h, "⟦Formatted");
     assert!(h.query_by_role(Role::Table).is_some(), "the formatted view is not shown");

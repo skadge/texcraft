@@ -360,7 +360,7 @@ fn apply(app: &mut App, form: &mut Form, act: Act, list: &[Snippet]) -> bool {
             if let Some(id) = &form.selected {
                 // The shared Keyboard Shortcuts dialog, on this snippet: it finds conflicts.
                 let command = craft_keymap::CommandRef::with_params("snippet.insert", json!({ "id": id }));
-                app.keys.dialog.select(&command);
+                crate::dialogs::open_shortcuts(app, Some(&command));
                 app.view.dialog = Some(Dialog::Shortcuts);
                 return true;
             }

@@ -27,7 +27,10 @@ fn tabular_with(bib: &str, size: egui::Vec2) -> Result<Harness<'static, App>, St
     s.execute("file.new", &json!({"path": "refs.bib", "text": bib}))?;
     s.execute("file.open", &json!({"path": "refs.bib"}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Tabular").click();
     h.run();

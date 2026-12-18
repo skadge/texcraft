@@ -14,7 +14,10 @@ fn app() -> App {
 
 #[test]
 fn compiling_without_an_engine_says_why_instead_of_showing_success() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::new(session()));
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::new(session()));
     // Compiling automatically (the default), the pill's click still compiles now.
     harness.get_by_label("Compile, automatic builds on").click();
     // The build runs on a thread, and its spinner repaints until it ends: step until it has.
@@ -31,7 +34,10 @@ fn compiling_without_an_engine_says_why_instead_of_showing_success() {
 
 #[test]
 fn the_app_icon_goes_back_to_the_start_page() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app());
     harness.run();
     // Section titles are shown in capitals.
     assert!(harness.query_by_label("YOUR PROJECTS").is_none(), "the start page is already shown");
@@ -46,13 +52,19 @@ fn maximize_asked(harness: &Harness<'_, App>) -> bool {
 
 #[test]
 fn a_desktop_window_has_its_controls_in_the_top_bar_unless_the_system_draws_them() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app());
     harness.run();
     assert!(harness.query_by_label("Minimize").is_none(), "the browser's page has window controls");
 
     let mut desktop = app();
     desktop.set_desktop_window(true);
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), desktop);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), desktop);
     harness.run();
     for label in ["Minimize", "Maximize", "Close"] {
         assert!(harness.query_by_label(label).is_some(), "no {label} button in the top bar");
@@ -64,14 +76,20 @@ fn a_desktop_window_has_its_controls_in_the_top_bar_unless_the_system_draws_them
     let prefs = texcraft_ui_egui::prefs::Prefs { system_title_bar: true, ..Default::default() };
     let mut framed = App::with_prefs(Session::with_backend(Box::new(Unavailable("No engine in this test.".into()))), prefs);
     framed.set_desktop_window(true);
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), framed);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), framed);
     harness.run();
     assert!(harness.query_by_label("Minimize").is_none(), "window controls next to the system's title bar");
 }
 
 #[test]
 fn the_help_menu_opens_the_retex_manual_in_the_browser() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app());
     harness.run();
     harness.get_by_label("Help").click();
     harness.run();
@@ -92,7 +110,10 @@ fn opened(harness: &Harness<'_, App>, url: &str) -> bool {
 
 #[test]
 fn help_user_guide_and_f1_open_the_guide_and_a_page_parameter_cannot_leave_it() {
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app());
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app());
     harness.run();
     harness.get_by_label("Help").click();
     harness.run();
@@ -105,8 +126,10 @@ fn help_user_guide_and_f1_open_the_guide_and_a_page_parameter_cannot_leave_it() 
     let mut session = Session::with_backend(Box::new(Unavailable("No engine in this test.".into())));
     session.execute("file.write", &serde_json::json!({"path": "main.tex", "text": "Hello.\n"})).unwrap();
     let prefs = texcraft_ui_egui::prefs::Prefs { auto_compile: false, layout: "split".to_owned(), ..Default::default() };
-    let mut harness =
-        Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(session, prefs));
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(session, prefs));
     harness.run();
     harness.get_by_label("main.tex source").focus();
     harness.run();
@@ -132,11 +155,13 @@ fn the_compile_pill_says_when_it_compiles_automatically_and_a_click_still_compil
     let prefs = |auto| texcraft_ui_egui::prefs::Prefs { auto_compile: auto, ..texcraft_ui_egui::prefs::Prefs::default() };
     let session = || Session::with_backend(Box::new(Unavailable("No engine in this test.".into())));
     let mut off = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1200.0, 800.0))
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(session(), prefs(false)));
     off.run();
     assert!(off.query_by_role_and_label(egui::accesskit::Role::Button, "Compile").is_some(), "no Compile pill with compiling automatically off");
     let mut on = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1200.0, 800.0))
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(session(), prefs(true)));
     on.run();
@@ -162,17 +187,20 @@ fn the_compile_pill_says_when_it_compiles_automatically_and_a_click_still_compil
 
 #[test]
 fn window_buttons_go_where_the_desktop_puts_them() {
-    use craft_window::policy::{Backend, CaptionFamily, Captions, Desktop, DesktopKind, Frame, Os, TitleBarPref, decide};
+    use craft_window::policy::{Backend, CaptionFamily, Captions, Desktop, DesktopKind, Frame, Os, Runtime, TitleBarPref, WindowKind, decide};
     // A desktop whose layout puts Close at the bar's start, the others at its end.
     let desktop = Desktop { kind: DesktopKind::Gnome, ssd: Some(false), gtk_theme: None, icon_theme: None };
-    let mut decision = decide(Os::Linux, Backend::Wayland, &desktop, TitleBarPref::Integrated, None);
+    let mut decision = decide(Os::Linux, Runtime::Native, Backend::Wayland, &desktop, WindowKind::Main, TitleBarPref::Integrated, None);
     let layout =
         craft_window::Layout { left: vec![craft_window::Button::Close], right: vec![craft_window::Button::Minimize, craft_window::Button::Maximize] };
     decision.frame = Frame::Integrated(Captions { family: CaptionFamily::Adwaita, layout });
     let mut app = app();
     app.set_desktop_window(true);
     app.set_frame_decision(decision);
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     let x = |h: &Harness<'_, App>, label: &str| h.get_by_label(label).rect().center().x;
     assert!(x(&harness, "Close") < x(&harness, "Start Page"), "Close is not at the bar's start");

@@ -20,7 +20,10 @@ fn a_command_is_described_only_while_the_pointer_is_on_it() -> Result<(), String
     let mut s = Session::new();
     s.execute("file.write", &json!({"path": "main.tex", "text": TEXT}))?;
     let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     let line = h
         .query_all_by_role(Role::TextRun)

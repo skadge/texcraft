@@ -59,7 +59,10 @@ fn the_logs_offer_deletes_the_build_files_and_builds_again() -> Result<(), Strin
     s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\begin{document}\n\\end{document}\n"}))?;
     s.execute("build.compile", &json!({}))?;
     s.wait();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     assert_eq!(result(&mut h)["staleBuildFiles"], true, "build.result does not say the build files may be stale");
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();

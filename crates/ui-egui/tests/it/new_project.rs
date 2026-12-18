@@ -43,7 +43,12 @@ fn harness(dir: &Path, fake: &Fake, server: &Server, size: egui::Vec2) -> Harnes
     s.set_git_http(move || Box::new(server.clone()));
     let mut app = crate::support::app(s);
     app.set_documents_dir(Some(dir.join("Documents")));
-    let mut h = Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }
