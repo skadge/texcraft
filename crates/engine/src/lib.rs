@@ -65,6 +65,7 @@ pub use texcraft_compile::engine_load;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
 pub use texcraft_compile::search;
+pub use texcraft_compile::texlive_bundle;
 pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
     Diagnostic, Draft, Engine, Export, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, SilentFailure,

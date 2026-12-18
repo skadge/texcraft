@@ -39,6 +39,7 @@ pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod scratch;
 pub mod search;
+pub mod texlive_bundle;
 pub mod warm_up;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
@@ -704,10 +705,15 @@ pub fn use_this_program_as_worker() {
 /// retex for a build in TeXCraft's own process (the warm-up, exports, accessible PDFs, formulas,
 /// scratch documents), which never downloads packages: only the build worker does, when the
 /// setting says so. retex chooses the TeX Live of a process at its first build and refuses a
-/// build with other options after it, so every build of the process starts here (#99).
+/// build with other options after it, so every build of the process starts here (#99). The TeX
+/// Live packages shipped beside the program are given to it ([`texlive_bundle::for_retex`]).
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub(crate) fn in_process_retex() -> retex::Retex {
-    retex::Retex::new().downloads(retex::Downloads::Never)
+    let tex = retex::Retex::new().downloads(retex::Downloads::Never);
+    match texlive_bundle::for_retex() {
+        Some(bundle) => tex.bundle(bundle),
+        None => tex,
+    }
 }
 
 /// Builds the LaTeX format and the TeX tree before the first build (retex's `Retex::prepare`:

@@ -78,6 +78,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "build.builtin_packages",
+            label: "Built-in TeX Live Packages",
+            menu: &[],
+            shortcut: None,
+            params: no_params,
+            enabled: desktop_engine,
+            run: builtin_packages,
+            changes: false,
+        },
+        CommandSpec {
             id: "build.clean",
             label: "Delete Build Files",
             menu: &["Build"],
@@ -278,6 +288,19 @@ fn missing_packages(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let m = s.settings.missing_packages;
     Ok(json!({"value": m.name(), "downloads": m.downloads()}))
+}
+
+/// The TeX Live packages shipped beside the program (`retex-core-2026.tar.xz`): the file builds
+/// use, or that none was found and where it was looked for (AGENTS.md rule 15).
+fn builtin_packages(s: &mut Session, _: &Value) -> Result<Value> {
+    desktop_engine(s)?;
+    let Some(b) = texcraft_compile::texlive_bundle::status() else {
+        return Err("This build has no built-in TeX Live packages.".to_owned());
+    };
+    let mut out = serde_json::to_value(b).map_err(|e| e.to_string())?;
+    out["file"] = json!(texcraft_compile::texlive_bundle::FILE_NAME);
+    out["message"] = json!(b.missing_note());
+    Ok(out)
 }
 
 fn can_clean(s: &Session) -> Result<()> {
@@ -562,7 +585,9 @@ fn missing_of(s: &Session, o: &crate::Outcome) -> Value {
         texcraft_compile::missing::MissingPackages::Auto => "The download did not succeed; build again later, or install the packages yourself.",
         _ => "Nothing was downloaded. Missing packages in Settings › Building, or the command build.missing_packages with auto, downloads them.",
     };
-    json!({"lacked": o.missing, "setting": m.name(), "downloads": m.downloads(), "how": how})
+    // Without the packages shipped beside the program: that, and where they were looked for.
+    let builtin = texcraft_compile::texlive_bundle::missing_note();
+    json!({"lacked": o.missing, "setting": m.name(), "downloads": m.downloads(), "how": how, "builtInPackages": builtin})
 }
 
 /// For a failed build that reported no error: the step that failed, what it means, and the end of

@@ -1107,6 +1107,7 @@ fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             package_server(app, ui, t);
         } else {
             missing_packages(app, ui, t);
+            builtin_packages(ui, t);
         }
     });
     section(app, ui, t, tl!("Search folders"), |app, ui| search_folders(app, ui, t));
@@ -1284,6 +1285,40 @@ fn missing_packages(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         app.run("build.missing_packages", json!({"value": m.name()}));
         app.prefs_changed = true;
     }
+}
+
+/// The TeX Live packages shipped beside the program (`build.builtin_packages`): the file builds
+/// use, or that it was not found and where it was looked for (AGENTS.md rule 15).
+fn builtin_packages(ui: &mut egui::Ui, t: &Tokens) {
+    use texcraft_engine::texlive_bundle::{FILE_NAME, status};
+    let Some(b) = status() else { return };
+    let (state, help) = match (&b.found, b.off) {
+        (Some(p), _) => {
+            (tl!("In use"), tf!("{file}: common documents build with no TeX Live installed and no network.", file = p.display()))
+        }
+        (None, true) => (
+            tl!("Turned off"),
+            tl!("RETEX_BUNDLE=none turns them off: builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it.")
+                .to_owned(),
+        ),
+        (None, false) => {
+            let places = b.looked_in.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
+            (
+                tl!("Not found"),
+                tf!(
+                    "The file {file} was not found. Looked in: {places}. Builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it. Installing TeXCraft again puts the file back.",
+                    file = FILE_NAME,
+                    places = places
+                ),
+            )
+        }
+    };
+    let name = tl!("Built-in packages");
+    setting(ui, t, name, &help, |ui| {
+        let color = if b.found.is_some() { t.text } else { t.warning };
+        let _ = ui.label(RichText::new(state).color(color)).accessible_name(format!("{name}: {state}"));
+        None
+    });
 }
 
 /// Where the browser build downloads the TeX Live packages its own TeX files lack: TeXCraft's

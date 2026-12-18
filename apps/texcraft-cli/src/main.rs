@@ -105,6 +105,11 @@ fn compile(args: &[String]) -> Result<(), String> {
         let out = given.join("output.pdf");
         (given, None, out)
     };
+    // Without the TeX Live packages shipped beside the program, builds fall back to an installed
+    // TeX Live and downloads: said before the build, with where the file was looked for.
+    if let Some(note) = texcraft_compile::texlive_bundle::missing_note() {
+        eprintln!("note: {note}");
+    }
     let mut session = Session::new();
     if let Some(missing) = &missing {
         if missing == "ask" {
