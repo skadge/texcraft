@@ -222,6 +222,21 @@ struct Moved {
 
 const MAX_REPLAY_DEPTH: usize = 50;
 
+/// A command-line history keeps this many entries, the newest.
+const HISTORY: usize = 200;
+
+/// `text` entered on the command line, as the newest entry of `history`: once, the same entry
+/// entered before moved up (as Vim keeps its histories); nothing for an empty line.
+fn remember(history: &mut Vec<String>, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    history.retain(|h| h != text);
+    history.push(text.to_owned());
+    let extra = history.len().saturating_sub(HISTORY);
+    history.drain(..extra);
+}
+
 /// Vim's state for one editor.
 #[derive(Debug, Clone)]
 pub struct Vim {
@@ -236,6 +251,13 @@ pub struct Vim {
     search: Option<Search>,
     highlight: bool,
     line: Option<(LineKind, String)>,
+    /// The Ex commands and the searches entered, oldest first (`:help cmdline-history`): one
+    /// history for `:`, one for `/` and `?`, kept across files.
+    ex_history: Vec<String>,
+    search_history: Vec<String>,
+    /// While Up and Down go through a history: what was typed before the first Up (only the
+    /// entries that start with it are recalled), and the entry recalled (`None`: the text typed).
+    recall: Option<(String, Option<usize>)>,
     /// While a search is typed: where the caret was before it, and the pattern typed so far, whose
     /// matches are shown and whose next match the caret is on (Vim's `incsearch`).
     typed_search: Option<(usize, Option<Regex>)>,
@@ -279,6 +301,9 @@ impl Vim {
             search: None,
             highlight: false,
             line: None,
+            ex_history: Vec::new(),
+            search_history: Vec::new(),
+            recall: None,
             typed_search: None,
             insert: None,
             insert_register: false,
@@ -347,6 +372,7 @@ impl Vim {
     pub fn leave(&mut self, ctx: &mut Ctx) {
         self.pending.clear();
         self.line = None;
+        self.recall = None;
         if let Some((origin, _)) = self.typed_search.take() {
             self.cursor = origin;
         }
@@ -360,6 +386,7 @@ impl Vim {
         self.mode = Mode::Normal;
         self.pending.clear();
         self.line = None;
+        self.recall = None;
         self.typed_search = None;
         self.insert = None;
         self.marks.clear();
@@ -1533,8 +1560,61 @@ impl Vim {
     // ----- The command line -----
 
     fn line_key(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) {
-        let Some((kind, text)) = self.line.as_mut() else { return };
+        let Some((_, text)) = &self.line else { return };
         let before = text.clone();
+        if let Key::Up | Key::Down = key {
+            self.recall_entry(key == Key::Up);
+        } else {
+            self.recall = None;
+            if self.edit_line(key, ctx, out) {
+                return;
+            }
+        }
+        match &self.line {
+            // Left without Enter: the caret goes back to where it was.
+            None => {
+                if let Some((origin, _)) = self.typed_search.take() {
+                    self.cursor = origin;
+                }
+            }
+            // A search typed, or recalled, moves the caret to its match.
+            Some((LineKind::Search { forward }, text)) if *text != before => {
+                let (forward, text) = (*forward, text.clone());
+                self.preview_search(&text, forward, ctx);
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// Up (`older`) or Down on the command line: the entry of its history before or after the one
+    /// shown that starts with what was typed before the first Up; Down past the newest gives back
+    /// what was typed (`:help c_<Up>`).
+    fn recall_entry(&mut self, older: bool) {
+        let Some((kind, text)) = &mut self.line else { return };
+        let history = if *kind == LineKind::Command { &self.ex_history } else { &self.search_history };
+        let (typed, at) = self.recall.get_or_insert_with(|| (text.clone(), None));
+        let starts = |h: &String| h.starts_with(typed.as_str());
+        let found = if older {
+            history.get(..at.unwrap_or(history.len())).and_then(|older| older.iter().rposition(starts))
+        } else {
+            at.and_then(|a| history.get(a + 1..)?.iter().position(starts).map(|i| a + 1 + i))
+        };
+        match found {
+            Some(i) => {
+                *at = Some(i);
+                text.clone_from(&history[i]);
+            }
+            None if !older && at.is_some() => {
+                *at = None;
+                text.clone_from(typed);
+            }
+            None => {}
+        }
+    }
+
+    /// A key that edits the command line, or enters or leaves it; true when it was entered.
+    fn edit_line(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) -> bool {
+        let Some((kind, text)) = self.line.as_mut() else { return false };
         match key {
             Key::Esc | Key::Ctrl('[' | 'c') => self.line = None,
             Key::Char(c) => text.push(c),
@@ -1550,6 +1630,7 @@ impl Vim {
             Key::Enter => {
                 let (kind, text) = (*kind, std::mem::take(text));
                 self.line = None;
+                remember(if kind == LineKind::Command { &mut self.ex_history } else { &mut self.search_history }, &text);
                 // The search typed starts from where the caret was before it, as if not typed
                 // incrementally.
                 if let Some((origin, _)) = self.typed_search.take() {
@@ -1564,23 +1645,11 @@ impl Vim {
                     }
                     LineKind::Search { forward } => self.search_for(&text, forward, ctx, out),
                 }
-                return;
+                return true;
             }
             _ => {}
         }
-        match &self.line {
-            // Left without Enter: the caret goes back to where it was.
-            None => {
-                if let Some((origin, _)) = self.typed_search.take() {
-                    self.cursor = origin;
-                }
-            }
-            Some((LineKind::Search { forward }, text)) if *text != before => {
-                let (forward, text) = (*forward, text.clone());
-                self.preview_search(&text, forward, ctx);
-            }
-            Some(_) => {}
-        }
+        false
     }
 
     /// The search typed so far: the caret goes to its next match from where it was before the

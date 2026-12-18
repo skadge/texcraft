@@ -20,6 +20,8 @@ fn parse_keys(s: &str) -> Vec<Key> {
                 "Del" => Some(Key::Delete),
                 "Tab" => Some(Key::Tab),
                 "Left" => Some(Key::Left),
+                "Up" => Some(Key::Up),
+                "Down" => Some(Key::Down),
                 "C-Left" => Some(Key::CtrlLeft),
                 "C-Right" => Some(Key::CtrlRight),
                 "S-Left" => Some(Key::ShiftLeft),
@@ -248,6 +250,59 @@ fn a_search_being_typed_shows_its_matches() {
     assert!(vim.highlighted().is_some_and(|re| re.is_match("bar")), "the matches are not shown while the search is typed");
     type_keys(&mut vim, &mut buffer, &mut selection, "<Esc>");
     assert!(vim.highlighted().is_none(), "the matches stayed after Escape");
+}
+
+/// #214: Up and Down on the command line go through the commands entered before, keeping those that
+/// start with what was typed before the first Up; Down past the newest gives back what was typed.
+#[test]
+fn up_and_down_go_through_the_command_lines_history_filtered_by_what_was_typed() {
+    let mut buffer = Buffer::new("one two");
+    let mut selection = Selection::point(0);
+    let mut vim = Vim::new();
+    let mut keys = |keys: &str| {
+        type_keys(&mut vim, &mut buffer, &mut selection, keys);
+        vim.command_line()
+    };
+    keys(":set ic<CR>:s/one/1/<CR>:set noic<CR>");
+    let line = |s: &str| Some(s.to_owned());
+    assert_eq!(keys(":<Up>"), line(":set noic"), "Up did not recall the last command");
+    assert_eq!(keys("<Up>"), line(":s/one/1/"));
+    assert_eq!(keys("<Up>"), line(":set ic"));
+    assert_eq!(keys("<Up>"), line(":set ic"), "Up went past the oldest command");
+    assert_eq!(keys("<Down><Down>"), line(":set noic"));
+    assert_eq!(keys("<Down>"), line(":"), "Down past the newest did not give back what was typed");
+    // Only the commands that start with what was typed.
+    assert_eq!(keys("<Esc>:se<Up>"), line(":set noic"));
+    assert_eq!(keys("<Up>"), line(":set ic"), "a command not starting with the typed text was recalled");
+    assert_eq!(keys("<Down><Down>"), line(":se"));
+    // A command recalled and entered again is the newest.
+    assert_eq!(keys("<Esc>:<Up><Up><Up><CR>:<Up>"), line(":set ic"));
+    // Searches have their own history.
+    assert_eq!(keys("<Esc>/<Up>"), line("/"), "a search recalled an Ex command");
+}
+
+/// #214: the searches' history, shared by `/` and `?` and kept when another file is shown; a search
+/// recalled moves the caret to its match, as typing it would.
+#[test]
+fn a_search_recalled_with_up_moves_the_caret_to_its_match() {
+    let mut buffer = Buffer::new("foo bar baz");
+    let mut selection = Selection::point(0);
+    let mut vim = Vim::new();
+    type_keys(&mut vim, &mut buffer, &mut selection, "/bar<CR>/baz<CR>0");
+    let mut keys = |keys: &str| {
+        type_keys(&mut vim, &mut buffer, &mut selection, keys);
+        (vim.command_line(), vim.cursor())
+    };
+    let at = |line: &str, cursor: usize| (Some(line.to_owned()), cursor);
+    assert_eq!(keys("/<Up>"), at("/baz", 8));
+    assert_eq!(keys("<Up>"), at("/bar", 4), "the caret did not follow the search recalled");
+    assert_eq!(keys("<Down><Down>"), at("/", 0), "the caret did not go back with what was typed");
+    assert_eq!(keys("<Esc>?b<Up>"), at("?baz", 8), "? does not share /'s history");
+    assert_eq!(keys("<Esc>:<Up>"), at(":", 0), "an Ex command recalled a search");
+    keys("<Esc>");
+    vim.switch_buffer();
+    type_keys(&mut vim, &mut buffer, &mut selection, "/<Up>");
+    assert_eq!((vim.command_line(), vim.cursor()), at("/baz", 8), "the history was lost with another file shown");
 }
 
 #[test]

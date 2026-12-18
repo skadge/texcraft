@@ -1479,9 +1479,11 @@ impl SourceEditor {
             indent,
             reflow: Some(&reflow),
         };
+        // On the command line, Up and Down go through its history rather than the lines.
+        let on_line = vim.command_line().is_some();
         let result = vim.key(key, &mut vctx);
         // `j` and `k` step over a fold, as Vim's do, rather than open it.
-        if matches!(key, Key::Char('j' | 'k') | Key::Down | Key::Up) && vim.mode() == Mode::Normal {
+        if matches!(key, Key::Char('j' | 'k') | Key::Down | Key::Up) && vim.mode() == Mode::Normal && !on_line {
             self.step_over_fold(from);
         }
         for effect in result.effects {
