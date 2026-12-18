@@ -121,8 +121,10 @@ pub(crate) fn caret_byte(app: &App) -> usize {
 pub(crate) fn begin(app: &mut App, ctx: &egui::Context, id: egui::Id, focused: bool) -> Vec<Edit> {
     let e = &mut app.editor.formatted.editing;
     let tab = e.in_cell || e.in_item;
+    // While an input method composes, Escape only cancels the composition.
+    let escape = e.composer.is_composing();
     ctx.memory_mut(|m| {
-        m.set_focus_lock_filter(id, egui::EventFilter { tab, horizontal_arrows: true, vertical_arrows: true, escape: false });
+        m.set_focus_lock_filter(id, egui::EventFilter { tab, horizontal_arrows: true, vertical_arrows: true, escape });
     });
     // Escape in a table cell (which takes the keyboard from the text) goes to the table's toolbar.
     if e.was_focused && !focused && e.in_cell && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

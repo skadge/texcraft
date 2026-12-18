@@ -1105,8 +1105,14 @@ impl SourceEditor {
                     tab: true,
                     horizontal_arrows: true,
                     vertical_arrows: true,
-                    // Escape returns several carets to one before it leaves the editor.
-                    escape: vim_mode.is_some() || self.completion.is_some() || self.multi() || self.ghost.is_some() || self.fields.is_some(),
+                    // Escape returns several carets to one before it leaves the editor; while an
+                    // input method composes, it only cancels the composition.
+                    escape: vim_mode.is_some()
+                        || self.completion.is_some()
+                        || self.multi()
+                        || self.ghost.is_some()
+                        || self.fields.is_some()
+                        || self.composer.is_composing(),
                 },
             );
         });

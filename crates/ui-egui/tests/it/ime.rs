@@ -102,15 +102,12 @@ fn marked_text_shows_at_the_caret_and_only_the_commit_edits_the_text() {
 }
 
 #[test]
-fn escape_that_cancels_a_composition_types_nothing() {
+fn escape_that_cancels_a_composition_types_nothing_and_keeps_the_keyboard() {
     let mut h = source("ab\n", false);
     send(&mut h, [preedit("¨")]);
     send(&mut h, [preedit(""), key(Key::Escape)]);
     assert_eq!(text(&mut h), "ab\n");
-    // Outside Vim mode that Escape still leaves the editor, egui's focus taking it first: not
-    // tested here, to be fixed.
-    h.get_by_label(SOURCE).focus();
-    h.run();
+    assert!(has_keyboard(&h, SOURCE), "the Escape that cancelled the composition left the editor");
     // A dead key that composes types its letter.
     send(&mut h, [preedit("´")]);
     send(&mut h, [preedit(""), commit("é")]);
@@ -186,4 +183,9 @@ fn the_formatted_view_composes_at_its_caret_and_enter_that_confirms_splits_nothi
     send(&mut h, [key(Key::Space), preedit("日本")]);
     send(&mut h, [preedit(""), commit("日本"), key(Key::Enter)]);
     assert_eq!(text(&mut h), "First paragraph.日本\n", "the commit was not typed once, or its Enter split the paragraph");
+    // Escape that cancels a composition keeps the keyboard in the view.
+    send(&mut h, [preedit("か")]);
+    send(&mut h, [preedit(""), key(Key::Escape)]);
+    assert_eq!(text(&mut h), "First paragraph.日本\n");
+    assert!(has_keyboard(&h, "main.tex formatted"), "the Escape that cancelled the composition left the view");
 }
