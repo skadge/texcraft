@@ -139,6 +139,50 @@ fn the_input_method_is_off_when_the_editor_gives_up_the_keyboard() {
 }
 
 #[test]
+fn marked_text_is_kept_as_typed_when_the_editor_loses_the_keyboard() {
+    let mut h = source("ab\n", false);
+    send(&mut h, [preedit("にほ")]);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Compile").focus();
+    h.run();
+    h.run();
+    assert_eq!(text(&mut h), "にほab\n", "the marked text was lost");
+    // The input method's late commit of the same text is not typed again.
+    send(&mut h, [commit("にほ")]);
+    assert_eq!(text(&mut h), "にほab\n");
+    // In Vim's Insert mode the same; in Normal mode marked text is not keys, and runs nothing.
+    let mut h = source("ab\n", true);
+    h.get_by_label(SOURCE).type_text("i");
+    h.run();
+    send(&mut h, [preedit("か")]);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Compile").focus();
+    h.run();
+    h.run();
+    assert_eq!(text(&mut h), "かab\n", "the marked text was lost in Insert mode");
+    let mut h = source("ab\n", true);
+    send(&mut h, [preedit("x")]);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Compile").focus();
+    h.run();
+    h.run();
+    assert_eq!(text(&mut h), "ab\n", "marked text ran as Vim keys in Normal mode");
+}
+
+#[test]
+fn the_formatted_view_keeps_marked_text_as_typed_when_it_loses_the_keyboard() {
+    let mut h = window("First paragraph.\n", false);
+    h.get_by_label("Formatted").click();
+    h.run();
+    h.get_by_label("main.tex formatted").focus();
+    h.run();
+    h.key_press(Key::End);
+    h.run();
+    send(&mut h, [preedit("にほ")]);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Compile").focus();
+    h.run();
+    h.run();
+    assert_eq!(text(&mut h), "First paragraph.にほ\n", "the marked text was lost");
+}
+
+#[test]
 fn in_vim_mode_a_commit_is_typed_in_insert_mode_and_read_as_keys_in_normal_mode() {
     let mut h = source("abc\n", true);
     // Marked text in Normal mode changes nothing.

@@ -1130,6 +1130,14 @@ impl SourceEditor {
             for edit in edits {
                 self.apply(edit, now, indent, &ctx, &mut out);
             }
+        } else if self.vim.as_ref().is_none_or(|v| v.mode().is_inserting()) {
+            // The keyboard went elsewhere while composing: the composer keeps the marked text as
+            // typed (its only edits now), and it goes in at the caret, as in most editors. In
+            // Vim's Normal mode marked text is not yet keys, and runs nothing.
+            let now = ctx.input(|i| i.time);
+            for edit in edits {
+                self.apply(edit, now, indent, &ctx, &mut out);
+            }
         }
         self.middle_click_paste(&ctx, id);
         self.follow_fields();

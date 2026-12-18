@@ -135,10 +135,11 @@ pub(crate) fn begin(app: &mut App, ctx: &egui::Context, id: egui::Id, focused: b
         ctx.memory_mut(|m| m.request_focus(id));
     }
     let mut edits = std::mem::take(&mut e.pending);
-    edits.extend(e.composer.update(ctx, focused));
     if !focused {
         edits.clear();
     }
+    // Without the keyboard, the composer's only edits keep the marked text as typed.
+    edits.extend(e.composer.update(ctx, focused));
     edits
 }
 
