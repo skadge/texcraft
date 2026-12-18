@@ -21,3 +21,6 @@ texcraft-preview = { workspace = true }
 png = { workspace = true }
 # `cargo xtask icons`: renders the app icon's SVG master (Apache-2.0 OR MIT).
 resvg = { version = "0.48", default-features = false, features = ["raster-images"] }
+# `cargo xtask texlive-bundle`: the archive's checksum, and the file name the programs look for.
+sha2 = { workspace = true }
+texcraft-compile = { workspace = true }

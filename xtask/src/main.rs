@@ -3,8 +3,9 @@
 //! - `layers`: each workspace crate may depend only on crates of a lower layer, and only the
 //!   `ui-egui` layer and the apps may use a UI toolkit.
 //! - `wasm`: the web app and the crates it uses build for wasm32-unknown-unknown.
-//! - `ci`: fmt, clippy, tests, layers, the i18n lint, wasm, guide-check, assets, in that order,
-//!   stopping at the first failure, with a summary of each step (craft-xtask's runner).
+//! - `ci`: fmt, clippy, tests, layers, texlive-bundle --check, the i18n lint, wasm, guide-check,
+//!   assets, in that order, stopping at the first failure, with a summary of each step
+//!   (craft-xtask's runner).
 //! - `assets`: every asset file has a row in `ATTRIBUTION.md` (craft-xtask's check).
 //! - `guide-check`: the user guide's pages, links and anchors (`docs/guide/`; see `guide.rs`).
 //! - `i18n-report [OUT]`: the English interface strings and what each catalog in `i18n/` lacks
@@ -19,6 +20,10 @@
 //!   those that changed, one, or every one (see `thumbnails.rs`). Needs the network for TeX
 //!   Live's templates.
 //! - `templates-site OUT`: the templates for the browser build, in `OUT/templates/`.
+//! - `texlive-bundle [--out DIR]... | --check`: the file of TeX Live packages the desktop
+//!   packages ship beside the programs, copied unchanged from the retex-data that `Cargo.lock`
+//!   pins (default: into `target/debug/` and `target/release/`, for `cargo run`); `--check`
+//!   (part of `ci`) fails when an app links retex-data (see `texlive_bundle.rs`).
 //! - `version-worker [DIR]`: names the browser build's engine files after their contents (Trunk's
 //!   post-build hook, on its staging folder; see `web_version.rs`).
 
@@ -26,6 +31,7 @@ mod guide;
 mod i18n;
 mod icons;
 mod retex_wasm;
+mod texlive_bundle;
 mod thumbnails;
 mod web_version;
 
@@ -80,12 +86,13 @@ fn main() -> ExitCode {
             Some(out) => templates_site(std::path::Path::new(&out)),
             None => Err("usage: cargo xtask templates-site OUT (the web build's folder)".to_owned()),
         },
+        "texlive-bundle" => texlive_bundle::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         "version-worker" => match std::env::args().nth(2).or_else(|| std::env::var("TRUNK_STAGING_DIR").ok()) {
             Some(dir) => web_version::run(std::path::Path::new(&dir)).map(|h| eprintln!("the engine's files are named after {h}")),
             None => Err("usage: cargo xtask version-worker DIR (a Trunk build's folder; Trunk's hooks set TRUNK_STAGING_DIR)".to_owned()),
         },
         _ => Err(
-            "usage: cargo xtask layers | wasm | ci | guide-check | assets | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | version-worker [DIR]"
+            "usage: cargo xtask layers | wasm | ci | guide-check | assets | icons | i18n-report [OUT] | i18n-lint | retex-wasm | templates [ID] | template-thumbnails [ID | --all] | templates-site OUT | texlive-bundle [--out DIR]... | --check | version-worker [DIR]"
                 .to_owned(),
         ),
     };
@@ -186,6 +193,7 @@ fn ci() -> Result<(), String> {
         cargo(&["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"], "clippy"),
         cargo(&["test", "--workspace"], "test"),
         Step::new("layers", |_| layers()),
+        Step::new("texlive-bundle", |_| texlive_bundle::run(&["--check".to_owned()])),
         Step::new("i18n-lint", |_| i18n::lint(&root)),
         cargo(&["check", "--target", "wasm32-unknown-unknown", "-p", "texcraft-web"], "wasm"),
         Step::new("guide-check", |_| guide::check()),
