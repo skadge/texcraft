@@ -275,6 +275,8 @@ fn an_overleaf_remote_is_named_and_its_token_asked_for() {
     h.query_by_label_contains("Sync with").unwrap().click();
     steps(&mut h, 3);
     assert_eq!(dialog(&mut h), "git_token", "no token is asked for");
+    let settings = "Open Overleaf Settings in Your Browser";
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, settings).is_some(), "no way to where Overleaf's token is made");
     h.get_by_label("Token").type_text(OVERLEAF);
     h.step();
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Sync").click();

@@ -1016,6 +1016,8 @@ fn token_page(ui: &mut egui::Ui, t: &Tokens, kind: Kind, form: &mut Form, kept: 
         fields.push(host);
     } else {
         ui.label(RichText::new(tl!("Made in your Overleaf account settings, under git. Your password does not work here.")).color(t.text_muted));
+        crate::import::overleaf_settings_button(ui);
+        ui.add_space(t.unit * 2.0);
     }
     let token = crate::forge::field(ui, t, tl!("Git token"), &mut form.token, "", true);
     if std::mem::take(&mut form.focus_field) {

@@ -45,7 +45,7 @@ const OVERLEAF: &str = "https://git.overleaf.com/";
 /// Overleaf's git server, whose token is kept by its host.
 const OVERLEAF_HOST: &str = "git.overleaf.com";
 /// Overleaf's account settings, where its git tokens are made.
-const OVERLEAF_TOKENS: &str = "https://www.overleaf.com/user/settings";
+pub(crate) const OVERLEAF_TOKENS: &str = "https://www.overleaf.com/user/settings";
 
 /// A place a project can come from, in the grid's order (the reading and the keyboard order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1846,6 +1846,15 @@ fn secret(ui: &mut egui::Ui, value: &mut String, show: &mut bool, label: egui::I
     .inner
 }
 
+/// Open Overleaf Settings in Your Browser: Overleaf's account settings, where its git tokens are
+/// made, in the system's browser (a new tab in the browser build). Wherever a token for Overleaf
+/// is asked for (#199).
+pub(crate) fn overleaf_settings_button(ui: &mut egui::Ui) {
+    if crate::dialogs::secondary(ui, tl!("Open Overleaf Settings in Your Browser"), true).clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(OVERLEAF_TOKENS));
+    }
+}
+
 /// What the Overleaf page says first, on both its steps: Overleaf's mark, and that its projects
 /// come through Overleaf's Git integration, which needs a plan of Overleaf's that includes it.
 fn overleaf_intro(ui: &mut egui::Ui, t: &Tokens) {
@@ -1866,7 +1875,7 @@ fn overleaf_intro(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 /// Overleaf's token step, when no token for Overleaf is kept on this computer (or Overleaf refused
-/// it): why TeXCraft needs one, Make the Token on Overleaf and the steps there, the token's box
+/// it): why TeXCraft needs one, Open Overleaf Settings in Your Browser and the steps there, the token's box
 /// (given the keyboard; Enter goes on), Remember, Continue and Cancel. No request checks a token
 /// alone: the project step's check does, with the first project (`git.check_address`), and a
 /// refusal comes back here. Whether the step was left for the project's (its field then gets the
@@ -1894,9 +1903,7 @@ fn overleaf_token_step(
         "TeXCraft needs a git token from your Overleaf account to open your Overleaf projects and sync them. You make this token once."
     )));
     ui.add_space(t.unit * 2.0);
-    if crate::dialogs::secondary(ui, tl!("Make the Token on Overleaf"), true).clicked() {
-        ui.ctx().open_url(egui::OpenUrl::new_tab(OVERLEAF_TOKENS));
-    }
+    overleaf_settings_button(ui);
     ui.add_space(t.unit);
     for step in [
         tl!("1. Sign in to Overleaf if it asks, then find Git integration in your account settings."),

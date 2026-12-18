@@ -101,6 +101,23 @@ fn add_a_connection_is_reached_and_left_by_keyboard() {
     assert_eq!(focused(&h), "Add a Connection…", "the keyboard did not come back to Add a Connection…");
 }
 
+/// Whether the last frame asked for `url` to be opened in the browser.
+fn opened(h: &Harness<'_, App>, url: &str) -> bool {
+    h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(open) if open.url == url))
+}
+
+#[test]
+fn overleaf_s_token_page_opens_overleaf_s_settings_in_the_browser() {
+    let mut h = harness(&Script::default(), WIDE);
+    ui_cmd::run_with(h.state_mut(), "app.add_connection", &json!({"kind": "overleaf"}));
+    h.run();
+    // Where the token is asked for, a button to where it is made (#199).
+    let button = "Open Overleaf Settings in Your Browser";
+    h.get_by_role_and_label(Role::Button, button).click();
+    h.step();
+    assert!(opened(&h, "https://www.overleaf.com/user/settings"), "Overleaf's settings were not opened");
+}
+
 #[test]
 fn a_git_server_is_connected_with_a_token_and_disconnected_after_asking() {
     let mut h = harness(&Script::default(), WIDE);
