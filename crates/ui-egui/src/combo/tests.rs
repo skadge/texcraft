@@ -2,6 +2,8 @@
 //! those of what TeXCraft does not use (labels, footers, row lists, the close and tooltip
 //! settings) and the pixel comparison with egui's combo box, which needs a GPU.
 
+#![cfg(test)]
+
 use egui::IntoAtoms as _;
 use egui_kittest::{
     Harness,

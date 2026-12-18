@@ -1,6 +1,8 @@
 //! The composer's tests, copied with it from craft-libs (see the module's documentation), less
 //! those of what TeXCraft does not use (ending a composition from the app, `interrupted`).
 
+#![cfg(test)]
+
 use super::composer::{self, Composer, Edit, surrounding_chars};
 use egui::{Context, Event, IMEPurpose, ImeEvent, Key, Modifiers, PointerButton, RawInput, Rect, output::IMEOutput, pos2, vec2};
 

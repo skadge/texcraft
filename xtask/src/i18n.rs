@@ -139,8 +139,12 @@ fn callee(src: &str, pos: usize) -> Option<(&str, usize)> {
     None
 }
 
-/// The non-test part of a source file: everything before its first `#[cfg(test)]`.
+/// The non-test part of a source file: everything before its first `#[cfg(test)]`, or nothing
+/// for a file that is all tests (`#![cfg(test)]`, such as a module's `tests.rs`).
 fn non_test(src: &str) -> &str {
+    if src.contains("#![cfg(test)]") {
+        return "";
+    }
     src.find("#[cfg(test)]").map_or(src, |at| &src[..at])
 }
 
@@ -569,6 +573,14 @@ mod tests {
         assert_eq!(template("could not read {}: {}", &args).as_deref(), Some("could not read {path}: {e}"));
         assert_eq!(template("{n:.1} s", &[]).as_deref(), Some("{n} s"));
         assert!(template("a {{literal}}", &[]).is_none());
+    }
+
+    #[test]
+    fn a_file_of_tests_has_no_interface_text() {
+        let tests = "//! Tests.\n#![cfg(test)]\nfn t() { ui.label(\"Font\"); }\n";
+        assert!(literals(non_test(tests)).is_empty());
+        let app = "fn f() { ui.label(\"Font\"); }\n#[cfg(test)]\nmod tests { fn t() { ui.label(\"X\"); } }\n";
+        assert_eq!(literals(non_test(app)).len(), 1);
     }
 
     #[test]
