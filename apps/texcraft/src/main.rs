@@ -110,18 +110,22 @@ impl eframe::App for Shell {
         self.app.system_menu_input(raw_input);
     }
 
-    /// Runs before `ui`, also while the window is hidden: closing asks about unsaved changes first
-    /// (craft-quit's order: the app's decision, then `on_close_request`).
+    /// Runs before `ui`, also while the window is hidden: closing asks about unsaved changes first.
+    /// A close the app lets through quits the platform's own way where closing the window is not
+    /// safe (craft-quit's `quit`: on macOS the window stays for the quit to close).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if ctx.input(|i| i.viewport().close_requested()) && self.app.close_requested() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if self.app.close_requested() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            } else if craft_quit::quit() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
         }
         if self.app.take_quit() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        craft_quit::on_close_request(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
