@@ -428,14 +428,16 @@ impl Counting<'_> {
         }
     }
 
-    /// The captions of the floats in a part shown as its source, which number as the others do.
+    /// A part shown as its source (an environment the view does not know, `refsection` say):
+    /// its floats' captions, its headings and the files it includes count as elsewhere (issue
+    /// #203: a book's chapters, each `\input` in a `refsection`, were not numbered).
     fn source(&mut self, text: &str, range: &Range<usize>) {
         let src = text.get(range.clone()).unwrap_or_default();
         let nodes = tree::parse(src);
-        self.captions(&nodes, None);
+        self.captions(src, &nodes, None);
     }
 
-    fn captions(&mut self, nodes: &[Node], float: Option<&str>) {
+    fn captions(&mut self, src: &str, nodes: &[Node], float: Option<&str>) {
         for n in nodes {
             match &n.kind {
                 Kind::Environment { name, body, .. } => {
@@ -444,19 +446,31 @@ impl Counting<'_> {
                         "table" => Some("table"),
                         _ => float,
                     };
-                    self.captions(body, float);
+                    self.captions(src, body, float);
                 }
                 Kind::Command { name, .. } if name == "caption" => {
                     if let Some(counter) = float {
                         self.step(counter);
                     }
                 }
-                Kind::Group { body, .. } => self.captions(body, float),
+                Kind::Command { name, star: false, .. } if HEADINGS.contains(&name.as_str()) => self.step(name),
+                Kind::Command { name, args, .. } if INCLUDES.contains(&name.as_str()) => {
+                    let file = args.iter().find(|a| !a.optional).and_then(|a| src.get(a.inner.clone())).map(str::trim);
+                    if let Some(found) = file.and_then(|f| resolve(&self.main, f, self.exists)) {
+                        self.file(&found);
+                    }
+                }
+                Kind::Group { body, .. } => self.captions(src, body, float),
                 _ => {}
             }
         }
     }
 }
+
+/// The headings' counters, by command.
+const HEADINGS: &[&str] = &["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+/// The commands that read a file of the document's text.
+const INCLUDES: &[&str] = &["input", "include", "subfile"];
 
 /// The numbers of the document whose main file is `main`: `read` gives a project file's text,
 /// `exists` whether it is one.

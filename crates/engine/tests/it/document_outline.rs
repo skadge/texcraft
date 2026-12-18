@@ -60,3 +60,22 @@ fn the_outline_follows_the_document_built_back_to_the_main_file() {
         "back on the main file, the outline is still the standalone file's"
     );
 }
+
+/// A book whose chapters are each `\input` in an environment the formatted view shows as source
+/// (`refsection`, one bibliography a chapter): those chapters are numbered, and the main file's
+/// own chapters after them count them (#203).
+#[test]
+fn chapters_input_inside_an_environment_are_numbered_in_their_place() {
+    let main = "\\documentclass{book}\n\\begin{document}\n\\chapter{First}\n\\begin{refsection}[ch/two.bib]\n\\input{ch/two}\n\\printbibliography\n\\end{refsection}\n\\chapter{Third}\n\\end{document}\n";
+    let mut s = session(&[("main.tex", main), ("ch/two.tex", "\\chapter{Second}\n\\section{Inside}\n")]);
+    let outline = s.execute("file.document_outline", &json!({})).unwrap_or_default();
+    let numbers: Vec<(String, String)> = outline["entries"]
+        .as_array()
+        .map(|e| {
+            e.iter().map(|e| (e["title"].as_str().unwrap_or_default().to_owned(), e["number"].as_str().unwrap_or_default().to_owned())).collect()
+        })
+        .unwrap_or_default();
+    let expected: Vec<(String, String)> =
+        [("First", "1"), ("Second", "2"), ("Inside", "2.1"), ("Third", "3")].iter().map(|(t, n)| ((*t).to_owned(), (*n).to_owned())).collect();
+    assert_eq!(numbers, expected);
+}
