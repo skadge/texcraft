@@ -62,6 +62,7 @@ mod toolbar_dialog;
 pub use picks::{Pick, PickKind, PickRequest};
 pub use start::{BrowserStorage, THUMBNAIL_WIDTH, Thumbnail};
 mod history;
+mod ime;
 mod import;
 mod panes;
 mod picks;

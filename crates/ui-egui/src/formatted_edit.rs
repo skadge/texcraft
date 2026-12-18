@@ -18,7 +18,7 @@
 //! - **Accessibility:** the view is an editable multi-line text node with its value, caret and
 //!   selection, one text run per line.
 
-use craft_ui::ime::{Composer, Edit};
+use crate::ime::{Composer, Edit};
 use egui::text::CCursor;
 use egui::{Rect, Sense, pos2, vec2};
 use texcraft_buffer::{EditKind, Selection, Transaction};
@@ -532,7 +532,7 @@ fn input(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, edit: Edit) {
             let chars = f.chars(h.line);
             let before: String = chars.get(..h.at).unwrap_or_default().iter().collect();
             let after: String = chars.get(h.at..).unwrap_or_default().iter().collect();
-            delete_surrounding(app, f, craft_ui::ime::surrounding_chars(&before, &after, before_bytes, after_bytes));
+            delete_surrounding(app, f, crate::ime::surrounding_chars(&before, &after, before_bytes, after_bytes));
         }
         Edit::Preedit { .. } => {}
     }

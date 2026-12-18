@@ -2,9 +2,9 @@
 //! galley per line, with the gutter, the caret line's band, selection, search matches and the
 //! caret painted around it.
 //!
-//! - **Input** comes in the order the platform sent it through craft-ui's IME [`Composer`]: typed
-//!   and committed text, keys, line breaks, clipboard events and the IME's corrections. The marked
-//!   text of a composition is painted at the caret.
+//! - **Input** comes in the order the platform sent it through the input method's [`Composer`]:
+//!   typed and committed text, keys, line breaks, clipboard events and the IME's corrections. The
+//!   marked text of a composition is painted at the caret.
 //! - **Key bindings** are the standard ones, or Vim's ([`Vim`]) when the setting is on. In Vim
 //!   mode, Vim's Ctrl keys are taken from the input before the window's shortcuts see them
 //!   ([`SourceEditor::claim_keys`]); the others (Ctrl+S) still run the window's commands.
@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use craft_ui::ime::{Composer, Edit};
+use crate::ime::{Composer, Edit};
 use egui::text::{CCursor, LayoutJob, TextFormat};
 use egui::{Align2, Galley, Pos2, Rect, Sense, Vec2, pos2, vec2};
 use texcraft_buffer::{Bias, Buffer, Change, EditKind, MarkId, Range, Selection, Transaction};
@@ -1413,7 +1413,7 @@ impl SourceEditor {
                 let b = &self.doc.buffer;
                 let line = b.char_to_line(caret);
                 let (before, after) = (b.slice(b.line_to_char(line), caret), b.slice(caret, b.line_end(line)));
-                let (bc, ac) = craft_ui::ime::surrounding_chars(&before, &after, before_bytes, after_bytes);
+                let (bc, ac) = crate::ime::surrounding_chars(&before, &after, before_bytes, after_bytes);
                 self.replace_range(caret - bc, caret + ac, "", EditKind::Other);
             }
         }
