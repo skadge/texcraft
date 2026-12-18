@@ -55,6 +55,12 @@ jobs:
       - name: Build
         shell: bash
         run: cargo build --locked --release -p texcraft -p texcraft-cli
+      # retex's TeX Live packages: a separate, unchanged file beside the programs, not compiled
+      # into them (Windows: beside texcraft.exe, where retex looks; macOS: Contents/Resources/,
+      # where TeXCraft looks and hands it to retex).
+      - name: TeX Live packages
+        shell: bash
+        run: cargo xtask texlive-bundle --out target/release
       - name: Package
         shell: bash
         run: |
@@ -66,13 +72,14 @@ jobs:
             windows-*)
               DIR="TeXCraft-$VERSION-${{ matrix.name }}"
               mkdir -p "$DIR"
-              cp target/release/texcraft.exe target/release/texcraft-cli.exe README.md CHANGELOG.md "$DIR"/
+              cp target/release/texcraft.exe target/release/texcraft-cli.exe target/release/retex-*.tar.xz target/release/retex-*.tar.xz.sha256 README.md CHANGELOG.md "$DIR"/
               7z a -tzip "out/$DIR.zip" "$DIR" > /dev/null
               ;;
             macos-*)
               APP="TeXCraft.app"
               mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
               cp target/release/texcraft target/release/texcraft-cli "$APP/Contents/MacOS/"
+              cp target/release/retex-*.tar.xz target/release/retex-*.tar.xz.sha256 "$APP/Contents/Resources/"
               ICONSET=texcraft.iconset
               mkdir -p "$ICONSET"
               for s in 16 32 128 256 512; do
