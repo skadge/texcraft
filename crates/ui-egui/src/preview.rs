@@ -245,13 +245,15 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         }
         let building = app.session.is_building();
         let auto = app.session.settings.auto_compile;
-        // Compiling automatically, the pill says so in a neutral shade, with the turning arrows
-        // of the automatic build (a spinner while it runs): the accent is for the action to
-        // take, and here the build happens by itself. Clicking it still compiles now.
+        // The button reads Compile either way (#210). Compiling automatically, it is in a neutral
+        // shade, with the turning arrows of the automatic build (a spinner while it runs): the
+        // accent is for the action to take, and here the build happens by itself. Clicking it
+        // still compiles now. Its name and tooltip say whether builds are automatic, so that is
+        // not told by the icon alone.
         let (label, name, tip) = match (building, auto) {
             (true, _) => (tl!("Compiling…"), tl!("Compiling…"), tl!("Compiling…")),
-            (false, true) => (tl!("Auto-Compile"), tl!("Auto-Compile: compile now"), tl!("Compiles as you type; click to compile now")),
-            (false, false) => (tl!("Compile"), tl!("Compile"), tl!("Compile")),
+            (false, true) => (tl!("Compile"), tl!("Compile, automatic builds on"), tl!("Compiles as you type; click to compile now")),
+            (false, false) => (tl!("Compile"), tl!("Compile"), tl!("Compile now; automatic builds are off")),
         };
         let (icon, tone) = if auto { ("refresh-cw", widgets::Tone::Neutral) } else { ("play", widgets::Tone::Accent) };
         let (main, menu) = widgets::primary_split(ui, &t, icon, label, name, building, tone);

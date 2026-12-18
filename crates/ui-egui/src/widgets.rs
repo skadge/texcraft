@@ -456,7 +456,7 @@ pub enum Tone {
     /// Filled with the accent: the action to take (Compile).
     Accent,
     /// Outlined on the surface, as a neutral control: the action happens by itself and the
-    /// button is only there to do it now (Auto-Compile).
+    /// button is only there to do it now (Compile while builds are automatic).
     Neutral,
 }
 

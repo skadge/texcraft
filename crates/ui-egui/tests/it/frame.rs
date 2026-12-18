@@ -1,5 +1,5 @@
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
 use texcraft_ui_egui::App;
@@ -16,7 +16,7 @@ fn app() -> App {
 fn compiling_without_an_engine_says_why_instead_of_showing_success() {
     let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::new(session()));
     // Compiling automatically (the default), the pill's click still compiles now.
-    harness.get_by_label("Auto-Compile: compile now").click();
+    harness.get_by_label("Compile, automatic builds on").click();
     // The build runs on a thread, and its spinner repaints until it ends: step until it has.
     for _ in 0..400 {
         harness.step();
@@ -140,9 +140,16 @@ fn the_compile_pill_says_when_it_compiles_automatically_and_a_click_still_compil
         .with_size(egui::vec2(1200.0, 800.0))
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(session(), prefs(true)));
     on.run();
-    // The pill says it compiles automatically; its name, what a click does.
+    // The pill reads Compile either way (#210); its name, starting with that, says that it
+    // compiles automatically, which its icon alone would not tell.
     assert!(on.query_by_role_and_label(egui::accesskit::Role::Button, "Compile").is_none(), "the pill does not say it compiles automatically");
-    on.get_by_role_and_label(egui::accesskit::Role::Button, "Auto-Compile: compile now").click();
+    let name = on
+        .query_all_by_role(egui::accesskit::Role::Button)
+        .filter_map(|n| n.accesskit_node().label())
+        .find(|l| l.starts_with("Compile,"))
+        .unwrap_or_default();
+    assert!(name.contains("automatic") && !name.contains("Auto-"), "the pill's name is {name:?}");
+    on.get_by_role_and_label(egui::accesskit::Role::Button, &name).click();
     for _ in 0..400 {
         on.step();
         if on.query_all_by_label_contains("No engine in this test.").next().is_some() {
