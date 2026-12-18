@@ -181,3 +181,49 @@ fn restoring_the_project_fits_in_the_panel() {
     assert!(restore.right() <= row.right() + 0.5, "the button {restore:?} runs past the panel's rows {row:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Whether the editor shows `file` with the caret on `line`.
+fn at(h: &Harness<'_, App>, file: &str, line: u32) -> bool {
+    h.state().session().current().is_some_and(|p| p.as_str() == file) && h.query_by_label_contains(&format!("Ln {line},")).is_some()
+}
+
+#[test]
+fn a_line_of_a_version_s_changes_is_shown_in_the_editor_by_click_key_or_command() {
+    let dir = temp("show-line").unwrap();
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": "one\ntwo\nthree\nfour\nfive\nsix\n"})).unwrap();
+    s.execute("file.new", &json!({"path": "other.tex", "text": "x\n"})).unwrap();
+    s.execute("project.save_as", &json!({"path": dir.display().to_string()})).unwrap();
+    s.execute("file.write", &json!({"path": "main.tex", "text": "one\ntwo\nthree\nfour\nFIVE\nsix\n"})).unwrap();
+    s.execute("project.save", &json!({})).unwrap();
+    s.execute("file.open", &json!({"path": "other.tex"})).unwrap();
+    let mut h = harness(s);
+    ui_cmd::run(h.state_mut(), "view.side.history");
+    h.run_steps(8);
+    h.query_all_by_label_contains("Edited main.tex").next().unwrap().click();
+    h.run_steps(8);
+    h.get_by_role_and_label(egui::accesskit::Role::TreeItem, "main.tex").click();
+    h.run_steps(8);
+    // A click opens the file at the line.
+    h.query_by_label_contains("Added 5: FIVE").unwrap().click();
+    h.run_steps(8);
+    assert!(at(&h, "main.tex", 5), "a click on an added line did not open main.tex at line 5");
+    // Enter on a line the keyboard is on.
+    h.query_by_label_contains("Unchanged 2: two").unwrap().focus();
+    h.run_steps(8);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(8);
+    assert!(at(&h, "main.tex", 2), "Enter on a line did not show it in the editor");
+    assert!(main_text(&h).starts_with("one\ntwo\nthree"), "the Enter that chose the line was typed too");
+    // The command, for automation: a removed line goes to where it was.
+    let removed = h.query_by_label_contains("Removed 5: five").is_some();
+    assert!(removed, "the removed line is not listed");
+    ui_cmd::run_with(h.state_mut(), "history.show_line", &json!({"line": 4}));
+    h.run_steps(8);
+    assert!(at(&h, "main.tex", 5), "the command did not show the removed line's place");
+    // The left-out lines and a line past the end say why nothing moves.
+    ui_cmd::run_with(h.state_mut(), "history.show_line", &json!({"line": 99}));
+    h.run_steps(8);
+    assert!(at(&h, "main.tex", 5) && h.query_by_label_contains("from 1 to").is_some(), "a line past the end is not refused");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

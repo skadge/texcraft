@@ -60,6 +60,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.show_in_pdf", "Show in PDF", "Edit", Some("Cmd+Alt+J")),
     // From the formatted view: the source, with the caret and selection where they were.
     ui("view.show_in_source", "Show in Source", "Edit", None),
+    // A line of a version's changes in History, shown in the editor (#200); `{"line"}`, and
+    // `{"commit", "path"}` for another comparison than the one open (`history::show_line`).
+    ui("history.show_line", "Show Changed Line in Editor", "Edit", None),
     ui("edit.quick_fix", "Quick Fix", "Edit", Some("Cmd+.")),
     ui("edit.spelling.next", "Next Spelling or Grammar Problem", "Edit", Some("F7")),
     // Sends the selection, or the paragraph at the caret, to the connected model; the problems it
@@ -359,12 +362,7 @@ pub fn problem_report() -> String {
             out
         })
     };
-    format!(
-        "https://github.com/{}/issues/new?title={}&body={}",
-        texcraft_engine::update::GITHUB_REPO,
-        encode(&title),
-        encode(&description)
-    )
+    format!("https://github.com/{}/issues/new?title={}&body={}", texcraft_engine::update::GITHUB_REPO, encode(&title), encode(&description))
 }
 
 /// retex's user manual: the engine's options, its packages and fonts, and its messages.
@@ -1190,6 +1188,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.view.logs = false;
             app.run(id, json!({}));
         }
+        "history.show_line" => crate::history::show_line(app, params),
         "build.auto" => {
             let on = !app.session.settings.auto_compile;
             app.run("build.auto", json!({"on": on}));
