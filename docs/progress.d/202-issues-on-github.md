@@ -1,0 +1,1 @@
+- **Help › Report a Problem… opens the issue tracker on GitHub (#202).** It opened a new issue on GitLab; it now opens one on GitHub (github.com/skadge/texcraft), the main tracker, with the version and system filled in as before, as does the Beta badge. The guide's "Report a problem" links and its troubleshooting page point there too. The source and its builds stay on GitLab.

@@ -341,8 +341,9 @@ pub fn guide_page(page: &str) -> String {
     if ok { format!("{USER_GUIDE}{page}") } else { USER_GUIDE.to_owned() }
 }
 
-/// A new issue on TeXCraft's GitLab project, its description holding this copy's version and
-/// system: what a report needs first, and nothing about the user. A beta's says it is one.
+/// A new issue on TeXCraft's issue tracker, on GitHub (#202), its description holding this copy's
+/// version and system: what a report needs first, and nothing about the user. A beta's says it is
+/// one.
 pub fn problem_report() -> String {
     let system = if cfg!(target_arch = "wasm32") { "the browser" } else { std::env::consts::OS };
     let version = env!("CARGO_PKG_VERSION");
@@ -359,8 +360,8 @@ pub fn problem_report() -> String {
         })
     };
     format!(
-        "https://gitlab.com/{}/-/issues/new?issue%5Btitle%5D={}&issue%5Bdescription%5D={}",
-        texcraft_engine::update::GITLAB_PROJECT,
+        "https://github.com/{}/issues/new?title={}&body={}",
+        texcraft_engine::update::GITHUB_REPO,
         encode(&title),
         encode(&description)
     )

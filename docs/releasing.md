@@ -65,7 +65,7 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
   redirect URIs of TeXCraft's application on gitlab.com (`texcraft_forge::oauth::GITLAB_CLIENT_ID`).
   The operator adds it once.
 - **Problems:** the Beta badge beside TeXCraft's mark, and Help › Report a Problem…, open a new
-  GitLab issue with the version filled in.
+  GitHub issue (github.com/skadge/texcraft) with the version filled in.
 
 ## Windows and macOS (experimental)
 
