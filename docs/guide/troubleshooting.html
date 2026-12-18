@@ -98,7 +98,7 @@
         <dt>"The preferences cannot be saved"</dt>
         <dd>TeXCraft could not write its settings folder (below); changes are kept for this session only. Check that the folder exists and is yours.</dd>
         <dt>A sign-in or the AI token is forgotten at each start</dt>
-        <dd>They are kept in your system's keychain (the Secret Service on Linux, the Keychain on macOS, the Credential Manager on Windows). Without a working keychain they last only while TeXCraft runs.</dd>
+        <dd>They are kept in your system's keychain (the Secret Service on Linux, the Keychain on macOS, the Credential Manager on Windows). Without a working keychain they last only while TeXCraft runs, and TeXCraft says why it could not keep them. On Linux a keychain service must be running: GNOME Keyring, KWallet or KeePassXC with its Secret Service integration on. An older Flatpak of TeXCraft cannot reach it (the message then ends with "ServiceUnknown"): update it, or allow it with <code>flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft</code>.</dd>
       </dl>
 
       <h3 id="updates">Updates</h3>

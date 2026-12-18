@@ -184,18 +184,43 @@ pub struct Keychain;
 impl Secrets for Keychain {
     fn get(&self, handle: &str) -> std::result::Result<Option<SecretString>, String> {
         use craft_suite_account::TokenStore;
-        Ok(craft_suite_account::Keychain.get(handle)?.map(|s| SecretString::new(s.expose())))
+        Ok(craft_suite_account::Keychain.get(handle).map_err(keychain_error)?.map(|s| SecretString::new(s.expose())))
     }
     fn put(&self, handle: &str, value: &SecretString) -> std::result::Result<(), String> {
         use craft_suite_account::TokenStore;
-        craft_suite_account::Keychain.put(handle, &craft_suite_account::Secret::new(value.expose()))
+        craft_suite_account::Keychain.put(handle, &craft_suite_account::Secret::new(value.expose())).map_err(keychain_error)
     }
     fn remove(&self, handle: &str) -> std::result::Result<(), String> {
         use craft_suite_account::TokenStore;
-        craft_suite_account::Keychain.remove(handle)
+        craft_suite_account::Keychain.remove(handle).map_err(keychain_error)
     }
     fn lasting(&self) -> bool {
         true
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn keychain_error(e: String) -> String {
+    explain_keychain_error(e, craft_update::process::in_sandbox())
+}
+
+/// The keychain's error `e`, with what to do when no keychain answers (#215): on Linux the
+/// D-Bus error alone ("org.freedesktop.DBus.Error.ServiceUnknown") tells most people nothing. In a
+/// Flatpak (`flatpak`), also how to let it reach the keychain, for an install whose permissions
+/// lack it.
+pub fn explain_keychain_error(e: String, flatpak: bool) -> String {
+    let unreachable = ["ServiceUnknown", "NameHasNoOwner", "org.freedesktop.secrets"].iter().any(|m| e.contains(m));
+    if !unreachable {
+        return e;
+    }
+    let what =
+        "no keychain answered: on Linux, tokens are kept by the Secret Service, which GNOME Keyring, KWallet or KeePassXC provide; start one of them";
+    if flatpak {
+        format!(
+            "{what}. If one runs, let TeXCraft's Flatpak reach it: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})"
+        )
+    } else {
+        format!("{what} ({e})")
     }
 }
 
@@ -1545,6 +1570,17 @@ fn write_project_off(file: &std::path::Path, off: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreachable_keychain_says_what_to_do() {
+        let dbus = "the keychain refused: Platform failure: zbus error: org.freedesktop.DBus.Error.ServiceUnknown".to_owned();
+        let flatpak = explain_keychain_error(dbus.clone(), true);
+        assert!(flatpak.contains("--talk-name=org.freedesktop.secrets") && flatpak.contains("GNOME Keyring") && flatpak.contains(&dbus), "{flatpak}");
+        let host = explain_keychain_error(dbus.clone(), false);
+        assert!(host.contains("GNOME Keyring") && !host.contains("flatpak override"), "{host}");
+        let other = "the keychain refused: the collection is locked".to_owned();
+        assert_eq!(explain_keychain_error(other.clone(), true), other, "another error is left as it is");
+    }
 
     #[test]
     fn a_reply_without_markers_is_all_explanation() {

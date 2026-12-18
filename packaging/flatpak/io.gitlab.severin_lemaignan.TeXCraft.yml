@@ -24,6 +24,13 @@ finish-args:
   # Project downloads publishers' templates from TeX Live. The control channel
   # (`texcraft --control`) listens on the loopback, which the host shares through this too.
   - --share=network
+  # The system's keychain (#215): sign-ins to GitLab and GitHub, git tokens (Overleaf's too) and
+  # the AI token are kept in the Secret Service (GNOME Keyring, KWallet, KeePassXC), through the
+  # suite's account store (craft-suite-account, the keyring crate), which talks to it on the
+  # session bus, and the bus proxy hides it otherwise (org.freedesktop.DBus.Error.ServiceUnknown).
+  # The Secret portal would keep them in a file of the sandbox instead, which that crate cannot
+  # use yet.
+  - --talk-name=org.freedesktop.secrets
   # Project folders. A project is a folder of .tex files, figures and bibliographies, with the
   # build's own files and the comments (.texcraft/) written beside them, opened again from the
   # recent projects by path and from the command line (`texcraft %f`), and watched for edits made
