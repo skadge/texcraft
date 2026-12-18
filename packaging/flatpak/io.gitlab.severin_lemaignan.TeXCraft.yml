@@ -58,10 +58,11 @@ finish-args:
   - --filesystem=/opt/texlive:ro
   # Where things live inside the sandbox (no setting needed): XDG_CACHE_HOME is
   # ~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/cache, so retex keeps its formats and caches in
-  # cache/retex/<version>/, its built-in TeX Live packages (unpacked at the first build) in
-  # cache/retex/bundle/ and the packages it downloads in cache/retex/texlive/ there; the texmf.cnf
-  # for the host's TeX Live is cache/texcraft/host-texlive/. With no TeX Live on the host, common
-  # documents build from the built-in packages, offline too. TeXCraft's own data (settings,
+  # cache/retex/<version>/, its built-in TeX Live packages (the file /app/share/retex/
+  # retex-core-YEAR.tar.xz, unpacked at the first build) in cache/retex/bundle/ and the packages
+  # it downloads in cache/retex/texlive/ there; the texmf.cnf for the host's TeX Live is
+  # cache/texcraft/host-texlive/. With no TeX Live on the host, common documents build from the
+  # built-in packages, offline too. TeXCraft's own data (settings,
   # kept templates, thumbnails, control tokens) is under ~/.var/app/io.gitlab.severin_lemaignan.TeXCraft/.
 
 modules:
@@ -100,6 +101,22 @@ modules:
           cargo --offline build --release --locked --target-dir "$target" -p texcraft -p texcraft-cli
           install -Dm755 -t /app/bin "$target/release/texcraft" "$target/release/texcraft-cli"
         fi
+      # retex's TeX Live packages, a separate, unchanged file in /app/share/retex/, where retex
+      # finds them (../share/retex/ from /app/bin/): from prebuilt/ (CI's AppImage job, `cargo
+      # xtask texlive-bundle`), else from the crate retex-data that Cargo.lock pins, which
+      # cargo-sources.json vendors with the other crates. Either way its SHA-256 must be the one
+      # the crate's core.lock gives.
+      - |
+        version="$(sed -n '/^name = "retex-data"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)"
+        crate="$CARGO_HOME/vendor/retex-data-$version"
+        want="$(sed -n 's/^archive-sha256 = "\(.*\)"$/\1/p' "$crate/core.lock")"
+        file="retex-$(sed -n 's/^name = "\(.*\)"$/\1/p' "$crate/core.lock" | head -n1)-$(sed -n 's/^year = \(.*\)$/\1/p' "$crate/core.lock").tar.xz"
+        from="$crate"
+        if [ -f "prebuilt/$file" ]; then from=prebuilt; fi
+        echo "the TeX Live packages: $from/$file (retex-data $version)"
+        [ "$(sha256sum "$from/$file" | cut -d' ' -f1)" = "$want" ] || { echo "$from/$file is not retex-data $version's archive" >&2; exit 1; }
+        install -Dm644 "$from/$file" "/app/share/retex/$file"
+        echo "$want  $file" > "/app/share/retex/$file.sha256"
       - install -Dm644 -t /app/share/applications packaging/linux/io.gitlab.severin_lemaignan.TeXCraft.desktop
       - install -Dm644 -t /app/share/metainfo packaging/linux/io.gitlab.severin_lemaignan.TeXCraft.metainfo.xml
       # The sized PNGs only: appstreamcli compose cannot read the scalable master (a drawing
