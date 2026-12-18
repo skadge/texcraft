@@ -115,6 +115,7 @@ mod touch;
 mod unsaved;
 mod updates;
 mod vim;
+mod vim_keys;
 mod warm_up;
 mod word_count;
 mod writing_aids;
