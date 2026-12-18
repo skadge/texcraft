@@ -7,7 +7,7 @@ use gix::ObjectId;
 use gix::bstr::{BString, ByteSlice};
 use gix::objs::tree::{EntryKind, EntryMode};
 
-use crate::{ChangeKind, Entry, GITIGNORE, OURS_KEY, Owner, Person, Result, Snapshot, Tracking, is_hidden};
+use crate::{ChangeKind, Configured, Entry, GITIGNORE, OURS_KEY, Owner, Person, Result, Snapshot, Tracking, is_hidden};
 
 /// The repository a project folder is in.
 pub struct History {
@@ -81,6 +81,21 @@ impl Folder {
 fn with_committer(mut repo: gix::Repository) -> gix::Repository {
     repo.committer_or_set_fallback("TeXCraft", "texcraft@localhost").ok();
     repo
+}
+
+/// The name and email git's own configuration sets for the user (`~/.gitconfig`, git's file
+/// under `$XDG_CONFIG_HOME`, the system's), each when set.
+pub fn global_configured() -> Configured {
+    match gix::config::File::from_globals() {
+        Ok(file) => configured_in(&file, |_| true),
+        Err(_) => Configured::default(),
+    }
+}
+
+/// `user.name` and `user.email` of `file`, from the sections `from` accepts; blank ones are unset.
+fn configured_in(file: &gix::config::File, mut from: impl FnMut(&gix::config::file::Metadata) -> bool) -> Configured {
+    let mut value = |key: &str| file.string_filter(key, &mut from).map(|v| v.to_string().trim().to_owned()).filter(|v| !v.is_empty());
+    Configured { name: value("user.name"), email: value("user.email") }
 }
 
 impl History {
@@ -435,6 +450,14 @@ impl History {
         Ok(now != expected)
     }
 
+    /// The name and email the repository's own configuration sets (its `config` file and its
+    /// worktree's), not git's global or system ones ([`global_configured`]).
+    pub fn configured(&self) -> Configured {
+        let snapshot = self.repo.config_snapshot();
+        let own = |m: &gix::config::file::Metadata| matches!(m.source, gix::config::Source::Local | gix::config::Source::Worktree);
+        configured_in(snapshot.plumbing(), own)
+    }
+
     /// The identity of the repository's configuration (`user.name`, `user.email`), if any.
     fn configured_person(&self) -> Option<Person> {
         let sig = self.repo.committer()?.ok()?;
@@ -512,6 +535,7 @@ impl History {
                 parent: parent.map(|p| p.to_string()),
                 time: chrono::DateTime::from_timestamp(seconds, 0).unwrap_or_default(),
                 author: author.name.to_string(),
+                email: author.email.to_string(),
                 message: commit.message_raw_sloppy().to_str_lossy().trim().to_owned(),
                 changes,
             });

@@ -9,7 +9,7 @@
 
 use base64::Engine as _;
 use serde_json::{Value, json};
-use texcraft_history::{Amended, History, Owner, Person, Snapshot, Versioned};
+use texcraft_history::{Amended, History, Owner, Snapshot, Versioned};
 use texcraft_project::{Contents, ProjectPath};
 
 use super::{CommandSpec, always, path_param, string};
@@ -284,12 +284,12 @@ pub(crate) fn version_with(s: &mut Session, path: &ProjectPath, contents: Option
     if let Some(contents) = contents {
         snap.files.push((path.as_str().to_owned(), contents.as_bytes().to_vec()));
     }
+    let author = super::identity::committer_or_none(s);
     let history = s.history.as_ref().ok_or("The project has no history.")?;
     allowed(s, history, Access::Write)?;
     let left_out = history.left_out(&snap)?;
     snap.files.retain(|(p, _)| !left_out.contains(p));
-    let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
-    let id = history.commit(&snap, message, author.as_ref(), s.now())?;
+    let id = history.commit(&snap, message, Some(&author), s.now())?;
     // A version of its own, which no automatic one replaces.
     s.own_version = None;
     Ok(id)
@@ -446,13 +446,13 @@ pub(super) fn after_library_save(s: &mut Session, name: &str) -> Value {
 /// amended one.
 fn commit_now(s: &mut Session, message: Option<&str>, automatic: bool) -> Result<(Option<String>, bool)> {
     let mut snapshot = snapshot(s)?;
+    let author = Some(super::identity::committer(s)?);
     let history = s.history.as_ref().ok_or("The project has no history.")?;
     // What the commit leaves out (files git was never told to add, ignored ones) is not in the
     // message either: it says what the version holds (#179).
     let left_out = history.left_out(&snapshot)?;
     snapshot.files.retain(|(p, _)| !left_out.contains(p));
     allowed(s, history, Access::Write)?;
-    let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
     let now = s.now();
     let own = s.own_version.clone().filter(|id| history.head().ok().flatten().as_deref() == Some(id.as_str()) && history.shared(id) == Ok(false));
     let amended = match &own {
@@ -551,6 +551,7 @@ fn list(s: &mut Session, p: &Value) -> Result<Value> {
                 "parent": e.parent,
                 "time": e.time.to_rfc3339(),
                 "author": e.author,
+                "email": e.email,
                 "message": e.message,
                 "changes": e.changes.iter().map(|(path, kind)| json!({"path": path, "change": kind.as_str()})).collect::<Vec<_>>(),
             })

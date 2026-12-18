@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use texcraft_forge::{GITHUB_COM, GITLAB_COM, Service};
-use texcraft_history::{ChangeKind, History, Merged, Person};
+use texcraft_history::{ChangeKind, History, Merged};
 use texcraft_project::ProjectPath;
 
 use super::super::forge::{Renewed, start};
@@ -615,7 +615,7 @@ pub(super) fn fetched(
         }
         return Err(format!("The remote {remote} has no branch {branch}: push it there first."));
     };
-    let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
+    let author = Some(super::super::identity::committer(s)?);
     let now = s.now();
     let h = s.history.as_mut().ok_or("The project has no git repository.")?;
     h.set_ref(&format!("refs/remotes/{remote}/{branch}"), &tip, "fetch")?;
@@ -787,7 +787,7 @@ pub(super) fn prepare_push(s: &mut Session, p: &Value) -> Result<Prepared> {
     if let Some(text) = wrote_ignore {
         snapshot.files.push((".gitignore".to_owned(), text.into_bytes()));
     }
-    let author = s.author.as_ref().map(|a| Person::new(a.name.clone(), ""));
+    let author = Some(super::super::identity::committer(s)?);
     let now = s.now();
     let h = history(s)?;
     allowed(s, h, Access::Write)?;

@@ -42,6 +42,7 @@ mod formatted;
 mod formatted_bar;
 mod formatted_edit;
 mod gallery;
+mod git_identity;
 mod goto_file;
 mod grammar;
 pub mod icons;
@@ -213,6 +214,11 @@ pub(crate) struct View {
     pub draft: Option<texcraft_engine::Draft>,
     /// The name typed in Settings › Review before a key is made.
     pub identity_draft: String,
+    /// The user said no when an automatic version asked for their email: not asked again while
+    /// the window is open (#205).
+    pub email_declined: bool,
+    /// Settings › Review's email as typed, until it is one git can carry.
+    pub email_draft: Option<String>,
     /// Settings › Building's address of another package server, while it is typed (the browser
     /// build); `None` when the field shows the setting.
     pub package_server_draft: Option<String>,
@@ -390,6 +396,7 @@ impl App {
         session.settings.autosave = prefs.autosave;
         session.settings.build = prefs.build;
         session.set_author(prefs.identity.as_ref().map(prefs::Identity::author));
+        session.settings.git_identity = prefs.git_identity.clone();
         session.restore_ai(prefs.ai.clone());
         session.restore_forge_servers(prefs.forge_servers.clone());
         session.restore_git_hosts(prefs.git_hosts.clone());
@@ -444,6 +451,8 @@ impl App {
                 progress: None,
                 draft: None,
                 identity_draft: prefs::system_user_name(),
+                email_declined: false,
+                email_draft: None,
                 package_server_draft: None,
                 rename: None,
                 menu_nav: None,
@@ -660,6 +669,7 @@ impl App {
         current.updates = self.session.settings.updates.clone();
         current.package_server = self.session.settings.package_server.clone();
         current.missing_packages = self.session.settings.missing_packages;
+        current.git_identity = self.session.settings.git_identity.clone();
         current.words = self.session.user_words();
         if current != self.prefs {
             self.prefs = current;
@@ -1144,7 +1154,10 @@ impl App {
                 Some(v)
             }
             Err(e) => {
-                self.view.status = Some((e, true));
+                // A commit that needs the user's email asks for it, and runs again (#205).
+                if !git_identity::ask(self, &e, Some((id, params)), false) {
+                    self.view.status = Some((e, true));
+                }
                 None
             }
         }
@@ -1154,6 +1167,10 @@ impl App {
     pub(crate) fn saved(&mut self, result: &Value) {
         self.autosave.clear_failure();
         self.changed_now();
+        if let Some(e) = result["history"]["error"].as_str() {
+            // Saved, but its version needs the user's email: asked for, then made.
+            git_identity::ask(self, e, Some(("history.version", json!({}))), false);
+        }
         let names = |key: &str| -> Vec<String> {
             result["removed"][key].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
         };

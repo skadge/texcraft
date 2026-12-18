@@ -28,6 +28,7 @@ mod git;
 #[cfg(feature = "grammar")]
 mod grammar;
 mod history;
+mod identity;
 mod image;
 mod import;
 mod language;

@@ -119,6 +119,9 @@ pub struct Prefs {
     pub build: texcraft_engine::BuildOptions,
     /// Who the user's comments are from; made on the first comment.
     pub identity: Option<Identity>,
+    /// The name and email versions carry (`git.set_identity`): the name, when empty, is the
+    /// comments' one.
+    pub git_identity: texcraft_engine::cmd::identity::GitIdentity,
     /// The AI connection (its token is in the keychain, never here), model and agreements.
     pub ai: texcraft_engine::ai::Saved,
     /// The GitLab and GitHub Enterprise servers added for signing in: address, service and
@@ -374,6 +377,7 @@ impl Default for Prefs {
             system_title_bar: false,
             build: texcraft_engine::BuildOptions::default(),
             identity: None,
+            git_identity: Default::default(),
             ai: texcraft_engine::ai::Saved::default(),
             forge_servers: Vec::new(),
             spelling: texcraft_engine::SpellingOptions::default(),

@@ -76,6 +76,8 @@ pub(crate) enum Dialog {
     Connection(Box<crate::accounts::Form>),
     /// A token for a remote's server, for a Sync, a push or a pull.
     GitToken(Box<crate::sync::TokenForm>),
+    /// The user's email, for a commit that needs one (#205).
+    GitIdentity(Box<crate::git_identity::Form>),
     Figure(Box<crate::figure_dialog::FigureForm>),
     /// What explaining a message sends, before the first one goes.
     /// Make with AI: a description, the model's LaTeX typeset, Insert.
@@ -128,6 +130,7 @@ impl Dialog {
             Dialog::ForgeProposal(_) => "forge_proposal",
             Dialog::Connection(_) => "connection",
             Dialog::GitToken(_) => "git_token",
+            Dialog::GitIdentity(_) => "git_identity",
             Dialog::Figure(_) => "figure",
             Dialog::AiMake(_) => "ai_make",
             Dialog::AiReference(_) => "ai_reference",
@@ -169,6 +172,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::ForgeServer(_) | Dialog::ForgeProposal(_)) => crate::forge_server::dialog,
         Some(Dialog::ForgeSave(_)) => crate::forge_save::dialog,
         Some(Dialog::GitToken(_)) => crate::sync::dialog,
+        Some(Dialog::GitIdentity(_)) => crate::git_identity::dialog,
         Some(Dialog::Import(_)) => crate::import::dialog,
         Some(Dialog::Connection(_)) => crate::accounts::dialog,
         Some(Dialog::ForgeCommit(_) | Dialog::ForgeResolve(_) | Dialog::ForgeMergeRequest(_)) => crate::forge::dialog,
@@ -212,6 +216,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::ForgeProposal(_)
         | Dialog::Connection(_)
         | Dialog::GitToken(_)
+        | Dialog::GitIdentity(_)
         | Dialog::AiMake(_)
         | Dialog::AiReference(_)
         | Dialog::AiInstruct(_)

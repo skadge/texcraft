@@ -51,6 +51,7 @@ mod formatted_toolbar;
 mod formula_preview;
 mod frame;
 mod gallery;
+mod git_identity;
 mod goto_file;
 mod gutter_problems;
 mod hidden_commands;

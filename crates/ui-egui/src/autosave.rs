@@ -172,6 +172,9 @@ pub(crate) fn version(app: &mut App) {
         return;
     }
     if let Err(e) = app.session.execute("history.version", &json!({"automatic": true})) {
+        if crate::git_identity::ask(app, &e, Some(("history.version", json!({"automatic": true}))), true) {
+            return;
+        }
         let said = tl!("Your changes are saved, but no version of them could be made: {why}").replace("{why}", &crate::i18n::msg(&e));
         app.view.status = Some((said, true));
     }

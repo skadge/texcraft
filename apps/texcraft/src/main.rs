@@ -301,6 +301,8 @@ fn run() -> eframe::Result {
     session.use_computer_site(settings.dir());
     // The daily update check, and the update this kind of install allows (docs/ROADMAP.md, A8).
     session.enable_updates(texcraft_engine::update::Install::detect());
+    // A commit with no email known waits for the window to ask the user for one (#205).
+    session.set_asks_for_email(true);
     if let Some(data) = dirs::data_dir() {
         session.set_template_store(data.join("TeXCraft").join("templates"));
     }

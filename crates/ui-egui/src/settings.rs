@@ -68,7 +68,7 @@ const PAGES: &[PageInfo] = &[
         label: tn!("Review"),
         icon: "message-square-text",
         group: tn!("Writing"),
-        about: tn!("The name and key your comments carry."),
+        about: tn!("Your name and email, which comments and versions carry, and your key."),
     },
     PageInfo {
         page: Page::Ai,
@@ -1476,10 +1476,16 @@ fn review(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let current = app.prefs.identity.clone();
     let mut name = current.as_ref().map_or_else(|| app.view.identity_draft.clone(), |i| i.name.clone());
-    setting(ui, t, tl!("Your name"), tl!("Shown with your comments and replies."), |ui| {
+    let before = name.clone();
+    setting(ui, t, tl!("Your name"), tl!("Shown with your comments and replies, and carried by your versions."), |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(t.settings_field_width));
         Some(r)
     });
+    if name != before && !name.trim().is_empty() {
+        // One name for comments and versions (#205).
+        app.run("git.set_identity", json!({"name": name.trim()}));
+    }
+    email(app, ui, t);
     match current {
         Some(mut identity) => {
             if name.trim() != identity.name && !name.trim().is_empty() {
@@ -1515,6 +1521,47 @@ fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 Some(r)
             });
         }
+    }
+}
+
+/// The email versions carry (#205): TeXCraft's own, or where the one used comes from.
+fn email(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let known = app.session.execute("git.identity", &json!({})).unwrap_or_default();
+    let own = known["texcraft"]["email"].as_str().unwrap_or_default().to_owned();
+    let git = known["git"]["email"].as_str().unwrap_or_default().to_owned();
+    let help = if !own.is_empty() {
+        tl!("Your versions (git commits) carry it with your name.").to_owned()
+    } else if !git.is_empty() {
+        tl!("Your versions use {email}, from git's own configuration (~/.gitconfig), until you give one here.").replace("{email}", &git)
+    } else {
+        tl!("Your versions (git commits) carry it with your name. None yet: TeXCraft asks for it at the first version.").to_owned()
+    };
+    let mut text = app.view.email_draft.clone().unwrap_or(own.clone());
+    let mut field = None;
+    setting(ui, t, tl!("Your email"), &help, |ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(git.as_str()).desired_width(t.settings_field_width));
+        field = Some(r.clone());
+        Some(r)
+    });
+    let Some(field) = field else { return };
+    if field.changed() {
+        let typed = text.trim();
+        if typed.is_empty() || texcraft_engine::cmd::identity::check_email(typed).is_ok() {
+            app.run("git.set_identity", json!({"email": typed}));
+            app.view.email_draft = None;
+        } else {
+            app.view.email_draft = Some(text.clone());
+        }
+    }
+    if app.view.email_draft.is_some() && !field.has_focus() {
+        let said = tl!("Not an email yet: it reads as name@example.org. Versions keep the one before.");
+        let label = ui.label(RichText::new(said).font(t.small()).color(t.error));
+        crate::status::announce(ui, &label, said);
+    }
+    let repository = known["repository"]["email"].as_str().unwrap_or_default();
+    if !repository.is_empty() && !searching(ui) {
+        let said = tl!("This project's repository sets its own email, {email}, which its versions carry.").replace("{email}", repository);
+        form_row(ui, t, None, &said, |_| {});
     }
 }
 

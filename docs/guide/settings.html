@@ -139,7 +139,9 @@
       <h2 id="review">Review</h2>
       <dl>
         <dt>Your name</dt>
-        <dd>Shown with your comments, replies and suggestions. Suggest mode needs it.</dd>
+        <dd>Shown with your comments, replies and suggestions, and carried by your versions (git commits). Suggest mode needs it.</dd>
+        <dt>Your email</dt>
+        <dd>Carried by your versions with your name: those who share the project see it, and GitLab and GitHub link the commits to your account by it. Left empty, versions use the email of git's own configuration (<code>user.email</code> in <code>~/.gitconfig</code>), which the field shows greyed and its explanation names; with none anywhere, TeXCraft asks for it at the first version (<a href="projects.html#your-email">Your email in versions</a>). A project whose repository sets its own <code>user.name</code> or <code>user.email</code> (in its <code>.git/config</code>) keeps those, as git does, and this page says so.</dd>
         <dt>Your key</dt>
         <dd>Made on this computer with your first comment (or now, with <span class="ui">Make Key</span>). It tells your comments from those of someone else with the same name; others see a short form of it.</dd>
       </dl>

@@ -27,6 +27,7 @@ mod link;
 pub use link::{remote_name_ok, suggested_name};
 mod grammar;
 pub(crate) mod history;
+pub mod identity;
 mod image;
 mod language;
 mod outside;
@@ -114,6 +115,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(accounts::specs());
         v.extend(forge_pick::specs());
         v.extend(git::specs());
+        v.extend(identity::specs());
         v.extend(clone::specs());
         v.extend(link::specs());
         v.extend(ai::specs());

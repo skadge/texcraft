@@ -333,6 +333,7 @@ pub(crate) fn start(app: &mut App, extra: Value) {
             app.view.status = Some((tl!("Syncing…").to_owned(), false));
         }
         Ok(done) => synced(app, &done),
+        Err(e) if crate::git_identity::ask(app, &e, Some(("project.sync", extra.clone())), false) => {}
         Err(e) => {
             app.view.status = Some((crate::i18n::msg(&e), true));
             after_failure(app, "project.sync");

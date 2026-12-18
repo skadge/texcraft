@@ -120,6 +120,9 @@ pub struct Settings {
     /// (`bib.regenerate_keys`, `bib.add`, `bib.add_from`).
     #[serde(default)]
     pub key_patterns: Vec<String>,
+    /// The name and email TeXCraft's commits carry (`git.set_identity`, [`cmd::identity`]).
+    #[serde(default)]
+    pub git_identity: cmd::identity::GitIdentity,
 }
 
 fn yes() -> bool {
@@ -141,6 +144,7 @@ impl Default for Settings {
             package_server: Default::default(),
             missing_packages: Default::default(),
             key_patterns: Vec::new(),
+            git_identity: Default::default(),
         }
     }
 }
@@ -237,6 +241,10 @@ pub struct Session {
     review: review_store::State,
     /// Who comments: set by the shell from the preferences (or for agents); none until then.
     author: Option<review::Author>,
+    /// Git's configuration for the user (`user.name`, `user.email`), read when first needed.
+    git_globals: Option<texcraft_history::Configured>,
+    /// A commit with no email known is refused, for the window to ask for one ([`cmd::identity`]).
+    asks_for_email: bool,
     /// Projects kept by name, where there are no folders (the browser): then `dir` is the open
     /// project's name in it.
     library: Option<library::Library>,
@@ -387,6 +395,8 @@ impl Session {
             edits: edits::Log::default(),
             review: review_store::State::default(),
             author: None,
+            git_globals: None,
+            asks_for_email: false,
             library: None,
             template_files: std::collections::BTreeMap::new(),
             folders: std::collections::BTreeSet::new(),
@@ -1153,6 +1163,18 @@ impl Session {
 
     pub fn author(&self) -> Option<&review::Author> {
         self.author.as_ref()
+    }
+
+    /// Whether a commit with no email known is refused ([`cmd::identity::EMAIL_NEEDED`]), for
+    /// the window to ask the user for one; otherwise it is made without (agents, the command line).
+    pub fn set_asks_for_email(&mut self, asks: bool) {
+        self.asks_for_email = asks;
+    }
+
+    /// Git's configuration for the user as the session sees it, in place of reading it from
+    /// `~/.gitconfig` (tests, which must not depend on the machine's).
+    pub fn set_git_globals(&mut self, configured: texcraft_history::Configured) {
+        self.git_globals = Some(configured);
     }
 
     fn author_or_refuse(&self) -> Result<review::Author> {
