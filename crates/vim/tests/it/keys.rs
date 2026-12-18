@@ -252,6 +252,33 @@ fn a_search_being_typed_shows_its_matches() {
     assert!(vim.highlighted().is_none(), "the matches stayed after Escape");
 }
 
+/// #216: smart case by default. A pattern in lower case matches any case; a capital letter in its
+/// text keeps the case; an escape's letter (`\S`) is not a capital. `*` uses ignorecase but not
+/// smartcase, as Vim's does.
+#[test]
+fn a_search_in_lower_case_matches_any_case_and_a_capital_keeps_it() {
+    let table: &[(&str, &str, &str)] = &[
+        ("|x Foo foo", "/foo<CR>", "x |Foo foo"),
+        ("|x foo Foo", "/Foo<CR>", "x foo |Foo"),
+        ("|x foo Foo", "?Foo<CR>", "x foo |Foo"),
+        ("|x AB ab", "/a\\S<CR>", "x |AB ab"),
+        ("|x b B", "/[B]<CR>", "x b |B"),
+        ("|x Foo foo", "/\\Cfoo<CR>", "x Foo |foo"),
+        ("|x Foo foo", ":set noic<CR>/foo<CR>", "x Foo |foo"),
+        ("|Foo foo", ":s/foo/x/g<CR>", "|x x"),
+        ("|Foo foo", ":s/Foo/x/g<CR>", "|x foo"),
+        ("|Foo x foo", "*", "Foo x |foo"),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after) in table {
+        let got = run(before, keys).text;
+        if got != *after {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
 /// #214: Up and Down on the command line go through the commands entered before, keeping those that
 /// start with what was typed before the first Up; Down past the newest gives back what was typed.
 #[test]

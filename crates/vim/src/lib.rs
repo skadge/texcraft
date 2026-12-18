@@ -320,8 +320,10 @@ impl Vim {
             last_visual: None,
             jumps: Vec::new(),
             jump_at: 0,
-            ignorecase: false,
-            smartcase: false,
+            // Smart case by default (#216): a pattern in lower case matches any case, one with a
+            // capital matches its case.
+            ignorecase: true,
+            smartcase: true,
             written: None,
         }
     }

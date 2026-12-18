@@ -307,7 +307,7 @@ pub(super) fn query_properties() -> serde_json::Map<String, Value> {
         "path": {"type": "string"},
         "pattern": {"type": "string", "description": "The text to find, or a regular expression with `regex`."},
         "regex": {"type": "boolean", "description": "`pattern` is a regular expression (Rust regex syntax). Default false."},
-        "case": {"type": "boolean", "description": "Upper and lower case differ. Default false."},
+        "case": {"type": "boolean", "description": "Upper and lower case always differ. Default false: smart case, where a pattern with no capital letter matches any case and one with a capital matches its case (in a regular expression, the letters of escapes such as `\\S` do not count)."},
         "word": {"type": "boolean", "description": "Only whole words match. Default false."}
     });
     v.as_object().cloned().unwrap_or_default()

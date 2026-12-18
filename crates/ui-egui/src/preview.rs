@@ -1072,10 +1072,12 @@ pub(crate) struct LogSearch {
 /// At most this many matches are marked in the raw log.
 const MAX_LOG_MATCHES: usize = 10_000;
 
-/// Where `needle` is in `log`, ignoring the case of ASCII letters: byte ranges, in order, not
-/// overlapping, at most [`MAX_LOG_MATCHES`].
+/// Where `needle` is in `log`, in smart case (#216): ignoring the case of ASCII letters when it has
+/// no capital letter, matching its case when it has one. Byte ranges, in order, not overlapping, at
+/// most [`MAX_LOG_MATCHES`].
 pub(crate) fn log_matches(log: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
     let (hay, pattern) = (log.as_bytes(), needle.as_bytes());
+    let exact = needle.chars().any(char::is_uppercase);
     let mut found = Vec::new();
     if pattern.is_empty() {
         return found;
@@ -1083,7 +1085,10 @@ pub(crate) fn log_matches(log: &str, needle: &str) -> Vec<std::ops::Range<usize>
     let mut i = 0;
     while i + pattern.len() <= hay.len() && found.len() < MAX_LOG_MATCHES {
         let end = i + pattern.len();
-        if hay.get(i..end).is_some_and(|w| w.eq_ignore_ascii_case(pattern)) && log.is_char_boundary(i) && log.is_char_boundary(end) {
+        if hay.get(i..end).is_some_and(|w| if exact { w == pattern } else { w.eq_ignore_ascii_case(pattern) })
+            && log.is_char_boundary(i)
+            && log.is_char_boundary(end)
+        {
             found.push(i..end);
             i = end;
         } else {

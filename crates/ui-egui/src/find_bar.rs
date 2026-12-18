@@ -274,6 +274,16 @@ fn replace_all(bar: &mut FindBar, source: &mut SourceEditor) -> usize {
 
 /// A toggle of the bar; returns whether it was clicked.
 pub(crate) fn toggle(ui: &mut egui::Ui, t: &Tokens, text: &str, name: &str, on: bool) -> bool {
+    toggle_with_tip(ui, t, text, name, name, on)
+}
+
+/// What Match Case does, on and off (#216): its tooltip and its description for screen readers.
+pub(crate) fn match_case_tip() -> &'static str {
+    tl!("Match Case. Off, a search in lower case finds any case, and a capital letter in it makes it match case; on, the case always matches.")
+}
+
+/// [`toggle`], with `tip` shown on hover and given to screen readers as its description.
+pub(crate) fn toggle_with_tip(ui: &mut egui::Ui, t: &Tokens, text: &str, name: &str, tip: &str, on: bool) -> bool {
     let fill = if on { t.accent_soft } else { egui::Color32::TRANSPARENT };
     let stroke = if on { egui::Stroke::new(1.0, t.accent) } else { egui::Stroke::NONE };
     let button = egui::Button::new(RichText::new(text).font(egui::FontId::monospace(12.0)).color(if on { t.accent } else { t.text_muted }))
@@ -282,15 +292,18 @@ pub(crate) fn toggle(ui: &mut egui::Ui, t: &Tokens, text: &str, name: &str, on: 
         .min_size(vec2(26.0, 24.0));
     let r = ui.add(button);
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    if tip != name {
+        ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(tip));
+    }
     let clicked = r.clicked();
-    let _ = r.on_hover_text(name);
+    let _ = r.on_hover_text(tip);
     clicked
 }
 
 /// Match Case, Regular Expression, Whole Word and In Selection.
 fn toggles(ui: &mut egui::Ui, t: &Tokens, bar: &mut FindBar, source: &SourceEditor) {
     let mut changed = false;
-    if toggle(ui, t, "Aa", tl!("Match Case"), bar.query.case) {
+    if toggle_with_tip(ui, t, "Aa", tl!("Match Case"), match_case_tip(), bar.query.case) {
         bar.query.case = !bar.query.case;
         changed = true;
     }

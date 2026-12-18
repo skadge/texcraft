@@ -76,6 +76,20 @@ fn searching_the_raw_log_finds_and_counts_matches_and_steps_through_them() -> Re
     Ok(())
 }
 
+/// #216: a capital letter in the search makes it match case.
+#[test]
+fn a_capital_in_the_raw_logs_search_matches_its_case() -> Result<(), String> {
+    let mut h = harness()?;
+    h.get_by_label("Raw log").click();
+    h.run();
+    let field = h.get_by_label("Search the raw log");
+    field.focus();
+    field.type_text("Hyperref");
+    h.run();
+    assert!(h.query_by_label("1 of 1").is_some(), "a search with a capital matched other cases");
+    Ok(())
+}
+
 #[test]
 fn the_build_log_lists_the_build_s_files_and_saves_one_where_asked() -> Result<(), String> {
     let mut h = harness()?;
