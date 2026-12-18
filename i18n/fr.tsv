@@ -21,20 +21,15 @@
 	 · pass {n}	 · passe {n}
 	 · recording @{r}	 · enregistrement @{r}
 	A folder named {name} is there already.	Un dossier nommé {name} existe déjà à cet endroit.
-	A formula. Double-click to edit its source.	Une formule. Double-cliquez pour modifier sa source.
 	A label cannot hold braces, backslashes, % or #.	Une étiquette ne peut contenir ni accolades, ni barres obliques inverses, ni % ni #.
 	A name for the project as it is now	Un nom pour le projet tel qu'il est maintenant
 	A name for the project, kept in this browser	Un nom pour le projet, conservé dans ce navigateur
 	A new file	Un nouveau fichier
 	A new or empty folder for the project	Un dossier nouveau ou vide pour le projet
 	A paragraph cannot be broken here: this text is part of a caption, a footnote or a formula.	Impossible de couper le paragraphe ici : ce texte fait partie d'une légende, d'une note de bas de page ou d'une formule.
-	A sign-in is kept in the system's keychain, so TeXCraft stays signed in after a restart; never in the preferences.	Une connexion est conservée dans le trousseau du système, pour que TeXCraft reste connecté après un redémarrage ; jamais dans les préférences.
-	A sign-in is kept in this tab's session storage: a reload keeps it, closing the tab forgets it. Signing out revokes it.	Une connexion est conservée dans le stockage de session de cet onglet : un rechargement la garde, fermer l'onglet l'oublie. Se déconnecter la révoque.
-	A sign-in is kept while TeXCraft runs only.	Une connexion n'est conservée que tant que TeXCraft fonctionne.
 	A table keeps one column at least.	Un tableau garde au moins une colonne.
 	A table keeps one row at least.	Un tableau garde au moins une ligne.
 	A Token for {service}	Un jeton pour {service}
-	A token is kept on this computer: leave this empty to use it.	Un jeton est conservé sur cet ordinateur : laissez ce champ vide pour l'utiliser.
 	A token is kept: type to replace it	Un jeton est enregistré : saisissez-en un autre pour le remplacer
 	Account	Compte
 	Add a Server…	Ajouter un serveur…
@@ -61,9 +56,7 @@
 	Add a Comment	Ajouter un commentaire
 	Add a File	Ajouter un fichier
 	Add a GitHub Enterprise Server	Ajouter un serveur GitHub Enterprise
-	Add a GitHub Enterprise Server…	Ajouter un serveur GitHub Enterprise…
 	Add a GitLab Server	Ajouter un serveur GitLab
-	Add a GitLab Server…	Ajouter un serveur GitLab…
 	Add a Reference with AI	Ajouter une référence avec l'IA
 	Add a Server from a Link?	Ajouter un serveur depuis un lien ?
 	Add a comment…	Ajouter un commentaire…
@@ -81,17 +74,14 @@
 	All	Tout
 	All borders	Toutes les bordures
 	All changes saved	Toutes les modifications enregistrées
-	Allow Commits on GitLab	Autoriser les commits sur GitLab
 	Also check the text after % in the source.	Vérifier aussi le texte après % dans la source.
 	Another branch…	Une autre branche…
 	Another computer: what is sent leaves this one.	Un autre ordinateur : ce qui est envoyé quitte celui-ci.
-	Answered by AI ({model})	Réponse de l'IA ({model})
 	Any HTTPS address	Toute adresse HTTPS
 	Anyone can see it, and copy it.	Tout le monde peut le voir et le copier.
 	Application ID	ID d'application
 	Arabic	Arabe
 	Ask	Demander
-	Ask AI	Demander à l'IA
 	Ask AI to Change This	Demander à l'IA de modifier ceci
 	Ask AI to Change This…	Demander à l'IA de modifier ceci…
 	Ask Again with the Error	Redemander avec l'erreur
@@ -100,8 +90,6 @@
 	At the bottom of a page	En bas d'une page
 	At the top of a page	En haut d'une page
 	Authorization callback URL	URL de rappel d'autorisation
-	Auto-Compile	Compilation automatique
-	Auto-Compile: compile now	Compilation automatique : compiler maintenant
 	Back	Retour
 	Back to PDF	Retour au PDF
 	Back to sources	Retour aux sources
@@ -126,7 +114,6 @@
 	Checking…	Vérification…
 	Choose Where New Projects Go	Choisir où vont les nouveaux projets
 	Choose where to put the project: Change…	Choisissez où placer le projet : Modifier…
-	Clone address	Adresse de clonage
 	Clone address and token	Adresse de clonage et jeton
 	Copied into this browser	Copié dans ce navigateur
 	CVs	CV
@@ -180,7 +167,6 @@
 	Comment {n} of {total}, by {name}: {text}	Commentaire {n} sur {total}, de {name} : {text}
 	Commented by {name}: {text}	Commenté par {name} : {text}
 	Comments are shown beside the text.	Les commentaires s'affichent à côté du texte.
-	Comments beside the text are hidden; the Review panel lists them.	Les commentaires à côté du texte sont masqués ; le panneau Relecture les liste.
 	Commit and Open Merge Request	Valider et ouvrir une merge request
 	Commit and Open Pull Request	Valider et ouvrir une pull request
 	Commit to GitHub	Valider sur GitHub
@@ -218,7 +204,6 @@
 	Croatian	Croate
 	Crop marks	Traits de coupe
 	Cross-Reference	Renvoi
-	Ctrl+Enter in the question	Ctrl+Entrée dans la question
 	Ctrl+click to go to it.	Ctrl+clic pour y aller.
 	Czech	Tchèque
 	Desktop app only	Application de bureau uniquement
@@ -307,12 +292,10 @@
 	Folded lines {from}–{to}, {what}	Lignes {from}–{to} repliées, {what}
 	Folder not found	Dossier introuvable
 	Footnote	Note de bas de page
-	Footnote: {text}	Note de bas de page : {text}
 	For a zip: download the project as a zip on Overleaf, then import it here.	Pour un zip : téléchargez le projet en zip sur Overleaf, puis importez-le ici.
 	For a zip: download the repository as a zip on its server's page, then import it here.	Pour un zip : téléchargez le dépôt en zip sur la page de son serveur, puis importez-le ici.
 	For reading on a screen; accessible (tagged, PDF/UA, checked for screen readers); or for print (a PDF/X, checked as printers check it).	Pour la lecture à l'écran ; accessible (balisé, PDF/UA, vérifié pour les lecteurs d'écran) ; ou pour l'impression (un PDF/X, vérifié comme le vérifient les imprimeurs).
 	Forget	Oublier
-	Forgot the token kept for {host}.	Le jeton conservé pour {host} est oublié.
 	Formatted	Mis en forme
 	Formula	Formule
 	Formula: {text}	Formule : {text}
@@ -324,9 +307,7 @@
 	Get the Desktop App	Obtenir l'application de bureau
 	Git Address	Adresse git
 	Git token	Jeton git
-	GitHub (github.com)	GitHub (github.com)
 	GitHub Status	État de GitHub
-	GitLab (gitlab.com)	GitLab (gitlab.com)
 	GitLab Server	Serveur GitLab
 	GitLab Status	État de GitLab
 	Give the whole path of the new folder.	Indiquez le chemin complet du nouveau dossier.
@@ -349,7 +330,6 @@
 	Hide Replace	Masquer le remplacement
 	Hide What Was Sent	Masquer ce qui a été envoyé
 	Hide the comments beside the text	Masquer les commentaires à côté du texte
-	Hide the comments beside the text (the Review panel still lists them)	Masquer les commentaires à côté du texte (le panneau Relecture les liste toujours)
 	Hide the token	Masquer le jeton
 	Homepage URL	URL de la page d'accueil
 	How far the art may run past the page's edges, to be trimmed off; printers often ask for 3 mm.	Jusqu'où l'illustration peut dépasser les bords de la page, pour être rognée ; les imprimeurs demandent souvent 3 mm.
@@ -443,7 +423,6 @@
 	Make Key	Créer la clé
 	Make LaTeX	Créer en LaTeX
 	Make Link	Créer le lien
-	Make a fine-grained one on GitHub under Settings › Developer settings › Personal access tokens, for this repository. Contents read-only opens it; committing needs Contents read and write, and opening a pull request Pull requests read and write. A classic token needs the repo scope.	Créez-en un à granularité fine sur GitHub, sous Settings › Developer settings › Personal access tokens, pour ce dépôt. Contents en lecture seule permet de l'ouvrir ; valider exige Contents en lecture et écriture, et ouvrir une pull request Pull requests en lecture et écriture. Un jeton classique exige la portée repo.
 	Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope.	Créez-en un dans GitLab sous Preferences › Access tokens. La portée read_api permet d'ouvrir les projets ; valider exige la portée api.
 	Make this change in the file (one undoable edit)	Faire cette modification dans le fichier (une seule modification annulable)
 	Make with AI	Créer avec l'IA
@@ -513,7 +492,6 @@
 	No {standard} was written: see the Print messages.	Aucun {standard} n'a été écrit : voir les messages d'impression.
 	None yet: it is made with your first comment, or now.	Aucune pour l'instant : elle est créée avec votre premier commentaire, ou maintenant.
 	Norwegian	Norvégien
-	Not agreed to yet	Pas encore accepté
 	Not available here: choose it to see why	Indisponible ici : choisissez-le pour savoir pourquoi
 	Not compiled	Non compilé
 	Not compiled yet	Pas encore compilé
@@ -627,11 +605,8 @@
 	Project name	Nom du projet
 	Projects	Projets
 	Projects in this browser	Projets dans ce navigateur
-	Projects you open appear here.	Les projets que vous ouvrez apparaissent ici.
-	Projects you save appear here.	Les projets que vous enregistrez apparaissent ici.
 	Prompt for {kind}	Consigne pour {kind}
 	Prompts	Consignes
-	Provided by your organisation.	Fourni par votre organisation.
 	Psi, capital	Psi majuscule
 	Public	Public
 	Pull	Tirer
@@ -655,7 +630,6 @@
 	Reading the downloaded LaTeX packages…	Lecture des paquets LaTeX téléchargés…
 	Ready for print	Prêt pour l'impression
 	Receiving the history…	Réception de l'historique…
-	Recent projects	Projets récents
 	Redirect URI	URI de redirection
 	Reference (\\{command}) to {key}	Référence (\\{command}) à {key}
 	Register TeXCraft there as an OAuth app: Settings › Developer settings › OAuth Apps › New OAuth App, for yourself; or in an organisation's settings, for its members. Give it:	Enregistrez-y TeXCraft comme application OAuth : Settings › Developer settings › OAuth Apps › New OAuth App, pour vous ; ou dans les paramètres d'une organisation, pour ses membres. Indiquez :
@@ -712,9 +686,7 @@
 	Rewrite with AI	Réécrire avec l'IA
 	Row above	Ligne au-dessus
 	Row below	Ligne en dessous
-	Rules of this kind are checked.	Les règles de ce type sont vérifiées.
 	Save automatically	Enregistrer automatiquement
-	Save the project to GitHub or GitLab to keep it there too, and to sync it.	Enregistrez le projet sur GitHub ou GitLab pour l'y conserver aussi, et le synchroniser.
 	Saving…	Enregistrement…
 	Sign in or use a token	Connectez-vous ou utilisez un jeton
 	Signed in as {username}	Connecté en tant que {username}
@@ -754,7 +726,6 @@
 	Select text in one paragraph and one style to make it a link.	Sélectionnez du texte dans un seul paragraphe et un seul style pour en faire un lien.
 	Select the text to rewrite first.	Sélectionnez d'abord le texte à réécrire.
 	Send	Envoyer
-	Send the section at the caret for review; the remarks arrive as comments	Envoyer la section au curseur pour relecture ; les remarques arrivent sous forme de commentaires
 	Sent to {destination} ({model}) without asking again. Switch a kind off to stop it.	Envoyé à {destination} ({model}) sans redemander. Désactivez un type pour l'arrêter.
 	Server	Serveur
 	Server address	Adresse du serveur
@@ -771,10 +742,7 @@
 	Show the PDF a page at a time, in the whole window.	Afficher le PDF une page à la fois, dans toute la fenêtre.
 	Show the whole image	Afficher l'image entière
 	Showing {path} in its folder.	Affichage de {path} dans son dossier.
-	Shown as its source: the formatted view does not show this command yet.	Affiché en source : la vue mise en forme n'affiche pas encore cette commande.
-	Shown as source	Affiché en source
 	Shown with everything you write in a review. TeXCraft also makes a key that tells your comments from those of someone with the same name; change the name in Settings › Review.	Affiché avec tout ce que vous écrivez dans une relecture. TeXCraft crée aussi une clé qui distingue vos commentaires de ceux d'une personne du même nom ; modifiez le nom dans Paramètres › Relecture.
-	Shown with your comments and replies.	Affiché avec vos commentaires et réponses.
 	Sigma, capital	Sigma majuscule
 	Sign In with GitHub	Se connecter avec GitHub
 	Sign In with GitLab	Se connecter avec GitLab
@@ -795,11 +763,9 @@
 	Signing in to GitLab…	Connexion à GitLab…
 	Skip	Ignorer
 	Slides	Diapositives
-	Source: {text}	Source : {text}
 	Spelling language	Langue de l'orthographe
 	Standard editing keys, or Vim's modes and commands.	Touches d'édition standard, ou modes et commandes de Vim.
 	Start Page	Page d'accueil
-	Start from a template	Partir d'un modèle
 	Stop Compiling	Arrêter la compilation
 	Stop Suggesting	Arrêter les suggestions
 	Stop at the first error	S'arrêter à la première erreur
@@ -824,7 +790,6 @@
 	Suggestion rejected	Suggestion refusée
 	Suggestion {n} of {total}, by {name}: {text}	Suggestion {n} sur {total}, de {name} : {text}
 	Suggestions are made in the source: switch to it to suggest a change.	Les suggestions se font dans la source : passez-y pour suggérer une modification.
-	Suggestions in this file	Suggestions dans ce fichier
 	Swedish	Suédois
 	Switch to GitHub	Passer à GitHub
 	Switch to GitLab	Passer à GitLab
@@ -836,11 +801,9 @@
 	SyncTeX data	Données SyncTeX
 	System title bar	Barre de titre du système
 	Table of {rows} rows and {columns} columns	Tableau de {rows} lignes et {columns} colonnes
-	Table, shown as source	Tableau, affiché en source
 	Table, shown as source: {reason}	Tableau, affiché en source : {reason}
 	Table.	Tableau.
 	TeXCraft can open and commit.	TeXCraft peut ouvrir et valider.
-	TeXCraft can open; committing asks again.	TeXCraft peut ouvrir ; valider redemande l'autorisation.
 	TeXCraft cannot sign in to {host} yet: add the server once, and sign in to it as to gitlab.com. Until then, use a personal access token.	TeXCraft ne peut pas encore se connecter à {host} : ajoutez le serveur une fois, puis connectez-vous comme à gitlab.com. D'ici là, utilisez un jeton d'accès personnel.
 	TeXCraft has no application on this server yet: add it to sign in, or use a personal access token.	TeXCraft n'a pas encore d'application sur ce serveur : ajoutez-la pour vous connecter, ou utilisez un jeton d'accès personnel.
 	TeXCraft makes a git clone in this folder: the whole history, up to {limit}, so that Sync works at once.	TeXCraft crée un clone git dans ce dossier : tout l'historique, jusqu'à {limit}, pour que Synchroniser fonctionne tout de suite.
@@ -871,7 +834,6 @@
 	The PDF will show the text as it is, without suggestions.	Le PDF montrera le texte tel quel, sans les suggestions.
 	The address the text links to	L'adresse vers laquelle pointe le texte
 	The address, the model or a withdrawal changed what was agreed: the kinds marked are not sent until you agree again.	L'adresse, le modèle ou un retrait a changé ce qui avait été accepté : les types marqués ne sont pas envoyés tant que vous n'acceptez pas à nouveau.
-	The answer is in the Ask panel.	La réponse est dans le panneau Demander.
 	The bibliography file it goes in	Le fichier de bibliographie où elle va
 	The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a merge request, where GitLab shows both.	La branche a de nouveaux commits qui changent les mêmes parties de ces fichiers. Pour chacun, gardez votre version ou prenez celle de la branche ; ou validez sur une nouvelle branche et ouvrez une merge request, où GitLab montre les deux.
 	The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a pull request, where GitHub shows both.	La branche a de nouveaux commits qui changent les mêmes parties de ces fichiers. Pour chacun, gardez votre version ou prenez celle de la branche ; ou validez sur une nouvelle branche et ouvrez une pull request, où GitHub montre les deux.
@@ -905,8 +867,6 @@
 	The footnote's text	Le texte de la note de bas de page
 	The formatted view cannot show this faithfully yet, so it shows its source.	La vue mise en forme ne peut pas encore afficher ceci fidèlement, elle affiche donc sa source.
 	The formula in LaTeX, such as x^2 + \\alpha	La formule en LaTeX, par exemple x^2 + \\alpha
-	The formula's source, while it is typeset. Double-click to edit it.	La source de la formule, pendant sa composition. Double-cliquez pour la modifier.
-	The formula's source: this version typesets formulas in the desktop app only. Double-click to edit it.	La source de la formule : cette version ne compose les formules que dans l'application de bureau. Double-cliquez pour la modifier.
 	The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries.	La moitié secrète de la clé est conservée dans le fichier de préférences. Il n'y a pas de comptes : le nom et la clé sont tout ce que porte un commentaire.
 	The language of menus and messages.	La langue des menus et des messages.
 	The last build made no file of this kind: compile the project first.	La dernière compilation n'a produit aucun fichier de ce type : compilez d'abord le projet.
@@ -929,7 +889,6 @@
 	The new file's path	Le chemin du nouveau fichier
 	The next words are suggested as you type: Tab takes them.	Les mots suivants sont suggérés pendant la frappe : Tab les accepte.
 	The passage was deleted: “{quote}”	Le passage a été supprimé : « {quote} »
-	The preamble: the document's class, packages and settings. Double-click its source to edit it.	Le préambule : la classe du document, ses paquets et ses réglages. Double-cliquez sur sa source pour la modifier.
 	The project and its files are removed from this browser. This cannot be undone.	Le projet et ses fichiers sont retirés de ce navigateur. Cette action est irréversible.
 	The project has no history yet: save it in a folder to start one.	Le projet n'a pas encore d'historique : enregistrez-le dans un dossier pour en commencer un.
 	The project has no history yet: save it to start one.	Le projet n'a pas encore d'historique : enregistrez-le pour en commencer un.
@@ -960,7 +919,6 @@
 	The title or DOI you type, and nothing of the project.	Le titre ou le DOI que vous saisissez, et rien du projet.
 	The token is kept for this session only.	Le jeton n'est conservé que pour cette session.
 	The token is kept in the system's keychain, never in the preferences.	Le jeton est conservé dans le trousseau du système, jamais dans les préférences.
-	The whole project	Tout le projet
 	The work's title or DOI	Le titre ou le DOI de l'ouvrage
 	The zip file on disk to unzip into the project	Le fichier zip sur le disque à décompresser dans le projet
 	The {standard} meets its standard's rules, and the print checks found nothing to fix.	Le {standard} respecte les règles de sa norme, et les vérifications d'impression n'ont rien trouvé à corriger.
@@ -996,7 +954,6 @@
 	This is a GitLab address.	C'est une adresse GitLab.
 	This is a GitLab project: use the GitLab card for its suggestions.	C'est un projet GitLab : utilisez la carte GitLab pour ses suggestions.
 	This is already the main document.	C'est déjà le document principal.
-	This is not an Overleaf git address. It starts with https://git.overleaf.com/.	Ce n'est pas une adresse git Overleaf. Elle commence par https://git.overleaf.com/.
 	This is the table's first cell.	C'est la première cellule du tableau.
 	This is the table's last cell.	C'est la dernière cellule du tableau.
 	This line is not in the PDF yet; compile the project first.	Cette ligne n'est pas encore dans le PDF ; compilez d'abord le projet.
@@ -1005,7 +962,6 @@
 	This link proposes to add the GitHub Enterprise Server {host}, with TeXCraft's application there ({id}), so that you can sign in to it.	Ce lien propose d'ajouter le GitHub Enterprise Server {host}, avec l'application de TeXCraft sur celui-ci ({id}), pour que vous puissiez vous y connecter.
 	This link proposes to add the GitLab server {host}, with TeXCraft's application there ({id}), so that you can sign in to it.	Ce lien propose d'ajouter le serveur GitLab {host}, avec l'application de TeXCraft sur celui-ci ({id}), pour que vous puissiez vous y connecter.
 	This problem was found by AI, not by a rule: ignore it instead.	Ce problème a été trouvé par l'IA, pas par une règle : ignorez-le plutôt.
-	This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.	Ce projet n'a pas été ouvert depuis GitLab ou GitHub : utilisez d'abord Ouvrir depuis GitLab ou GitHub….
 	This repository is empty: there is nothing to import yet.	Ce dépôt est vide : il n'y a encore rien à importer.
 	This repository needs signing in.	Ce dépôt nécessite une connexion.
 	This typesetting engine exports only the PDF.	Ce moteur de composition n'exporte que le PDF.
@@ -1028,7 +984,6 @@
 	Type part of a file's path	Saisissez une partie du chemin d'un fichier
 	Type part of a key, an author or a title	Saisissez une partie d'une clé, d'un auteur ou d'un titre
 	Type part of a label or of what it labels	Saisissez une partie d'une étiquette ou de ce qu'elle désigne
-	Type part of the image's path	Saisissez une partie du chemin de l'image
 	Type to find a project, or paste its address	Tapez pour trouver un projet, ou collez son adresse
 	Type to find a repository, or paste its address	Tapez pour trouver un dépôt, ou collez son adresse
 	Typesetting engine: {engine}	Moteur de composition : {engine}
@@ -1073,7 +1028,6 @@
 	What this commit changes	Ce que change ce commit
 	What was sent	Ce qui a été envoyé
 	Where LaTeX may place it	Où LaTeX peut la placer
-	Where do I define the notation for vectors?	Où est-ce que je définis la notation des vecteurs ?
 	Who can see it	Qui peut le voir
 	Whole Word	Mot entier
 	Width, as a share of the line	Largeur, en part de la ligne
@@ -1083,8 +1037,6 @@
 	Write LaTeX, see the PDF as you type.	Écrivez du LaTeX, voyez le PDF pendant la frappe.
 	Writing the files…	Écriture des fichiers…
 	Xi, capital	Xi majuscule
-	You signed in to GitLab to read only. To commit, GitLab asks you to let TeXCraft write too (the api scope); your message is kept.	Vous vous êtes connecté à GitLab en lecture seule. Pour valider, GitLab vous demande d'autoriser aussi TeXCraft à écrire (la portée api) ; votre message est conservé.
-	You signed in to GitLab to read only. To make a project, GitLab asks you to let TeXCraft write too (the api scope).	Vous vous êtes connecté à GitLab en lecture seule. Pour créer un projet, GitLab vous demande d'autoriser aussi TeXCraft à écrire (la portée api).
 	You: sign in, or give a token, to choose another owner.	Vous : connectez-vous, ou fournissez un jeton, pour choisir un autre propriétaire.
 	Your changes are not saved: {why}	Vos modifications ne sont pas enregistrées : {why}
 	Your changes are on the new branch {branch}, in merge request !{iid} into {target}. The project now follows {branch}.	Vos modifications sont sur la nouvelle branche {branch}, dans la merge request !{iid} vers {target}. Le projet suit désormais {branch}.
@@ -1096,9 +1048,7 @@
 	Your name	Votre nom
 	Your name on comments	Votre nom sur les commentaires
 	Your organisation's list of servers has an entry TeXCraft left out: {problem}	La liste de serveurs de votre organisation contient une entrée que TeXCraft a écartée : {problem}
-	Your own GitLab, or a GitHub Enterprise Server: add it, register TeXCraft there as the dialog says, and sign in to it as to gitlab.com. Without that, a personal access token works too.	Votre propre GitLab, ou un GitHub Enterprise Server : ajoutez-le, enregistrez-y TeXCraft comme l'indique la boîte de dialogue, et connectez-vous-y comme à gitlab.com. Sinon, un jeton d'accès personnel fonctionne aussi.
 	Your prompt for {kind} lacks a placeholder it needs, so the app's own was sent: fix it in Settings › AI › Prompts.	Votre consigne pour {kind} n'a pas un espace réservé dont elle a besoin, la consigne de l'application a donc été envoyée : corrigez-la dans Paramètres › IA › Consignes.
-	Your question	Votre question
 	Your question and the open file, or every text file of the project when you choose it.	Votre question et le fichier ouvert, ou tous les fichiers texte du projet si vous le choisissez.
 	Zip File	Fichier zip
 	Zip files	Fichiers zip
@@ -1318,8 +1268,6 @@
 	{change}; not a text file, so its lines are not compared.	{change} ; ce n'est pas un fichier texte, ses lignes ne sont donc pas comparées.
 	{files} brought in.	{files} repris.
 	{file} formatted	{file} mis en forme
-	{host} (GitHub Enterprise Server)	{host} (GitHub Enterprise Server)
-	{host} (GitLab)	{host} (GitLab)
 	{host} asks for a personal access token that can read and write the repository. Signing in to GitLab or GitHub in Settings › Accounts works too.	{host} demande un jeton d'accès personnel qui peut lire et écrire le dépôt. Se connecter à GitLab ou GitHub dans Paramètres › Comptes fonctionne aussi.
 	{host} is a GitHub Enterprise Server (version {version}).	{host} est un GitHub Enterprise Server (version {version}).
 	{host} is a GitHub Enterprise Server.	{host} est un GitHub Enterprise Server.
@@ -1345,10 +1293,8 @@
 	{path}, {n} of {total}	{path}, {n} sur {total}
 	{project} was made and set as the folder's remote (origin), but the push did not work: {why} Push again from the History panel.	{project} a été créé et défini comme dépôt distant du dossier (origin), mais l'envoi n'a pas fonctionné : {why} Poussez à nouveau depuis le panneau Historique.
 	{project}: PDF	{project} : PDF
-	{publisher} · from the {source} · licence {licence}	{publisher} · depuis {source} · licence {licence}
 	{remote} has these commits already.	{remote} a déjà ces commits.
 	{service} lets git reach a project with a git authentication token: make one in your {service} account's settings, then paste it here.	{service} permet à git d'atteindre un projet avec un jeton d'authentification git : créez-en un dans les paramètres de votre compte {service}, puis collez-le ici.
-	{source} · licence {licence}	{source} · licence {licence}
 	{style}, paragraph style	{style}, style de paragraphe
 	{time} · {size} to {destination} · {model} · {outcome}	{time} · {size} vers {destination} · {model} · {outcome}
 	{why} Try again, or download the project as a zip from the File menu to keep a copy.	{why} Réessayez, ou téléchargez le projet en zip depuis le menu Fichier pour en garder une copie.
@@ -1699,16 +1645,12 @@ unit	{n} s	{n} s
 @msg	Europass curriculum vitae	Curriculum vitae Europass
 @msg	Export to {value} failed: {e}	L'export vers {value} a échoué : {e}
 @msg	Folders on disk are not available in the browser.	Les dossiers sur disque ne sont pas disponibles dans le navigateur.
-@msg	Git's remotes, push and pull are for project folders on the desktop: in the browser, use Save Project to GitLab or GitHub.	Les dépôts distants Git, l'envoi et le tirage concernent les dossiers de projet sur ordinateur : dans le navigateur, utilisez Enregistrer le projet sur GitLab ou GitHub.
 @msg	GitHub cannot find what was asked for ({what}), or the access token cannot see it (a fine-grained token sees only the repositories it was given): check the address.	GitHub ne trouve pas ce qui a été demandé ({what}), ou le jeton d'accès ne peut pas le voir (un jeton à granularité fine ne voit que les dépôts qui lui ont été attribués) : vérifiez l'adresse.
 @msg	GitHub lets only the application's server revoke its tokens, and TeXCraft has none: remove TeXCraft's access on GitHub, under Settings › Applications › Authorized OAuth Apps.	GitHub ne laisse que le serveur de l'application révoquer ses jetons, et TeXCraft n'en a pas : retirez l'accès de TeXCraft sur GitHub, sous Settings › Applications › Authorized OAuth Apps.
 @msg	GitHub refused a request ({what}): a fine-grained access token needs access to this repository with the Contents permission (read-only to open it, read and write to commit) and Pull requests (read and write) to open a pull request; a classic token needs the repo scope. Your access to the repository must allow it too.	GitHub a refusé une requête ({what}) : un jeton d'accès à granularité fine nécessite l'accès à ce dépôt avec l'autorisation Contents (lecture seule pour l'ouvrir, lecture et écriture pour valider) et Pull requests (lecture et écriture) pour ouvrir une pull request ; un jeton classique nécessite la portée repo. Votre accès au dépôt doit aussi le permettre.
 @msg	GitHub's device code has no {k}	Le code d'appareil de GitHub n'a pas de {k}
 @msg	GitHub's verification page is not on HTTPS	La page de vérification de GitHub n'est pas en HTTPS
-@msg	GitLab came back with no code: sign in again.	GitLab est revenu sans code : connectez-vous à nouveau.
-@msg	GitLab did not let TeXCraft in: {why}	GitLab n'a pas autorisé TeXCraft : {why}
 @msg	GitLab refused a request ({what}): the access token needs the read_api scope to open a project and the api scope to commit, and your role in the project must allow it.	GitLab a refusé une requête ({what}) : le jeton d'accès nécessite la portée read_api pour ouvrir un projet et la portée api pour valider, et votre rôle dans le projet doit le permettre.
-@msg	GitLab's answer is not for the sign-in this page started: sign in again.	La réponse de GitLab ne correspond pas à la connexion lancée par cette page : connectez-vous à nouveau.
 @msg	Give `rule` (a Harper rule's key) or `group`, not both.	Donnez `rule` (la clé d'une règle Harper) ou `group`, pas les deux.
 @msg	Give a personal access token: the forge's API needs one to open a project and commit to it.	Fournissez un jeton d'accès personnel : l'API de la forge en a besoin pour ouvrir un projet et y valider.
 @msg	Give the application's ID, as the server shows it once the application is registered.	Indiquez l'ID de l'application, tel que le serveur l'affiche une fois l'application enregistrée.
@@ -1752,7 +1694,6 @@ unit	{n} s	{n} s
 @msg	Nothing was committed: the branch {branch} is protected, or your access to the repository cannot push to it. Commit to a new branch and open a pull request instead.	Rien n'a été validé : la branche {branch} est protégée, ou votre accès au dépôt ne permet pas d'y pousser. Validez plutôt sur une nouvelle branche et ouvrez une pull request.
 @msg	Nothing was committed: the branch {branch} is protected, or your role in the project cannot push to it. Commit to a new branch and open a merge request instead.	Rien n'a été validé : la branche {branch} est protégée, ou votre rôle dans le projet ne permet pas d'y pousser. Validez plutôt sur une nouvelle branche et ouvrez une merge request.
 @msg	Nothing was committed: the branch {branch} kept getting new commits while yours was made. Try again in a moment.	Rien n'a été validé : la branche {branch} a continué de recevoir de nouveaux commits pendant la création du vôtre. Réessayez dans un instant.
-@msg	Presentation slides (beamer, 16:9)	Diapositives de présentation (beamer, 16:9)
 @msg	Projects are kept by name only in the browser.	Dans le navigateur, les projets ne sont conservés que par leur nom.
 @msg	Projects in the browser are not stored in folders.	Dans le navigateur, les projets ne sont pas stockés dans des dossiers.
 @msg	Protected branch update failed for refs/heads/{name}.	La mise à jour de la branche protégée a échoué pour refs/heads/{name}.
@@ -1772,28 +1713,21 @@ unit	{n} s	{n} s
 @msg	Signed out here, but GitLab could not be told to revoke the token: {e}	Déconnecté ici, mais GitLab n'a pas pu être averti de révoquer le jeton : {e}
 @msg	Signed out of {name} here, but {name} could not be told to revoke the token: {e}	Déconnecté de {name} ici, mais {name} n'a pas pu être averti de révoquer le jeton : {e}
 @msg	Signing in to GitHub was refused on GitHub's page.	La connexion à GitHub a été refusée sur la page de GitHub.
-@msg	Signing in took too long: the browser did not come back from GitLab. Sign in again.	La connexion a pris trop de temps : le navigateur n'est pas revenu de GitLab. Connectez-vous à nouveau.
 @msg	Signing in was cancelled.	La connexion a été annulée.
-@msg	Some changes are not committed: commit them first (history.commit), then try again: {doing}.	Certaines modifications ne sont pas validées : validez-les d'abord (history.commit), puis réessayez : {doing}.
 @msg	Some changes are staged in git: commit them with git first.	Des modifications sont indexées dans git : validez-les d'abord avec git.
 @msg	Spelling is off (Settings › Editor).	L'orthographe est désactivée (Paramètres › Éditeur).
 @msg	TeX Live has no package {package}	TeX Live n'a pas de paquet {package}
 @msg	TeX Live package {package}	Paquet TeX Live {package}
-@msg	TeXCraft cannot wait for GitLab's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token.	TeXCraft ne peut pas attendre la réponse de GitLab sur {addr} ({e}) : un autre programme, ou un autre TeXCraft en cours de connexion, l'utilise. Réessayez, ou utilisez un jeton d'accès personnel.
 @msg	TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › GitHub Enterprise Server, or forge.add_server), or use a personal access token.	TeXCraft n'a pas d'application sur ce serveur : ajoutez-la d'abord (Paramètres › Comptes › Ajouter une connexion… › Serveur GitHub Enterprise, ou forge.add_server), ou utilisez un jeton d'accès personnel.
 @msg	TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › GitLab Server, or forge.add_server), or use a personal access token.	TeXCraft n'a pas d'application sur ce serveur : ajoutez-la d'abord (Paramètres › Comptes › Ajouter une connexion… › Serveur GitLab, ou forge.add_server), ou utilisez un jeton d'accès personnel.
 @msg	TeXCraft is not signed in to {value}.	TeXCraft n'est pas connecté à {value}.
-@msg	TeXCraft is signed in to {value} to read only: committing needs permission to write. Sign in again allowing commits (forge.sign_in with write), then commit.	TeXCraft est connecté à {value} en lecture seule : valider nécessite l'autorisation d'écrire. Reconnectez-vous en autorisant les commits (forge.sign_in avec write), puis validez.
-@msg	TeXCraft is signed in to {value} to read only: this needs permission to write. Sign in again allowing commits (forge.sign_in with write), then try again.	TeXCraft est connecté à {value} en lecture seule : ceci nécessite l'autorisation d'écrire. Reconnectez-vous en autorisant les commits (forge.sign_in avec write), puis réessayez.
 @msg	TeXCraft reaches remotes over HTTPS: {url} is not an address it can reach.	TeXCraft joint les dépôts distants en HTTPS : {url} n'est pas une adresse qu'il peut joindre.
-@msg	TeXCraft stopped waiting for GitLab's answer: {e}	TeXCraft a cessé d'attendre la réponse de GitLab : {e}
 @msg	TeXCraft uses git over HTTPS: use {https}.	TeXCraft utilise git via HTTPS : utilisez {https}.
 @msg	TeXCraft's own templates	Les modèles propres à TeXCraft
 @msg	That is not a valid regular expression: {e}	Ce n'est pas une expression régulière valide : {e}
 @msg	That is not one of the problem's replacements.	Ce n'est pas l'un des remplacements du problème.
 @msg	That is {size} characters of text, more than the {MAX_ASK_CHARS} a question sends at most: ask about the open file instead.	Cela fait {size} caractères de texte, plus que les {MAX_ASK_CHARS} qu'une question envoie au maximum : posez plutôt la question sur le fichier ouvert.
 @msg	The address names a server but no repository: copy the whole address from the project's page.	L'adresse désigne un serveur mais aucun dépôt : copiez l'adresse complète depuis la page du projet.
-@msg	The credential for {host} could not be removed from the keychain: {e}	Les identifiants de {host} n'ont pas pu être retirés du trousseau : {e}
 @msg	The GitLab operation could not start: {e}	L'opération GitLab n'a pas pu démarrer : {e}
 @msg	The account cannot make repositories in {path}, or has no such organisation or group.	Le compte ne peut pas créer de dépôts dans {path}, ou n'a pas d'organisation ou de groupe de ce nom.
 @msg	The branch {branch} has new commits that change the same parts of files you changed ({files}): nothing was taken in or committed. Choose for each file whether to keep yours or take the branch's, or commit to a new branch and open a merge request.	La branche {branch} a de nouveaux commits qui changent les mêmes parties de fichiers que vous avez modifiés ({files}) : rien n'a été repris ni validé. Choisissez pour chaque fichier de garder le vôtre ou de prendre celui de la branche, ou validez sur une nouvelle branche et ouvrez une merge request.
@@ -1934,7 +1868,6 @@ unit	{n} s	{n} s
 @msg	There is no version {id} in the project's history.	Il n'y a pas de version {id} dans l'historique du projet.
 @msg	There is nothing before the caret to continue.	Il n'y a rien avant le curseur à poursuivre.
 @msg	There is nothing that did not typeset to ask about again.	Il n'y a rien qui ait échoué à la composition sur quoi redemander.
-@msg	These files are changed on disk and not committed, or are in the way: {value}. Commit them (or move them away), then try again.	Ces fichiers sont modifiés sur le disque et non validés, ou gênent : {value}. Validez-les (ou déplacez-les), puis réessayez.
 @msg	Thesis or long report, a chapter per file	Thèse ou long rapport, un chapitre par fichier
 @msg	This account cannot read {project}: it needs read access to the repository.	Ce compte ne peut pas lire {project} : il lui faut un accès en lecture au dépôt.
 @msg	This build has no typesetting engine: the LaTeX could not be checked.	Cette version n'a pas de moteur de composition : le LaTeX n'a pas pu être vérifié.
@@ -1950,12 +1883,8 @@ unit	{n} s	{n} s
 @msg	This is not a zip file TeXCraft can read: {e}	Ce n'est pas un fichier zip que TeXCraft peut lire : {e}
 @msg	This is not an access token: it has spaces or characters a token does not have.	Ce n'est pas un jeton d'accès : il contient des espaces ou des caractères qu'un jeton n'a pas.
 @msg	This is not an application's ID: it has spaces or characters an ID does not have.	Ce n'est pas l'ID d'une application : il contient des espaces ou des caractères qu'un ID n'a pas.
-@msg	This page cannot keep the sign-in while it goes to GitLab: {e}	Cette page ne peut pas conserver la connexion pendant qu'elle va sur GitLab : {e}
-@msg	This page did not say its address, which GitLab sends the browser back to.	Cette page n'a pas indiqué son adresse, vers laquelle GitLab renvoie le navigateur.
 @msg	This problem has no replacement to take: change the text yourself.	Ce problème n'a pas de remplacement à appliquer : modifiez le texte vous-même.
 @msg	This project is on a forge already: commit to it instead.	Ce projet est déjà sur une forge : validez-y plutôt.
-@msg	This project was not opened from GitLab or GitHub.	Ce projet n'a pas été ouvert depuis GitLab ou GitHub.
-@msg	This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.	Ce projet n'a pas été ouvert depuis GitLab ou GitHub : utilisez d'abord Ouvrir depuis GitLab ou GitHub….
 @msg	This repository is empty: there is nothing to import yet.	Ce dépôt est vide : il n'y a encore rien à importer.
 @msg	This repository is {value}; TeXCraft imports up to {limit}.	Ce dépôt fait {value} ; TeXCraft importe jusqu'à {limit}.
 @msg	This repository needs signing in: give a user name and a password or token.	Ce dépôt nécessite une connexion : indiquez un nom d'utilisateur et un mot de passe ou un jeton.
@@ -2184,16 +2113,13 @@ unit	{n} s	{n} s
 	F12 on a reference or a command goes to where it is defined, even in another file.	F12 sur une référence ou une commande va à l'endroit où elle est définie, même dans un autre fichier.
 	F6 moves the keyboard between the regions of the window: the menus, the rail, the side panel, the editor and the PDF.	F6 déplace le clavier entre les régions de la fenêtre : les menus, la barre des sections, le panneau latéral, l'éditeur et le PDF.
 	F7 goes to the next spelling or grammar problem in the file.	F7 va au prochain problème d'orthographe ou de grammaire du fichier.
-	First steps	Premiers pas
 	Free to use (LPPL)	Libre d'utilisation (LPPL)
 	Free to use (MIT)	Libre d'utilisation (MIT)
 	Free to use (public domain)	Libre d'utilisation (domaine public)
-	Hint dismissed. Help › First Steps shows it again.	Conseil masqué. Aide › Premiers pas l'affiche à nouveau.
 	If you are a Vim user, you can turn on Vim mode in Settings › Editor: modes, motions, registers, and text objects for environments and formulas.	Si vous utilisez Vim, vous pouvez activer le mode Vim dans Paramètres › Éditeur : modes, mouvements, registres et objets texte pour les environnements et les formules.
 	Insert › Symbols… opens a palette of mathematical symbols you can search by name, and says which package a symbol needs.	Insérer › Symboles… ouvre une palette de symboles mathématiques que vous pouvez rechercher par nom, et indique le paquet dont un symbole a besoin.
 	Licence: {licence}	Licence : {licence}
 	New Project has journal and conference templates from publishers such as Elsevier, IEEE and ACM, kept for offline use once downloaded.	Nouveau projet propose des modèles de revues et de conférences d'éditeurs comme Elsevier, IEEE et ACM, conservés pour un usage hors ligne une fois téléchargés.
-	New here? Formatted, above the text, shows your document as it reads, and you can edit it there.	Nouveau ici ? Mis en forme, au-dessus du texte, montre votre document tel qu'il se lit, et vous pouvez le modifier là.
 	Next Tip	Astuce suivante
 	No projects in this browser yet.	Aucun projet dans ce navigateur pour l'instant.
 	No projects yet.	Aucun projet pour l'instant.
@@ -2205,7 +2131,6 @@ unit	{n} s	{n} s
 	Projects in the browser stay in this browser. File › Download Project as Zip keeps a copy elsewhere.	Les projets du navigateur restent dans ce navigateur. Fichier › Télécharger le projet en zip en garde une copie ailleurs.
 	Read More in the Guide	En savoir plus dans le Guide de l'utilisateur
 	Ready offline	Prêt hors ligne
-	Save Project to GitLab or GitHub puts a project online in a new repository, ready to share.	Enregistrer le projet sur GitHub ou GitLab met un projet en ligne dans un nouveau dépôt, prêt à être partagé.
 	Select some text and right-click it to add a comment beside it. The Review section lists every comment of the project.	Sélectionnez du texte et faites un clic droit dessus pour ajouter un commentaire à côté. La section Relecture liste tous les commentaires du projet.
 	Show tips at startup	Afficher les astuces au démarrage
 	TeXCraft is about to close.	TeXCraft va se fermer.
@@ -2214,8 +2139,6 @@ unit	{n} s	{n} s
 	This build has no example project.	Cette version de TeXCraft n'a pas de projet d'exemple.
 	Tip of the day	Astuce du jour
 	Tips are off. Settings › Appearance turns them on again.	Les astuces sont désactivées. Paramètres › Apparence les réactive.
-	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, Import… for a project you have elsewhere, or drop a folder or zip file here.	Pour commencer, essayez l'exemple : un court article que vous pouvez modifier et compiler, pour voir comment fonctionne TeXCraft. Ou choisissez Nouveau projet pour un modèle, Importer… pour un projet que vous avez ailleurs, ou déposez ici un dossier ou un fichier zip.
-	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, or drop a zip file of a project here.	Pour commencer, essayez l'exemple : un court article que vous pouvez modifier et compiler, pour voir comment fonctionne TeXCraft. Ou choisissez Nouveau projet pour un modèle, ou déposez ici le fichier zip d'un projet.
 	Try an Example	Essayer un exemple
 	Turn on Suggest in the editor's toolbar, and your edits become suggestions that can be accepted or rejected one by one.	Activez Suggérer dans la barre d'outils de l'éditeur, et vos modifications deviennent des suggestions qui peuvent être acceptées ou refusées une par une.
 	{publisher} · from the {source} · {licence}	{publisher} · source : {source} · {licence}
@@ -2243,14 +2166,11 @@ unit	{n} s	{n} s
 @msg	For submitting a manuscript to Nature.	Pour soumettre un manuscrit à Nature.
 @msg	For the Astrophysical Journal and other AAS journals.	Pour l'Astrophysical Journal et les autres revues AAS.
 @msg	Numbered exercises with their points, for a course.	Des exercices numérotés avec leur barème, pour un cours.
-@msg	Slides for a talk, in widescreen.	Des diapositives pour un exposé, en format large.
 # Outline folding, the PDF's pages side by side and its thumbnails
-	Outline options	Options du plan
 @id	outline.collapse_all	Tout replier
 @id	outline.expand_all	Tout déplier
 	Page thumbnails	Miniatures des pages
 @id	view.thumbnails	Miniatures des pages
-@id	view.two_pages	Deux pages
 
 # The formatted view for readers: numbers from the build, included files
 	Not built yet: the number shows after the document is built.	Pas encore compilé : le numéro apparaît une fois le document compilé.
@@ -2294,12 +2214,10 @@ unit	{n} s	{n} s
 	Messages of the kinds hidden in Settings › Building	Messages des types masqués dans Paramètres › Compilation
 	No command matches.	Aucune commande ne correspond.
 	No kind of message is hidden. In the build log, Hide Like This hides a warning's kind, here or in all projects.	Aucun type de message n'est masqué. Dans le journal de compilation, Masquer ceux-ci masque le type d'un avertissement, ici ou dans tous les projets.
-	Save Project to GitLab or GitHub	Enregistrer le projet sur GitLab ou GitHub
 	Saving writes them to the project's folder on this computer; changes not saved are lost.	L'enregistrement les écrit dans le dossier du projet sur cet ordinateur ; les modifications non enregistrées sont perdues.
 	Show Again	Réafficher
 	Spelling and Grammar	Orthographe et grammaire
 	TeXCraft keeps your projects in this browser's storage; changes not kept there are lost.	TeXCraft conserve vos projets dans le stockage de ce navigateur ; les modifications qui n'y sont pas conservées sont perdues.
-	Text Style	Style du texte
 	The changes are kept in this browser. Commit them, then try again.	Les modifications sont conservées dans ce navigateur. Validez-les, puis réessayez.
 	The changes are saved. Commit them, then try again.	Les modifications sont enregistrées. Validez-les, puis réessayez.
 	There is no PDF yet: compile the project first.	Il n'y a pas encore de PDF : compilez d'abord le projet.
@@ -2321,13 +2239,6 @@ unit	{n} s	{n} s
 	Kept while this page is open; a token kept for this server (Settings › Accounts) is replaced by it.	Conservé tant que cette page est ouverte ; il remplace le jeton conservé pour ce serveur (Réglages › Comptes).
 	Kept while TeXCraft runs; a token kept for this server (Settings › Accounts) is replaced by it.	Conservé tant que TeXCraft fonctionne ; il remplace le jeton conservé pour ce serveur (Réglages › Comptes).
 	Replaced the token kept for {host}.	Le jeton conservé pour {host} est remplacé.
-	Tokens kept in this tab	Jetons conservés dans cet onglet
-	Kept in this tab's session storage until the tab is closed; never in the preferences.	Conservés dans le stockage de session de cet onglet jusqu'à sa fermeture ; jamais dans les préférences.
-	Tokens kept on this computer	Jetons conservés sur cet ordinateur
-	Kept in the system's keychain; never in the preferences.	Conservés dans le trousseau du système ; jamais dans les préférences.
-	Tokens kept while TeXCraft runs	Jetons conservés tant que TeXCraft fonctionne
-	This computer has no keychain TeXCraft can use: tokens are kept while it runs only.	Cet ordinateur n'a pas de trousseau que TeXCraft puisse utiliser : les jetons ne sont conservés que tant qu'il fonctionne.
-	Push, pull, Sync and the next import from these servers use them without asking. {place}	Envoyer, récupérer, Synchroniser et la prochaine importation depuis ces serveurs les utilisent sans demander. {place}
 	Replace…	Remplacer…
 	New token for {host}	Nouveau jeton pour {host}
 	Keep	Conserver
@@ -2440,7 +2351,7 @@ unit	{n} s	{n} s
 @msg	gitlab.com answered HTTP {status}	gitlab.com a répondu HTTP {status}
 @msg	gitlab.com could not be reached: {e}	gitlab.com est injoignable : {e}
 @msg	the parameter `check` (true or false) is missing	le paramètre `check` (true ou false) manque
-@msg	{label}, from the tip of the day	{label}, de l’astuce du jour
+	{label}, from the tip of the day	{label}, de l’astuce du jour
 
 # Package downloads in the browser (W8)
 	Downloading the LaTeX package {name} ({size})…	Téléchargement du paquet LaTeX {name} ({size})…
@@ -2453,7 +2364,6 @@ unit	{n} s	{n} s
 	The https:// address of a TeX Live mirror laid out by year, then snapshot, whose server lets this site read it. Press Enter to use it.	L'adresse https:// d'un miroir de TeX Live organisé par année puis par instantané, dont le serveur autorise ce site à le lire. Appuyez sur Entrée pour l'utiliser.
 unit	{n} kB	{n} ko
 @id	build.package_server	Serveur de paquets
-@msg	`{url}` is not a package server: give its https:// address, `default` or `off`.	`{url}` n'est pas un serveur de paquets : donnez son adresse https://, `default` ou `off`.
 @msg	Downloaded the LaTeX package {p} ({value}).	Paquet LaTeX {p} téléchargé ({value}).
 @msg	Downloaded the list of TeX Live packages ({value}).	Liste des paquets TeX Live téléchargée ({value}).
 @msg	The LaTeX package {p} was not downloaded: {why}	Le paquet LaTeX {p} n'a pas été téléchargé : {why}
@@ -2465,10 +2375,6 @@ unit	{n} kB	{n} ko
 @msg	The TeX package server is not available right now; the build continues without the missing package.	Le serveur de paquets TeX n'est pas disponible pour le moment ; la compilation continue sans le paquet manquant.
 	A displayed formula cannot go in a heading, a caption or a footnote: put the caret in a paragraph.	Une formule centrée ne peut pas aller dans un titre, une légende ou une note de bas de page : placez le curseur dans un paragraphe.
 	Slide	Diapositive
-	Table of contents	Table des matières
-	List of figures	Table des figures
-	List of tables	Liste des tableaux
-	Bibliography	Bibliographie
 	Page break	Saut de page
 	Appendices	Annexes
 	Title page	Page de titre
@@ -2515,13 +2421,12 @@ unit	{n} kB	{n} ko
 	TeXCraft will not download packages; a build that needs {name} stops at it. {kept}	TeXCraft ne téléchargera pas de paquets ; une compilation qui a besoin de {name} s'arrête là. {kept}
 	TeXCraft did not download {name}. It asks again the next time it starts; Settings › Building › Missing packages decides for good.	TeXCraft n'a pas téléchargé {name}. Il le demandera au prochain démarrage ; Paramètres › Compilation › Paquets manquants décide une fois pour toutes.
 @id	build.missing_packages	Paquets manquants
-@msg	Failed: no TeX Live is installed	Échec : aucun TeX Live n’est installé
-@msg	Failed: {package} is not installed	Échec : {package} n’est pas installé
-@msg	Failed: {file} was not found	Échec : {file} est introuvable
-@msg	Failed: see the build log	Échec : voir le journal de compilation
+	Failed: no TeX Live is installed	Échec : aucun TeX Live n’est installé
+	Failed: {package} is not installed	Échec : {package} n’est pas installé
+	Failed: {file} was not found	Échec : {file} est introuvable
+	Failed: see the build log	Échec : voir le journal de compilation
 	Add a Connection	Ajouter une connexion
 	Add a Connection…	Ajouter une connexion…
-	Allow Commits	Autoriser les commits
 	Any HTTPS host and a token	N'importe quel hôte HTTPS et un jeton
 	Back to connections	Retour aux connexions
 	Checked with the service, then kept in the system's keychain; never in the preferences.	Vérifié auprès du service, puis conservé dans le trousseau du système ; jamais dans les préférences.
@@ -2547,7 +2452,6 @@ unit	{n} kB	{n} ko
 	This session only	Cette session seulement
 	Git server over HTTPS	Serveur git en HTTPS
 	GitHub Enterprise Server	Serveur GitHub Enterprise
-	GitLab and GitHub	GitLab et GitHub
 	In the keychain	Dans le trousseau
 	Kept in the system's keychain; Sync, push, pull and imports from this server use it.	Conservé dans le trousseau du système ; Synchroniser, envoyer, récupérer et les importations depuis ce serveur l'utilisent.
 	In this tab	Dans cet onglet
@@ -2560,14 +2464,12 @@ unit	{n} kB	{n} ko
 	Overleaf	Overleaf
 	Projects linked to it stay as they are; their next Sync asks you to sign in or for a token.	Les projets qui y sont liés restent tels quels ; leur prochaine synchronisation vous demande de vous connecter ou un jeton.
 	Provided by your organisation	Fourni par votre organisation
-	Read only until the first commit	Lecture seule jusqu'au premier commit
 	Remove Server…	Retirer le serveur…
 	Remove {host}?	Retirer {host} ?
 	Self-managed GitLab	GitLab auto-hébergé
 	Sign In Again	Se reconnecter
 	Sign in to GitLab or GitHub, add your organisation's server, or keep a token for Overleaf or another git server. Then Import a Project, Sync and Save Project to… reach them without asking again.	Connectez-vous à GitLab ou GitHub, ajoutez le serveur de votre organisation ou conservez un jeton pour Overleaf ou un autre serveur git. Importer un projet, Synchroniser et Enregistrer le projet sur… y accèdent ensuite sans redemander.
 	Sign-ins and tokens are kept in the system's keychain, never in the preferences.	Les connexions et les jetons sont conservés dans le trousseau du système, jamais dans les préférences.
-	Sign-ins and tokens are kept in this tab's session storage: a reload keeps them, closing the tab forgets them.	Les connexions et les jetons sont conservés dans le stockage de session de cet onglet : un rechargement les garde, fermer l'onglet les oublie.
 	Sign-ins and tokens are kept while TeXCraft runs only.	Les connexions et les jetons ne sont conservés que tant que TeXCraft tourne.
 	Signed in	Connecté
 	Signed out	Déconnecté
@@ -2677,7 +2579,6 @@ unit	{n} kB	{n} ko
 	Unlink the project from {place}?	Délier le projet de {place} ?
 	Neither the project nor the repository changes: the project just stops syncing with it. Link to a Repository… links it again.	Ni le projet ni le dépôt ne changent : le projet cesse simplement de se synchroniser avec lui. Lier à un dépôt… le lie à nouveau.
 	Unlink	Délier
-	Unlink…	Délier…
 	Unlinked from {place}: the project and the repository are as they were.	Délié de {place} : le projet et le dépôt sont tels qu'ils étaient.
 	None yet: the repository is empty.	Aucune pour l'instant : le dépôt est vide.
 	Add a Remote	Ajouter un dépôt distant
@@ -2685,7 +2586,7 @@ unit	{n} kB	{n} ko
 @id	git.add_remote	Lier à un dépôt…
 @id	git.remove_remote	Délier du dépôt…
 @id	git.check_remote	Ce que fait la liaison à un dépôt
-@msg	TeXCraft is also a desktop app: it works with Overleaf and other git servers, with folders on your computer, and offline.	TeXCraft existe aussi en application de bureau : elle fonctionne avec Overleaf et d’autres serveurs git, avec les dossiers de votre ordinateur, et hors ligne.
+	TeXCraft is also a desktop app: it works with Overleaf and other git servers, with folders on your computer, and offline.	TeXCraft existe aussi en application de bureau : elle fonctionne avec Overleaf et d’autres serveurs git, avec les dossiers de votre ordinateur, et hors ligne.
 	Remember sign-ins in this browser	Mémoriser les connexions dans ce navigateur
 	Sign-ins and tokens are kept in this browser's storage for this site, for every tab and later visits; only the site's own page can read them. Turn this off on a shared computer: they then stay in this tab until it is closed, and other tabs and later visits forget them.	Les connexions et les jetons sont conservés dans le stockage de ce navigateur pour ce site, pour tous les onglets et les visites suivantes ; seule la page du site elle-même peut les lire. Désactivez ceci sur un ordinateur partagé : ils restent alors dans cet onglet jusqu'à sa fermeture, et les autres onglets et les visites suivantes les oublient.
 	Sign-ins are kept in this browser, for every tab and later visits.	Les connexions sont conservées dans ce navigateur, pour tous les onglets et les visites suivantes.
@@ -2705,11 +2606,8 @@ unit	{n} kB	{n} ko
 	{file} changed here and outside TeXCraft: your text is kept, and not saved until you choose.	{file} a été modifié ici et en dehors de TeXCraft : votre texte est conservé, et n'est pas enregistré tant que vous n'avez pas choisi.
 	Show Both	Afficher les deux
 	Put both texts of each passage in the file, between markers, to edit	Mettre les deux textes de chaque passage dans le fichier, entre des marqueurs, pour les modifier
-	Delete the file, as it was deleted outside; yours stays in a version	Supprimer le fichier, comme il l'a été en dehors ; le vôtre reste dans une version
-	Take the file as it is outside; yours stays in a version	Prendre le fichier tel qu'il est en dehors ; le vôtre reste dans une version
 	Take Theirs	Prendre la leur
 	Keep Mine	Garder la mienne
-	Keep your text and save it; theirs stays in a version	Garder votre texte et l'enregistrer ; l'autre reste dans une version
 	Kept your {file}; the version changed outside TeXCraft is in the history	Votre {file} est conservé ; la version modifiée en dehors de TeXCraft est dans l'historique
 	Took {file} as changed outside TeXCraft; yours is in the history	{file} est pris tel que modifié en dehors de TeXCraft ; le vôtre est dans l'historique
 	Both texts of each passage in conflict are in {file}, between markers: edit them to keep what you want	Les deux textes de chaque passage en conflit sont dans {file}, entre des marqueurs : modifiez-les pour garder ce que vous voulez
@@ -2723,8 +2621,8 @@ unit	{n} kB	{n} ko
 @msg	{value} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.	{value} a été modifié en dehors de TeXCraft : il est écrit dès que cette modification est reprise, pour que rien ne se perde.
 @id	project.check_outside	Chercher les modifications faites en dehors de TeXCraft
 @id	file.resolve_outside	Choisir ce qu'il faut garder d'un fichier modifié en dehors de TeXCraft
-@msg	Project address	Adresse du projet
-@msg	This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address.	Ce n’est pas l’adresse d’un projet Overleaf : copiez-la depuis la barre d’adresse du navigateur, projet ouvert (https://www.overleaf.com/project/…), ou utilisez son adresse git.
+	Project address	Adresse du projet
+	This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address.	Ce n’est pas l’adresse d’un projet Overleaf : copiez-la depuis la barre d’adresse du navigateur, projet ouvert (https://www.overleaf.com/project/…), ou utilisez son adresse git.
 	Accent colour	Couleur d'accentuation
 	Accent Colour	Couleur d'accentuation
 	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	La couleur des boutons, des sélections, des liens et du focus clavier : celle du bureau, qu'elle suit, le bleu de TeXCraft, ou l'une des nôtres.
@@ -2812,8 +2710,6 @@ unit	{n} kB	{n} ko
 	Preparing the typesetting engine… building the pdfLaTeX format	Préparation du moteur de composition… construction du format pdfLaTeX
 	Preparing the typesetting engine… building the LaTeX format	Préparation du moteur de composition… construction du format LaTeX
 	Page Layout	Disposition des pages
-	One Page	Une page
-	Two Pages Side by Side	Deux pages côte à côte
 	Sync with {partner}	Synchroniser avec {partner}
 	Syncing with {partner}…	Synchronisation avec {partner}…
 	Not sent yet	Pas encore envoyé
@@ -2874,3 +2770,1169 @@ unit	{n} kB	{n} ko
 @id	edit.ai_edit	Modifier avec l'IA…
 	Select the text to edit with AI first.	Sélectionnez d'abord le texte à modifier avec l'IA.
 	Messages go to {destination} ({model}).	Les messages vont à {destination} ({model}).
+
+# Strings added since the last pass (December 2026): menus, Vim, forges, AI, review, the engine's messages
+	 characters	 caractères
+	 spaces	 espaces
+	(the clipboard)	(le presse-papiers)
+	1. On that page, choose how long the token lasts (Expiration).	1. Sur cette page, choisissez la durée de validité du jeton (Expiration).
+	1. Sign in to Overleaf if it asks, then find Git integration in your account settings.	1. Connectez-vous à Overleaf s'il le demande, puis trouvez l'intégration Git dans les paramètres de votre compte.
+	2. Click Generate token, at the bottom of the page.	2. Cliquez sur Generate token, en bas de la page.
+	2. Make a new git token there.	2. Créez-y un nouveau jeton git.
+	3. Copy the token, and paste it below.	3. Copiez le jeton, puis collez-le ci-dessous.
+	3. Copy the token, which starts with ghp_, and paste it above.	3. Copiez le jeton, qui commence par ghp_, puis collez-le ci-dessus.
+	A comment of {project} could not be kept in this browser: {error}	Un commentaire de {project} n'a pas pu être conservé dans ce navigateur : {error}
+	A folder of the project whose files builds should find, as if they were next to the main document.	Un dossier du projet dont les compilations doivent trouver les fichiers, comme s'ils étaient à côté du document principal.
+	A formula. Click, or press Enter, to edit it here.	Une formule. Cliquez, ou appuyez sur Entrée, pour la modifier ici.
+	A formula. Click, or select it and press Enter, to edit it here.	Une formule. Cliquez, ou sélectionnez-la et appuyez sur Entrée, pour la modifier ici.
+	A new key changes the citations of the old one too.	Une nouvelle clé change aussi les citations de l'ancienne.
+	A snippet needs a name.	Un extrait doit avoir un nom.
+	A tab	Une tabulation
+	A version of {project} could not be kept in this browser: {error}	Une version de {project} n'a pas pu être conservée dans ce navigateur : {error}
+	Abbreviation	Abréviation
+	Above the source, the file and the headings the caret is under; each lists the headings beside it.	Au-dessus de la source, le fichier et les titres sous lesquels se trouve le curseur ; chacun liste les titres voisins.
+	Accessibility (PDF/UA)	Accessibilité (PDF/UA)
+	Add All	Tout ajouter
+	Add Caption	Ajouter une légende
+	Add Comment	Ajouter un commentaire
+	Add Comment Here	Ajouter un commentaire ici
+	Add a Field	Ajouter un champ
+	Add a Gitea or Forgejo Server	Ajouter un serveur Gitea ou Forgejo
+	Add a button	Ajouter un bouton
+	Add a mark:	Ajouter une marque :
+	Add a search folder	Ajouter un dossier de recherche
+	Add a {mark} mark	Ajouter une marque {mark}
+	Add an Image for the Figure	Ajouter une image pour la figure
+	Add an Image from Your Computer…	Ajouter une image depuis votre ordinateur…
+	Add from DOI or arXiv	Ajouter depuis un DOI ou arXiv
+	Add from DOI or arXiv…	Ajouter depuis un DOI ou arXiv…
+	Add one with New Reference, or paste BibTeX text (Ctrl+V).	Ajoutez-en une avec Nouvelle référence, ou collez du texte BibTeX (Ctrl+V).
+	Add the field	Ajouter le champ
+	Add to Git	Ajouter à Git
+	Add {folder}/ to Search Folders	Ajouter {folder}/ aux dossiers de recherche
+	Add {folder}/ to Search Folders: this project's builds also look there, and in its subfolders (kept in its latexmkrc)	Ajouter {folder}/ aux dossiers de recherche : les compilations de ce projet y cherchent aussi, ainsi que dans ses sous-dossiers (conservé dans son latexmkrc)
+	Added {key}: give it its key and fields.	{key} ajoutée : donnez-lui sa clé et ses champs.
+	All Templates…	Tous les modèles…
+	All references	Toutes les références
+	All set: Overleaf accepted the token. You can now open and sync your Overleaf projects.	C'est prêt : Overleaf a accepté le jeton. Vous pouvez maintenant ouvrir et synchroniser vos projets Overleaf.
+	Alternative text	Texte alternatif
+	Another token for Overleaf	Un autre jeton pour Overleaf
+	Article	Article
+	Article templates	Modèles d'article
+	Articles	Articles
+	As the file does	Comme le fait le fichier
+	As wide as the pane	Aussi large que le volet
+	At the source's right edge, the whole file drawn small, with the part in view, problems, matches, the caret and comments marked. Click it to show that place; drag it to scroll.	Au bord droit de la source, tout le fichier en petit, avec la partie visible, les problèmes, les correspondances, le curseur et les commentaires marqués. Cliquez pour afficher cet endroit ; faites glisser pour défiler.
+	Authors	Auteurs
+	Back to the references	Retour aux références
+	Back to the text, after the note (Escape)	Retour au texte, après la note (Échap)
+	Beta	Bêta
+	Beta: report a problem	Bêta : signaler un problème
+	Bitmap fonts	Polices bitmap
+	Book	Livre
+	Booklet	Brochure
+	Braces, math and environments	Accolades, maths et environnements
+	Build the PDF again with the current settings and check it	Recompiler le PDF avec les paramètres actuels et le vérifier
+	Builds	Compilations
+	Builds look for packages, classes, themes and other files next to the main document and in TeX Live. Folders added here are searched too, with their subfolders. They are kept in the project's {file}, which latexmk and Overleaf also read.	Les compilations cherchent les paquets, classes, thèmes et autres fichiers à côté du document principal et dans TeX Live. Les dossiers ajoutés ici sont aussi parcourus, avec leurs sous-dossiers. Ils sont conservés dans le {file} du projet, que latexmk et Overleaf lisent aussi.
+	Builds of this project now also search {folder}/ (kept in {file}).	Les compilations de ce projet cherchent désormais aussi dans {folder}/ (conservé dans {file}).
+	Caption…	Légende…
+	Caret	Curseur
+	Changes apply at once.	Les modifications s'appliquent immédiatement.
+	Characters, with spaces	Caractères, espaces compris
+	Characters, without spaces	Caractères, espaces non compris
+	Check the PDF as:	Vérifier le PDF comme :
+	Choose a file of a version in History first, or give the version and the file.	Choisissez d'abord un fichier d'une version dans l'historique, ou indiquez la version et le fichier.
+	Choose a folder…	Choisir un dossier…
+	Choose a reference to see its details.	Choisissez une référence pour voir ses détails.
+	Choose a snippet to insert.	Choisissez un extrait à insérer.
+	Choose a snippet, or make a new one.	Choisissez un extrait, ou créez-en un nouveau.
+	Choose the editor toolbar's buttons and their order, in the source and in the formatted view.	Choisissez les boutons de la barre d'outils de l'éditeur et leur ordre, dans la source et dans la vue mise en forme.
+	Citations and bibliography	Citations et bibliographie
+	Citations changed	Citations modifiées
+	Citations in documents outside this project keep the old keys.	Les citations des documents hors de ce projet gardent les anciennes clés.
+	Citations, references, labels, commands, comments and the contents of formulas are not counted as words.	Les citations, renvois, étiquettes, commandes, commentaires et le contenu des formules ne sont pas comptés comme des mots.
+	Cited	Citée
+	Cited in	Citée dans
+	Clear Search	Effacer la recherche
+	Click, or press Enter, to edit it here.	Cliquez, ou appuyez sur Entrée, pour la modifier ici.
+	Close All Tabs	Fermer tous les onglets
+	Close Other Tabs	Fermer les autres onglets
+	Close Symbols	Fermer les symboles
+	Close Tab	Fermer l'onglet
+	Close Tabs to the Right	Fermer les onglets à droite
+	Collapse All	Tout replier
+	Colour spaces and images	Espaces colorimétriques et images
+	Comment added on the PDF. No source place is known for it, so it is on the start of {file}.	Commentaire ajouté sur le PDF. Aucun emplacement source n'est connu pour lui : il est donc au début de {file}.
+	Comment by {name}: {text}{state}	Commentaire de {name} : {text}{state}
+	Comment on the Selected Text	Commenter le texte sélectionné
+	Comments beside the text are hidden; the Review button shows them again.	Les commentaires à côté du texte sont masqués ; le bouton Relecture les affiche à nouveau.
+	Comments in All Files	Commentaires de tous les fichiers
+	Commit to the Server	Valider sur le serveur
+	Commit to the Server…	Valider sur le serveur…
+	Committing to the server…	Validation sur le serveur…
+	Compile now; automatic builds are off	Compiler maintenant ; les compilations automatiques sont désactivées
+	Compile, automatic builds on	Compiler, compilations automatiques activées
+	Connect to a Gitea or Forgejo Server	Se connecter à un serveur Gitea ou Forgejo
+	Copied \\cite{{key}}.	\\cite{{key}} copié.
+	Copied as {paths}.	Copié comme {paths}.
+	Copy Citation	Copier la citation
+	Copy a file or a folder first.	Copiez d'abord un fichier ou un dossier.
+	Created {project} on the server, and the project is in {folder}, but sending it did not work: {why}	{project} a été créé sur le serveur, et le projet est dans {folder}, mais son envoi n'a pas fonctionné : {why}
+	Created {project} on the server.	{project} a été créé sur le serveur.
+	Customize Toolbar	Personnaliser la barre d'outils
+	Customize Toolbar…	Personnaliser la barre d'outils…
+	DOIs, arXiv identifiers or links to them, one a line	DOI, identifiants arXiv ou liens vers eux, un par ligne
+	Delete Build Files and Compile	Supprimer les fichiers de compilation et compiler
+	Delete Folder…	Supprimer le dossier…
+	Delete Reference	Supprimer la référence
+	Delete Snippet	Supprimer l'extrait
+	Delete {folder}?	Supprimer {folder} ?
+	Deleted {key}. Undo brings it back.	{key} supprimée. Annuler la rétablit.
+	Displayed formulas	Formules centrées
+	Downloading the typesetting engine	Téléchargement du moteur de composition
+	Downloading the typesetting engine… {done}	Téléchargement du moteur de composition… {done}
+	Downloading the typesetting engine… {done} of {total}	Téléchargement du moteur de composition… {done} sur {total}
+	Drag the corner to resize the image (Shift for any width), or press - and +. Drag the figure to move it. Right-click for its placement, its label and moving it.	Faites glisser le coin pour redimensionner l'image (Maj pour une largeur libre), ou appuyez sur - et +. Faites glisser la figure pour la déplacer. Clic droit pour son placement, son étiquette et son déplacement.
+	Drag the corner to resize the image (Shift for any width), or press - and +. Right-click for its placement and label.	Faites glisser le coin pour redimensionner l'image (Maj pour une largeur libre), ou appuyez sur - et +. Clic droit pour son placement et son étiquette.
+	Drag the figure to move it. From the keyboard, its image's menu has Move Figure Up and Move Figure Down.	Faites glisser la figure pour la déplacer. Au clavier, le menu de son image propose Monter la figure et Descendre la figure.
+	Drag to move the slide, or press Alt+Up or Alt+Down. Enter goes to its title.	Faites glisser pour déplacer la diapositive, ou appuyez sur Alt+Haut ou Alt+Bas. Entrée mène à son titre.
+	Duplicate snippet	Dupliquer l'extrait
+	Duplicated as {key}.	Dupliquée en {key}.
+	Edit as LaTeX	Modifier en LaTeX
+	Edit the note's source	Modifier la source de la note
+	Editor toolbar	Barre d'outils de l'éditeur
+	Email in versions	E-mail dans les versions
+	Email in versions on {host}	E-mail dans les versions sur {host}
+	Endnote	Note de fin
+	Endnote (LaTeX)	Note de fin (LaTeX)
+	Endnote: {text}. Double-click, or select it and press Enter, to edit it here.	Note de fin : {text}. Double-cliquez, ou sélectionnez-la et appuyez sur Entrée, pour la modifier ici.
+	Enter inserts it; Shift+Enter starts a new line.	Entrée l'insère ; Maj+Entrée commence une nouvelle ligne.
+	Enter opens the slide; Alt with an arrow moves it; drag to move it.	Entrée ouvre la diapositive ; Alt avec une flèche la déplace ; faites-la glisser pour la déplacer.
+	Enter this code on the server's page:	Saisissez ce code sur la page du serveur :
+	Environments	Environnements
+	Error: {what}	Erreur : {what}
+	Escape or a click outside returns to the formatted view.	Échap ou un clic à l'extérieur ramène à la vue mise en forme.
+	Every check of the last build, by category	Chaque vérification de la dernière compilation, par catégorie
+	Every folder is folded.	Tous les dossiers sont repliés.
+	Every folder is open.	Tous les dossiers sont ouverts.
+	Every folder of the project is searched already, or it has none.	Chaque dossier du projet est déjà parcouru, ou il n'en a aucun.
+	Every key already follows the pattern.	Chaque clé suit déjà le modèle.
+	Expand All	Tout déplier
+	Failed	Échec
+	Field {n} of {total}: Tab for the next	Champ {n} sur {total} : Tab pour le suivant
+	Figure Label	Étiquette de la figure
+	Figure moved.	Figure déplacée.
+	Figure {n}	Figure {n}
+	Figures and tables	Figures et tableaux
+	File map of {file}	Carte du fichier {file}
+	File › Save Project Online puts a project in a new repository on GitLab, GitHub or your own server, ready to share.	Fichier › Enregistrer le projet en ligne place un projet dans un nouveau dépôt sur GitLab, GitHub ou votre propre serveur, prêt à être partagé.
+	Floats	Flottants
+	Footnote (LaTeX)	Note de bas de page (LaTeX)
+	Footnote: {text}. Double-click, or select it and press Enter, to edit it here.	Note de bas de page : {text}. Double-cliquez, ou sélectionnez-la et appuyez sur Entrée, pour la modifier ici.
+	Formatted Toolbar	Barre d'outils de la vue mise en forme
+	Formatted text width	Largeur du texte mis en forme
+	Formula (LaTeX)	Formule (LaTeX)
+	Formula ({env}), in LaTeX	Formule ({env}), en LaTeX
+	Formulas and other tagging	Formules et autres balises
+	From DOI or arXiv…	Depuis un DOI ou arXiv…
+	Git ignores every file of this folder that it does not track: the ignore rules (.gitignore) leave them out.	Git ignore tous les fichiers de ce dossier qu'il ne suit pas : les règles d'exclusion (.gitignore) les laissent de côté.
+	Git ignores this file: the repository's ignore rules (.gitignore) leave it out.	Git ignore ce fichier : les règles d'exclusion du dépôt (.gitignore) le laissent de côté.
+	GitLab, GitHub, Gitea and Forgejo	GitLab, GitHub, Gitea et Forgejo
+	Gitea or Forgejo Server	Serveur Gitea ou Forgejo
+	Give both the version (commit) and the file (path), or neither.	Indiquez à la fois la version (commit) et le fichier (chemin), ou aucun des deux.
+	Give the line of the comparison, from 1 to {n}.	Indiquez la ligne de la comparaison, de 1 à {n}.
+	Give the order as recent or name.	Indiquez l'ordre : recent ou name.
+	Give the place as a page of the PDF (from 1) and a point of it, x and y in PDF points from its top left corner.	Indiquez l'endroit comme une page du PDF (à partir de 1) et un point de celle-ci, x et y en points PDF depuis son coin supérieur gauche.
+	Give the toolbar's items, a list of command ids.	Indiquez les éléments de la barre d'outils, une liste d'identifiants de commandes.
+	Give the view as grid, list or auto.	Indiquez la vue : grid, list ou auto.
+	Going to GitHub to sign in…	Redirection vers GitHub pour la connexion…
+	Going to the server to sign in…	Redirection vers le serveur pour la connexion…
+	Grammar	Grammaire
+	Header row	Ligne d'en-tête
+	Hidden slide	Diapositive masquée
+	Hide Slide	Masquer la diapositive
+	Hide Slide {n}	Masquer la diapositive {n}
+	Hide Slide: leave it out of the PDF	Masquer la diapositive : la laisser hors du PDF
+	Hide the comments beside the text (the Review button shows them again)	Masquer les commentaires à côté du texte (le bouton Relecture les affiche à nouveau)
+	Hint: {what}	Conseil : {what}
+	How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom.	La longueur des lignes de la source que produisent Modifier › Reformater le paragraphe et gq de Vim, en caractères : des lignes plus courtes restent faciles à lire avec un zoom faible.
+	How the PDF is built, and where builds look for files.	Comment le PDF est compilé, et où les compilations cherchent les fichiers.
+	How to fix: {help}	Comment corriger : {help}
+	How wide the formatted view's text is. Automatic: a comfortable line that grows with the pane, up to a long one. The widths follow the text's size, and never go past the pane.	La largeur du texte de la vue mise en forme. Automatique : une ligne confortable qui s'élargit avec le volet, jusqu'à une ligne longue. Les largeurs suivent la taille du texte et ne dépassent jamais le volet.
+	Identification and structure	Identification et structure
+	Ignored by git	Ignoré par git
+	Ignored by git: the repository's ignore rules (.gitignore) leave this file out of versions.	Ignoré par git : les règles d'exclusion du dépôt (.gitignore) laissent ce fichier hors des versions.
+	Image resolution	Résolution des images
+	Image width	Largeur de l'image
+	Import a Folder…	Importer un dossier…
+	Import from Your Computer…	Importer depuis votre ordinateur…
+	Import from a Gitea or Forgejo Server	Importer depuis un serveur Gitea ou Forgejo
+	In Book	Dans un livre
+	In Collection	Dans un recueil
+	In Proceedings	Dans des actes
+	In the Insert menu	Dans le menu Insérer
+	Indentation	Indentation
+	Indentation and line length	Indentation et longueur de ligne
+	Inline formulas	Formules en ligne
+	Interactive content	Contenu interactif
+	Its changes are not saved.	Ses modifications ne sont pas enregistrées.
+	Its new path in the project; the files in it move with it	Son nouveau chemin dans le projet ; les fichiers qu'il contient se déplacent avec lui
+	Its picture shows its first page and, under it, a page from inside	Son image montre sa première page et, en dessous, une page de l'intérieur
+	Its type needs this field.	Son type exige ce champ.
+	Kept until you delete them.	Conservés jusqu'à ce que vous les supprimiez.
+	Key	Clé
+	Key pattern	Modèle de clé
+	Keys	Clés
+	Keys for each command.	Les touches de chaque commande.
+	Kind of document	Type de document
+	LaTeX	LaTeX
+	LaTeX source: {text}	Source LaTeX : {text}
+	LaTeX: a command the view does not show	LaTeX : une commande que la vue n'affiche pas
+	LaTeX: a table float	LaTeX : un tableau flottant
+	LaTeX: the {name} environment	LaTeX : l'environnement {name}
+	Label…	Étiquette…
+	Later builds make the same kind of PDF; the Compile button's menu changes it back.	Les compilations suivantes produisent le même type de PDF ; le menu du bouton Compiler permet de revenir en arrière.
+	Leave Confidential client unticked: TeXCraft keeps no secret.	Laissez Confidential client décoché : TeXCraft ne conserve aucun secret.
+	Left on the server: {files}.	Laissés sur le serveur : {files}.
+	Let TeXCraft in on the server's page, in your browser: TeXCraft is waiting for it.	Autorisez TeXCraft sur la page du serveur, dans votre navigateur : TeXCraft attend cette autorisation.
+	Line Comments	Commentaires de ligne
+	Line commented out.	Ligne commentée.
+	Line uncommented.	Ligne décommentée.
+	Lines {first} to {last} of {count} shown	Lignes {first} à {last} sur {count} affichées
+	Lines {lines} of {file} set TEXINPUTS in a way TeXCraft does not read: write ensure_path('TEXINPUTS', './folder//'); instead.	Les lignes {lines} de {file} définissent TEXINPUTS d'une manière que TeXCraft ne lit pas : écrivez plutôt ensure_path('TEXINPUTS', './folder//');.
+	Link to a Gitea or Forgejo Server	Lier à un serveur Gitea ou Forgejo
+	Longer than the slide	Plus long que la diapositive
+	Look	Apparence
+	Look Up	Rechercher
+	Looking up…	Recherche…
+	Main document	Document principal
+	Make one on the server under Settings › Applications › Access tokens: read and write for repositories, read for your user and organisations.	Créez-en un sur le serveur sous Settings › Applications › Access tokens : lecture et écriture pour les dépôts, lecture pour votre utilisateur et vos organisations.
+	Make the Token on GitHub	Créer le jeton sur GitHub
+	Make the version	Créer la version
+	Make with AI…	Créer avec l'IA…
+	Making {name} on the server…	Création de {name} sur le serveur…
+	Manage Snippets…	Gérer les extraits…
+	Manual	Manuel
+	Margin note	Note marginale
+	Margin note (LaTeX)	Note marginale (LaTeX)
+	Margin note: {text}. Double-click, or select it and press Enter, to edit it here.	Note marginale : {text}. Double-cliquez, ou sélectionnez-la et appuyez sur Entrée, pour la modifier ici.
+	Master's Thesis	Mémoire de master
+	Match Case. Off, a search in lower case finds any case, and a capital letter in it makes it match case; on, the case always matches.	Respecter la casse. Désactivé, une recherche en minuscules trouve toute casse, et une majuscule dans la recherche fait respecter la casse ; activé, la casse est toujours respectée.
+	Merge cells	Fusionner les cellules
+	Misc	Divers
+	Missing files and packages	Fichiers et paquets manquants
+	More editing commands in the menus, such as Edit › Change Case. Off, they stay in All Commands (Ctrl+Shift+P) and keep their shortcuts.	Plus de commandes d'édition dans les menus, comme Modifier › Modifier la casse. Désactivé, elles restent dans Toutes les commandes (Ctrl+Maj+P) et gardent leurs raccourcis.
+	More review actions	Plus d'actions de relecture
+	Move Figure Down	Descendre la figure
+	Move Figure Up	Monter la figure
+	Move Slide Down	Descendre la diapositive
+	Move Slide Up	Monter la diapositive
+	Move snippet down	Descendre l'extrait
+	Move snippet up	Monter l'extrait
+	Moved to place {n} of {total}	Déplacé à la place {n} sur {total}
+	My Snippets	Mes extraits
+	Name in versions	Nom dans les versions
+	Name in versions on {host}	Nom dans les versions sur {host}
+	Narrow	Étroit
+	Needed fields	Champs requis
+	New Reference	Nouvelle référence
+	New Slide	Nouvelle diapositive
+	New Slide after {slide}	Nouvelle diapositive après {slide}
+	New Snippet	Nouvel extrait
+	New slide: type its title.	Nouvelle diapositive : saisissez son titre.
+	New snippet	Nouvel extrait
+	No Overleaf token on this computer yet	Pas encore de jeton Overleaf sur cet ordinateur
+	No PDF was written, so its checks could not run: the build log says why.	Aucun PDF n'a été écrit, ses vérifications n'ont donc pas pu s'exécuter : le journal de compilation explique pourquoi.
+	No buttons: add some from the list beside, or reset to the default.	Aucun bouton : ajoutez-en depuis la liste à côté, ou rétablissez ceux par défaut.
+	No command has that name.	Aucune commande ne porte ce nom.
+	No commented line to uncomment.	Aucune ligne commentée à décommenter.
+	No comments in this file	Aucun commentaire dans ce fichier
+	No line to comment out.	Aucune ligne à commenter.
+	No project matches “{search}”.	Aucun projet ne correspond à « {search} ».
+	No reference matches	Aucune référence ne correspond
+	No reference selected	Aucune référence sélectionnée
+	No references	Aucune référence
+	No results in the open files	Aucun résultat dans les fichiers ouverts
+	No snippets yet. New makes one; New Snippet from Selection makes one of the selected text.	Pas encore d'extraits. Nouveau en crée un ; Nouvel extrait depuis la sélection en crée un à partir du texte sélectionné.
+	No tab is to the right of this one.	Aucun onglet à droite de celui-ci.
+	No template here matches; some in other tabs do: {tabs}.	Aucun modèle ici ne correspond ; certains d'autres onglets, si : {tabs}.
+	No version was made: versions carry your email. Give it in Settings › Review to make them.	Aucune version n'a été créée : les versions portent votre e-mail. Indiquez-le dans Paramètres › Relecture pour en créer.
+	No {standard} was written, so its checks could not run: the conversion's messages below say why.	Aucun {standard} n'a été écrit, ses vérifications n'ont donc pas pu s'exécuter : les messages de la conversion ci-dessous expliquent pourquoi.
+	Not an email yet: it reads as name@example.org. Versions keep the one before.	Pas encore un e-mail : il se lit comme nom@example.org. Les versions gardent le précédent.
+	Not checked	Non vérifié
+	Not checked: {reason}	Non vérifié : {reason}
+	Not counted, as no project file has the name or it includes itself: {names}.	Non compté, car aucun fichier du projet ne porte ce nom ou il s'inclut lui-même : {names}.
+	Not in git	Pas dans git
+	Not in git: versions leave this file out until it is added (Add to Git, in its menu).	Pas dans git : les versions laissent ce fichier de côté jusqu'à ce qu'il soit ajouté (Ajouter à Git, dans son menu).
+	Not searched: the project has no folder {written}.	Non parcouru : le projet n'a pas de dossier {written}.
+	Not searched: {written} is outside the project, and builds use a copy of the project.	Non parcouru : {written} est hors du projet, et les compilations utilisent une copie du projet.
+	Note: {what}	Remarque : {what}
+	Nothing has been built yet: build the project for print or as an accessible PDF to check it.	Rien n'a encore été compilé : compilez le projet pour l'impression ou en PDF accessible pour le vérifier.
+	Nothing in the project cites it.	Rien dans le projet ne la cite.
+	Nothing to reflow: these lines already fit Settings › Editor › Reflow width.	Rien à reformater : ces lignes tiennent déjà dans Paramètres › Éditeur › Largeur de reformatage.
+	Nothing to send.	Rien à envoyer.
+	Old key → New key	Ancienne clé → nouvelle clé
+	On a screen this narrow the PDF is a tab beside the source: a window of its own would not help.	Sur un écran aussi étroit, le PDF est un onglet à côté de la source : une fenêtre à part n'aiderait pas.
+	On startup	Au démarrage
+	On the toolbar	Dans la barre d'outils
+	One level of indentation in the source, for Tab and Shift+Tab on selected lines and Edit › Indent Lines. As the file does: tabs or spaces as the file already indents, and the number of spaces here for a file that does not indent yet.	Un niveau d'indentation dans la source, pour Tab et Maj+Tab sur les lignes sélectionnées et Modifier › Indenter les lignes. Comme le fait le fichier : tabulations ou espaces comme le fichier indente déjà, et le nombre d'espaces indiqué ici pour un fichier qui n'indente pas encore.
+	Only Open Files	Fichiers ouverts uniquement
+	Only the identifiers are sent: a DOI to doi.org (and Crossref when needed), an arXiv identifier to arXiv. Nothing about the project is.	Seuls les identifiants sont envoyés : un DOI à doi.org (et à Crossref si besoin), un identifiant arXiv à arXiv. Rien du projet ne l'est.
+	Only {key}	{key} seulement
+	Open Overleaf settings in your browser	Ouvrir les paramètres d'Overleaf dans votre navigateur
+	Open Settings: Building › Search folders, to choose another of the project's folders	Ouvrir les paramètres : Compilation › Dossiers de recherche, pour choisir un autre dossier du projet
+	Open Slide	Ouvrir la diapositive
+	Open a presentation to see its slides.	Ouvrez une présentation pour voir ses diapositives.
+	Open a presentation to work on its slides.	Ouvrez une présentation pour travailler sur ses diapositives.
+	Open a project with a main document to choose the folders its builds search.	Ouvrez un projet avec un document principal pour choisir les dossiers où cherchent ses compilations.
+	Open a slide (Enter) to edit its text: the slide overview only arranges the slides.	Ouvrez une diapositive (Entrée) pour modifier son texte : la vue d'ensemble des diapositives ne fait que les organiser.
+	Open a text file to insert a snippet.	Ouvrez un fichier texte pour insérer un extrait.
+	Open the Server's Page	Ouvrir la page du serveur
+	Open the pull request on the server	Ouvrir la pull request sur le serveur
+	Open there	Ouvrir là-bas
+	Opened {project} from the server: {files}, branch {branch}.	{project} ouvert depuis le serveur : {files}, branche {branch}.
+	Opening a new issue on GitLab in your browser.	Ouverture d'un nouveau ticket sur GitLab dans votre navigateur.
+	Opening the project from the server…	Ouverture du projet depuis le serveur…
+	Order	Ordre
+	Other accessibility checks	Autres vérifications d'accessibilité
+	Other documents	Autres documents
+	Other field	Autre champ
+	Other fields	Autres champs
+	Other messages	Autres messages
+	Other print checks	Autres vérifications d'impression
+	Other rules of the standard	Autres règles de la norme
+	Overfull and underfull boxes	Boîtes trop pleines et trop vides
+	Overleaf token	Jeton Overleaf
+	Overprint	Surimpression
+	PDF Zoom	Zoom du PDF
+	PDF for print (PDF/X-1a)	PDF pour l'impression (PDF/X-1a)
+	PDF for print (PDF/X-4)	PDF pour l'impression (PDF/X-4)
+	Packages	Paquets
+	Page boxes	Boîtes de page
+	Page {page}, on {file} line {line}	Page {page}, ligne {line} de {file}
+	Page {page}. No source place is known there (compile the project to know it): the comment goes on the start of {file}.	Page {page}. Aucun emplacement source n'y est connu (compilez le projet pour le connaître) : le commentaire va au début de {file}.
+	Paragraph Style	Style de paragraphe
+	Parts: {author}, {authors}, {initials}, {year}, {yy}, {word}, {words2}, {words3}, {type}; each can end with :lower, :upper or :title. Other text is kept.	Éléments : {author}, {authors}, {initials}, {year}, {yy}, {word}, {words2}, {words3}, {type} ; chacun peut finir par :lower, :upper ou :title. Le reste du texte est conservé.
+	Passed	Réussi
+	PhD Thesis	Thèse de doctorat
+	Play from Here	Lancer à partir d'ici
+	Play from the First Slide	Lancer depuis la première diapositive
+	Play from the first slide	Lancer depuis la première diapositive
+	Play from the slide in view	Lancer depuis la diapositive affichée
+	Pre-flight Checks	Vérifications avant impression
+	Presentation templates	Modèles de présentation
+	Presentations	Présentations
+	Preview of the formula	Aperçu de la formule
+	Print checks (GWG 2022)	Vérifications d'impression (GWG 2022)
+	Proceedings	Actes
+	Put each redirect URI on a line of its own, and leave Confidential client unticked: TeXCraft keeps no secret.	Mettez chaque URI de redirection sur sa propre ligne, et laissez Confidential client décoché : TeXCraft ne conserve aucun secret.
+	Put the caret in a figure in the formatted view, or the keyboard on its image, to move it.	Placez le curseur dans une figure de la vue mise en forme, ou le clavier sur son image, pour la déplacer.
+	Put the caret in a slide (a beamer frame) to hide it.	Placez le curseur dans une diapositive (un frame beamer) pour la masquer.
+	Put the caret in a slide (a beamer frame) to move it.	Placez le curseur dans une diapositive (un frame beamer) pour la déplacer.
+	Quotation	Citation longue
+	Read only: sign in again to commit	Lecture seule : reconnectez-vous pour valider
+	References and labels	Renvois et étiquettes
+	Reflow width	Largeur de reformatage
+	Regenerate	Régénérer
+	Regenerate Keys	Régénérer les clés
+	Regenerate Keys…	Régénérer les clés…
+	Register TeXCraft there as an OAuth2 application: Settings › Applications, for yourself; or Site Administration › Integrations › Applications, for everyone on the server. Give it:	Enregistrez-y TeXCraft comme application OAuth2 : Settings › Applications, pour vous-même ; ou Site Administration › Integrations › Applications, pour tout le serveur. Indiquez :
+	Reload Page	Recharger la page
+	Reloading the page often brings the engine back. Your projects stay in this browser, and changes not yet saved are saved first, or you are asked what to do with them.	Recharger la page ramène souvent le moteur. Vos projets restent dans ce navigateur, et les modifications non enregistrées sont d'abord enregistrées, ou on vous demande quoi en faire.
+	Remove the field {field}	Retirer le champ {field}
+	Removed the field {name}.	Champ {name} retiré.
+	Rename Folder	Renommer le dossier
+	Rename Folder…	Renommer le dossier…
+	Reopen All Closed Tabs	Rouvrir tous les onglets fermés
+	Reopen Closed Tab	Rouvrir l'onglet fermé
+	Replace in {file}	Remplacer dans {file}
+	Replace the match at line {line}	Remplacer la correspondance à la ligne {line}
+	Resize the references and the details	Redimensionner les références et les détails
+	Run Checks	Lancer les vérifications
+	Run Checks Again	Relancer les vérifications
+	Safety margin and bleed	Marge de sécurité et fond perdu
+	Save Project Online	Enregistrer le projet en ligne
+	Save Project to a Gitea or Forgejo Server	Enregistrer le projet sur un serveur Gitea ou Forgejo
+	Save to a Gitea or Forgejo Server…	Enregistrer sur un serveur Gitea ou Forgejo…
+	Save to the Server	Enregistrer sur le serveur
+	Saved the project to {project} on the server.	Projet enregistré dans {project} sur le serveur.
+	Saved to the Server	Enregistré sur le serveur
+	Saving the project to the server…	Enregistrement du projet sur le serveur…
+	Say which toolbar: give view, source or formatted.	Indiquez quelle barre d'outils : view, source ou formatted.
+	Scroll tabs left	Faire défiler les onglets à gauche
+	Scroll tabs right	Faire défiler les onglets à droite
+	Search Results	Résultats de recherche
+	Search commands	Rechercher des commandes
+	Search folder	Dossier de recherche
+	Search folders	Dossiers de recherche
+	Search in the open files	Rechercher dans les fichiers ouverts
+	Search projects	Rechercher des projets
+	Search references	Rechercher des références
+	Searched with its subfolders (line {line} of {file}).	Parcouru avec ses sous-dossiers (ligne {line} de {file}).
+	Searched without its subfolders (line {line} of {file}).	Parcouru sans ses sous-dossiers (ligne {line} de {file}).
+	Select all of the styled text to take its style away.	Sélectionnez tout le texte stylé pour lui retirer son style.
+	Select cells of one row to merge them.	Sélectionnez des cellules d'une même ligne pour les fusionner.
+	Select some text, then add a comment on it.	Sélectionnez du texte, puis ajoutez-y un commentaire.
+	Select text before opening Word Count to count the selection too.	Sélectionnez du texte avant d'ouvrir Nombre de mots pour compter aussi la sélection.
+	Select text within one paragraph to put it in a snippet.	Sélectionnez du texte dans un seul paragraphe pour le mettre dans un extrait.
+	Select the text to make a snippet of first.	Sélectionnez d'abord le texte dont faire un extrait.
+	Sending the project to the server…	Envoi du projet au serveur…
+	Separator	Séparateur
+	Server Status	État du serveur
+	Set Shortcut…	Définir un raccourci…
+	Set the snippet's shortcut	Définir le raccourci de l'extrait
+	Settings › Review changes them later.	Paramètres › Relecture les modifie plus tard.
+	Show Hidden Slide	Afficher la diapositive masquée
+	Show It	L'afficher
+	Show Slide	Afficher la diapositive
+	Show Slide: put it back in the PDF	Afficher la diapositive : la remettre dans le PDF
+	Show advanced tools	Afficher les outils avancés
+	Show as	Afficher comme
+	Show breadcrumbs	Afficher le fil d'Ariane
+	Show formula preview	Afficher l'aperçu des formules
+	Show the file map	Afficher la carte du fichier
+	Show this line in the editor	Afficher cette ligne dans l'éditeur
+	Shown as its definition sets it: {source}	Affiché tel que sa définition le règle : {source}
+	Shown as its source: the formatted view does not show this command yet. Click, or select it and press Enter, to edit it here.	Affiché en source : la vue mise en forme n'affiche pas encore cette commande. Cliquez, ou sélectionnez-la et appuyez sur Entrée, pour la modifier ici.
+	Shown as its text: {source}. View › Hide Commands shows the command again.	Affiché comme son texte : {source}. Affichage › Masquer les commandes affiche à nouveau la commande.
+	Shown with your comments and replies, and carried by your versions.	Affiché avec vos commentaires et réponses, et porté par vos versions.
+	Shows this line in the editor	Affiche cette ligne dans l'éditeur
+	Side Panel	Panneau latéral
+	Sign In to the Server	Se connecter au serveur
+	Sign in on GitHub's page, in your browser.	Connectez-vous sur la page de GitHub, dans votre navigateur.
+	Sign in on the server's page, in your browser.	Connectez-vous sur la page du serveur, dans votre navigateur.
+	Sign in to a Gitea or Forgejo server, your own or your organisation's: TeXCraft checks the server, then says what to register there, once (you, or its administrator for everyone).	Connectez-vous à un serveur Gitea ou Forgejo, le vôtre ou celui de votre organisation : TeXCraft vérifie le serveur, puis indique quoi y enregistrer, une seule fois (vous, ou son administrateur pour tout le monde).
+	Sign out of the server	Se déconnecter du serveur
+	Signed in to the server as {name} (@{username}).	Connecté au serveur en tant que {name} (@{username}).
+	Signed out of the server.	Déconnecté du serveur.
+	Signing in lets TeXCraft list your repositories on the server, import them, commit and make new ones. A personal access token works too.	La connexion permet à TeXCraft de lister vos dépôts sur le serveur, de les importer, de valider et d'en créer de nouveaux. Un jeton d'accès personnel fonctionne aussi.
+	Signing in to the server…	Connexion au serveur…
+	Slide Overview	Vue d'ensemble des diapositives
+	Slide hidden: it is left out of the PDF.	Diapositive masquée : elle est laissée hors du PDF.
+	Slide moved: now slide {n} of {total}.	Diapositive déplacée : désormais diapositive {n} sur {total}.
+	Slide overview closed.	Vue d'ensemble des diapositives fermée.
+	Slide overview: arrows choose a slide, Alt+arrows move it, Enter opens it.	Vue d'ensemble des diapositives : les flèches choisissent une diapositive, Alt+flèches la déplacent, Entrée l'ouvre.
+	Slide settings	Paramètres de la diapositive
+	Slide shown: it is in the PDF again.	Diapositive affichée : elle est de nouveau dans le PDF.
+	Slides are added and moved in the file itself: stop suggesting changes first.	Les diapositives s'ajoutent et se déplacent dans le fichier lui-même : arrêtez d'abord de suggérer des modifications.
+	Small text	Petit texte
+	Snippet filled in	Extrait rempli
+	Snippet: {name}	Extrait : {name}
+	Snippets	Extraits
+	Some errors are in the build's own files (in .retex/), not in the project's: an earlier build wrote them, and the document no longer fits them. Delete them and compile again.	Certaines erreurs sont dans les fichiers propres à la compilation (dans .retex/), pas dans ceux du projet : une compilation antérieure les a écrits, et le document ne leur correspond plus. Supprimez-les et compilez à nouveau.
+	Sort by {column}	Trier par {column}
+	Source Toolbar	Barre d'outils de la source
+	Spaces in one level	Espaces par niveau
+	Spelling dictionaries: SCOWL	Dictionnaires orthographiques : SCOWL
+	Split cell	Scinder la cellule
+	Start a new project	Commencer un nouveau projet
+	Structure, title and language	Structure, titre et langue
+	Subparagraph Heading	Titre de sous-paragraphe
+	Sync sends:	La synchronisation envoie :
+	Tab goes to the snippet's next field, Shift+Tab back, Escape ends.	Tab passe au champ suivant de l'extrait, Maj+Tab revient, Échap termine.
+	Table Caption	Légende du tableau
+	Table Label	Étiquette du tableau
+	Table size:	Taille du tableau :
+	Tabular	Tabular
+	TeXCraft cannot sign in to {host} yet: add the server once, then sign in to it. Until then, use a personal access token.	TeXCraft ne peut pas encore se connecter à {host} : ajoutez le serveur une fois, puis connectez-vous-y. D'ici là, utilisez un jeton d'accès personnel.
+	TeXCraft checks the token when it first reaches one of your projects, on the next step.	TeXCraft vérifie le jeton quand il atteint pour la première fois l'un de vos projets, à l'étape suivante.
+	TeXCraft makes a new repository on the server and commits this project's files to it, as one commit; the versions kept in this browser stay here. The project then commits to it.	TeXCraft crée un nouveau dépôt sur le serveur et y valide les fichiers de ce projet, en un seul commit ; les versions conservées dans ce navigateur restent ici. Le projet valide ensuite dans ce dépôt.
+	TeXCraft makes a new repository on the server, sets it as this folder's remote (origin), and pushes the project's whole history to it. Changes not committed yet are committed first.	TeXCraft crée un nouveau dépôt sur le serveur, le définit comme dépôt distant de ce dossier (origin) et y pousse tout l'historique du projet. Les modifications pas encore validées sont d'abord validées.
+	TeXCraft needs a classic token with the repo scope: it works for every project on GitHub, yours and those you are added to. A fine-grained token would only reach one owner's repositories.	TeXCraft a besoin d'un jeton classique avec la portée repo : il fonctionne pour tous les projets sur GitHub, les vôtres et ceux auxquels vous êtes ajouté. Un jeton à granularité fine n'atteindrait que les dépôts d'un seul propriétaire.
+	TeXCraft needs a git token from your Overleaf account to open your Overleaf projects and sync them. You make this token once.	TeXCraft a besoin d'un jeton git de votre compte Overleaf pour ouvrir vos projets Overleaf et les synchroniser. Vous créez ce jeton une seule fois.
+	TeXCraft opens and syncs your Overleaf projects with git. Overleaf offers this only with a paid plan that includes Git integration.	TeXCraft ouvre et synchronise vos projets Overleaf avec git. Overleaf ne le propose qu'avec une offre payante qui inclut l'intégration Git.
+	TeXCraft uses the Overleaf token kept on this computer.	TeXCraft utilise le jeton Overleaf conservé sur cet ordinateur.
+	TeXCraft uses the token you gave.	TeXCraft utilise le jeton que vous avez donné.
+	Text Width	Largeur du texte
+	That place stands for unchanged lines left out: choose a line.	Cet endroit représente des lignes inchangées omises : choisissez une ligne.
+	That snippet no longer exists.	Cet extrait n'existe plus.
+	The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a pull request, where the server shows both.	La branche a de nouveaux commits qui modifient les mêmes parties de ces fichiers. Pour chacun, gardez votre version ou prenez celle de la branche ; ou validez sur une nouvelle branche et ouvrez une pull request, où le serveur montre les deux.
+	The browser may remove them when space runs low: download each as a zip (File menu) to keep a copy elsewhere.	Le navigateur peut les supprimer quand l'espace manque : téléchargez chacun en zip (menu Fichier) pour en garder une copie ailleurs.
+	The build failed without an error message	La compilation a échoué sans message d'erreur
+	The build files may be stale	Les fichiers de compilation sont peut-être périmés
+	The caption, in LaTeX	La légende, en LaTeX
+	The character {source}, which this document defines: shown as what it typesets.	Le caractère {source}, que ce document définit : affiché comme ce qu'il compose.
+	The character {source}, which this document makes a no-break space.	Le caractère {source}, dont ce document fait une espace insécable.
+	The clipboard's text could not be read, so the snippet was not inserted.	Le texte du presse-papiers n'a pas pu être lu : l'extrait n'a donc pas été inséré.
+	The editor shows slide {n}.	L'éditeur affiche la diapositive {n}.
+	The editor toolbar's buttons, from left to right. When the editor is narrow, those at the end go into its More formatting menu.	Les boutons de la barre d'outils de l'éditeur, de gauche à droite. Quand l'éditeur est étroit, ceux de la fin vont dans son menu Plus de mise en forme.
+	The editor's keys, and the shortcut of every command.	Les touches de l'éditeur, et le raccourci de chaque commande.
+	The empty folder is removed.	Le dossier vide est retiré.
+	The end of the engine's log:\n{tail}	La fin du journal du moteur :\n{tail}
+	The engine stopped before it wrote its log: while it started, or while it built its format.	Le moteur s'est arrêté avant d'écrire son journal : pendant son démarrage, ou pendant la construction de son format.
+	The engine wrote no PDF and reported no error; the end of its log may say why.	Le moteur n'a écrit aucun PDF et n'a signalé aucune erreur ; la fin de son journal dit peut-être pourquoi.
+	The engine's log says it wrote the PDF, but TeXCraft did not receive it: the hand-over from the engine failed.	Le journal du moteur indique qu'il a écrit le PDF, mais TeXCraft ne l'a pas reçu : la transmission depuis le moteur a échoué.
+	The figure is at that end already.	La figure est déjà à cette extrémité.
+	The first row in bold, with a rule under it	La première ligne en gras, avec un filet en dessous
+	The formatted view does not show the {name} environment, so it shows its source.	La vue mise en forme n'affiche pas l'environnement {name} : elle affiche donc sa source.
+	The formula's source, while it is typeset. Click to edit it here.	La source de la formule, pendant sa composition. Cliquez pour la modifier ici.
+	The formula's source: this version typesets formulas in the desktop app only. Click to edit it here.	La source de la formule : cette version ne compose les formules que dans l'application de bureau. Cliquez pour la modifier ici.
+	The kinds of grammar rules checked:	Les types de règles de grammaire vérifiées :
+	The label references use, such as fig:plot	L'étiquette qu'utilisent les renvois, comme fig:plot
+	The label references use, such as tab:results	L'étiquette qu'utilisent les renvois, comme tab:results
+	The last build was for the screen, which is not checked: build for print (PDF/X) or as an accessible PDF (PDF/UA).	La dernière compilation était pour l'écran, qui n'est pas vérifié : compilez pour l'impression (PDF/X) ou en PDF accessible (PDF/UA).
+	The main document is one of them.	Le document principal en fait partie.
+	The model is still answering the last request: wait for it or cancel it.	Le modèle répond encore à la dernière requête : attendez-le ou annulez-la.
+	The model that suggests and checks, and what it may read.	Le modèle qui suggère et vérifie, et ce qu'il peut lire.
+	The page is about to reload.	La page va se recharger.
+	The page overview always shows the pages one after the other.	La vue d'ensemble des pages affiche toujours les pages l'une après l'autre.
+	The preamble: the document's class, packages and settings. Click its source to edit it here.	Le préambule : la classe du document, ses paquets et ses réglages. Cliquez sur sa source pour la modifier ici.
+	The preview is typeset in the desktop app; this version shows the formula's source.	L'aperçu est composé dans l'application de bureau ; cette version affiche la source de la formule.
+	The project changed since these checks: run them again to check it as it is now.	Le projet a changé depuis ces vérifications : relancez-les pour le vérifier tel qu'il est maintenant.
+	The project has no images yet: add one from your computer.	Le projet n'a pas encore d'images : ajoutez-en une depuis votre ordinateur.
+	The project has no main document to count.	Le projet n'a pas de document principal à compter.
+	The project has no main document to put a comment on.	Le projet n'a pas de document principal sur lequel mettre un commentaire.
+	The project's git remote “{name}” is removed, as git remote remove does. 	Le dépôt distant git « {name} » du projet est retiré, comme le fait git remote remove. 
+	The project's top folder	Le dossier racine du projet
+	The selection goes at the Selection mark (or the caret, when nothing is selected); the caret ends at the Caret mark; Tab steps through the Fields, ${1:default} with a default; $${ writes ${.	La sélection va à la marque Sélection (ou au curseur, quand rien n'est sélectionné) ; le curseur finit à la marque Curseur ; Tab parcourt les champs, ${1:default} avec une valeur par défaut ; $${ écrit ${.
+	The selection's case is already that.	La sélection a déjà cette casse.
+	The servers your projects live on, and your sign-ins there.	Les serveurs où vivent vos projets, et vos connexions à ceux-ci.
+	The slide is at that end already.	La diapositive est déjà à cette extrémité.
+	The snippet's other fields are filled in with their defaults: in Source, Tab steps through them.	Les autres champs de l'extrait sont remplis avec leurs valeurs par défaut : dans la source, Tab les parcourt.
+	The source and the formatted view, typing, spelling and grammar.	La source et la vue mise en forme, la frappe, l'orthographe et la grammaire.
+	The source changed while you edited it, so your edit was not made; it is on the clipboard.	La source a changé pendant votre modification : celle-ci n'a donc pas été faite ; elle est dans le presse-papiers.
+	The system's title bar above the window, in place of the top bar under the window's buttons. Takes effect when TeXCraft starts again.	La barre de titre du système au-dessus de la fenêtre, à la place de la barre supérieure sous les boutons de la fenêtre. Prend effet au prochain démarrage de TeXCraft.
+	The table edits references, not text: switch to Source to edit the text.	Le tableau modifie des références, pas du texte : passez à la source pour modifier le texte.
+	The token lets TeXCraft read and write your repositories. You can revoke it on GitHub at any time (Settings › Developer settings › Personal access tokens); when it expires, make a new one the same way.	Le jeton permet à TeXCraft de lire et d'écrire vos dépôts. Vous pouvez le révoquer sur GitHub à tout moment (Settings › Developer settings › Personal access tokens) ; quand il expire, créez-en un nouveau de la même façon.
+	The toolbar has its default buttons again.	La barre d'outils a de nouveau ses boutons par défaut.
+	The typesetting engine did not load.	Le moteur de composition ne s'est pas chargé.
+	The typesetting engine is taking longer than usual to load.	Le moteur de composition met plus de temps que d'habitude à se charger.
+	The view cannot tell how the PDF sets this slide, but this much text would likely not fit on it: it is shown whole, and the dashed line marks where the slide ends.	La vue ne peut pas savoir comment le PDF dispose cette diapositive, mais autant de texte n'y tiendrait probablement pas : elle est affichée en entier, et la ligne pointillée marque où la diapositive se termine.
+	The whole line	La ligne entière
+	The {standard} standard	La norme {standard}
+	Theme, colour, language, and what shows at startup.	Thème, couleur, langue, et ce qui s'affiche au démarrage.
+	There is no PDF to comment on yet: compile the project first.	Il n'y a pas encore de PDF à commenter : compilez d'abord le projet.
+	There is no room left in this browser to keep {project}: its last changes are not saved. Download the project as a zip (File menu) to keep a copy, then delete projects you no longer need to make room.	Il n'y a plus de place dans ce navigateur pour conserver {project} : ses dernières modifications ne sont pas enregistrées. Téléchargez le projet en zip (menu Fichier) pour en garder une copie, puis supprimez les projets dont vous n'avez plus besoin pour faire de la place.
+	There is no toolbar “{view}”: give source or formatted.	Il n'y a pas de barre d'outils « {view} » : indiquez source ou formatted.
+	There is nothing there to move the figure next to.	Il n'y a rien là à côté de quoi déplacer la figure.
+	There is nothing there to move the slide next to.	Il n'y a rien là à côté de quoi déplacer la diapositive.
+	There is nothing to redo.	Il n'y a rien à rétablir.
+	There is nothing to undo.	Il n'y a rien à annuler.
+	Thesis	Thèse
+	Thin lines	Lignes fines
+	This TeXCraft's site does not offer this forge.	Le site de ce TeXCraft ne propose pas cette forge.
+	This TeXCraft's site does not offer {host}.	Le site de ce TeXCraft ne propose pas {host}.
+	This build has no application on this server yet	Cette version n'a pas encore d'application sur ce serveur
+	This cannot be undone.	Cette action est irréversible.
+	This comparison has no lines to show.	Cette comparaison n'a aucune ligne à afficher.
+	This figure, or the block next to it, shares a line with other text: put each on lines of its own in the source.	Cette figure, ou le bloc à côté, partage une ligne avec d'autre texte : mettez chacun sur ses propres lignes dans la source.
+	This file has no slides (beamer frames).	Ce fichier n'a pas de diapositives (frames beamer).
+	This is a Gitea or Forgejo repository: use the Gitea or Forgejo Server card for its suggestions.	C'est un dépôt Gitea ou Forgejo : utilisez la carte Serveur Gitea ou Forgejo pour ses suggestions.
+	This is a beta of TeXCraft, for trying what comes next. Click to report a problem.	Ceci est une bêta de TeXCraft, pour essayer ce qui arrive. Cliquez pour signaler un problème.
+	This link proposes to add the Gitea or Forgejo server {host}, with TeXCraft's application there ({id}), so that you can sign in to it.	Ce lien propose d'ajouter le serveur Gitea ou Forgejo {host}, avec l'application de TeXCraft sur celui-ci ({id}), pour que vous puissiez vous y connecter.
+	This link proposes to add {host}, but this TeXCraft's site does not let users add servers: ask its administrator.	Ce lien propose d'ajouter {host}, mais le site de ce TeXCraft ne permet pas aux utilisateurs d'ajouter des serveurs : demandez à son administrateur.
+	This project is not linked to an online repository: use Import a Project… first.	Ce projet n'est pas lié à un dépôt en ligne : utilisez d'abord Importer un projet….
+	This project's repository sets its own email, {email}, which its versions carry.	Le dépôt de ce projet définit son propre e-mail, {email}, que portent ses versions.
+	This reference cannot be read to its end, so it is not edited here: correct it in Source.	Cette référence ne peut pas être lue jusqu'au bout : elle n'est donc pas modifiée ici. Corrigez-la dans la source.
+	This reference cannot be read to its end: correct it in Source.	Cette référence ne peut pas être lue jusqu'au bout : corrigez-la dans la source.
+	This sign-in, made by an earlier version, can only read: sign in again to commit.	Cette connexion, faite par une version antérieure, ne peut que lire : reconnectez-vous pour valider.
+	This site's server	Le serveur de ce site
+	This slide has its own overlay specification (<{spec}>): edit it in the source to hide the slide.	Cette diapositive a sa propre spécification d'overlay (<{spec}>) : modifiez-la dans la source pour masquer la diapositive.
+	This slide shares a group, and its settings, with other slides: move it in the source.	Cette diapositive partage un groupe, et ses réglages, avec d'autres diapositives : déplacez-la dans la source.
+	This slide, or the one next to it, shares a line with other text: put each on lines of its own in the source.	Cette diapositive, ou celle d'à côté, partage une ligne avec d'autre texte : mettez chacune sur ses propres lignes dans la source.
+	This style comes from a declaration such as \\bfseries or \\itshape in its group: change it in the source.	Ce style vient d'une déclaration comme \\bfseries ou \\itshape dans son groupe : modifiez-le dans la source.
+	Through Overleaf's Git integration	Par l'intégration Git d'Overleaf
+	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or bring a project from your computer, as a folder or a zip file; you can also drop it here.	Pour commencer, essayez l'exemple : un court article que vous pouvez modifier et compiler, pour voir comment fonctionne TeXCraft. Ou apportez un projet depuis votre ordinateur, en dossier ou en fichier zip ; vous pouvez aussi le déposer ici.
+	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or open a project's folder on this computer; you can also drop a folder or zip file here.	Pour commencer, essayez l'exemple : un court article que vous pouvez modifier et compiler, pour voir comment fonctionne TeXCraft. Ou ouvrez le dossier d'un projet sur cet ordinateur ; vous pouvez aussi déposer ici un dossier ou un fichier zip.
+	To end TeXCraft's access, remove it on the server, under Settings › Applications › Authorized OAuth2 applications.	Pour mettre fin à l'accès de TeXCraft, retirez-le sur le serveur, sous Settings › Applications › Authorized OAuth2 applications.
+	Toggle Line Comment	Commenter ou décommenter la ligne
+	Toolbar	Barre d'outils
+	Toolbar menu	Menu de la barre d'outils
+	Total ink and registration colour	Encrage total et couleur de repérage
+	Transparency and layers	Transparence et calques
+	Type a formula to see it typeset here.	Saisissez une formule pour la voir composée ici.
+	Type part of the image's name or folder	Saisissez une partie du nom ou du dossier de l'image
+	Typesetting…	Composition…
+	Typing it offers the snippet in the completion list.	Le saisir propose l'extrait dans la liste de complétion.
+	Undefined commands	Commandes non définies
+	Undo the deletion	Annuler la suppression
+	Unpublished	Non publié
+	Update from the Server	Mettre à jour depuis le serveur
+	Updating from the server…	Mise à jour depuis le serveur…
+	Use Another Token	Utiliser un autre jeton
+	Use this pattern	Utiliser ce modèle
+	Used before:	Déjà utilisé :
+	Usual fields	Champs habituels
+	Version made, with your name and email.	Version créée, avec votre nom et votre e-mail.
+	Versions are git commits, which carry your name and email: those who share the project see them, and GitLab and GitHub link them to your account. TeXCraft keeps them for every project.	Les versions sont des commits git, qui portent votre nom et votre e-mail : ceux qui partagent le projet les voient, et GitLab et GitHub les relient à votre compte. TeXCraft les conserve pour chaque projet.
+	Versions of projects whose remote is here carry these; empty, your name and email of Settings › Review.	Les versions des projets dont le dépôt distant est ici portent ceux-ci ; vides, votre nom et votre e-mail de Paramètres › Relecture.
+	Warning: {what}	Avertissement : {what}
+	What the conversion did	Ce qu'a fait la conversion
+	What this slide is set with, in a group around it (a background, colours): click to show its source.	Ce avec quoi cette diapositive est réglée, dans un groupe qui l'entoure (un fond, des couleurs) : cliquez pour afficher sa source.
+	Where it fits best	Là où elle tient le mieux
+	Whole document	Tout le document
+	Wide	Large
+	With nothing selected:	Sans sélection :
+	With the caret in a formula in the source, the formula typeset above it.	Avec le curseur dans une formule de la source, la formule composée au-dessus.
+	With “{text}” selected:	Avec « {text} » sélectionné :
+	Word Count	Nombre de mots
+	Words in captions and footnotes	Mots des légendes et des notes de bas de page
+	Words in headings	Mots des titres
+	Words in the text	Mots du texte
+	Writing	Écriture
+	Year	Année
+	You can also drag an image from your computer and drop it on the document: it becomes a figure there.	Vous pouvez aussi faire glisser une image depuis votre ordinateur et la déposer sur le document : elle y devient une figure.
+	You make this token once	Vous créez ce jeton une seule fois
+	Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To commit, sign in again: GitLab asks once to let TeXCraft read and write. Your message is kept.	Votre connexion à GitLab, faite par une version antérieure de TeXCraft, ne peut que lire. Pour valider, reconnectez-vous : GitLab demande une fois d'autoriser TeXCraft à lire et à écrire. Votre message est conservé.
+	Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write.	Votre connexion à GitLab, faite par une version antérieure de TeXCraft, ne peut que lire. Pour créer un projet, reconnectez-vous : GitLab demande une fois d'autoriser TeXCraft à lire et à écrire.
+	Your Overleaf password does not work here: only a git token does.	Votre mot de passe Overleaf ne fonctionne pas ici : seul un jeton git fonctionne.
+	Your email	Votre e-mail
+	Your email for versions	Votre e-mail pour les versions
+	Your name and email are kept for versions.	Votre nom et votre e-mail sont conservés pour les versions.
+	Your name and email, which comments and versions carry, and your key.	Votre nom et votre e-mail, que portent les commentaires et les versions, et votre clé.
+	Your own or your organisation's server	Votre propre serveur ou celui de votre organisation
+	Your own pieces of LaTeX, inserted from Insert › My Snippets, a shortcut or their abbreviation.	Vos propres morceaux de LaTeX, insérés depuis Insérer › Mes extraits, un raccourci ou leur abréviation.
+	Your projects	Vos projets
+	Your snippets appear here.	Vos extraits apparaissent ici.
+	Your versions (git commits) carry it with your name.	Vos versions (commits git) le portent avec votre nom.
+	Your versions (git commits) carry it with your name. None yet: TeXCraft asks for it at the first version.	Vos versions (commits git) le portent avec votre nom. Aucun pour l'instant : TeXCraft le demande à la première version.
+	Your versions use {email}, from git's own configuration (~/.gitconfig), until you give one here.	Vos versions utilisent {email}, issu de la configuration de git (~/.gitconfig), jusqu'à ce que vous en donniez un ici.
+	cited in {place}, in no .bib file of the project	citée dans {place}, dans aucun fichier .bib du projet
+	it cannot be read to its end: {error}	elle ne peut pas être lue jusqu'au bout : {error}
+	its key is used twice	sa clé est utilisée deux fois
+	some text	du texte
+	sorted ascending	tri croissant
+	sorted descending	tri décroissant
+	the server	le serveur
+	{checks}: {results}	{checks} : {results}
+	{field} (needed)	{field} (requis)
+	{file} is no longer in the project.	{file} ne fait plus partie du projet.
+	{file} is not an image a figure can show: choose a PNG, JPEG, PDF, SVG or EPS file.	{file} n'est pas une image qu'une figure peut afficher : choisissez un fichier PNG, JPEG, PDF, SVG ou EPS.
+	{host} is a Gitea or Forgejo server (version {version}).	{host} est un serveur Gitea ou Forgejo (version {version}).
+	{host} is a Gitea or Forgejo server.	{host} est un serveur Gitea ou Forgejo.
+	{id} is in the file already, as {key}.	{id} est déjà dans le fichier, sous {key}.
+	{message}, at {place}	{message}, à {place}
+	{message}, on page {n}	{message}, page {n}
+	{name} (copy)	{name} (copie)
+	{name} added	{name} ajouté
+	{name} deleted	{name} supprimé
+	{name} is copied: Paste puts a copy of it in a folder.	{name} est copié : Coller en place une copie dans un dossier.
+	{name} moved to place {n} of {total}	{name} déplacé à la place {n} sur {total}
+	{name} removed	{name} retiré
+	{name} restored	{name} restauré
+	{name}, on the toolbar	{name}, dans la barre d'outils
+	{name}, {place}, changed {when}	{name}, {place}, modifié {when}
+	{name}: {count}	{name} : {count}
+	{n} % of the line	{n} % de la ligne
+	{n} failed	{n} en échec
+	{n} lines commented out.	{n} lignes commentées.
+	{n} lines uncommented.	{n} lignes décommentées.
+	{n} not checked	{n} non vérifiées
+	{n} passed	{n} réussies
+	{n} steps	{n} étapes
+	{n} steps of this slide: show the last only	{n} étapes dans cette diapositive : n'afficher que la dernière
+	{n} steps of this slide: show them	{n} étapes dans cette diapositive : les afficher
+	{old} (kept)	{old} (conservée)
+	{passed} of {n} passed	{passed} sur {n} réussies
+	{place} · on the toolbar	{place} · dans la barre d'outils
+	{project} could not be kept in this browser: {error}	{project} n'a pas pu être conservé dans ce navigateur : {error}
+	{rows} × {columns} table	Tableau de {rows} × {columns}
+	{standard}: {passed} of {n} passed	{standard} : {passed} sur {n} réussies
+	{text} ({word}): Pre-flight Checks	{text} ({word}) : Vérifications avant impression
+	{used} used, {left} available.	{used} utilisés, {left} disponibles.
+	“{item}” is not a command nor an item of this toolbar.	« {item} » n'est ni une commande ni un élément de cette barre d'outils.
+@plural	, with {n} citation.|, with {n} citations.	, avec {n} citation.|, avec {n} citations.
+@plural	Added {n} reference.|Added {n} references.	{n} référence ajoutée.|{n} références ajoutées.
+@plural	Counted in {n} file: the main document.|Counted in {n} files: the main document and the files it includes.	Compté dans {n} fichier : le document principal.|Compté dans {n} fichiers : le document principal et les fichiers qu'il inclut.
+@plural	Gave {n} reference a new key|Gave {n} references new keys	Nouvelle clé donnée à {n} référence|Nouvelles clés données à {n} références
+@plural	Looked up {n} reference.|Looked up {n} references.	{n} référence recherchée.|{n} références recherchées.
+@plural	Renamed to {key}, with {n} citation.|Renamed to {key}, with {n} citations.	Renommée en {key}, avec {n} citation.|Renommée en {key}, avec {n} citations.
+@plural	cited {n} time|cited {n} times	citée {n} fois|citée {n} fois
+@plural	{n} check|{n} checks	{n} vérification|{n} vérifications
+@plural	{n} cited|{n} cited	{n} citée|{n} citées
+@plural	{n} file git does not track is not sent: {names}|{n} files git does not track are not sent: {names}	{n} fichier que git ne suit pas n'est pas envoyé : {names}|{n} fichiers que git ne suit pas ne sont pas envoyés : {names}
+@plural	{n} found|{n} found	{n} trouvée|{n} trouvées
+@plural	{n} message|{n} messages	{n} message|{n} messages
+@plural	{n} note|{n} notes	{n} note|{n} notes
+@plural	{n} problem on line {line}|{n} problems on line {line}	{n} problème à la ligne {line}|{n} problèmes à la ligne {line}
+@plural	{n} project matches.|{n} projects match.	{n} projet correspond.|{n} projets correspondent.
+@plural	{n} reference|{n} references	{n} référence|{n} références
+@plural	{n} version to receive, as last fetched.|{n} versions to receive, as last fetched.	{n} version à recevoir, à la dernière récupération.|{n} versions à recevoir, à la dernière récupération.
+@id	accounts.add	Ajouter une connexion avec un jeton
+@id	accounts.list	Connexions
+@id	accounts.reload	Relire les connexions conservées
+@id	accounts.remember_in_browser	Mémoriser les connexions dans ce navigateur
+@id	accounts.set_default	Définir comme connexion par défaut
+@id	build.add_search_folder	Ajouter un dossier de recherche
+@id	build.remove_search_folder	Retirer un dossier de recherche
+@id	build.search_folders	Dossiers de recherche
+@id	edit.case.sentence	Majuscule en début de phrase
+@id	edit.case.title	Majuscule à chaque mot
+@id	edit.comment_lines	Commenter les lignes
+@id	edit.delete_line	Supprimer la ligne
+@id	edit.env.description	Liste de descriptions
+@id	edit.env.figure	Environnement figure
+@id	edit.env.quotation	Citation longue
+@id	edit.env.quote	Citation courte
+@id	edit.env.table	Environnement tableau
+@id	edit.env.tabular	Tabular
+@id	edit.env.verbatim	Verbatim
+@id	edit.env.verse	Vers
+@id	edit.hide_slide	Masquer la diapositive
+@id	edit.indent_lines	Indenter les lignes
+@id	edit.move_figure_down	Descendre la figure
+@id	edit.move_figure_up	Monter la figure
+@id	edit.move_slide_down	Descendre la diapositive
+@id	edit.move_slide_up	Monter la diapositive
+@id	edit.new_slide	Nouvelle diapositive
+@id	edit.part	Partie
+@id	edit.reflow	Reformater le paragraphe
+@id	edit.slanted	Penché
+@id	edit.subparagraph	Titre de sous-paragraphe
+@id	edit.toggle_line_comment	Commenter ou décommenter la ligne
+@id	edit.uncomment_lines	Décommenter les lignes
+@id	edit.unindent_lines	Désindenter les lignes
+@id	figure.move	Déplacer la figure
+@id	file.add_to_git	Ajouter à Git
+@id	file.close_all	Fermer tous les onglets
+@id	file.close_others	Fermer les autres onglets
+@id	file.close_to_right	Fermer les onglets à droite
+@id	file.copy	Copier des fichiers
+@id	file.delete_folder	Supprimer le dossier
+@id	file.rename_folder	Renommer le dossier…
+@id	file.reopen_all_closed	Rouvrir tous les onglets fermés
+@id	file.reopen_closed	Rouvrir l'onglet fermé
+@id	files.collapse_all	Replier tous les dossiers
+@id	files.expand_all	Déplier tous les dossiers
+@id	forge.cancel_open	Arrêter l'ouverture depuis GitLab ou GitHub
+@id	forge.save_to_gitea	Enregistrer le projet sur un serveur Gitea ou Forgejo…
+@id	git.credentials	Jetons conservés sur cet ordinateur
+@id	git.identity	Votre nom et votre e-mail dans les versions
+@id	git.keep_credential	Conserver un jeton pour un serveur
+@id	git.set_identity	Définir votre nom et votre e-mail
+@id	help.report_problem	Signaler un problème…
+@id	history.show_line	Afficher la ligne modifiée dans l'éditeur
+@id	pdf.checks	Vérifications avant impression
+@id	project.download_zip	Télécharger le projet en zip
+@id	project.sync_summary	Ce qu'envoie la synchronisation
+@id	project.word_count	Nombre de mots
+@id	slide.hide	Masquer la diapositive
+@id	slide.insert	Nouvelle diapositive
+@id	slide.list	Lister les diapositives
+@id	slide.move	Déplacer la diapositive
+@id	snippet.add	Nouvel extrait
+@id	snippet.edit	Modifier l'extrait
+@id	snippet.insert	Insérer un extrait
+@id	snippet.list	Lister les extraits
+@id	snippet.manage	Gérer les extraits…
+@id	snippet.move	Déplacer l'extrait
+@id	snippet.new_from_selection	Nouvel extrait depuis la sélection…
+@id	snippet.remove	Supprimer l'extrait
+@id	start.search	Rechercher des projets
+@id	start.sort	Trier les projets par modification récente ou par nom
+@id	start.view	Afficher les projets en cartes ou en liste
+@id	view.breadcrumbs	Afficher le fil d'Ariane
+@id	view.checks	Vérifications avant impression…
+@id	view.comment_on_pdf	Commenter le PDF
+@id	view.continuous	Pages en continu
+@id	view.file_map	Afficher la carte du fichier
+@id	view.formula_preview	Afficher l'aperçu des formules
+@id	view.hide_commands	Masquer les commandes
+@id	view.pages.facing	Pages en vis-à-vis
+@id	view.pages.facing_even_right	Pages en vis-à-vis, paires à droite
+@id	view.pages.overview	Vue d'ensemble des pages
+@id	view.pages.single	Page unique
+@id	view.present_start	Présenter depuis le début
+@id	view.replace_in_project	Remplacer dans le projet
+@id	view.review_list	Commentaires de tous les fichiers
+@id	view.slide_overview	Vue d'ensemble des diapositives
+@id	view.text_width.automatic	Largeur de texte automatique
+@id	view.text_width.full	Texte aussi large que le volet
+@id	view.text_width.narrow	Texte étroit
+@id	view.text_width.wide	Texte large
+@id	view.toolbar.customize	Personnaliser la barre d'outils…
+@id	view.toolbar.reset	Réinitialiser la barre d'outils
+@id	view.toolbar.set	Définir les boutons de la barre d'outils
+@id	view.word_count	Nombre de mots…
+@msg	A browser cannot wait for the lookup: start it with `wait: false` and read it with `bib.fetched`.	Un navigateur ne peut pas attendre la recherche : lancez-la avec `wait: false` et lisez-la avec `bib.fetched`.
+@msg	A change as asked takes an `instruction`; a rewrite takes `how`.	Une modification demandée exige une `instruction` ; une réécriture exige `how`.
+@msg	A change did not say which text it replaces.	Une modification n'a pas indiqué quel texte elle remplace.
+@msg	A change names a file that is not in the project ({named}).	Une modification nomme un fichier qui ne fait pas partie du projet ({named}).
+@msg	A change to {named} is not offered: the text it replaces is not in the file.	Une modification de {named} n'est pas proposée : le texte qu'elle remplace n'est pas dans le fichier.
+@msg	A change to {named} left the text as it was.	Une modification de {named} a laissé le texte tel quel.
+@msg	A change's place is past the end of the file.	L'emplacement d'une modification est au-delà de la fin du fichier.
+@msg	A deep slate background for dim rooms, Fira Sans, an amber accent and a progress line.	Un fond ardoise profond pour les salles sombres, Fira Sans, un accent ambre et une ligne de progression.
+@msg	A file in conflict (conflict.list).	Un fichier en conflit (conflict.list).
+@msg	A name in git cannot hold angle brackets or line breaks.	Un nom dans git ne peut contenir ni chevrons ni sauts de ligne.
+@msg	A personal access token for the server (GitLab: the api scope to push, read_api or read_repository to pull; GitHub: a classic token with the repo scope, which reaches every repository one can; a fine-grained one reaches only one owner's); may be left out when one was given, kept (git.credentials) or a sign-in made for the server. Kept for this session only.	Un jeton d'accès personnel pour le serveur (GitLab : la portée api pour pousser, read_api ou read_repository pour tirer ; GitHub : un jeton classique avec la portée repo, qui atteint tous les dépôts accessibles ; un jeton à granularité fine n'atteint que ceux d'un seul propriétaire) ; peut être omis quand un jeton a été donné, conservé (git.credentials) ou qu'une connexion a été faite pour le serveur. Conservé pour cette session uniquement.
+@msg	A personal access token; may be left out when one was given for the instance in this session, or when signed in to it.	Un jeton d'accès personnel ; peut être omis quand un jeton a été donné pour l'instance dans cette session, ou quand vous y êtes connecté.
+@msg	A project kept in the browser has no git repository.	Un projet conservé dans le navigateur n'a pas de dépôt git.
+@msg	A prompt is the person's to change, in Settings › AI › Prompts: an agent session can only reset one.	Une consigne appartient à la personne qui la modifie, dans Paramètres › IA › Consignes : une session d'agent peut seulement en réinitialiser une.
+@msg	A push, a pull or a link is still under way: wait for it to end.	Un envoi, un tirage ou une liaison est encore en cours : attendez qu'il se termine.
+@msg	A token for the repository's server (a personal access token, or Overleaf's git token); may be left out when one is kept (git.credentials) or a sign-in made for the server.	Un jeton pour le serveur du dépôt (un jeton d'accès personnel, ou le jeton git d'Overleaf) ; peut être omis quand un jeton est conservé (git.credentials) ou qu'une connexion a été faite pour le serveur.
+@msg	A token is checked in the background here.	Un jeton est vérifié ici en arrière-plan.
+@msg	A version needs your email, which git commits carry with your name: give it in Settings › Review.	Une version a besoin de votre e-mail, que les commits git portent avec votre nom : indiquez-le dans Paramètres › Relecture.
+@msg	Academic slides (beamer, 16:9)	Diapositives universitaires (beamer, 16:9)
+@msg	Add a Gitea or Forgejo server first: Settings › Accounts › Add a Connection… (forge.check_server, forge.add_server).	Ajoutez d'abord un serveur Gitea ou Forgejo : Paramètres › Comptes › Ajouter une connexion… (forge.check_server, forge.add_server).
+@msg	Agreeing to send text to an AI service is for the person at the window, not an agent session.	Accepter d'envoyer du texte à un service d'IA revient à la personne devant la fenêtre, pas à une session d'agent.
+@msg	Ask a question: `question`.	Posez une question : `question`.
+@msg	Bold slides (beamer, 16:9)	Diapositives audacieuses (beamer, 16:9)
+@msg	Building is not available to agents yet: the engine cannot confine the files a document reads.	La compilation n'est pas encore disponible pour les agents : le moteur ne peut pas confiner les fichiers que lit un document.
+@msg	Crossref's answer could not be read.	La réponse de Crossref n'a pas pu être lue.
+@msg	Crossref's answer has no title.	La réponse de Crossref n'a pas de titre.
+@msg	Dark slides for a talk (beamer, 16:9)	Diapositives sombres pour un exposé (beamer, 16:9)
+@msg	Describe what to make: `description`.	Décrivez ce qu'il faut créer : `description`.
+@msg	Exporting is not available to agents yet: the engine cannot confine the files a document reads.	L'export n'est pas encore disponible pour les agents : le moteur ne peut pas confiner les fichiers que lit un document.
+@msg	For files in conflict (forge.status lists them): "mine" keeps the project's version, "theirs" takes the branch's, by path.	Pour les fichiers en conflit (forge.status les liste) : "mine" garde la version du projet, "theirs" prend celle de la branche, par chemin.
+@msg	Formulas are typeset in the desktop app; this build shows their source.	Les formules sont composées dans l'application de bureau ; cette version affiche leur source.
+@msg	Git ignores {value}: the repository's ignore rules (.gitignore) leave it out of every version. To add it, change those rules first.	Git ignore {value} : les règles d'exclusion du dépôt (.gitignore) le laissent hors de toutes les versions. Pour l'ajouter, modifiez d'abord ces règles.
+@msg	Git tracks {path} already: versions hold it.	Git suit déjà {path} : les versions le contiennent.
+@msg	Git's remotes, push and pull are for project folders on the desktop: in the browser, use File › Save Project Online.	Les dépôts distants, l'envoi et le tirage de Git concernent les dossiers de projet sur ordinateur : dans le navigateur, utilisez Fichier › Enregistrer le projet en ligne.
+@msg	GitHub's web API cannot write into an empty repository: add a file to it on GitHub first (a README), then link again, or use the desktop app.	L'API web de GitHub ne peut pas écrire dans un dépôt vide : ajoutez-y d'abord un fichier sur GitHub (un README), puis liez à nouveau, ou utilisez l'application de bureau.
+@msg	GitLab's answer about the latest releases cannot be read: {e}	La réponse de GitLab sur les dernières versions publiées ne peut pas être lue : {e}
+@msg	GitLab's answer about the latest releases is not a list	La réponse de GitLab sur les dernières versions publiées n'est pas une liste
+@msg	Gitea and Forgejo give applications no way to end their own sign-ins: remove TeXCraft's access on the server, under Settings › Applications › Authorized OAuth2 applications.	Gitea et Forgejo ne donnent aux applications aucun moyen de mettre fin à leurs propres connexions : retirez l'accès de TeXCraft sur le serveur, sous Settings › Applications › Authorized OAuth2 applications.
+@msg	Gitea and Forgejo have no internal repositories: choose private or public.	Gitea et Forgejo n'ont pas de dépôts internes : choisissez privé ou public.
+@msg	Give a `name`, an `email`, or both.	Indiquez un `name`, un `email`, ou les deux.
+@msg	Give the connection's instance or host, as accounts.list gives them.	Indiquez l'instance ou l'hôte de la connexion, tels que accounts.list les donne.
+@msg	Give the work's title or DOI: `query`.	Indiquez le titre ou le DOI de l'ouvrage : `query`.
+@msg	In the browser, missing packages come from the package server (build.package_server).	Dans le navigateur, les paquets manquants viennent du serveur de paquets (build.package_server).
+@msg	Keep the project in the browser first (Save), then link it.	Conservez d'abord le projet dans le navigateur (Enregistrer), puis liez-le.
+@msg	Keep the project in the browser first.	Conservez d'abord le projet dans le navigateur.
+@msg	Libertinus Serif text and mathematics, a teal title band, the sections along the top, a theorem.	Texte et mathématiques en Libertinus Serif, un bandeau de titre bleu canard, les sections en haut, un théorème.
+@msg	Lines {value} of {file} set TEXINPUTS otherwise than with ensure_path('TEXINPUTS', …): TeXCraft does not read them.	Les lignes {value} de {file} définissent TEXINPUTS autrement qu'avec ensure_path('TEXINPUTS', …) : TeXCraft ne les lit pas.
+@msg	Minimal slides (beamer, 16:9)	Diapositives minimalistes (beamer, 16:9)
+@msg	Montserrat in heavy weights, a vermilion title page and full-page section dividers.	Montserrat en graisses épaisses, une page de titre vermillon et des séparateurs de section pleine page.
+@msg	Name the `language` to translate into, in words (such as French or Brazilian Portuguese).	Nommez la `language` vers laquelle traduire, en toutes lettres (comme French ou Brazilian Portuguese).
+@msg	Name the file it goes in: `path`.	Nommez le fichier où cela va : `path`.
+@msg	Name the file: `path`.	Nommez le fichier : `path`.
+@msg	Name the message's `line` (from 1).	Nommez la `line` du message (à partir de 1).
+@msg	Name the message: its `index`, or its `path` and `line`.	Nommez le message : son `index`, ou son `path` et sa `line`.
+@msg	Name the open file: `path`.	Nommez le fichier ouvert : `path`.
+@msg	Name the selection: `start` and `end`.	Nommez la sélection : `start` et `end`.
+@msg	No BibTeX could be found for the DOI {doi}.	Aucun BibTeX n'a pu être trouvé pour le DOI {doi}.
+@msg	No DOI or arXiv identifier was given.	Aucun DOI ni identifiant arXiv n'a été donné.
+@msg	No closed tab to reopen.	Aucun onglet fermé à rouvrir.
+@msg	No forge can be reached: this TeXCraft's site configuration (texcraft.toml) cannot be read ({why}). Tell its administrator.	Aucune forge ne peut être jointe : la configuration du site de ce TeXCraft (texcraft.toml) ne peut pas être lue ({why}). Prévenez son administrateur.
+@msg	No other tab is open.	Aucun autre onglet n'est ouvert.
+@msg	No reference has the DOI {doi}.	Aucune référence n'a le DOI {doi}.
+@msg	No source place is known for that point of the PDF (the last build gave no SyncTeX data for it): the comment is on the start of {main}.	Aucun emplacement source n'est connu pour ce point du PDF (la dernière compilation n'a donné aucune donnée SyncTeX pour lui) : le commentaire est au début de {main}.
+@msg	No source place is known for that point of the PDF, and the project has no main document to put the comment on: build the project, then try again.	Aucun emplacement source n'est connu pour ce point du PDF, et le projet n'a pas de document principal où mettre le commentaire : compilez le projet, puis réessayez.
+@msg	No tab is open.	Aucun onglet n'est ouvert.
+@msg	Only the browser keeps sign-ins either for this tab or for the whole browser.	Seul le navigateur conserve les connexions soit pour cet onglet, soit pour tout le navigateur.
+@msg	Projects in the browser are kept by TeXCraft alone: nothing changes them outside it.	Les projets du navigateur sont conservés par TeXCraft seul : rien ne les modifie en dehors de lui.
+@msg	Renamed {a} to {b}	{a} renommé en {b}
+@msg	Save the project in a folder first: its history is what goes to the repository.	Enregistrez d'abord le projet dans un dossier : c'est son historique qui va au dépôt.
+@msg	Saved from TeXCraft	Enregistré depuis TeXCraft
+@msg	Say how to change the selection: `instruction`, such as "flesh out these bullet points".	Dites comment modifier la sélection : `instruction`, comme "développe ces puces".
+@msg	Select at most {MAX_SELECTION_CHARS} characters to send with a message.	Sélectionnez au plus {MAX_SELECTION_CHARS} caractères à envoyer avec un message.
+@msg	Signing in took too long: the browser did not come back from the forge. Sign in again.	La connexion a pris trop de temps : le navigateur n'est pas revenu de la forge. Connectez-vous à nouveau.
+@msg	Slides with code (beamer, metropolis, 16:9)	Diapositives avec du code (beamer, metropolis, 16:9)
+@msg	Some changes are in no version yet: make a version of them first (or Sync, which makes one), then try again: {doing}.	Certaines modifications ne sont encore dans aucune version : faites-en d'abord une version (ou Synchroniser, qui en fait une), puis réessayez : {doing}.
+@msg	Switching a kind of AI request on agrees to send text for the person: only they can, in Settings › AI.	Activer un type de requête d'IA revient à accepter d'envoyer du texte pour la personne : elle seule le peut, dans Paramètres › IA.
+@msg	TeXCraft cannot wait for the forge's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token.	TeXCraft ne peut pas attendre la réponse de la forge sur {addr} ({e}) : un autre programme, ou un autre TeXCraft en cours de connexion, l'utilise. Réessayez, ou utilisez un jeton d'accès personnel.
+@msg	TeXCraft could not download it from TeX Live's repository (no network, or the repository did not answer; after a network failure downloads pause for 10 minutes): build again later, or {install}	TeXCraft n'a pas pu le télécharger depuis le dépôt de TeX Live (pas de réseau, ou le dépôt n'a pas répondu ; après un échec réseau, les téléchargements sont suspendus 10 minutes) : recompilez plus tard, ou {install}
+@msg	TeXCraft did not download it: Missing packages in Settings › Building has not been chosen yet. Choose Download automatically there (or the command build.missing_packages with auto) and build again, or {install}	TeXCraft ne l'a pas téléchargé : Paquets manquants, dans Paramètres › Compilation, n'a pas encore été choisi. Choisissez-y Télécharger automatiquement (ou la commande build.missing_packages avec auto) et recompilez, ou {install}
+@msg	TeXCraft does not download packages (Missing packages in Settings › Building): {install}. See {GUIDE}	TeXCraft ne télécharge pas de paquets (Paquets manquants dans Paramètres › Compilation) : {install}. Voir {GUIDE}
+@msg	TeXCraft does not download packages: Missing packages in Settings › Building is set to Don't download	TeXCraft ne télécharge pas de paquets : Paquets manquants, dans Paramètres › Compilation, est réglé sur Ne pas télécharger
+@msg	TeXCraft downloaded the TeX Live files the document needs from TeX Live's repository	TeXCraft a téléchargé depuis le dépôt de TeX Live les fichiers TeX Live dont le document a besoin
+@msg	TeXCraft downloaded the TeX Live package `{p}` (for {file}) from TeX Live's repository	TeXCraft a téléchargé le paquet TeX Live `{p}` (pour {file}) depuis le dépôt de TeX Live
+@msg	TeXCraft downloaded the TeX Live package that has {file} from TeX Live's repository	TeXCraft a téléchargé depuis le dépôt de TeX Live le paquet TeX Live qui contient {file}
+@msg	TeXCraft has been updated since this page was opened: reload the page to use the new version.	TeXCraft a été mis à jour depuis l'ouverture de cette page : rechargez la page pour utiliser la nouvelle version.
+@msg	TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › Gitea or Forgejo Server, or forge.add_server), or use a personal access token.	TeXCraft n'a pas d'application sur ce serveur : ajoutez-la d'abord (Paramètres › Comptes › Ajouter une connexion… › Serveur Gitea ou Forgejo, ou forge.add_server), ou utilisez un jeton d'accès personnel.
+@msg	TeXCraft has no connection to {host}.	TeXCraft n'a pas de connexion à {host}.
+@msg	TeXCraft stopped waiting for the forge's answer: {e}	TeXCraft a cessé d'attendre la réponse de la forge : {e}
+@msg	TeXCraft's sign-in to {value}, made by an earlier version, can only read: committing needs permission to write. Sign in again (forge.sign_in), which asks for it, then commit.	La connexion de TeXCraft à {value}, faite par une version antérieure, ne peut que lire : valider nécessite l'autorisation d'écrire. Reconnectez-vous (forge.sign_in), ce qui la demande, puis validez.
+@msg	TeXCraft's sign-in to {value}, made by an earlier version, can only read: linking sends the project's files, which needs permission to write. Sign in again (forge.sign_in), which asks for it, then link.	La connexion de TeXCraft à {value}, faite par une version antérieure, ne peut que lire : la liaison envoie les fichiers du projet, ce qui nécessite l'autorisation d'écrire. Reconnectez-vous (forge.sign_in), ce qui la demande, puis liez.
+@msg	TeXCraft's sign-in to {value}, made by an earlier version, can only read: this needs permission to write. Sign in again (forge.sign_in), which asks for it, then try again.	La connexion de TeXCraft à {value}, faite par une version antérieure, ne peut que lire : ceci nécessite l'autorisation d'écrire. Reconnectez-vous (forge.sign_in), ce qui la demande, puis réessayez.
+@msg	Templates cannot be downloaded in an agent session; kept templates can be used.	Les modèles ne peuvent pas être téléchargés dans une session d'agent ; les modèles conservés peuvent être utilisés.
+@msg	That is {size} characters of text, more than the {MAX_ASK_CHARS} a message sends at most: send it about the open file instead.	Cela fait {size} caractères de texte, plus que les {MAX_ASK_CHARS} qu'un message envoie au maximum : envoyez-le plutôt à propos du fichier ouvert.
+@msg	The PDF has {pages} pages; there is no page {page}.	Le PDF a {pages} pages ; il n'y a pas de page {page}.
+@msg	The build was stopped at page {at}: the document usually has {usual} pages and kept making more. Something in the last change repeats without end, such as an overlay specification (`<+->`) that never runs out.	La compilation a été arrêtée à la page {at} : le document a d'habitude {usual} pages et continuait d'en produire. Quelque chose dans la dernière modification se répète sans fin, comme une spécification d'overlay (`<+->`) qui ne s'épuise jamais.
+@msg	The forge did not let TeXCraft in: {why}	La forge n'a pas autorisé TeXCraft : {why}
+@msg	The last build is of {of}: wait until {now} is built, then save.	La dernière compilation porte sur {of} : attendez que {now} soit compilé, puis enregistrez.
+@msg	The message: `index` in build.result's diagnostics (from 0), or its `path` and `line` (from 1).	Le message : `index` dans les diagnostics de build.result (à partir de 0), ou son `path` et sa `line` (à partir de 1).
+@msg	The metropolis theme with Inter, highlighted code listings and a picture built step by step.	Le thème metropolis avec Inter, des listings de code colorés et une image construite pas à pas.
+@msg	The place must be on the page: numbers of PDF points from 0.	L'endroit doit être sur la page : des nombres de points PDF à partir de 0.
+@msg	The project and the branch {branch} both have {value}, with other contents. Nothing was changed: choose which version of each to keep (resolve), then link again.	Le projet et la branche {branch} ont tous deux {value}, avec d'autres contenus. Rien n'a été modifié : choisissez quelle version de chacun garder (resolve), puis liez à nouveau.
+@msg	The project could not be zipped: {e}	Le projet n'a pas pu être compressé en zip : {e}
+@msg	The project has a remote named {name} already ({url}): give this one another name (name), or unlink that one first (git.remove_remote).	Le projet a déjà un dépôt distant nommé {name} ({url}) : donnez un autre nom à celui-ci (name), ou déliez d'abord l'autre (git.remove_remote).
+@msg	The project has no file or folder {path}.	Le projet n'a pas de fichier ni de dossier {path}.
+@msg	The project has no folder `{folder}`.	Le projet n'a pas de dossier `{folder}`.
+@msg	The project has no main document to count.	Le projet n'a pas de document principal à compter.
+@msg	The project has no main document: its search folders are kept beside it.	Le projet n'a pas de document principal : ses dossiers de recherche sont conservés à côté de lui.
+@msg	The project has no remote {name}.	Le projet n'a pas de dépôt distant {name}.
+@msg	The project has no text file to talk about.	Le projet n'a pas de fichier texte dont parler.
+@msg	The project is a folder inside a larger git repository: link that repository with git itself, so that its other files are not left out.	Le projet est un dossier à l'intérieur d'un dépôt git plus grand : liez ce dépôt avec git lui-même, pour que ses autres fichiers ne soient pas laissés de côté.
+@msg	The project is linked to a repository already: unlink it first (git.remove_remote).	Le projet est déjà lié à un dépôt : déliez-le d'abord (git.remove_remote).
+@msg	The project is linked to no repository.	Le projet n'est lié à aucun dépôt.
+@msg	The project's folder is in no git repository.	Le dossier du projet n'est dans aucun dépôt git.
+@msg	The project's top folder	Le dossier racine du projet
+@msg	The remote's changes would write over these files of the project's folder, which no version holds as they are: {value}. Move them out of the folder, or make a version of them (adding them to git first), then try again.	Les modifications du dépôt distant écraseraient ces fichiers du dossier du projet, qu'aucune version ne contient tels quels : {value}. Déplacez-les hors du dossier, ou faites-en une version (en les ajoutant d'abord à git), puis réessayez.
+@msg	The review could not be zipped: {e}	La relecture n'a pas pu être compressée en zip : {e}
+@msg	The selection is empty: select some text, or send the message about the file.	La sélection est vide : sélectionnez du texte, ou envoyez le message à propos du fichier.
+@msg	The server refused a request ({what}): the access token needs the read:repository scope to open a project and write:repository to commit or open a pull request, with read:user (and read:organization to make a repository in an organisation). Your access to the repository must allow it too.	Le serveur a refusé une requête ({what}) : le jeton d'accès a besoin de la portée read:repository pour ouvrir un projet et write:repository pour valider ou ouvrir une pull request, avec read:user (et read:organization pour créer un dépôt dans une organisation). Votre accès au dépôt doit aussi le permettre.
+@msg	The sign-in this page kept names no server: sign in again.	La connexion conservée par cette page ne nomme aucun serveur : connectez-vous à nouveau.
+@msg	The sign-ins kept could not all be moved: {e}	Les connexions conservées n'ont pas toutes pu être déplacées : {e}
+@msg	The token for {host} could not be kept: {e}	Le jeton pour {host} n'a pas pu être conservé : {e}
+@msg	The token for {host} could not be removed from where it is kept: {e}	Le jeton pour {host} n'a pas pu être retiré de l'endroit où il est conservé : {e}
+@msg	The token is kept for this session only: the store could not keep it ({e}).	Le jeton n'est conservé que pour cette session : le stockage n'a pas pu le conserver ({e}).
+@msg	The token kept for {host} could not be removed from where it is kept: {e}	Le jeton conservé pour {host} n'a pas pu être retiré de l'endroit où il est conservé : {e}
+@msg	There is no AI request `{name}`: there are {value}.	Il n'y a pas de requête d'IA `{name}` : il y a {value}.
+@msg	There is no PDF to comment on yet: build the project first.	Il n'y a pas encore de PDF à commenter : compilez d'abord le projet.
+@msg	There is no `{kind}` to make: there are text, table, equation, tikz and figure.	Il n'y a pas de `{kind}` à créer : il y a text, table, equation, tikz et figure.
+@msg	There is no choice to {value} in {path}.	Il n'y a pas de choix {value} dans {path}.
+@msg	There is no conflict {value} in the file: it has {settled}.	Il n'y a pas de conflit {value} dans le fichier : il en a {settled}.
+@msg	There is no prompt for `{request}`.	Il n'y a pas de consigne pour `{request}`.
+@msg	There is no rewrite `{how}`: there are clearer, shorter, formal, grammar and translate.	Il n'y a pas de réécriture `{how}` : il y a clearer, shorter, formal, grammar et translate.
+@msg	There is nothing made to insert: make something first (ai.make).	Rien n'a été créé à insérer : créez d'abord quelque chose (ai.make).
+@msg	This TeXCraft does not offer Overleaf: its site leaves it out.	Ce TeXCraft ne propose pas Overleaf : son site l'exclut.
+@msg	This TeXCraft does not offer {host}: its site offers no forge.	Ce TeXCraft ne propose pas {host} : son site ne propose aucune forge.
+@msg	This TeXCraft does not offer {host}: its site offers {value}.	Ce TeXCraft ne propose pas {host} : son site propose {value}.
+@msg	This TeXCraft's site does not let users add servers: ask its administrator to list the one you need.	Le site de ce TeXCraft ne permet pas aux utilisateurs d'ajouter des serveurs : demandez à son administrateur d'ajouter à la liste celui dont vous avez besoin.
+@msg	This TeXCraft's site does not offer this {value} server.	Le site de ce TeXCraft ne propose pas ce serveur {value}.
+@msg	This TeXCraft's site does not offer {value}.	Le site de ce TeXCraft ne propose pas {value}.
+@msg	This TeXCraft's site offers no {value} server.	Le site de ce TeXCraft ne propose aucun serveur {value}.
+@msg	This page cannot keep the sign-in while it goes to {value}: {e}	Cette page ne peut pas conserver la connexion pendant qu'elle va sur {value} : {e}
+@msg	This page did not say its address, which the forge sends the browser back to.	Cette page n'a pas indiqué son adresse, vers laquelle la forge renvoie le navigateur.
+@msg	This project is linked to its forge branch already: use Sync.	Ce projet est déjà lié à sa branche sur la forge : utilisez Synchroniser.
+@msg	This project is not linked to an online repository: use Import a Project… first.	Ce projet n'est pas lié à un dépôt en ligne : utilisez d'abord Importer un projet….
+@msg	This project was not opened from a forge (GitLab, GitHub, or a Gitea or Forgejo server).	Ce projet n'a pas été ouvert depuis une forge (GitLab, GitHub, ou un serveur Gitea ou Forgejo).
+@msg	This template has not been downloaded, and agent sessions cannot download.	Ce modèle n'a pas été téléchargé, et les sessions d'agent ne peuvent pas télécharger.
+@msg	Turning AI features on is for the person at the window (Settings › AI), not an agent session.	Activer les fonctions d'IA revient à la personne devant la fenêtre (Paramètres › IA), pas à une session d'agent.
+@msg	Updated the review comments	Commentaires de relecture mis à jour
+@msg	White pages, Source Sans Pro, one blue accent and a thin rule under each title.	Pages blanches, Source Sans Pro, un seul accent bleu et un filet fin sous chaque titre.
+@msg	With `choice: text`, give the passage's `text`.	Avec `choice: text`, indiquez le `text` du passage.
+@msg	Write a message: `message`.	Écrivez un message : `message`.
+@msg	Write at most {MAX_MESSAGE_CHARS} characters in a message.	Écrivez au plus {MAX_MESSAGE_CHARS} caractères dans un message.
+@msg	[texlive] repository: {e}	Dépôt [texlive] : {e}
+@msg	`:{other}` is not a case: use `:lower`, `:upper` or `:title`	`:{other}` n'est pas une casse : utilisez `:lower`, `:upper` ou `:title`
+@msg	`\\usepackage{lmodern}` sets the text in Latin Modern, whose fonts can be drawn	`\\usepackage{lmodern}` compose le texte en Latin Modern, dont les polices peuvent être dessinées
+@msg	`align` is left, center or right	`align` vaut left, center ou right
+@msg	`at` is not inside a cell: give `row` and `column`	`at` n'est pas dans une cellule : indiquez `row` et `column`
+@msg	`at` is past the end of `{path}` ({chars} characters)	`at` est au-delà de la fin de `{path}` ({chars} caractères)
+@msg	`at` is past the end of `{path}` ({len} characters)	`at` est au-delà de la fin de `{path}` ({len} caractères)
+@msg	`at` is the caret's position, in characters from 0.	`at` est la position du curseur, en caractères à partir de 0.
+@msg	`at` is the caret, in characters from 0.	`at` est le curseur, en caractères à partir de 0.
+@msg	`bleed_mm` must be a number from 0 to {MAX_BLEED_MM}	`bleed_mm` doit être un nombre de 0 à {MAX_BLEED_MM}
+@msg	`borders` is none, all or booktabs	`borders` vaut none, all ou booktabs
+@msg	`choice` is `mine` or `theirs`, not `{other}`.	`choice` vaut `mine` ou `theirs`, pas `{other}`.
+@msg	`choice` is `mine`, `theirs`, `both` or `text`, not `{other}`.	`choice` vaut `mine`, `theirs`, `both` ou `text`, pas `{other}`.
+@msg	`crop_marks` must be a boolean	`crop_marks` doit être un booléen
+@msg	`delay_ms` must be between 200 and 10000	`delay_ms` doit être compris entre 200 et 10000
+@msg	`direction` is up or down, not `{d}`	`direction` vaut up ou down, pas `{d}`
+@msg	`draft_images` must be a boolean	`draft_images` doit être un booléen
+@msg	`enabled` (true or false) is missing	`enabled` (true ou false) est manquant
+@msg	`existing` is `replace`, `keep_both` or `skip`, not `{other}`	`existing` vaut `replace`, `keep_both` ou `skip`, pas `{other}`
+@msg	`files` is a list of paths	`files` est une liste de chemins
+@msg	`files` lists paths (strings)	`files` liste des chemins (chaînes)
+@msg	`files` must be a list of paths and contents	`files` doit être une liste de chemins et de contenus
+@msg	`halt_on_error` must be a boolean	`halt_on_error` doit être un booléen
+@msg	`index` is a message's position in build.result's diagnostics, from 0.	`index` est la position d'un message dans les diagnostics de build.result, à partir de 0.
+@msg	`index` is missing	`index` est manquant
+@msg	`instruction` is text: how to change the selection.	`instruction` est du texte : comment modifier la sélection.
+@msg	`keep` is `mine`, `theirs` or `both`, not `{other}`	`keep` vaut `mine`, `theirs` ou `both`, pas `{other}`
+@msg	`limit` is a whole number from 1 to {MAX_LIMIT}	`limit` est un nombre entier de 1 à {MAX_LIMIT}
+@msg	`line` (from 1) is missing	`line` (à partir de 1) est manquant
+@msg	`model` is a string	`model` est une chaîne
+@msg	`on` (true or false) is missing	`on` (true ou false) est manquant
+@msg	`only` is "completion", not `{other}`.	`only` vaut "completion", pas `{other}`.
+@msg	`page` (from 1) is missing	`page` (à partir de 1) est manquant
+@msg	`passage` is a number from 1 (conflict.list).	`passage` est un nombre à partir de 1 (conflict.list).
+@msg	`path` names one file: a folder keeps its name (use `into` for where it goes).	`path` nomme un seul fichier : un dossier garde son nom (utilisez `into` pour indiquer où il va).
+@msg	`paths` holds paths, as strings	`paths` contient des chemins, sous forme de chaînes
+@msg	`placement` is made of the letters h, t, b, p, H and !	`placement` est composé des lettres h, t, b, p, H et !
+@msg	`scope` is file or project, not `{scope}`.	`scope` vaut file ou project, pas `{scope}`.
+@msg	`scope` is selection, file or project, not `{scope}`.	`scope` vaut selection, file ou project, pas `{scope}`.
+@msg	`skip` is a list of matches	`skip` est une liste de correspondances
+@msg	`span` (2 or more columns) is missing	`span` (2 colonnes ou plus) est manquant
+@msg	`start` is a character position	`start` est une position de caractère
+@msg	`text` is a string	`text` est une chaîne
+@msg	`tlmgr search --global --file {file}` names the TeX Live package that has it; install that with tlmgr or your system's package manager	`tlmgr search --global --file {file}` nomme le paquet TeX Live qui le contient ; installez-le avec tlmgr ou le gestionnaire de paquets de votre système
+@msg	`to` is `user` or `project`, not `{other}`.	`to` vaut `user` ou `project`, pas `{other}`.
+@msg	`to` is a place in the list	`to` est une place dans la liste
+@msg	`token` is a string	`token` est une chaîne
+@msg	`value` must be a string: ask, auto, manual or off	`value` doit être une chaîne : ask, auto, manual ou off
+@msg	`width` is a fraction of the line's width, above 0 and at most 1	`width` est une fraction de la largeur de la ligne, supérieure à 0 et au plus 1
+@msg	`{folder}` is not a search folder: the project has no {file}.	`{folder}` n'est pas un dossier de recherche : le projet n'a pas de {file}.
+@msg	`{folder}` is not one of {file}'s search folders.	`{folder}` n'est pas l'un des dossiers de recherche de {file}.
+@msg	`{forge}` names no server: give its host, such as gitlab.com.	`{forge}` ne nomme aucun serveur : indiquez son hôte, comme gitlab.com.
+@msg	`{from}` cannot go inside itself	`{from}` ne peut pas aller à l'intérieur de lui-même
+@msg	`{name}` (a number of PDF points) is missing	`{name}` (un nombre de points PDF) est manquant
+@msg	`{name}` (from 1) is missing	`{name}` (à partir de 1) est manquant
+@msg	`{name}` is a character position, from 0.	`{name}` est une position de caractère, à partir de 0.
+@msg	`{name}` is missing	`{name}` est manquant
+@msg	`{name}` is not an origin	`{name}` n'est pas une origine
+@msg	`{name}` is not base64: {e}	`{name}` n'est pas en base64 : {e}
+@msg	`{name}` is too large	`{name}` est trop grand
+@msg	`{name}` must be a base64 string	`{name}` doit être une chaîne base64
+@msg	`{other}` is not a kind: use comment, suggestion or all	`{other}` n'est pas un type : utilisez comment, suggestion ou all
+@msg	`{other}` is not a state: use open, resolved or all	`{other}` n'est pas un état : utilisez open, resolved ou all
+@msg	`{other}` is not a table operation	`{other}` n'est pas une opération de tableau
+@msg	`{path}` cannot be read	`{path}` ne peut pas être lu
+@msg	`{path}` is not open in a tab	`{path}` n'est pas ouvert dans un onglet
+@msg	`{text}` is not an id	`{text}` n'est pas un identifiant
+@msg	`{to}` is a file, not a folder: copy into the folder it is in	`{to}` est un fichier, pas un dossier : copiez dans le dossier qui le contient
+@msg	`{ty}` is not an entry type (letters only)	`{ty}` n'est pas un type d'entrée (lettres uniquement)
+@msg	`{value}` is not a choice for missing packages: give ask, auto, manual or off.	`{value}` n'est pas un choix pour les paquets manquants : indiquez ask, auto, manual ou off.
+@msg	a file `{to}` already exists	un fichier `{to}` existe déjà
+@msg	a key cannot hold `{c}`	une clé ne peut pas contenir `{c}`
+@msg	a packet line has a length of 3	une ligne de paquet a une longueur de 3
+@msg	a packet line is cut short	une ligne de paquet est tronquée
+@msg	a packet line is longer than git's limit ({n} bytes)	une ligne de paquet dépasse la limite de git ({n} octets)
+@msg	a ref's line is not text	une ligne de référence n'est pas du texte
+@msg	a side-band packet on channel {other}	un paquet side-band sur le canal {other}
+@msg	a snippet needs a name	un extrait doit avoir un nom
+@msg	a title cannot hold a blank line	un titre ne peut pas contenir de ligne vide
+@msg	a {what} cannot hold `{c}`	un {what} ne peut pas contenir `{c}`
+@msg	accessible PDFs and exports are typeset inside TeXCraft, which neither downloads packages nor finds those it downloaded: {install}	les PDF accessibles et les exports sont composés dans TeXCraft, qui ne télécharge pas de paquets et ne trouve pas ceux qu'il a téléchargés : {install}
+@msg	add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document	ajoutez {it} aux dossiers de recherche de ce projet (Paramètres › Compilation, ou la commande build.add_search_folder), ou déplacez {name} à côté du document principal
+@msg	an edit has no `text`	une modification n'a pas de `text`
+@msg	an edit has no `{name}` (a character offset)	une modification n'a pas de `{name}` (une position de caractère)
+@msg	an entry of the tree has no path, id or type	une entrée de l'arbre n'a ni chemin, ni identifiant, ni type
+@msg	an unexpected packet in the answer	un paquet inattendu dans la réponse
+@msg	another entry has the key `{key}`	une autre entrée a la clé `{key}`
+@msg	another entry has the key `{to}`	une autre entrée a la clé `{to}`
+@msg	arXiv did not give the preprint (status {status}).	arXiv n'a pas donné la prépublication (état {status}).
+@msg	arXiv has no preprint {id}.	arXiv n'a pas de prépublication {id}.
+@msg	automation path refused: {verb} {path} ({why}; {value})	chemin d'automatisation refusé : {verb} {path} ({why} ; {value})
+@msg	automation root {root} is not a folder	la racine d'automatisation {root} n'est pas un dossier
+@msg	automation root {root}: {e}	racine d'automatisation {root} : {e}
+@msg	biblatex's labels are not read yet	les étiquettes de biblatex ne sont pas encore lues
+@msg	both --automation-read-root and --automation-write-root are required	--automation-read-root et --automation-write-root sont tous deux requis
+@msg	browser: git servers do not answer web pages (no CORS), so a page cannot reach them	navigateur : les serveurs git ne répondent pas aux pages web (pas de CORS), une page ne peut donc pas les joindre
+@msg	client_id: {name} is not gitlab.com or github.com (a server's own goes in its [[forges.server]])	client_id : {name} n'est ni gitlab.com ni github.com (celui d'un serveur va dans son [[forges.server]])
+@msg	client_id: {name} names the same forge as another; one is kept	client_id : {name} nomme la même forge qu'un autre ; un seul est conservé
+@msg	client_id: {name}: {why}	client_id : {name} : {why}
+@msg	doi.org and Crossref did not give the reference (status {s}).	doi.org et Crossref n'ont pas donné la référence (état {s}).
+@msg	downloading {name} if TeX Live has it	téléchargement de {name} si TeX Live l'a
+@msg	each match of `skip` has a `path`, a `line` and a `column`	chaque correspondance de `skip` a un `path`, une `line` et une `column`
+@msg	edited {value} ({path})	modification de {value} ({path})
+@msg	empty {field} in {VARIES}	{field} vide dans {VARIES}
+@msg	exit {code}	code de sortie {code}
+@msg	file {id} comes in no encoding	le fichier {id} n'a aucun encodage
+@msg	font `{name}` has no Type 1 font: its text is drawn with another font that has the same shapes but may differ	la police `{name}` n'a pas de police Type 1 : son texte est dessiné avec une autre police qui a les mêmes formes mais peut différer
+@msg	git could not run: {e}	git n'a pas pu s'exécuter : {e}
+@msg	gitlab (default), github, or gitea (Gitea and Forgejo servers).	gitlab (par défaut), github, ou gitea (serveurs Gitea et Forgejo).
+@msg	give one of `direction`, `before` and `after`	indiquez l'un de `direction`, `before` et `after`
+@msg	host: give the server's host for {kind}.	host : indiquez l'hôte du serveur pour {kind}.
+@msg	in the project's top folder	dans le dossier racine du projet
+@msg	in {folder}/	dans {folder}/
+@msg	install the TeX Live package `{p}`: `tlmgr install {p}`, or the package of your system's TeX Live that has it	installez le paquet TeX Live `{p}` : `tlmgr install {p}`, ou le paquet du TeX Live de votre système qui le contient
+@msg	instance: give a connection's id (a string), or null.	instance : indiquez l'identifiant d'une connexion (une chaîne), ou null.
+@msg	it has no `kind`	il n'a pas de `kind`
+@msg	it has no `version`	il n'a pas de `version`
+@msg	it holds a `{other}`, not a thread or a suggestion	il contient un `{other}`, pas un fil ni une suggestion
+@msg	it needed more TeX files than it could fetch	il a eu besoin de plus de fichiers TeX qu'il n'a pu en récupérer
+@msg	its script could not be loaded	son script n'a pas pu être chargé
+@msg	kind: say gitlab, github, server, overleaf or git, not {other}.	kind : indiquez gitlab, github, server, overleaf ou git, pas {other}.
+@msg	no closed tab to reopen	aucun onglet fermé à rouvrir
+@msg	no entry has the key `{key}`	aucune entrée n'a la clé `{key}`
+@msg	no flush after the service line	pas de flush après la ligne de service
+@msg	no label or entry named {key} in the last build	aucune étiquette ni entrée nommée {key} dans la dernière compilation
+@msg	no pack	pas de pack
+@msg	no tab is shown	aucun onglet n'est affiché
+@msg	not a response	pas une réponse
+@msg	not built yet	pas encore compilé
+@msg	on: give true or false.	on : indiquez true ou false.
+@msg	public: {name} is not gitlab.com or github.com (list the site's own servers as [[forges.server]])	public : {name} n'est ni gitlab.com ni github.com (listez les serveurs propres au site comme [[forges.server]])
+@msg	removing branch {name}	suppression de la branche {name}
+@msg	renamed {value} to {value}	{value} renommé en {value}
+@msg	resolve: give an object of paths and "mine" or "theirs".	resolve : indiquez un objet de chemins et "mine" ou "theirs".
+@msg	resolve: {path}: say "mine" or "theirs".	resolve : {path} : indiquez "mine" ou "theirs".
+@msg	server {value} ({address}): listed twice; the first is kept	serveur {value} ({address}) : listé deux fois ; le premier est conservé
+@msg	service is "gitlab", "github" or "gitea", not {s}	service vaut "gitlab", "github" ou "gitea", pas {s}
+@msg	service: say "gitlab" or "github", not {named}.	service : indiquez "gitlab" ou "github", pas {named}.
+@msg	service: say "gitlab", "github" or "gitea", not {id}.	service : indiquez "gitlab", "github" ou "gitea", pas {id}.
+@msg	service: say "gitlab", "github" or "gitea", not {s}.	service : indiquez "gitlab", "github" ou "gitea", pas {s}.
+@msg	the advertisement is empty	l'annonce est vide
+@msg	the answer about the commit is too large	la réponse sur le commit est trop grande
+@msg	the answer has no pack	la réponse n'a pas de pack
+@msg	the braces of the value do not balance	les accolades de la valeur ne sont pas équilibrées
+@msg	the browser did not keep {path} ({e})	le navigateur n'a pas conservé {path} ({e})
+@msg	the commit has no id	le commit n'a pas d'identifiant
+@msg	the commit has no tree	le commit n'a pas d'arbre
+@msg	the edits do not fit in `{path}` ({value} characters)	les modifications ne tiennent pas dans `{path}` ({value} caractères)
+@msg	the entry `{key}` cannot be read to its end ({error}): correct it in the source first	l'entrée `{key}` ne peut pas être lue jusqu'au bout ({error}) : corrigez-la d'abord dans la source
+@msg	the entry has no key	l'entrée n'a pas de clé
+@msg	the file has no id	le fichier n'a pas d'identifiant
+@msg	the merge is not text	la fusion n'est pas du texte
+@msg	the new repository has no path	le nouveau dépôt n'a pas de chemin
+@msg	the parameter `at` (a character offset) is missing	le paramètre `at` (une position de caractère) est manquant
+@msg	the parameter `edits` (a list) is missing	le paramètre `edits` (une liste) est manquant
+@msg	the parameter `fields` is not an object	le paramètre `fields` n'est pas un objet
+@msg	the parameter `folder` (a string) is missing	le paramètre `folder` (une chaîne) est manquant
+@msg	the parameter `format` (a string) is missing	le paramètre `format` (une chaîne) est manquant
+@msg	the parameter `hidden` (a boolean) is missing	le paramètre `hidden` (un booléen) est manquant
+@msg	the parameter `ids` (DOIs and arXiv identifiers) is missing	le paramètre `ids` (DOI et identifiants arXiv) est manquant
+@msg	the parameter `image` is missing	le paramètre `image` est manquant
+@msg	the parameter `keys` is not a list of keys	le paramètre `keys` n'est pas une liste de clés
+@msg	the parameter `on` (a boolean) is missing	le paramètre `on` (un booléen) est manquant
+@msg	the parameter `output` (a string) is missing	le paramètre `output` (une chaîne) est manquant
+@msg	the parameter `path` (a string) is missing	le paramètre `path` (une chaîne) est manquant
+@msg	the parameter `path` (a string) is missing: where to write the zip file	le paramètre `path` (une chaîne) est manquant : où écrire le fichier zip
+@msg	the parameter `paths` (a list of paths) is missing	le paramètre `paths` (une liste de chemins) est manquant
+@msg	the parameter `value` (a string, or null to remove the field) is missing	le paramètre `value` (une chaîne, ou null pour retirer le champ) est manquant
+@msg	the parameter `{name}` (a character offset) is missing	le paramètre `{name}` (une position de caractère) est manquant
+@msg	the parameter `{name}` (a string) is missing	le paramètre `{name}` (une chaîne) est manquant
+@msg	the pattern has no part in braces, so every reference would get the same key	le modèle n'a aucune partie entre accolades : toutes les références recevraient donc la même clé
+@msg	the pattern is empty	le modèle est vide
+@msg	the project has no id	le projet n'a pas d'identifiant
+@msg	the project's top folder	le dossier racine du projet
+@msg	the projects are not a list	les projets ne sont pas une liste
+@msg	the report does not say whether {reference} was updated	le rapport n'indique pas si {reference} a été mis à jour
+@msg	the report starts with {first}	le rapport commence par {first}
+@msg	the repositories found are not a list	les dépôts trouvés ne sont pas une liste
+@msg	the repository has no id	le dépôt n'a pas d'identifiant
+@msg	the server did not start the new branch {name} at commit {start}: it may be older than Gitea 1.21, which TeXCraft needs	le serveur n'a pas créé la nouvelle branche {name} au commit {start} : il est peut-être antérieur à Gitea 1.21, dont TeXCraft a besoin
+@msg	the server's answer is not a pack	la réponse du serveur n'est pas un pack
+@msg	the server's pack does not have commit {tip}	le pack du serveur n'a pas le commit {tip}
+@msg	the server's report is empty	le rapport du serveur est vide
+@msg	the slide has an overlay specification of its own (<{spec}>): hiding it would replace it with <0>; edit the source to hide it	la diapositive a sa propre spécification d'overlay (<{spec}>) : la masquer la remplacerait par <0> ; modifiez la source pour la masquer
+@msg	the snippet went	l'extrait a disparu
+@msg	the text has no BibTeX entry that can be read	le texte n'a aucune entrée BibTeX lisible
+@msg	the text in font `{name}` is left out of the PDF: no Type 1 font or bitmap font was found for it, so that text is blank	le texte en police `{name}` est laissé hors du PDF : aucune police Type 1 ni police bitmap n'a été trouvée pour lui, ce texte est donc vide
+@msg	the tree has no id	l'arbre n'a pas d'identifiant
+@msg	the tree is not a list	l'arbre n'est pas une liste
+@msg	the tree says it goes on, but its next page lists nothing	l'arbre indique qu'il continue, mais sa page suivante ne liste rien
+@msg	the typesetting engine asked for {source} to say its version	le moteur de composition a demandé à {source} d'indiquer sa version
+@msg	the typesetting engine named no TeX Live year: {value}	le moteur de composition n'a nommé aucune année de TeX Live : {value}
+@msg	the typesetting engine of this window was started with other TeX Live settings: restart TeXCraft, then export again	le moteur de composition de cette fenêtre a été démarré avec d'autres réglages de TeX Live : redémarrez TeXCraft, puis exportez à nouveau
+@msg	the value of the field `{k}` is not a string	la valeur du champ `{k}` n'est pas une chaîne
+@msg	the {what} are not a list	les {what} ne sont pas une liste
+@msg	the {what} is empty	le {what} est vide
+@msg	there is no file or folder `{source}` in the project	il n'y a pas de fichier ni de dossier `{source}` dans le projet
+@msg	there is no folder `{from}`	il n'y a pas de dossier `{from}`
+@msg	there is no folder `{path}`	il n'y a pas de dossier `{path}`
+@msg	there is no snippet `{id}`	il n'y a pas d'extrait `{id}`
+@msg	unknown scope `{other}`: project or user	portée inconnue `{other}` : project ou user
+@msg	unknown source {source}	source inconnue {source}
+@msg	use another font, or install the TeX Live package that has its Type 1 font and its map file	utilisez une autre police, ou installez le paquet TeX Live qui contient sa police Type 1 et son fichier map
+@msg	whether {path} exists	si {path} existe
+@msg	{bytes} bytes	{bytes} octets
+@msg	{email} is not an email address: it reads as name@example.org.	{email} n'est pas une adresse e-mail : elle se lit comme nom@example.org.
+@msg	{extra} more changes were proposed than the {MAX_CHANGES} offered from one answer.	{extra} modifications de plus ont été proposées que les {MAX_CHANGES} proposées par réponse.
+@msg	{format}'s format was not made ({code}, {seconds} s, {stops} stops): {value}	le format de {format} n'a pas été produit ({code}, {seconds} s, {stops} arrêts) : {value}
+@msg	{host} is not among the servers added: add it first (forge.add_server), or connect it as another git server (kind git).	{host} ne fait pas partie des serveurs ajoutés : ajoutez-le d'abord (forge.add_server), ou connectez-le comme un autre serveur git (kind git).
+@msg	{id} is not a file's id	{id} n'est pas un identifiant de fichier
+@msg	{id} is not an object id	{id} n'est pas un identifiant d'objet
+@msg	{name} came back with no code: sign in again.	{name} est revenu sans code : connectez-vous à nouveau.
+@msg	{name} did not let TeXCraft in: {why}	{name} n'a pas autorisé TeXCraft : {why}
+@msg	{name} is in the project, {in_it}, but builds look next to the main document and in TeX Live only	{name} est dans le projet, {in_it}, mais les compilations ne cherchent qu'à côté du document principal et dans TeX Live
+@msg	{name} is the main document's folder: builds always search it.	{name} est le dossier du document principal : les compilations y cherchent toujours.
+@msg	{name}'s answer is not for the sign-in this page started: sign in again.	La réponse de {name} ne correspond pas à la connexion lancée par cette page : connectez-vous à nouveau.
+@msg	{package} has no documentation checksum	{package} n'a pas de somme de contrôle de documentation
+@msg	{package}'s documentation has no {missing}	la documentation de {package} n'a pas de {missing}
+@msg	{parent} is not a commit's id	{parent} n'est pas un identifiant de commit
+@msg	{path} as changed outside TeXCraft	{path} tel que modifié hors de TeXCraft
+@msg	{path} cannot be settled passage by passage ({why}): keep yours or take theirs.	{path} ne peut pas être réglé passage par passage ({why}) : gardez le vôtre ou prenez l'autre.
+@msg	{path} in TeXCraft, before its conflict was settled	{path} dans TeXCraft, avant que son conflit soit réglé
+@msg	{path} in TeXCraft, before the version changed outside it was taken	{path} dans TeXCraft, avant que la version modifiée en dehors soit prise
+@msg	{path} is not a .bib file	{path} n'est pas un fichier .bib
+@msg	{path} is not in conflict.	{path} n'est pas en conflit.
+@msg	{path} is not on the branch the commit is made on	{path} n'est pas sur la branche où le commit est fait
+@msg	{path} is not saved yet: it goes to git when it is first saved.	{path} n'est pas encore enregistré : il va dans git à son premier enregistrement.
+@msg	{path} still has passages in conflict.	{path} a encore des passages en conflit.
+@msg	{same} entries have the key `{key}`: give the line of the one meant	{same} entrées ont la clé `{key}` : indiquez la ligne de celle visée
+@msg	{service} could not be reached ({e}).{browser}	{service} n'a pas pu être joint ({e}).{browser}
+@msg	{start}..{end} is not inside the file ({total} characters)	{start}..{end} n'est pas dans le fichier ({total} caractères)
+@msg	{text} is not a ref's line	{text} n'est pas une ligne de référence
+@msg	{url}: not a response	{url} : pas une réponse
+@msg	{url}: nothing arrived for {value} s	{url} : rien n'est arrivé pendant {value} s
+@msg	{value} and {last}	{value} et {last}
+@msg	{value} cannot be the default: the default is gitlab.com, github.com or a server added (forge.add_server), which can host projects and create repositories.	{value} ne peut pas être la valeur par défaut : celle-ci est gitlab.com, github.com ou un serveur ajouté (forge.add_server), qui peut héberger des projets et créer des dépôts.
+@msg	{value} is not a DOI or an arXiv identifier.	{value} n'est ni un DOI ni un identifiant arXiv.
+@msg	{value} is not a packet line's length	{value} n'est pas une longueur de ligne de paquet
+@msg	{value} runs version {version}: TeXCraft needs Gitea {value}.{value} or later (or a Forgejo that keeps it). Ask its administrator.	{value} utilise la version {version} : TeXCraft a besoin de Gitea {value}.{value} ou ultérieur (ou d'un Forgejo qui le suit). Demandez à son administrateur.
+@msg	{what}. If one runs, let TeXCraft's Flatpak reach it: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})	{what}. Si l'un d'eux fonctionne, laissez le Flatpak de TeXCraft y accéder : flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})

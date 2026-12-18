@@ -21,20 +21,15 @@
 	 · pass {n}	 · doorgang {n}
 	 · recording @{r}	 · opname @{r}
 	A folder named {name} is there already.	Er is al een map met de naam {name}.
-	A formula. Double-click to edit its source.	Een formule. Dubbelklik om de broncode te bewerken.
 	A label cannot hold braces, backslashes, % or #.	Een label mag geen accolades, backslashes, % of # bevatten.
 	A name for the project as it is now	Een naam voor het project zoals het nu is
 	A name for the project, kept in this browser	Een naam voor het project, bewaard in deze browser
 	A new file	Een nieuw bestand
 	A new or empty folder for the project	Een nieuwe of lege map voor het project
 	A paragraph cannot be broken here: this text is part of a caption, a footnote or a formula.	Een alinea kan hier niet worden afgebroken: deze tekst hoort bij een bijschrift, een voetnoot of een formule.
-	A sign-in is kept in the system's keychain, so TeXCraft stays signed in after a restart; never in the preferences.	Een aanmelding wordt bewaard in de sleutelhanger van het systeem, zodat TeXCraft na een herstart aangemeld blijft; nooit in de voorkeuren.
-	A sign-in is kept in this tab's session storage: a reload keeps it, closing the tab forgets it. Signing out revokes it.	Een aanmelding wordt bewaard in de sessieopslag van dit tabblad: herladen behoudt haar, het tabblad sluiten vergeet haar. Afmelden trekt haar in.
-	A sign-in is kept while TeXCraft runs only.	Een aanmelding wordt alleen bewaard zolang TeXCraft draait.
 	A table keeps one column at least.	Een tabel houdt minstens één kolom.
 	A table keeps one row at least.	Een tabel houdt minstens één rij.
 	A Token for {service}	Een token voor {service}
-	A token is kept on this computer: leave this empty to use it.	Er is een token bewaard op deze computer: laat dit leeg om het te gebruiken.
 	A token is kept: type to replace it	Er is een token bewaard: typ om het te vervangen
 	AI	AI
 	AI features are turned off: they are hidden everywhere, and nothing is sent. Turn this on to use them again.	AI-functies staan uit: ze zijn overal verborgen en er wordt niets verstuurd. Schakel dit in om ze weer te gebruiken.
@@ -58,9 +53,7 @@
 	Add a Comment	Opmerking toevoegen
 	Add a File	Bestand toevoegen
 	Add a GitHub Enterprise Server	GitHub Enterprise Server toevoegen
-	Add a GitHub Enterprise Server…	GitHub Enterprise Server toevoegen…
 	Add a GitLab Server	GitLab-server toevoegen
-	Add a GitLab Server…	GitLab-server toevoegen…
 	Add a Reference with AI	Referentie toevoegen met AI
 	Add a Server from a Link?	Server toevoegen via een link?
 	Add a Server…	Server toevoegen…
@@ -81,11 +74,9 @@
 	Agreement	Congruentie
 	All borders	Alle randen
 	All changes saved	Alle wijzigingen opgeslagen
-	Allow Commits on GitLab	Commits op GitLab toestaan
 	Also check the text after % in the source.	Ook de tekst na % in de broncode controleren.
 	Another branch…	Andere branch…
 	Another computer: what is sent leaves this one.	Een andere computer: wat wordt verstuurd, verlaat deze computer.
-	Answered by AI ({model})	Beantwoord door AI ({model})
 	Any HTTPS address	Elk HTTPS-adres
 	Anyone can see it, and copy it.	Iedereen kan het zien en kopiëren.
 	Appearance	Weergave
@@ -93,7 +84,6 @@
 	Arabic	Arabisch
 	Arrows	Pijlen
 	Ask	Vragen
-	Ask AI	AI vragen
 	Ask AI to Change This	AI vragen dit te wijzigen
 	Ask AI to Change This…	AI vragen dit te wijzigen…
 	Ask Again with the Error	Opnieuw vragen met de fout
@@ -102,8 +92,6 @@
 	At the bottom of a page	Onderaan een pagina
 	At the top of a page	Bovenaan een pagina
 	Authorization callback URL	Callback-URL voor autorisatie
-	Auto-Compile	Automatisch compileren
-	Auto-Compile: compile now	Automatisch compileren: nu compileren
 	Back	Terug
 	Back to PDF	Terug naar pdf
 	Back to sources	Terug naar bronnen
@@ -166,7 +154,6 @@
 	Click to rename the project	Klik om het project te hernoemen
 	Click to rename the project's folder	Klik om de map van het project te hernoemen
 	Client ID	Client-ID
-	Clone address	Kloonadres
 	Clone address and token	Kloonadres en token
 	Close Find	Zoeken sluiten
 	Close brackets and environments	Haakjes en omgevingen sluiten
@@ -182,7 +169,6 @@
 	Commented by {name}: {text}	Opmerking van {name}: {text}
 	Comments	Opmerkingen
 	Comments are shown beside the text.	Opmerkingen worden naast de tekst getoond.
-	Comments beside the text are hidden; the Review panel lists them.	Opmerkingen naast de tekst zijn verborgen; het paneel Review somt ze op.
 	Commit and Open Merge Request	Committen en merge request openen
 	Commit and Open Pull Request	Committen en pull request openen
 	Commit to GitHub	Committen naar GitHub
@@ -222,7 +208,6 @@
 	Croatian	Kroatisch
 	Crop marks	Snijtekens
 	Cross-Reference	Kruisverwijzing
-	Ctrl+Enter in the question	Ctrl+Enter in de vraag
 	Ctrl+click to go to it.	Ctrl+klik om ernaartoe te gaan.
 	Czech	Tsjechisch
 	DOCX Document (.docx)	DOCX-document (.docx)
@@ -310,12 +295,10 @@
 	Folded lines {from}–{to}, {what}	Regels {from}–{to} ingevouwen, {what}
 	Folder not found	Map niet gevonden
 	Footnote	Voetnoot
-	Footnote: {text}	Voetnoot: {text}
 	For a zip: download the project as a zip on Overleaf, then import it here.	Voor een zip: download het project als zip op Overleaf en importeer het dan hier.
 	For a zip: download the repository as a zip on its server's page, then import it here.	Voor een zip: download de repository als zip op de pagina van de server en importeer hem dan hier.
 	For reading on a screen; accessible (tagged, PDF/UA, checked for screen readers); or for print (a PDF/X, checked as printers check it).	Om op een scherm te lezen; toegankelijk (getagd, PDF/UA, gecontroleerd voor schermlezers); of voor drukwerk (een PDF/X, gecontroleerd zoals drukkers dat doen).
 	Forget	Vergeten
-	Forgot the token kept for {host}.	Het token dat voor {host} was bewaard, is vergeten.
 	Formatted	Opgemaakt
 	Formula	Formule
 	Formula: {text}	Formule: {text}
@@ -327,9 +310,7 @@
 	Get the Desktop App	De desktopapp downloaden
 	Git Address	Git-adres
 	Git token	Git-token
-	GitHub (github.com)	GitHub (github.com)
 	GitHub Status	GitHub-status
-	GitLab (gitlab.com)	GitLab (gitlab.com)
 	GitLab Server	GitLab-server
 	GitLab Status	GitLab-status
 	Give the whole path of the new folder.	Geef het volledige pad van de nieuwe map op.
@@ -352,7 +333,6 @@
 	Hide Replace	Vervangen verbergen
 	Hide What Was Sent	Verbergen wat is verstuurd
 	Hide the comments beside the text	De opmerkingen naast de tekst verbergen
-	Hide the comments beside the text (the Review panel still lists them)	De opmerkingen naast de tekst verbergen (het paneel Review somt ze nog op)
 	Hide the token	Het token verbergen
 	History	Geschiedenis
 	Homepage URL	URL van homepage
@@ -450,7 +430,6 @@
 	Make Key	Sleutel maken
 	Make LaTeX	LaTeX maken
 	Make Link	Link maken
-	Make a fine-grained one on GitHub under Settings › Developer settings › Personal access tokens, for this repository. Contents read-only opens it; committing needs Contents read and write, and opening a pull request Pull requests read and write. A classic token needs the repo scope.	Maak er een met fijnmazige rechten op GitHub onder Settings › Developer settings › Personal access tokens, voor deze repository. Contents read-only opent hem; committen vereist Contents read and write, en een pull request openen Pull requests read and write. Een klassiek token heeft de scope repo nodig.
 	Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope.	Maak er een in GitLab onder Preferences › Access tokens. De scope read_api opent projecten; committen vereist de scope api.
 	Make this change in the file (one undoable edit)	Deze wijziging in het bestand maken (één bewerking die ongedaan kan worden)
 	Make with AI	Maken met AI
@@ -520,7 +499,6 @@
 	No {standard} was written: see the Print messages.	Er is geen {standard} geschreven: zie de meldingen bij Drukwerk.
 	None yet: it is made with your first comment, or now.	Nog geen: deze wordt gemaakt bij uw eerste opmerking, of nu.
 	Norwegian	Noors
-	Not agreed to yet	Nog niet mee ingestemd
 	Not available here: choose it to see why	Hier niet beschikbaar: kies het om te zien waarom
 	Not compiled	Niet gecompileerd
 	Not compiled yet	Nog niet gecompileerd
@@ -634,11 +612,8 @@
 	Project name	Projectnaam
 	Projects	Projecten
 	Projects in this browser	Projecten in deze browser
-	Projects you open appear here.	Projecten die u opent, verschijnen hier.
-	Projects you save appear here.	Projecten die u opslaat, verschijnen hier.
 	Prompt for {kind}	Prompt voor {kind}
 	Prompts	Prompts
-	Provided by your organisation.	Geleverd door uw organisatie.
 	Psi, capital	Psi, hoofdletter
 	Public	Openbaar
 	Pull	Pullen
@@ -662,7 +637,6 @@
 	Reading the downloaded LaTeX packages…	De gedownloade LaTeX-pakketten worden gelezen…
 	Ready for print	Klaar voor drukwerk
 	Receiving the history…	De geschiedenis wordt ontvangen…
-	Recent projects	Recente projecten
 	Redirect URI	Omleidings-URI
 	Reference (\\{command}) to {key}	Verwijzing (\\{command}) naar {key}
 	Register TeXCraft there as an OAuth app: Settings › Developer settings › OAuth Apps › New OAuth App, for yourself; or in an organisation's settings, for its members. Give it:	Registreer TeXCraft daar als OAuth-app: Settings › Developer settings › OAuth Apps › New OAuth App, voor uzelf; of in de instellingen van een organisatie, voor de leden ervan. Geef op:
@@ -720,10 +694,8 @@
 	Rewrite with AI	Herschrijven met AI
 	Row above	Rij erboven
 	Row below	Rij eronder
-	Rules of this kind are checked.	Regels van deze soort worden gecontroleerd.
 	Russian	Russisch
 	Save automatically	Automatisch opslaan
-	Save the project to GitHub or GitLab to keep it there too, and to sync it.	Sla het project op in GitHub of GitLab om het daar ook te bewaren en te synchroniseren.
 	Saving…	Bezig met opslaan…
 	SVG Image (.svg)	SVG-afbeelding (.svg)
 	Save Build Output As	Builduitvoer opslaan als
@@ -761,7 +733,6 @@
 	Select text in one paragraph and one style to make it a link.	Selecteer tekst in één alinea en één stijl om er een link van te maken.
 	Select the text to rewrite first.	Selecteer eerst de tekst om te herschrijven.
 	Send	Versturen
-	Send the section at the caret for review; the remarks arrive as comments	De sectie bij de cursor ter beoordeling versturen; de opmerkingen komen binnen als opmerkingen
 	Sent to {destination} ({model}) without asking again. Switch a kind off to stop it.	Verstuurd naar {destination} ({model}) zonder het opnieuw te vragen. Schakel een soort uit om dat te stoppen.
 	Server	Server
 	Server address	Serveradres
@@ -778,10 +749,7 @@
 	Show the PDF a page at a time, in the whole window.	De pdf pagina voor pagina tonen, in het hele venster.
 	Show the whole image	De hele afbeelding tonen
 	Showing {path} in its folder.	{path} wordt in zijn map getoond.
-	Shown as its source: the formatted view does not show this command yet.	Getoond als broncode: de opgemaakte weergave toont dit commando nog niet.
-	Shown as source	Getoond als broncode
 	Shown with everything you write in a review. TeXCraft also makes a key that tells your comments from those of someone with the same name; change the name in Settings › Review.	Getoond bij alles wat u in een review schrijft. TeXCraft maakt ook een sleutel die uw opmerkingen onderscheidt van die van iemand met dezelfde naam; wijzig de naam in Instellingen › Review.
-	Shown with your comments and replies.	Getoond bij uw opmerkingen en antwoorden.
 	Sigma, capital	Sigma, hoofdletter
 	Sign In with GitHub	Aanmelden met GitHub
 	Sign In with GitLab	Aanmelden met GitLab
@@ -805,11 +773,9 @@
 	Skip	Overslaan
 	Slides	Dia's
 	Source	Broncode
-	Source: {text}	Broncode: {text}
 	Spelling language	Spellingstaal
 	Standard editing keys, or Vim's modes and commands.	Standaard bewerkingstoetsen, of de modi en commando's van Vim.
 	Start Page	Startpagina
-	Start from a template	Beginnen met een sjabloon
 	Stop Compiling	Compileren stoppen
 	Stop Suggesting	Voorstellen stoppen
 	Stop at the first error	Stoppen bij de eerste fout
@@ -834,7 +800,6 @@
 	Suggestion rejected	Voorstel afgewezen
 	Suggestion {n} of {total}, by {name}: {text}	Voorstel {n} van {total}, door {name}: {text}
 	Suggestions are made in the source: switch to it to suggest a change.	Voorstellen worden in de broncode gedaan: schakel ernaar om een wijziging voor te stellen.
-	Suggestions in this file	Voorstellen in dit bestand
 	Swedish	Zweeds
 	Switch to GitHub	Overschakelen naar GitHub
 	Switch to GitLab	Overschakelen naar GitLab
@@ -846,11 +811,9 @@
 	SyncTeX data	SyncTeX-gegevens
 	System title bar	Titelbalk van het systeem
 	Table of {rows} rows and {columns} columns	Tabel van {rows} rijen en {columns} kolommen
-	Table, shown as source	Tabel, getoond als broncode
 	Table, shown as source: {reason}	Tabel, getoond als broncode: {reason}
 	Table.	Tabel.
 	TeXCraft can open and commit.	TeXCraft kan openen en committen.
-	TeXCraft can open; committing asks again.	TeXCraft kan openen; committen vraagt opnieuw.
 	TeXCraft cannot sign in to {host} yet: add the server once, and sign in to it as to gitlab.com. Until then, use a personal access token.	TeXCraft kan zich nog niet aanmelden bij {host}: voeg de server eenmaal toe en meld u erbij aan zoals bij gitlab.com. Gebruik tot dan een persoonlijk toegangstoken.
 	TeXCraft has no application on this server yet: add it to sign in, or use a personal access token.	TeXCraft heeft nog geen applicatie op deze server: voeg die toe om aan te melden, of gebruik een persoonlijk toegangstoken.
 	TeXCraft makes a git clone in this folder: the whole history, up to {limit}, so that Sync works at once.	TeXCraft maakt een git-kloon in deze map: de hele geschiedenis, tot {limit}, zodat Synchroniseren meteen werkt.
@@ -878,7 +841,6 @@
 	The PDF will show the text as it is, without suggestions.	De pdf zal de tekst tonen zoals hij is, zonder voorstellen.
 	The address the text links to	Het adres waarnaar de tekst linkt
 	The address, the model or a withdrawal changed what was agreed: the kinds marked are not sent until you agree again.	Het adres, het model of een intrekking heeft veranderd waarmee is ingestemd: de gemarkeerde soorten worden niet verstuurd tot u opnieuw instemt.
-	The answer is in the Ask panel.	Het antwoord staat in het paneel Vragen.
 	The bibliography file it goes in	Het bibliografiebestand waar het in komt
 	The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a merge request, where GitLab shows both.	De branch heeft nieuwe commits die dezelfde delen van deze bestanden wijzigen. Behoud voor elk bestand uw versie of neem die van de branch; of commit naar een nieuwe branch en open een merge request, waar GitLab beide toont.
 	The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a pull request, where GitHub shows both.	De branch heeft nieuwe commits die dezelfde delen van deze bestanden wijzigen. Behoud voor elk bestand uw versie of neem die van de branch; of commit naar een nieuwe branch en open een pull request, waar GitHub beide toont.
@@ -914,8 +876,6 @@
 	The footnote's text	De tekst van de voetnoot
 	The formatted view cannot show this faithfully yet, so it shows its source.	De opgemaakte weergave kan dit nog niet getrouw tonen, dus toont ze de broncode.
 	The formula in LaTeX, such as x^2 + \\alpha	De formule in LaTeX, zoals x^2 + \\alpha
-	The formula's source, while it is typeset. Double-click to edit it.	De broncode van de formule, terwijl die wordt gezet. Dubbelklik om te bewerken.
-	The formula's source: this version typesets formulas in the desktop app only. Double-click to edit it.	De broncode van de formule: deze versie zet formules alleen in de desktopapp. Dubbelklik om te bewerken.
 	The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries.	De geheime helft van de sleutel wordt in het voorkeurenbestand bewaard. Er zijn geen accounts: de naam en de sleutel zijn alles wat een opmerking meedraagt.
 	The language of menus and messages.	De taal van menu's en meldingen.
 	The last build made no file of this kind: compile the project first.	De laatste build maakte geen bestand van dit soort: compileer eerst het project.
@@ -939,7 +899,6 @@
 	The new folder takes the project's name.	De nieuwe map krijgt de naam van het project.
 	The next words are suggested as you type: Tab takes them.	De volgende woorden worden voorgesteld terwijl u typt: Tab neemt ze over.
 	The passage was deleted: “{quote}”	De passage is verwijderd: “{quote}”
-	The preamble: the document's class, packages and settings. Double-click its source to edit it.	De preambule: de klasse, pakketten en instellingen van het document. Dubbelklik op de broncode om die te bewerken.
 	The project and its files are removed from this browser. This cannot be undone.	Het project en zijn bestanden worden uit deze browser verwijderd. Dit kan niet ongedaan worden gemaakt.
 	The project has no history yet: save it in a folder to start one.	Het project heeft nog geen geschiedenis: sla het op in een map om er een te beginnen.
 	The project has no history yet: save it to start one.	Het project heeft nog geen geschiedenis: sla het op om er een te beginnen.
@@ -970,7 +929,6 @@
 	The title or DOI you type, and nothing of the project.	De titel of DOI die u typt, en niets van het project.
 	The token is kept for this session only.	Het token wordt alleen voor deze sessie bewaard.
 	The token is kept in the system's keychain, never in the preferences.	Het token wordt bewaard in de sleutelhanger van het systeem, nooit in de voorkeuren.
-	The whole project	Het hele project
 	The work's title or DOI	De titel of DOI van het werk
 	The zip file on disk to unzip into the project	Het zipbestand op schijf om in het project uit te pakken
 	The {standard} meets its standard's rules, and the print checks found nothing to fix.	De {standard} voldoet aan de regels van zijn standaard, en de drukwerkcontroles vonden niets te verhelpen.
@@ -1006,7 +964,6 @@
 	This is a GitLab address.	Dit is een GitLab-adres.
 	This is a GitLab project: use the GitLab card for its suggestions.	Dit is een GitLab-project: gebruik de GitLab-kaart voor de voorstellen ervan.
 	This is already the main document.	Dit is al het hoofddocument.
-	This is not an Overleaf git address. It starts with https://git.overleaf.com/.	Dit is geen git-adres van Overleaf. Dat begint met https://git.overleaf.com/.
 	This is the table's first cell.	Dit is de eerste cel van de tabel.
 	This is the table's last cell.	Dit is de laatste cel van de tabel.
 	This line is not in the PDF yet; compile the project first.	Deze regel staat nog niet in de pdf; compileer eerst het project.
@@ -1015,7 +972,6 @@
 	This link proposes to add the GitHub Enterprise Server {host}, with TeXCraft's application there ({id}), so that you can sign in to it.	Deze link stelt voor de GitHub Enterprise Server {host} toe te voegen, met de applicatie van TeXCraft daar ({id}), zodat u zich erbij kunt aanmelden.
 	This link proposes to add the GitLab server {host}, with TeXCraft's application there ({id}), so that you can sign in to it.	Deze link stelt voor de GitLab-server {host} toe te voegen, met de applicatie van TeXCraft daar ({id}), zodat u zich erbij kunt aanmelden.
 	This problem was found by AI, not by a rule: ignore it instead.	Dit probleem is gevonden door AI, niet door een regel: negeer het in plaats daarvan.
-	This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.	Dit project is niet geopend vanuit GitLab of GitHub: gebruik eerst Openen vanuit GitLab of GitHub….
 	This repository is empty: there is nothing to import yet.	Deze repository is leeg: er is nog niets te importeren.
 	This repository needs signing in.	Voor deze repository moet u zich aanmelden.
 	This typesetting engine exports only the PDF.	Deze zetengine exporteert alleen de pdf.
@@ -1038,7 +994,6 @@
 	Type part of a file's path	Typ een deel van het pad van een bestand
 	Type part of a key, an author or a title	Typ een deel van een sleutel, een auteur of een titel
 	Type part of a label or of what it labels	Typ een deel van een label of van wat het labelt
-	Type part of the image's path	Typ een deel van het pad van de afbeelding
 	Type to find a project, or paste its address	Typ om een project te vinden, of plak het adres
 	Type to find a repository, or paste its address	Typ om een repository te vinden, of plak het adres
 	Typesetting engine: {engine}	Zetengine: {engine}
@@ -1083,7 +1038,6 @@
 	What this commit changes	Wat deze commit wijzigt
 	What was sent	Wat is verstuurd
 	Where LaTeX may place it	Waar LaTeX het mag plaatsen
-	Where do I define the notation for vectors?	Waar definieer ik de notatie voor vectoren?
 	Who can see it	Wie het kan zien
 	Whole Word	Heel woord
 	Width, as a share of the line	Breedte, als deel van de regel
@@ -1093,8 +1047,6 @@
 	Write LaTeX, see the PDF as you type.	Schrijf LaTeX, zie de pdf terwijl u typt.
 	Writing the files…	De bestanden worden geschreven…
 	Xi, capital	Xi, hoofdletter
-	You signed in to GitLab to read only. To commit, GitLab asks you to let TeXCraft write too (the api scope); your message is kept.	U bent bij GitLab aangemeld om alleen te lezen. Om te committen vraagt GitLab u TeXCraft ook te laten schrijven (de scope api); uw bericht blijft bewaard.
-	You signed in to GitLab to read only. To make a project, GitLab asks you to let TeXCraft write too (the api scope).	U bent bij GitLab aangemeld om alleen te lezen. Om een project te maken vraagt GitLab u TeXCraft ook te laten schrijven (de scope api).
 	You: sign in, or give a token, to choose another owner.	U: meld u aan, of geef een token op, om een andere eigenaar te kiezen.
 	Your changes are not saved: {why}	Uw wijzigingen zijn niet opgeslagen: {why}
 	Your changes are on the new branch {branch}, in merge request !{iid} into {target}. The project now follows {branch}.	Uw wijzigingen staan op de nieuwe branch {branch}, in merge request !{iid} naar {target}. Het project volgt nu {branch}.
@@ -1106,9 +1058,7 @@
 	Your name	Uw naam
 	Your name on comments	Uw naam bij opmerkingen
 	Your organisation's list of servers has an entry TeXCraft left out: {problem}	De serverlijst van uw organisatie heeft een vermelding die TeXCraft heeft weggelaten: {problem}
-	Your own GitLab, or a GitHub Enterprise Server: add it, register TeXCraft there as the dialog says, and sign in to it as to gitlab.com. Without that, a personal access token works too.	Uw eigen GitLab, of een GitHub Enterprise Server: voeg die toe, registreer TeXCraft daar zoals het dialoogvenster zegt, en meld u erbij aan zoals bij gitlab.com. Zonder dat werkt een persoonlijk toegangstoken ook.
 	Your prompt for {kind} lacks a placeholder it needs, so the app's own was sent: fix it in Settings › AI › Prompts.	Uw prompt voor {kind} mist een placeholder die nodig is, dus is die van de app verstuurd: verhelp dit in Instellingen › AI › Prompts.
-	Your question	Uw vraag
 	Your question and the open file, or every text file of the project when you choose it.	Uw vraag en het open bestand, of elk tekstbestand van het project als u dat kiest.
 	Zip File	Zipbestand
 	Zip files	Zipbestanden
@@ -1330,8 +1280,6 @@
 	{change}; not a text file, so its lines are not compared.	{change}; geen tekstbestand, dus de regels worden niet vergeleken.
 	{files} brought in.	{files} overgenomen.
 	{file} formatted	{file} opgemaakt
-	{host} (GitHub Enterprise Server)	{host} (GitHub Enterprise Server)
-	{host} (GitLab)	{host} (GitLab)
 	{host} asks for a personal access token that can read and write the repository. Signing in to GitLab or GitHub in Settings › Accounts works too.	{host} vraagt om een persoonlijk toegangstoken dat de repository kan lezen en schrijven. Aanmelden bij GitLab of GitHub in Instellingen › Accounts werkt ook.
 	{host} is a GitHub Enterprise Server (version {version}).	{host} is een GitHub Enterprise Server (versie {version}).
 	{host} is a GitHub Enterprise Server.	{host} is een GitHub Enterprise Server.
@@ -1357,10 +1305,8 @@
 	{path}, {n} of {total}	{path}, {n} van {total}
 	{project} was made and set as the folder's remote (origin), but the push did not work: {why} Push again from the History panel.	{project} is gemaakt en ingesteld als remote (origin) van de map, maar het pushen is mislukt: {why} Push opnieuw vanuit het paneel Geschiedenis.
 	{project}: PDF	{project}: pdf
-	{publisher} · from the {source} · licence {licence}	{publisher} · uit de {source} · licentie {licence}
 	{remote} has these commits already.	{remote} heeft deze commits al.
 	{service} lets git reach a project with a git authentication token: make one in your {service} account's settings, then paste it here.	{service} laat git een project bereiken met een git-authenticatietoken: maak er een in de instellingen van uw {service}-account en plak het hier.
-	{source} · licence {licence}	{source} · licentie {licence}
 	{style}, paragraph style	{style}, alineastijl
 	{time} · {size} to {destination} · {model} · {outcome}	{time} · {size} naar {destination} · {model} · {outcome}
 	{why} Try again, or download the project as a zip from the File menu to keep a copy.	{why} Probeer het opnieuw, of download het project als zip via het menu Bestand om een kopie te bewaren.
@@ -1710,16 +1656,12 @@ unit	{n} s	{n} s
 @msg	Europass curriculum vitae	Europass-curriculum vitae
 @msg	Export to {value} failed: {e}	Exporteren naar {value} mislukt: {e}
 @msg	Folders on disk are not available in the browser.	Mappen op schijf zijn niet beschikbaar in de browser.
-@msg	Git's remotes, push and pull are for project folders on the desktop: in the browser, use Save Project to GitLab or GitHub.	De remotes, push en pull van Git zijn voor projectmappen op de desktop: gebruik in de browser Project opslaan in GitLab of GitHub.
 @msg	GitHub cannot find what was asked for ({what}), or the access token cannot see it (a fine-grained token sees only the repositories it was given): check the address.	GitHub kan niet vinden wat er gevraagd werd ({what}), of het toegangstoken kan het niet zien (een token met fijnmazige rechten ziet alleen de repository's die het heeft gekregen): controleer het adres.
 @msg	GitHub lets only the application's server revoke its tokens, and TeXCraft has none: remove TeXCraft's access on GitHub, under Settings › Applications › Authorized OAuth Apps.	GitHub laat alleen de server van de applicatie zijn tokens intrekken, en TeXCraft heeft er geen: verwijder de toegang van TeXCraft op GitHub, onder Settings › Applications › Authorized OAuth Apps.
 @msg	GitHub refused a request ({what}): a fine-grained access token needs access to this repository with the Contents permission (read-only to open it, read and write to commit) and Pull requests (read and write) to open a pull request; a classic token needs the repo scope. Your access to the repository must allow it too.	GitHub weigerde een verzoek ({what}): een toegangstoken met fijnmazige rechten heeft toegang tot deze repository nodig met het recht Contents (read-only om te openen, read and write om te committen) en Pull requests (read and write) om een pull request te openen; een klassiek token heeft de scope repo nodig. Uw toegang tot de repository moet het ook toestaan.
 @msg	GitHub's device code has no {k}	De apparaatcode van GitHub heeft geen {k}
 @msg	GitHub's verification page is not on HTTPS	De verificatiepagina van GitHub gebruikt geen HTTPS
-@msg	GitLab came back with no code: sign in again.	GitLab kwam terug zonder code: meld u opnieuw aan.
-@msg	GitLab did not let TeXCraft in: {why}	GitLab liet TeXCraft niet toe: {why}
 @msg	GitLab refused a request ({what}): the access token needs the read_api scope to open a project and the api scope to commit, and your role in the project must allow it.	GitLab weigerde een verzoek ({what}): het toegangstoken heeft de scope read_api nodig om een project te openen en de scope api om te committen, en uw rol in het project moet het toestaan.
-@msg	GitLab's answer is not for the sign-in this page started: sign in again.	Het antwoord van GitLab hoort niet bij de aanmelding die deze pagina begon: meld u opnieuw aan.
 @msg	Give `rule` (a Harper rule's key) or `group`, not both.	Geef `rule` (de sleutel van een Harper-regel) of `group` op, niet beide.
 @msg	Give a personal access token: the forge's API needs one to open a project and commit to it.	Geef een persoonlijk toegangstoken op: de API van de forge heeft er een nodig om een project te openen en ernaar te committen.
 @msg	Give the application's ID, as the server shows it once the application is registered.	Geef de ID van de applicatie op, zoals de server die toont zodra de applicatie is geregistreerd.
@@ -1763,7 +1705,6 @@ unit	{n} s	{n} s
 @msg	Nothing was committed: the branch {branch} is protected, or your access to the repository cannot push to it. Commit to a new branch and open a pull request instead.	Er is niets gecommit: de branch {branch} is beschermd, of uw toegang tot de repository kan er niet naar pushen. Commit in plaats daarvan naar een nieuwe branch en open een pull request.
 @msg	Nothing was committed: the branch {branch} is protected, or your role in the project cannot push to it. Commit to a new branch and open a merge request instead.	Er is niets gecommit: de branch {branch} is beschermd, of uw rol in het project kan er niet naar pushen. Commit in plaats daarvan naar een nieuwe branch en open een merge request.
 @msg	Nothing was committed: the branch {branch} kept getting new commits while yours was made. Try again in a moment.	Er is niets gecommit: de branch {branch} kreeg steeds nieuwe commits terwijl de uwe werd gemaakt. Probeer het zo meteen opnieuw.
-@msg	Presentation slides (beamer, 16:9)	Presentatiedia's (beamer, 16:9)
 @msg	Projects are kept by name only in the browser.	Projecten worden in de browser alleen op naam bewaard.
 @msg	Projects in the browser are not stored in folders.	Projecten in de browser worden niet in mappen opgeslagen.
 @msg	Protected branch update failed for refs/heads/{name}.	Bijwerken van beschermde branch mislukt voor refs/heads/{name}.
@@ -1783,21 +1724,15 @@ unit	{n} s	{n} s
 @msg	Signed out here, but GitLab could not be told to revoke the token: {e}	Hier afgemeld, maar GitLab kon niet worden gevraagd het token in te trekken: {e}
 @msg	Signed out of {name} here, but {name} could not be told to revoke the token: {e}	Hier afgemeld bij {name}, maar {name} kon niet worden gevraagd het token in te trekken: {e}
 @msg	Signing in to GitHub was refused on GitHub's page.	Aanmelden bij GitHub is geweigerd op de pagina van GitHub.
-@msg	Signing in took too long: the browser did not come back from GitLab. Sign in again.	Aanmelden duurde te lang: de browser kwam niet terug van GitLab. Meld u opnieuw aan.
 @msg	Signing in was cancelled.	Het aanmelden is geannuleerd.
-@msg	Some changes are not committed: commit them first (history.commit), then try again: {doing}.	Sommige wijzigingen zijn niet gecommit: commit ze eerst (history.commit) en probeer het dan opnieuw: {doing}.
 @msg	Some changes are staged in git: commit them with git first.	Sommige wijzigingen zijn in git klaargezet (staged): commit ze eerst met git.
 @msg	Spelling is off (Settings › Editor).	Spelling staat uit (Instellingen › Editor).
 @msg	TeX Live has no package {package}	TeX Live heeft geen pakket {package}
 @msg	TeX Live package {package}	TeX Live-pakket {package}
-@msg	TeXCraft cannot wait for GitLab's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token.	TeXCraft kan niet wachten op het antwoord van GitLab op {addr} ({e}): een ander programma, of een andere TeXCraft die aanmeldt, gebruikt het. Probeer het opnieuw, of gebruik een persoonlijk toegangstoken.
 @msg	TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › GitHub Enterprise Server, or forge.add_server), or use a personal access token.	TeXCraft heeft geen applicatie op deze server: voeg die eerst toe (Instellingen › Accounts › Verbinding toevoegen… › GitHub Enterprise Server, of forge.add_server), of gebruik een persoonlijk toegangstoken.
 @msg	TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › GitLab Server, or forge.add_server), or use a personal access token.	TeXCraft heeft geen applicatie op deze server: voeg die eerst toe (Instellingen › Accounts › Verbinding toevoegen… › GitLab-server, of forge.add_server), of gebruik een persoonlijk toegangstoken.
 @msg	TeXCraft is not signed in to {value}.	TeXCraft is niet aangemeld bij {value}.
-@msg	TeXCraft is signed in to {value} to read only: committing needs permission to write. Sign in again allowing commits (forge.sign_in with write), then commit.	TeXCraft is bij {value} aangemeld om alleen te lezen: committen vereist schrijfrechten. Meld u opnieuw aan en sta commits toe (forge.sign_in met write), en commit daarna.
-@msg	TeXCraft is signed in to {value} to read only: this needs permission to write. Sign in again allowing commits (forge.sign_in with write), then try again.	TeXCraft is bij {value} aangemeld om alleen te lezen: dit vereist schrijfrechten. Meld u opnieuw aan en sta commits toe (forge.sign_in met write), en probeer het daarna opnieuw.
 @msg	TeXCraft reaches remotes over HTTPS: {url} is not an address it can reach.	TeXCraft bereikt remotes via HTTPS: {url} is geen adres dat het kan bereiken.
-@msg	TeXCraft stopped waiting for GitLab's answer: {e}	TeXCraft wacht niet langer op het antwoord van GitLab: {e}
 @msg	TeXCraft uses git over HTTPS: use {https}.	TeXCraft gebruikt git via HTTPS: gebruik {https}.
 @msg	TeXCraft's own templates	De eigen sjablonen van TeXCraft
 @msg	That is not a valid regular expression: {e}	Dat is geen geldige reguliere expressie: {e}
@@ -1818,7 +1753,6 @@ unit	{n} s	{n} s
 @msg	The connection has no place for its token.	De koppeling heeft geen plaats voor haar token.
 @msg	The connection is forgotten but its token could not be removed from the keychain: {e}	De koppeling is vergeten, maar het token kon niet uit de sleutelhanger worden verwijderd: {e}
 @msg	The connection's token is not kept here any more: enter it again (Settings › AI).	Het token van de koppeling wordt hier niet meer bewaard: voer het opnieuw in (Instellingen › AI).
-@msg	The credential for {host} could not be removed from the keychain: {e}	De inloggegevens voor {host} konden niet uit de sleutelhanger worden verwijderd: {e}
 @msg	The endpoint's answer could not be read.	Het antwoord van het endpoint kon niet worden gelezen.
 @msg	The export could not be zipped: {e}	De export kon niet worden gezipt: {e}
 @msg	The export could not start: {e}	De export kon niet beginnen: {e}
@@ -1945,7 +1879,6 @@ unit	{n} s	{n} s
 @msg	There is no version {id} in the project's history.	Er is geen versie {id} in de geschiedenis van het project.
 @msg	There is nothing before the caret to continue.	Er staat niets voor de cursor om voort te zetten.
 @msg	There is nothing that did not typeset to ask about again.	Er is niets dat niet werd gezet om opnieuw naar te vragen.
-@msg	These files are changed on disk and not committed, or are in the way: {value}. Commit them (or move them away), then try again.	Deze bestanden zijn op schijf gewijzigd en niet gecommit, of staan in de weg: {value}. Commit ze (of verplaats ze), en probeer het dan opnieuw.
 @msg	Thesis or long report, a chapter per file	Scriptie of lang rapport, een hoofdstuk per bestand
 @msg	This account cannot read {project}: it needs read access to the repository.	Dit account kan {project} niet lezen: het heeft leestoegang tot de repository nodig.
 @msg	This build has no typesetting engine: the LaTeX could not be checked.	Deze build heeft geen zetengine: de LaTeX kon niet worden gecontroleerd.
@@ -1961,12 +1894,8 @@ unit	{n} s	{n} s
 @msg	This is not a zip file TeXCraft can read: {e}	Dit is geen zipbestand dat TeXCraft kan lezen: {e}
 @msg	This is not an access token: it has spaces or characters a token does not have.	Dit is geen toegangstoken: het bevat spaties of tekens die een token niet heeft.
 @msg	This is not an application's ID: it has spaces or characters an ID does not have.	Dit is geen ID van een applicatie: het bevat spaties of tekens die een ID niet heeft.
-@msg	This page cannot keep the sign-in while it goes to GitLab: {e}	Deze pagina kan de aanmelding niet bewaren terwijl ze naar GitLab gaat: {e}
-@msg	This page did not say its address, which GitLab sends the browser back to.	Deze pagina gaf haar adres niet op, waarnaar GitLab de browser terugstuurt.
 @msg	This problem has no replacement to take: change the text yourself.	Dit probleem heeft geen vervanging om over te nemen: wijzig de tekst zelf.
 @msg	This project is on a forge already: commit to it instead.	Dit project staat al op een forge: commit er in plaats daarvan naartoe.
-@msg	This project was not opened from GitLab or GitHub.	Dit project is niet geopend vanuit GitLab of GitHub.
-@msg	This project was not opened from GitLab or GitHub: use Open from GitLab or GitHub… first.	Dit project is niet geopend vanuit GitLab of GitHub: gebruik eerst Openen vanuit GitLab of GitHub….
 @msg	This repository is empty: there is nothing to import yet.	Deze repository is leeg: er is nog niets te importeren.
 @msg	This repository is {value}; TeXCraft imports up to {limit}.	Deze repository is {value}; TeXCraft importeert tot {limit}.
 @msg	This repository needs signing in: give a user name and a password or token.	Voor deze repository moet u zich aanmelden: geef een gebruikersnaam en een wachtwoord of token op.
@@ -2194,16 +2123,13 @@ unit	{n} s	{n} s
 	F12 on a reference or a command goes to where it is defined, even in another file.	F12 op een verwijzing of een commando gaat naar waar die gedefinieerd is, ook in een ander bestand.
 	F6 moves the keyboard between the regions of the window: the menus, the rail, the side panel, the editor and the PDF.	F6 verplaatst het toetsenbord tussen de gebieden van het venster: de menu's, de sectiebalk, het zijpaneel, de editor en de pdf.
 	F7 goes to the next spelling or grammar problem in the file.	F7 gaat naar het volgende spel- of grammaticaprobleem in het bestand.
-	First steps	Eerste stappen
 	Free to use (LPPL)	Vrij te gebruiken (LPPL)
 	Free to use (MIT)	Vrij te gebruiken (MIT)
 	Free to use (public domain)	Vrij te gebruiken (publiek domein)
-	Hint dismissed. Help › First Steps shows it again.	Hint gesloten. Help › Eerste stappen toont hem weer.
 	If you are a Vim user, you can turn on Vim mode in Settings › Editor: modes, motions, registers, and text objects for environments and formulas.	Als u Vim gebruikt, kunt u de Vim-modus aanzetten in Instellingen › Editor: modi, bewegingen, registers en tekstobjecten voor omgevingen en formules.
 	Insert › Symbols… opens a palette of mathematical symbols you can search by name, and says which package a symbol needs.	Invoegen › Symbolen… opent een palet met wiskundige symbolen dat u op naam kunt doorzoeken, en zegt welk pakket een symbool nodig heeft.
 	Licence: {licence}	Licentie: {licence}
 	New Project has journal and conference templates from publishers such as Elsevier, IEEE and ACM, kept for offline use once downloaded.	Nieuw project heeft sjablonen voor tijdschriften en conferenties van uitgevers zoals Elsevier, IEEE en ACM, die na het downloaden offline bewaard blijven.
-	New here? Formatted, above the text, shows your document as it reads, and you can edit it there.	Nieuw hier? Opgemaakt, boven de tekst, toont uw document zoals het leest, en u kunt het daar bewerken.
 	Next Tip	Volgende tip
 	No projects in this browser yet.	Nog geen projecten in deze browser.
 	No projects yet.	Nog geen projecten.
@@ -2215,7 +2141,6 @@ unit	{n} s	{n} s
 	Projects in the browser stay in this browser. File › Download Project as Zip keeps a copy elsewhere.	Projecten in de browser blijven in deze browser. Bestand › Project downloaden als zip bewaart elders een kopie.
 	Read More in the Guide	Meer lezen in de Gebruikershandleiding
 	Ready offline	Klaar voor offline
-	Save Project to GitLab or GitHub puts a project online in a new repository, ready to share.	Project opslaan in GitHub of GitLab zet een project online in een nieuwe repository, klaar om te delen.
 	Select some text and right-click it to add a comment beside it. The Review section lists every comment of the project.	Selecteer wat tekst en klik er met de rechtermuisknop op om er een opmerking naast te zetten. De sectie Review toont elke opmerking van het project.
 	Show tips at startup	Tips tonen bij het opstarten
 	TeXCraft is about to close.	TeXCraft wordt zo afgesloten.
@@ -2224,8 +2149,6 @@ unit	{n} s	{n} s
 	This build has no example project.	Deze versie van TeXCraft heeft geen voorbeeldproject.
 	Tip of the day	Tip van de dag
 	Tips are off. Settings › Appearance turns them on again.	Tips staan uit. Instellingen › Weergave zet ze weer aan.
-	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, Import… for a project you have elsewhere, or drop a folder or zip file here.	Probeer om te beginnen het voorbeeld: een kort artikel dat u kunt wijzigen en compileren, om te zien hoe TeXCraft werkt. Of kies Nieuw project voor een sjabloon, Importeren… voor een project dat u elders hebt, of sleep hierheen een map of zipbestand.
-	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or choose New Project for a template, or drop a zip file of a project here.	Probeer om te beginnen het voorbeeld: een kort artikel dat u kunt wijzigen en compileren, om te zien hoe TeXCraft werkt. Of kies Nieuw project voor een sjabloon, of sleep hierheen het zipbestand van een project.
 	Try an Example	Voorbeeld proberen
 	Turn on Suggest in the editor's toolbar, and your edits become suggestions that can be accepted or rejected one by one.	Zet Voorstellen aan in de werkbalk van de editor, en uw bewerkingen worden voorstellen die één voor één kunnen worden geaccepteerd of afgewezen.
 	{publisher} · from the {source} · {licence}	{publisher} · bron: {source} · {licence}
@@ -2253,14 +2176,11 @@ unit	{n} s	{n} s
 @msg	For submitting a manuscript to Nature.	Om een manuscript bij Nature in te dienen.
 @msg	For the Astrophysical Journal and other AAS journals.	Voor het Astrophysical Journal en andere AAS-tijdschriften.
 @msg	Numbered exercises with their points, for a course.	Genummerde opgaven met hun punten, voor een cursus.
-@msg	Slides for a talk, in widescreen.	Dia's voor een presentatie, in breedbeeld.
 # Outline folding, the PDF's pages side by side and its thumbnails
-	Outline options	Opties voor het overzicht
 @id	outline.collapse_all	Alles samenvouwen
 @id	outline.expand_all	Alles uitvouwen
 	Page thumbnails	Paginaminiaturen
 @id	view.thumbnails	Paginaminiaturen
-@id	view.two_pages	Twee pagina's
 
 # The formatted view for readers: numbers from the build, included files
 	Not built yet: the number shows after the document is built.	Nog niet gecompileerd: het nummer verschijnt zodra het document is gecompileerd.
@@ -2303,13 +2223,11 @@ unit	{n} s	{n} s
 	Messages like this are shown again.	Meldingen van deze soort worden weer getoond.
 	Messages of the kinds hidden in Settings › Building	Meldingen van de soorten die verborgen zijn in Instellingen › Bezig met bouwen
 	No command matches.	Geen opdracht komt overeen.
-	No kind of message is hidden. In the build log, Hide Like This hides a warning's kind, here or in all projects.	Geen soort melding is verborgen. In het bouwlogboek verbergt Zulke verbergen de soort van een waarschuwing, hier of in alle projecten.
-	Save Project to GitLab or GitHub	Project op GitLab of GitHub opslaan
+	No kind of message is hidden. In the build log, Hide Like This hides a warning's kind, here or in all projects.	Geen soort melding is verborgen. In het buildlog verbergt Zulke verbergen de soort van een waarschuwing, hier of in alle projecten.
 	Saving writes them to the project's folder on this computer; changes not saved are lost.	Opslaan schrijft ze naar de map van het project op deze computer; niet opgeslagen wijzigingen gaan verloren.
 	Show Again	Weer tonen
 	Spelling and Grammar	Spelling en grammatica
 	TeXCraft keeps your projects in this browser's storage; changes not kept there are lost.	TeXCraft bewaart uw projecten in de opslag van deze browser; wijzigingen die daar niet bewaard zijn, gaan verloren.
-	Text Style	Tekststijl
 	The changes are kept in this browser. Commit them, then try again.	De wijzigingen zijn in deze browser bewaard. Commit ze en probeer het dan opnieuw.
 	The changes are saved. Commit them, then try again.	De wijzigingen zijn opgeslagen. Commit ze en probeer het dan opnieuw.
 	There is no PDF yet: compile the project first.	Er is nog geen PDF: compileer eerst het project.
@@ -2331,13 +2249,6 @@ unit	{n} s	{n} s
 	Kept while this page is open; a token kept for this server (Settings › Accounts) is replaced by it.	Bewaard zolang deze pagina open is; het vervangt het token dat voor deze server is bewaard (Instellingen › Accounts).
 	Kept while TeXCraft runs; a token kept for this server (Settings › Accounts) is replaced by it.	Bewaard zolang TeXCraft draait; het vervangt het token dat voor deze server is bewaard (Instellingen › Accounts).
 	Replaced the token kept for {host}.	Het token dat voor {host} was bewaard, is vervangen.
-	Tokens kept in this tab	Tokens bewaard in dit tabblad
-	Kept in this tab's session storage until the tab is closed; never in the preferences.	Bewaard in de sessieopslag van dit tabblad tot het wordt gesloten; nooit in de voorkeuren.
-	Tokens kept on this computer	Tokens bewaard op deze computer
-	Kept in the system's keychain; never in the preferences.	Bewaard in de sleutelhanger van het systeem; nooit in de voorkeuren.
-	Tokens kept while TeXCraft runs	Tokens bewaard zolang TeXCraft draait
-	This computer has no keychain TeXCraft can use: tokens are kept while it runs only.	Deze computer heeft geen sleutelhanger die TeXCraft kan gebruiken: tokens worden alleen bewaard zolang het draait.
-	Push, pull, Sync and the next import from these servers use them without asking. {place}	Pushen, pullen, Synchroniseren en de volgende import van deze servers gebruiken ze zonder te vragen. {place}
 	Replace…	Vervangen…
 	New token for {host}	Nieuw token voor {host}
 	Keep	Bewaren
@@ -2451,7 +2362,7 @@ unit	{n} s	{n} s
 @msg	gitlab.com answered HTTP {status}	gitlab.com antwoordde HTTP {status}
 @msg	gitlab.com could not be reached: {e}	gitlab.com was niet bereikbaar: {e}
 @msg	the parameter `check` (true or false) is missing	de parameter `check` (true of false) ontbreekt
-@msg	{label}, from the tip of the day	{label}, uit de tip van de dag
+	{label}, from the tip of the day	{label}, uit de tip van de dag
 
 # Package downloads in the browser (W8)
 	Downloading the LaTeX package {name} ({size})…	Het LaTeX-pakket {name} wordt gedownload ({size})…
@@ -2465,7 +2376,6 @@ unit	{n} s	{n} s
 unit	{n} kB	{n} kB
 unit	{n} MB	{n} MB
 @id	build.package_server	Pakketserver
-@msg	`{url}` is not a package server: give its https:// address, `default` or `off`.	`{url}` is geen pakketserver: geef het https://-adres, `default` of `off`.
 @msg	Downloaded the LaTeX package {p} ({value}).	Het LaTeX-pakket {p} is gedownload ({value}).
 @msg	Downloaded the list of TeX Live packages ({value}).	De lijst met TeX Live-pakketten is gedownload ({value}).
 @msg	The LaTeX package {p} was not downloaded: {why}	Het LaTeX-pakket {p} is niet gedownload: {why}
@@ -2477,11 +2387,6 @@ unit	{n} MB	{n} MB
 @msg	The TeX package server is not available right now; the build continues without the missing package.	De TeX-pakketserver is nu niet beschikbaar; het compileren gaat verder zonder het ontbrekende pakket.
 	A displayed formula cannot go in a heading, a caption or a footnote: put the caret in a paragraph.	Een losstaande formule kan niet in een kop, een bijschrift of een voetnoot staan: zet de cursor in een alinea.
 	Slide	Dia
-	Table of contents	Inhoudsopgave
-	List of figures	Lijst van figuren
-	List of tables	Lijst van tabellen
-	Bibliography	Bibliografie
-	Index	Register
 	Page break	Pagina-einde
 	Appendices	Bijlagen
 	Title page	Titelpagina
@@ -2529,13 +2434,12 @@ unit	{n} MB	{n} MB
 	TeXCraft will not download packages; a build that needs {name} stops at it. {kept}	TeXCraft downloadt geen pakketten; compileren dat {name} nodig heeft, stopt daar. {kept}
 	TeXCraft did not download {name}. It asks again the next time it starts; Settings › Building › Missing packages decides for good.	TeXCraft heeft {name} niet gedownload. Bij de volgende start vraagt het opnieuw; Instellingen › Bezig met bouwen › Ontbrekende pakketten beslist voorgoed.
 @id	build.missing_packages	Ontbrekende pakketten
-@msg	Failed: no TeX Live is installed	Mislukt: er is geen TeX Live geïnstalleerd
-@msg	Failed: {package} is not installed	Mislukt: {package} is niet geïnstalleerd
-@msg	Failed: {file} was not found	Mislukt: {file} is niet gevonden
-@msg	Failed: see the build log	Mislukt: zie het bouwlogboek
+	Failed: no TeX Live is installed	Mislukt: er is geen TeX Live geïnstalleerd
+	Failed: {package} is not installed	Mislukt: {package} is niet geïnstalleerd
+	Failed: {file} was not found	Mislukt: {file} is niet gevonden
+	Failed: see the build log	Mislukt: zie het buildlog
 	Add a Connection	Verbinding toevoegen
 	Add a Connection…	Verbinding toevoegen…
-	Allow Commits	Commits toestaan
 	Any HTTPS host and a token	Elke HTTPS-host en een token
 	Back to connections	Terug naar verbindingen
 	Checked with the service, then kept in the system's keychain; never in the preferences.	Gecontroleerd bij de dienst, daarna bewaard in de sleutelhanger van het systeem; nooit in de voorkeuren.
@@ -2561,7 +2465,6 @@ unit	{n} MB	{n} MB
 	This session only	Alleen deze sessie
 	Git server over HTTPS	Git-server via HTTPS
 	GitHub Enterprise Server	GitHub Enterprise Server
-	GitLab and GitHub	GitLab en GitHub
 	In the keychain	In de sleutelhanger
 	Kept in the system's keychain; Sync, push, pull and imports from this server use it.	Bewaard in de sleutelhanger van het systeem; Synchroniseren, pushen, pullen en imports van deze server gebruiken het.
 	In this tab	In dit tabblad
@@ -2574,14 +2477,12 @@ unit	{n} MB	{n} MB
 	Overleaf	Overleaf
 	Projects linked to it stay as they are; their next Sync asks you to sign in or for a token.	Gekoppelde projecten blijven zoals ze zijn; hun volgende synchronisatie vraagt om aan te melden of om een token.
 	Provided by your organisation	Geleverd door uw organisatie
-	Read only until the first commit	Alleen lezen tot de eerste commit
 	Remove Server…	Server verwijderen…
 	Remove {host}?	{host} verwijderen?
 	Self-managed GitLab	Zelfbeheerde GitLab
 	Sign In Again	Opnieuw aanmelden
 	Sign in to GitLab or GitHub, add your organisation's server, or keep a token for Overleaf or another git server. Then Import a Project, Sync and Save Project to… reach them without asking again.	Meld u aan bij GitLab of GitHub, voeg de server van uw organisatie toe of bewaar een token voor Overleaf of een andere git-server. Daarna bereiken Een project importeren, Synchroniseren en Project opslaan naar… ze zonder opnieuw te vragen.
 	Sign-ins and tokens are kept in the system's keychain, never in the preferences.	Aanmeldingen en tokens worden bewaard in de sleutelhanger van het systeem, nooit in de voorkeuren.
-	Sign-ins and tokens are kept in this tab's session storage: a reload keeps them, closing the tab forgets them.	Aanmeldingen en tokens worden bewaard in de sessieopslag van dit tabblad: herladen houdt ze, het tabblad sluiten vergeet ze.
 	Sign-ins and tokens are kept while TeXCraft runs only.	Aanmeldingen en tokens worden alleen bewaard zolang TeXCraft draait.
 	Signed in	Aangemeld
 	Signed out	Afgemeld
@@ -2691,7 +2592,6 @@ unit	{n} MB	{n} MB
 	Unlink the project from {place}?	Het project loskoppelen van {place}?
 	Neither the project nor the repository changes: the project just stops syncing with it. Link to a Repository… links it again.	Het project en de repository veranderen niet: het project synchroniseert er alleen niet meer mee. Koppelen aan een repository… koppelt het opnieuw.
 	Unlink	Loskoppelen
-	Unlink…	Loskoppelen…
 	Unlinked from {place}: the project and the repository are as they were.	Losgekoppeld van {place}: het project en de repository zijn zoals ze waren.
 	None yet: the repository is empty.	Nog geen: de repository is leeg.
 	Add a Remote	Remote toevoegen
@@ -2699,7 +2599,7 @@ unit	{n} MB	{n} MB
 @id	git.add_remote	Koppelen aan een repository…
 @id	git.remove_remote	Loskoppelen van de repository…
 @id	git.check_remote	Wat koppelen aan een repository doet
-@msg	TeXCraft is also a desktop app: it works with Overleaf and other git servers, with folders on your computer, and offline.	TeXCraft is ook een desktop-app: die werkt met Overleaf en andere git-servers, met mappen op je computer, en offline.
+	TeXCraft is also a desktop app: it works with Overleaf and other git servers, with folders on your computer, and offline.	TeXCraft is ook een desktop-app: die werkt met Overleaf en andere git-servers, met mappen op je computer, en offline.
 	Remember sign-ins in this browser	Aanmeldingen onthouden in deze browser
 	Sign-ins and tokens are kept in this browser's storage for this site, for every tab and later visits; only the site's own page can read them. Turn this off on a shared computer: they then stay in this tab until it is closed, and other tabs and later visits forget them.	Aanmeldingen en tokens worden bewaard in de opslag van deze browser voor deze site, voor alle tabbladen en latere bezoeken; alleen de eigen pagina van de site kan ze lezen. Zet dit uit op een gedeelde computer: ze blijven dan in dit tabblad tot het wordt gesloten, en andere tabbladen en latere bezoeken vergeten ze.
 	Sign-ins are kept in this browser, for every tab and later visits.	Aanmeldingen worden bewaard in deze browser, voor alle tabbladen en latere bezoeken.
@@ -2719,11 +2619,8 @@ unit	{n} MB	{n} MB
 	{file} changed here and outside TeXCraft: your text is kept, and not saved until you choose.	{file} is hier en buiten TeXCraft gewijzigd: uw tekst blijft staan en wordt pas bewaard als u kiest.
 	Show Both	Beide tonen
 	Put both texts of each passage in the file, between markers, to edit	Beide teksten van elke passage tussen markeringen in het bestand zetten, om te bewerken
-	Delete the file, as it was deleted outside; yours stays in a version	Het bestand verwijderen, zoals het buiten is verwijderd; het uwe blijft in een versie
-	Take the file as it is outside; yours stays in a version	Het bestand nemen zoals het buiten is; het uwe blijft in een versie
 	Take Theirs	Die van hen nemen
 	Keep Mine	Mijn versie houden
-	Keep your text and save it; theirs stays in a version	Uw tekst houden en bewaren; de andere blijft in een versie
 	Kept your {file}; the version changed outside TeXCraft is in the history	Uw {file} is behouden; de buiten TeXCraft gewijzigde versie staat in de geschiedenis
 	Took {file} as changed outside TeXCraft; yours is in the history	{file} is genomen zoals het buiten TeXCraft is gewijzigd; het uwe staat in de geschiedenis
 	Both texts of each passage in conflict are in {file}, between markers: edit them to keep what you want	Beide teksten van elke passage in conflict staan in {file}, tussen markeringen: bewerk ze om te houden wat u wilt
@@ -2737,8 +2634,8 @@ unit	{n} MB	{n} MB
 @msg	{value} changed outside TeXCraft: it is written once that change is taken in, so neither is lost.	{value} is buiten TeXCraft gewijzigd: het wordt geschreven zodra die wijziging is overgenomen, zodat niets verloren gaat.
 @id	project.check_outside	Zoeken naar wijzigingen buiten TeXCraft
 @id	file.resolve_outside	Kiezen wat u bewaart van een buiten TeXCraft gewijzigd bestand
-@msg	Project address	Projectadres
-@msg	This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address.	Dit is geen adres van een Overleaf-project: kopieer het uit de adresbalk van de browser terwijl het project open is (https://www.overleaf.com/project/…), of gebruik het git-adres.
+	Project address	Projectadres
+	This is not an Overleaf project's address: copy it from the browser's address bar while the project is open (https://www.overleaf.com/project/…), or use its git address.	Dit is geen adres van een Overleaf-project: kopieer het uit de adresbalk van de browser terwijl het project open is (https://www.overleaf.com/project/…), of gebruik het git-adres.
 	Accent colour	Accentkleur
 	Accent Colour	Accentkleur
 	The colour of buttons, selections, links and the keyboard's focus: the desktop's, which it follows, TeXCraft's blue, or one of ours.	De kleur van knoppen, selecties, koppelingen en de toetsenbordfocus: die van het bureaublad, die het volgt, het blauw van TeXCraft of een van de onze.
@@ -2825,8 +2722,6 @@ unit	{n} MB	{n} MB
 	Preparing the typesetting engine… building the pdfLaTeX format	De zetengine wordt voorbereid… het pdfLaTeX-formaat wordt gebouwd
 	Preparing the typesetting engine… building the LaTeX format	De zetengine wordt voorbereid… het LaTeX-formaat wordt gebouwd
 	Page Layout	Pagina-indeling
-	One Page	Eén pagina
-	Two Pages Side by Side	Twee pagina’s naast elkaar
 	Sync with {partner}	Synchroniseren met {partner}
 	Syncing with {partner}…	Bezig met synchroniseren met {partner}…
 	Not sent yet	Nog niet verzonden
@@ -2887,3 +2782,1176 @@ unit	{n} MB	{n} MB
 @id	edit.ai_edit	Bewerken met AI…
 	Select the text to edit with AI first.	Selecteer eerst de tekst die u met AI wilt bewerken.
 	Messages go to {destination} ({model}).	Berichten gaan naar {destination} ({model}).
+
+# Strings added since the last pass (December 2026): menus, Vim, forges, AI, review, the engine's messages
+	 characters	 tekens
+	 spaces	 spaties
+	(the clipboard)	(het klembord)
+	1. On that page, choose how long the token lasts (Expiration).	1. Kies op die pagina hoe lang het token geldig blijft (Expiration).
+	1. Sign in to Overleaf if it asks, then find Git integration in your account settings.	1. Meld u aan bij Overleaf als daarom wordt gevraagd en zoek dan Git integration in uw accountinstellingen.
+	2. Click Generate token, at the bottom of the page.	2. Klik onderaan de pagina op Generate token.
+	2. Make a new git token there.	2. Maak daar een nieuw git-token.
+	3. Copy the token, and paste it below.	3. Kopieer het token en plak het hieronder.
+	3. Copy the token, which starts with ghp_, and paste it above.	3. Kopieer het token, dat begint met ghp_, en plak het hierboven.
+	A comment of {project} could not be kept in this browser: {error}	Een opmerking van {project} kon niet in deze browser worden bewaard: {error}
+	A folder of the project whose files builds should find, as if they were next to the main document.	Een map van het project waarvan builds de bestanden moeten vinden, alsof ze naast het hoofddocument staan.
+	A formula. Click, or press Enter, to edit it here.	Een formule. Klik, of druk op Enter, om haar hier te bewerken.
+	A formula. Click, or select it and press Enter, to edit it here.	Een formule. Klik, of selecteer haar en druk op Enter, om haar hier te bewerken.
+	A new key changes the citations of the old one too.	Een nieuwe sleutel wijzigt ook de citaties van de oude.
+	A snippet needs a name.	Een fragment heeft een naam nodig.
+	A tab	Een tab
+	A version of {project} could not be kept in this browser: {error}	Een versie van {project} kon niet in deze browser worden bewaard: {error}
+	Abbreviation	Afkorting
+	Above the source, the file and the headings the caret is under; each lists the headings beside it.	Boven de broncode: het bestand en de koppen waaronder de cursor staat; elk toont de koppen ernaast.
+	Accessibility (PDF/UA)	Toegankelijkheid (PDF/UA)
+	Add All	Alles toevoegen
+	Add Caption	Bijschrift toevoegen
+	Add Comment	Opmerking toevoegen
+	Add Comment Here	Hier een opmerking toevoegen
+	Add a Field	Een veld toevoegen
+	Add a Gitea or Forgejo Server	Gitea- of Forgejo-server toevoegen
+	Add a button	Een knop toevoegen
+	Add a mark:	Een markering toevoegen:
+	Add a search folder	Een zoekmap toevoegen
+	Add a {mark} mark	Een markering {mark} toevoegen
+	Add an Image for the Figure	Een afbeelding voor de figuur toevoegen
+	Add an Image from Your Computer…	Een afbeelding van uw computer toevoegen…
+	Add from DOI or arXiv	Toevoegen via DOI of arXiv
+	Add from DOI or arXiv…	Toevoegen via DOI of arXiv…
+	Add one with New Reference, or paste BibTeX text (Ctrl+V).	Voeg er een toe met Nieuwe referentie, of plak BibTeX-tekst (Ctrl+V).
+	Add the field	Het veld toevoegen
+	Add to Git	Aan git toevoegen
+	Add {folder}/ to Search Folders	{folder}/ aan de zoekmappen toevoegen
+	Add {folder}/ to Search Folders: this project's builds also look there, and in its subfolders (kept in its latexmkrc)	{folder}/ aan de zoekmappen toevoegen: de builds van dit project zoeken daar ook, en in de submappen ervan (bewaard in de latexmkrc)
+	Added {key}: give it its key and fields.	{key} toegevoegd: geef het zijn sleutel en velden.
+	All Templates…	Alle sjablonen…
+	All references	Alle referenties
+	All set: Overleaf accepted the token. You can now open and sync your Overleaf projects.	Alles klaar: Overleaf heeft het token geaccepteerd. U kunt nu uw Overleaf-projecten openen en synchroniseren.
+	Alternative text	Alternatieve tekst
+	Another token for Overleaf	Nog een token voor Overleaf
+	Article	Artikel
+	Article templates	Artikelsjablonen
+	Articles	Artikelen
+	As the file does	Zoals het bestand doet
+	As wide as the pane	Zo breed als het paneel
+	At the source's right edge, the whole file drawn small, with the part in view, problems, matches, the caret and comments marked. Click it to show that place; drag it to scroll.	Aan de rechterrand van de broncode: het hele bestand verkleind, met het zichtbare deel, problemen, overeenkomsten, de cursor en opmerkingen gemarkeerd. Klik erop om die plek te tonen; sleep om te scrollen.
+	Authors	Auteurs
+	Back to the references	Terug naar de referenties
+	Back to the text, after the note (Escape)	Terug naar de tekst, na de noot (Escape)
+	Beta	Bèta
+	Beta: report a problem	Bèta: een probleem melden
+	Bitmap fonts	Bitmaplettertypen
+	Book	Boek
+	Booklet	Brochure
+	Braces, math and environments	Accolades, wiskunde en omgevingen
+	Build the PDF again with the current settings and check it	De pdf opnieuw bouwen met de huidige instellingen en controleren
+	Builds	Builds
+	Builds look for packages, classes, themes and other files next to the main document and in TeX Live. Folders added here are searched too, with their subfolders. They are kept in the project's {file}, which latexmk and Overleaf also read.	Builds zoeken pakketten, klassen, thema's en andere bestanden naast het hoofddocument en in TeX Live. Mappen die hier worden toegevoegd, worden ook doorzocht, met hun submappen. Ze worden bewaard in het bestand {file} van het project, dat latexmk en Overleaf ook lezen.
+	Builds of this project now also search {folder}/ (kept in {file}).	Builds van dit project zoeken nu ook in {folder}/ (bewaard in {file}).
+	Caption…	Bijschrift…
+	Caret	Cursor
+	Changes apply at once.	Wijzigingen worden meteen toegepast.
+	Characters, with spaces	Tekens, met spaties
+	Characters, without spaces	Tekens, zonder spaties
+	Check the PDF as:	De pdf controleren als:
+	Choose a file of a version in History first, or give the version and the file.	Kies eerst een bestand van een versie in Geschiedenis, of geef de versie en het bestand op.
+	Choose a folder…	Een map kiezen…
+	Choose a reference to see its details.	Kies een referentie om de details ervan te zien.
+	Choose a snippet to insert.	Kies een fragment om in te voegen.
+	Choose a snippet, or make a new one.	Kies een fragment, of maak een nieuw.
+	Choose the editor toolbar's buttons and their order, in the source and in the formatted view.	Kies de knoppen van de werkbalk van de editor en hun volgorde, in de broncode en in de opgemaakte weergave.
+	Citations and bibliography	Citaties en bibliografie
+	Citations changed	Citaties gewijzigd
+	Citations in documents outside this project keep the old keys.	Citaties in documenten buiten dit project behouden de oude sleutels.
+	Citations, references, labels, commands, comments and the contents of formulas are not counted as words.	Citaties, verwijzingen, labels, commando's, opmerkingen en de inhoud van formules worden niet als woorden geteld.
+	Cited	Geciteerd
+	Cited in	Geciteerd in
+	Clear Search	Zoekopdracht wissen
+	Click, or press Enter, to edit it here.	Klik, of druk op Enter, om het hier te bewerken.
+	Close All Tabs	Alle tabbladen sluiten
+	Close Other Tabs	Andere tabbladen sluiten
+	Close Symbols	Symbolen sluiten
+	Close Tab	Tabblad sluiten
+	Close Tabs to the Right	Tabbladen rechts sluiten
+	Collapse All	Alles samenvouwen
+	Colour spaces and images	Kleurruimten en afbeeldingen
+	Comment added on the PDF. No source place is known for it, so it is on the start of {file}.	Opmerking toegevoegd op de pdf. Er is geen bronplek voor bekend, dus staat ze aan het begin van {file}.
+	Comment by {name}: {text}{state}	Opmerking van {name}: {text}{state}
+	Comment on the Selected Text	Opmerking bij de geselecteerde tekst
+	Comments beside the text are hidden; the Review button shows them again.	Opmerkingen naast de tekst zijn verborgen; de knop Review toont ze weer.
+	Comments in All Files	Opmerkingen in alle bestanden
+	Commit to the Server	Committen naar de server
+	Commit to the Server…	Committen naar de server…
+	Committing to the server…	Bezig met committen naar de server…
+	Compile now; automatic builds are off	Nu compileren; automatische builds staan uit
+	Compile, automatic builds on	Compileren, automatische builds staan aan
+	Connect to a Gitea or Forgejo Server	Verbinden met een Gitea- of Forgejo-server
+	Copied \\cite{{key}}.	\\cite{{key}} gekopieerd.
+	Copied as {paths}.	Gekopieerd als {paths}.
+	Copy Citation	Citatie kopiëren
+	Copy a file or a folder first.	Kopieer eerst een bestand of een map.
+	Created {project} on the server, and the project is in {folder}, but sending it did not work: {why}	{project} is op de server gemaakt en het project staat in {folder}, maar het verzenden is mislukt: {why}
+	Created {project} on the server.	{project} is op de server gemaakt.
+	Customize Toolbar	Werkbalk aanpassen
+	Customize Toolbar…	Werkbalk aanpassen…
+	DOIs, arXiv identifiers or links to them, one a line	DOI's, arXiv-identificaties of links ernaar, één per regel
+	Delete Build Files and Compile	Buildbestanden verwijderen en compileren
+	Delete Folder…	Map verwijderen…
+	Delete Reference	Referentie verwijderen
+	Delete Snippet	Fragment verwijderen
+	Delete {folder}?	{folder} verwijderen?
+	Deleted {key}. Undo brings it back.	{key} verwijderd. Ongedaan maken brengt het terug.
+	Displayed formulas	Losstaande formules
+	Downloading the typesetting engine	De zetmachine wordt gedownload
+	Downloading the typesetting engine… {done}	De zetmachine wordt gedownload… {done}
+	Downloading the typesetting engine… {done} of {total}	De zetmachine wordt gedownload… {done} van {total}
+	Drag the corner to resize the image (Shift for any width), or press - and +. Drag the figure to move it. Right-click for its placement, its label and moving it.	Sleep de hoek om de afbeelding te verkleinen of te vergroten (Shift voor elke breedte), of druk op - en +. Sleep de figuur om haar te verplaatsen. Klik met rechts voor haar plaatsing, haar label en verplaatsen.
+	Drag the corner to resize the image (Shift for any width), or press - and +. Right-click for its placement and label.	Sleep de hoek om de afbeelding te verkleinen of te vergroten (Shift voor elke breedte), of druk op - en +. Klik met rechts voor haar plaatsing en label.
+	Drag the figure to move it. From the keyboard, its image's menu has Move Figure Up and Move Figure Down.	Sleep de figuur om haar te verplaatsen. Met het toetsenbord heeft het menu van haar afbeelding Figuur omhoog en Figuur omlaag.
+	Drag to move the slide, or press Alt+Up or Alt+Down. Enter goes to its title.	Sleep om de dia te verplaatsen, of druk op Alt+Omhoog of Alt+Omlaag. Enter gaat naar de titel.
+	Duplicate snippet	Fragment dupliceren
+	Duplicated as {key}.	Gedupliceerd als {key}.
+	Edit as LaTeX	Bewerken als LaTeX
+	Edit the note's source	De broncode van de noot bewerken
+	Editor toolbar	Werkbalk van de editor
+	Email in versions	E-mailadres in versies
+	Email in versions on {host}	E-mailadres in versies op {host}
+	Endnote	Eindnoot
+	Endnote (LaTeX)	Eindnoot (LaTeX)
+	Endnote: {text}. Double-click, or select it and press Enter, to edit it here.	Eindnoot: {text}. Dubbelklik, of selecteer haar en druk op Enter, om haar hier te bewerken.
+	Enter inserts it; Shift+Enter starts a new line.	Enter voegt het in; Shift+Enter begint een nieuwe regel.
+	Enter opens the slide; Alt with an arrow moves it; drag to move it.	Enter opent de dia; Alt met een pijltoets verplaatst haar; sleep om haar te verplaatsen.
+	Enter this code on the server's page:	Voer deze code in op de pagina van de server:
+	Environments	Omgevingen
+	Error: {what}	Fout: {what}
+	Escape or a click outside returns to the formatted view.	Escape of een klik erbuiten keert terug naar de opgemaakte weergave.
+	Every check of the last build, by category	Elke controle van de laatste build, per categorie
+	Every folder is folded.	Elke map is samengevouwen.
+	Every folder is open.	Elke map is open.
+	Every folder of the project is searched already, or it has none.	Elke map van het project wordt al doorzocht, of het heeft er geen.
+	Every key already follows the pattern.	Elke sleutel volgt het patroon al.
+	Expand All	Alles uitvouwen
+	Failed	Mislukt
+	Field	Veld
+	Field {n} of {total}: Tab for the next	Veld {n} van {total}: Tab voor het volgende
+	Figure Label	Figuurlabel
+	Figure moved.	Figuur verplaatst.
+	Figure {n}	Figuur {n}
+	Figures and tables	Figuren en tabellen
+	File map of {file}	Bestandskaart van {file}
+	File › Save Project Online puts a project in a new repository on GitLab, GitHub or your own server, ready to share.	Bestand › Project online opslaan zet een project in een nieuwe repository op GitLab, GitHub of uw eigen server, klaar om te delen.
+	Floats	Zwevende objecten
+	Footnote (LaTeX)	Voetnoot (LaTeX)
+	Footnote: {text}. Double-click, or select it and press Enter, to edit it here.	Voetnoot: {text}. Dubbelklik, of selecteer haar en druk op Enter, om haar hier te bewerken.
+	Formatted Toolbar	Werkbalk van de opgemaakte weergave
+	Formatted text width	Tekstbreedte van de opgemaakte weergave
+	Formula (LaTeX)	Formule (LaTeX)
+	Formula ({env}), in LaTeX	Formule ({env}), in LaTeX
+	Formulas and other tagging	Formules en andere tagging
+	From DOI or arXiv…	Via DOI of arXiv…
+	Git ignores every file of this folder that it does not track: the ignore rules (.gitignore) leave them out.	Git negeert elk bestand van deze map dat het niet volgt: de negeerregels (.gitignore) laten ze weg.
+	Git ignores this file: the repository's ignore rules (.gitignore) leave it out.	Git negeert dit bestand: de negeerregels van de repository (.gitignore) laten het weg.
+	GitLab, GitHub, Gitea and Forgejo	GitLab, GitHub, Gitea en Forgejo
+	Gitea or Forgejo Server	Gitea- of Forgejo-server
+	Give both the version (commit) and the file (path), or neither.	Geef zowel de versie (commit) als het bestand (pad) op, of geen van beide.
+	Give the line of the comparison, from 1 to {n}.	Geef de regel van de vergelijking op, van 1 tot {n}.
+	Give the order as recent or name.	Geef de volgorde op als recent of name.
+	Give the place as a page of the PDF (from 1) and a point of it, x and y in PDF points from its top left corner.	Geef de plek op als een pagina van de pdf (vanaf 1) en een punt erop, x en y in pdf-punten vanaf de linkerbovenhoek.
+	Give the toolbar's items, a list of command ids.	Geef de items van de werkbalk op, een lijst van opdracht-id's.
+	Give the view as grid, list or auto.	Geef de weergave op als grid, list of auto.
+	Going to GitHub to sign in…	Naar GitHub om aan te melden…
+	Going to the server to sign in…	Naar de server om aan te melden…
+	Grammar	Grammatica
+	Header row	Koprij
+	Headings	Koppen
+	Hidden slide	Verborgen dia
+	Hide Slide	Dia verbergen
+	Hide Slide {n}	Dia {n} verbergen
+	Hide Slide: leave it out of the PDF	Dia verbergen: weglaten uit de pdf
+	Hide the comments beside the text (the Review button shows them again)	De opmerkingen naast de tekst verbergen (de knop Review toont ze weer)
+	Hint: {what}	Hint: {what}
+	How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom.	Hoe lang Bewerken › Alinea herschikken en gq van Vim de regels van de broncode maken, in tekens: kortere regels blijven goed leesbaar bij een lage zoom.
+	How the PDF is built, and where builds look for files.	Hoe de pdf wordt gebouwd, en waar builds naar bestanden zoeken.
+	How to fix: {help}	Oplossing: {help}
+	How wide the formatted view's text is. Automatic: a comfortable line that grows with the pane, up to a long one. The widths follow the text's size, and never go past the pane.	Hoe breed de tekst van de opgemaakte weergave is. Automatisch: een comfortabele regel die meegroeit met het paneel, tot een lange. De breedtes volgen de tekstgrootte en gaan nooit voorbij het paneel.
+	Identification and structure	Identificatie en structuur
+	Ignored by git	Genegeerd door git
+	Ignored by git: the repository's ignore rules (.gitignore) leave this file out of versions.	Genegeerd door git: de negeerregels van de repository (.gitignore) laten dit bestand weg uit versies.
+	Image resolution	Afbeeldingsresolutie
+	Image width	Afbeeldingsbreedte
+	Import a Folder…	Een map importeren…
+	Import from Your Computer…	Importeren vanaf uw computer…
+	Import from a Gitea or Forgejo Server	Importeren vanuit een Gitea- of Forgejo-server
+	In Book	In boek
+	In Collection	In verzameling
+	In Proceedings	In proceedings
+	In the Insert menu	In het menu Invoegen
+	Indentation	Inspringing
+	Indentation and line length	Inspringing en regellengte
+	Inline formulas	Formules in de tekst
+	Interactive content	Interactieve inhoud
+	Its changes are not saved.	De wijzigingen ervan zijn niet opgeslagen.
+	Its new path in the project; the files in it move with it	Het nieuwe pad in het project; de bestanden erin verhuizen mee
+	Its picture shows its first page and, under it, a page from inside	De afbeelding toont de eerste pagina en, daaronder, een pagina van binnenin
+	Its type needs this field.	Het type vereist dit veld.
+	Kept until you delete them.	Bewaard totdat u ze verwijdert.
+	Key	Sleutel
+	Key pattern	Sleutelpatroon
+	Keys	Sleutels
+	Keys for each command.	Toetsen voor elke opdracht.
+	Kind of document	Soort document
+	LaTeX	LaTeX
+	LaTeX source: {text}	LaTeX-broncode: {text}
+	LaTeX: a command the view does not show	LaTeX: een commando dat de weergave niet toont
+	LaTeX: a table float	LaTeX: een zwevende tabel
+	LaTeX: the {name} environment	LaTeX: de omgeving {name}
+	Label…	Label…
+	Later builds make the same kind of PDF; the Compile button's menu changes it back.	Latere builds maken hetzelfde soort pdf; het menu van de knop Compileren zet het terug.
+	Leave Confidential client unticked: TeXCraft keeps no secret.	Laat Confidential client uitgevinkt: TeXCraft bewaart geen geheim.
+	Left on the server: {files}.	Op de server gebleven: {files}.
+	Let TeXCraft in on the server's page, in your browser: TeXCraft is waiting for it.	Laat TeXCraft toe op de pagina van de server, in uw browser: TeXCraft wacht erop.
+	Line Comments	Regelopmerkingen
+	Line commented out.	Regel uitgecommentarieerd.
+	Line uncommented.	Commentaar van regel verwijderd.
+	Lines {first} to {last} of {count} shown	Regels {first} tot {last} van {count} getoond
+	Lines {lines} of {file} set TEXINPUTS in a way TeXCraft does not read: write ensure_path('TEXINPUTS', './folder//'); instead.	Regels {lines} van {file} stellen TEXINPUTS in op een manier die TeXCraft niet leest: schrijf in plaats daarvan ensure_path('TEXINPUTS', './folder//');.
+	Link to a Gitea or Forgejo Server	Koppelen aan een Gitea- of Forgejo-server
+	Longer than the slide	Langer dan de dia
+	Look	Uiterlijk
+	Look Up	Opzoeken
+	Looking up…	Bezig met opzoeken…
+	Main document	Hoofddocument
+	Make one on the server under Settings › Applications › Access tokens: read and write for repositories, read for your user and organisations.	Maak er een op de server onder Settings › Applications › Access tokens: lezen en schrijven voor repository's, lezen voor uw gebruiker en organisaties.
+	Make the Token on GitHub	Het token maken op GitHub
+	Make the version	De versie maken
+	Make with AI…	Maken met AI…
+	Making {name} on the server…	{name} wordt op de server gemaakt…
+	Manage Snippets…	Fragmenten beheren…
+	Manual	Handleiding
+	Margin note	Kanttekening
+	Margin note (LaTeX)	Kanttekening (LaTeX)
+	Margin note: {text}. Double-click, or select it and press Enter, to edit it here.	Kanttekening: {text}. Dubbelklik, of selecteer haar en druk op Enter, om haar hier te bewerken.
+	Master's Thesis	Masterscriptie
+	Match Case. Off, a search in lower case finds any case, and a capital letter in it makes it match case; on, the case always matches.	Hoofdlettergevoelig. Uit: een zoekopdracht in kleine letters vindt elke schrijfwijze, en een hoofdletter erin maakt hem hoofdlettergevoelig; aan: de hoofdletters komen altijd overeen.
+	Merge cells	Cellen samenvoegen
+	Misc	Overig
+	Missing files and packages	Ontbrekende bestanden en pakketten
+	More editing commands in the menus, such as Edit › Change Case. Off, they stay in All Commands (Ctrl+Shift+P) and keep their shortcuts.	Meer bewerkingsopdrachten in de menu's, zoals Bewerken › Hoofdletters wijzigen. Uit: ze blijven in Alle opdrachten (Ctrl+Shift+P) en behouden hun sneltoetsen.
+	More review actions	Meer review-acties
+	Move Figure Down	Figuur omlaag
+	Move Figure Up	Figuur omhoog
+	Move Slide Down	Dia omlaag
+	Move Slide Up	Dia omhoog
+	Move snippet down	Fragment omlaag
+	Move snippet up	Fragment omhoog
+	Moved to place {n} of {total}	Verplaatst naar plaats {n} van {total}
+	My Snippets	Mijn fragmenten
+	Name in versions	Naam in versies
+	Name in versions on {host}	Naam in versies op {host}
+	Narrow	Smal
+	Needed fields	Vereiste velden
+	New Reference	Nieuwe referentie
+	New Slide	Nieuwe dia
+	New Slide after {slide}	Nieuwe dia na {slide}
+	New Snippet	Nieuw fragment
+	New slide: type its title.	Nieuwe dia: typ de titel.
+	New snippet	Nieuw fragment
+	No Overleaf token on this computer yet	Nog geen Overleaf-token op deze computer
+	No PDF was written, so its checks could not run: the build log says why.	Er is geen pdf geschreven, dus de controles konden niet worden uitgevoerd: het buildlog zegt waarom.
+	No buttons: add some from the list beside, or reset to the default.	Geen knoppen: voeg er toe uit de lijst ernaast, of zet de standaard terug.
+	No command has that name.	Geen opdracht heeft die naam.
+	No commented line to uncomment.	Geen uitgecommentarieerde regel om terug te zetten.
+	No comments in this file	Geen opmerkingen in dit bestand
+	No line to comment out.	Geen regel om uit te commentariëren.
+	No project matches “{search}”.	Geen project komt overeen met “{search}”.
+	No reference matches	Geen referentie komt overeen
+	No reference selected	Geen referentie geselecteerd
+	No references	Geen referenties
+	No results in the open files	Geen resultaten in de open bestanden
+	No snippets yet. New makes one; New Snippet from Selection makes one of the selected text.	Nog geen fragmenten. Nieuw maakt er een; Nieuw fragment uit selectie maakt er een van de geselecteerde tekst.
+	No tab is to the right of this one.	Er staat geen tabblad rechts van dit.
+	No template here matches; some in other tabs do: {tabs}.	Geen sjabloon hier komt overeen; sommige in andere tabbladen wel: {tabs}.
+	No version was made: versions carry your email. Give it in Settings › Review to make them.	Er is geen versie gemaakt: versies bevatten uw e-mailadres. Geef het op in Instellingen › Review om ze te maken.
+	No {standard} was written, so its checks could not run: the conversion's messages below say why.	Er is geen {standard} geschreven, dus de controles konden niet worden uitgevoerd: de meldingen van de conversie hieronder zeggen waarom.
+	Not an email yet: it reads as name@example.org. Versions keep the one before.	Nog geen e-mailadres: het leest als naam@example.org. Versies behouden het vorige.
+	Not checked	Niet gecontroleerd
+	Not checked: {reason}	Niet gecontroleerd: {reason}
+	Not counted, as no project file has the name or it includes itself: {names}.	Niet geteld, omdat geen projectbestand die naam heeft of het zichzelf invoegt: {names}.
+	Not in git	Niet in git
+	Not in git: versions leave this file out until it is added (Add to Git, in its menu).	Niet in git: versies laten dit bestand weg totdat het wordt toegevoegd (Aan git toevoegen, in het menu ervan).
+	Not searched: the project has no folder {written}.	Niet doorzocht: het project heeft geen map {written}.
+	Not searched: {written} is outside the project, and builds use a copy of the project.	Niet doorzocht: {written} ligt buiten het project, en builds gebruiken een kopie van het project.
+	Note: {what}	Opmerking: {what}
+	Nothing has been built yet: build the project for print or as an accessible PDF to check it.	Er is nog niets gebouwd: bouw het project voor druk of als toegankelijke pdf om het te controleren.
+	Nothing in the project cites it.	Niets in het project citeert het.
+	Nothing to reflow: these lines already fit Settings › Editor › Reflow width.	Niets te herschikken: deze regels passen al binnen Instellingen › Editor › Herschikbreedte.
+	Nothing to send.	Niets te verzenden.
+	Old key → New key	Oude sleutel → nieuwe sleutel
+	On a screen this narrow the PDF is a tab beside the source: a window of its own would not help.	Op een scherm dat zo smal is, is de pdf een tabblad naast de broncode: een eigen venster zou niet helpen.
+	On startup	Bij het opstarten
+	On the toolbar	Op de werkbalk
+	One level of indentation in the source, for Tab and Shift+Tab on selected lines and Edit › Indent Lines. As the file does: tabs or spaces as the file already indents, and the number of spaces here for a file that does not indent yet.	Eén niveau inspringing in de broncode, voor Tab en Shift+Tab op geselecteerde regels en Bewerken › Regels laten inspringen. Zoals het bestand doet: tabs of spaties zoals het bestand al inspringt, en het aantal spaties hier voor een bestand dat nog niet inspringt.
+	Only Open Files	Alleen open bestanden
+	Only the identifiers are sent: a DOI to doi.org (and Crossref when needed), an arXiv identifier to arXiv. Nothing about the project is.	Alleen de identificaties worden verzonden: een DOI naar doi.org (en Crossref waar nodig), een arXiv-identificatie naar arXiv. Niets over het project.
+	Only {key}	Alleen {key}
+	Open Overleaf settings in your browser	Overleaf-instellingen openen in uw browser
+	Open Settings: Building › Search folders, to choose another of the project's folders	Instellingen openen: Bezig met bouwen › Zoekmappen, om een andere map van het project te kiezen
+	Open Slide	Dia openen
+	Open a presentation to see its slides.	Open een presentatie om de dia's te zien.
+	Open a presentation to work on its slides.	Open een presentatie om aan de dia's te werken.
+	Open a project with a main document to choose the folders its builds search.	Open een project met een hoofddocument om de mappen te kiezen die de builds doorzoeken.
+	Open a slide (Enter) to edit its text: the slide overview only arranges the slides.	Open een dia (Enter) om de tekst te bewerken: het dia-overzicht ordent alleen de dia's.
+	Open a text file to insert a snippet.	Open een tekstbestand om een fragment in te voegen.
+	Open the Server's Page	De pagina van de server openen
+	Open the pull request on the server	Het pull request op de server openen
+	Open there	Daar openen
+	Opened {project} from the server: {files}, branch {branch}.	{project} geopend vanaf de server: {files}, branch {branch}.
+	Opening a new issue on GitLab in your browser.	Er wordt een nieuwe issue op GitLab geopend in uw browser.
+	Opening the project from the server…	Het project wordt geopend vanaf de server…
+	Order	Volgorde
+	Other accessibility checks	Andere toegankelijkheidscontroles
+	Other documents	Andere documenten
+	Other field	Ander veld
+	Other fields	Andere velden
+	Other messages	Andere meldingen
+	Other print checks	Andere drukcontroles
+	Other rules of the standard	Andere regels van de standaard
+	Overfull and underfull boxes	Overvolle en ondervolle boxen
+	Overleaf token	Overleaf-token
+	Overprint	Overdrukken
+	PDF Zoom	Pdf-zoom
+	PDF for print (PDF/X-1a)	Pdf voor druk (PDF/X-1a)
+	PDF for print (PDF/X-4)	Pdf voor druk (PDF/X-4)
+	Packages	Pakketten
+	Page boxes	Paginaboxen
+	Page {page}, on {file} line {line}	Pagina {page}, in {file} regel {line}
+	Page {page}. No source place is known there (compile the project to know it): the comment goes on the start of {file}.	Pagina {page}. Daar is geen bronplek bekend (compileer het project om die te kennen): de opmerking komt aan het begin van {file}.
+	Paragraph Style	Alineastijl
+	Parts: {author}, {authors}, {initials}, {year}, {yy}, {word}, {words2}, {words3}, {type}; each can end with :lower, :upper or :title. Other text is kept.	Delen: {author}, {authors}, {initials}, {year}, {yy}, {word}, {words2}, {words3}, {type}; elk kan eindigen op :lower, :upper of :title. Andere tekst blijft behouden.
+	Passed	Geslaagd
+	PhD Thesis	Proefschrift
+	Play from Here	Afspelen vanaf hier
+	Play from the First Slide	Afspelen vanaf de eerste dia
+	Play from the first slide	Afspelen vanaf de eerste dia
+	Play from the slide in view	Afspelen vanaf de zichtbare dia
+	Pre-flight Checks	Controles vóór het drukken
+	Presentation templates	Presentatiesjablonen
+	Presentations	Presentaties
+	Preview of the formula	Voorbeeld van de formule
+	Print checks (GWG 2022)	Drukcontroles (GWG 2022)
+	Proceedings	Proceedings
+	Put each redirect URI on a line of its own, and leave Confidential client unticked: TeXCraft keeps no secret.	Zet elke redirect-URI op een eigen regel, en laat Confidential client uitgevinkt: TeXCraft bewaart geen geheim.
+	Put the caret in a figure in the formatted view, or the keyboard on its image, to move it.	Zet de cursor in een figuur in de opgemaakte weergave, of het toetsenbord op de afbeelding ervan, om die te verplaatsen.
+	Put the caret in a slide (a beamer frame) to hide it.	Zet de cursor in een dia (een beamer-frame) om die te verbergen.
+	Put the caret in a slide (a beamer frame) to move it.	Zet de cursor in een dia (een beamer-frame) om die te verplaatsen.
+	Quotation	Citaat
+	Read only: sign in again to commit	Alleen-lezen: meld u opnieuw aan om te committen
+	References and labels	Verwijzingen en labels
+	Reflow width	Herschikbreedte
+	Regenerate	Opnieuw genereren
+	Regenerate Keys	Sleutels opnieuw genereren
+	Regenerate Keys…	Sleutels opnieuw genereren…
+	Register TeXCraft there as an OAuth2 application: Settings › Applications, for yourself; or Site Administration › Integrations › Applications, for everyone on the server. Give it:	Registreer TeXCraft daar als OAuth2-applicatie: Settings › Applications, voor uzelf; of Site Administration › Integrations › Applications, voor iedereen op de server. Geef op:
+	Reload Page	Pagina herladen
+	Reloading the page often brings the engine back. Your projects stay in this browser, and changes not yet saved are saved first, or you are asked what to do with them.	Het herladen van de pagina brengt de machine vaak terug. Uw projecten blijven in deze browser, en wijzigingen die nog niet zijn opgeslagen, worden eerst opgeslagen, of u wordt gevraagd wat ermee moet gebeuren.
+	Remove the field {field}	Het veld {field} verwijderen
+	Removed the field {name}.	Het veld {name} verwijderd.
+	Rename Folder	Map hernoemen
+	Rename Folder…	Map hernoemen…
+	Reopen All Closed Tabs	Alle gesloten tabbladen heropenen
+	Reopen Closed Tab	Gesloten tabblad heropenen
+	Replace in {file}	Vervangen in {file}
+	Replace the match at line {line}	De overeenkomst op regel {line} vervangen
+	Report	Rapport
+	Resize the references and the details	Grootte van de referenties en de details aanpassen
+	Run Checks	Controles uitvoeren
+	Run Checks Again	Controles opnieuw uitvoeren
+	Safety margin and bleed	Veiligheidsmarge en afloop
+	Save Project Online	Project online opslaan
+	Save Project to a Gitea or Forgejo Server	Project opslaan op een Gitea- of Forgejo-server
+	Save to a Gitea or Forgejo Server…	Opslaan op een Gitea- of Forgejo-server…
+	Save to the Server	Opslaan op de server
+	Saved the project to {project} on the server.	Het project is opgeslagen in {project} op de server.
+	Saved to the Server	Opgeslagen op de server
+	Saving the project to the server…	Het project wordt opgeslagen op de server…
+	Say which toolbar: give view, source or formatted.	Zeg welke werkbalk: geef view, source of formatted.
+	Scroll tabs left	Tabbladen naar links scrollen
+	Scroll tabs right	Tabbladen naar rechts scrollen
+	Search Results	Zoekresultaten
+	Search commands	Opdrachten zoeken
+	Search folder	Zoekmap
+	Search folders	Zoekmappen
+	Search in the open files	Zoeken in de open bestanden
+	Search projects	Projecten zoeken
+	Search references	Referenties zoeken
+	Searched with its subfolders (line {line} of {file}).	Doorzocht met de submappen (regel {line} van {file}).
+	Searched without its subfolders (line {line} of {file}).	Doorzocht zonder de submappen (regel {line} van {file}).
+	Select all of the styled text to take its style away.	Selecteer alle opgemaakte tekst om de stijl ervan weg te halen.
+	Select cells of one row to merge them.	Selecteer cellen van één rij om ze samen te voegen.
+	Select some text, then add a comment on it.	Selecteer wat tekst en voeg er dan een opmerking aan toe.
+	Select text before opening Word Count to count the selection too.	Selecteer tekst voordat u Woorden tellen opent om ook de selectie te tellen.
+	Select text within one paragraph to put it in a snippet.	Selecteer tekst binnen één alinea om die in een fragment te zetten.
+	Select the text to make a snippet of first.	Selecteer eerst de tekst waarvan u een fragment wilt maken.
+	Sending the project to the server…	Het project wordt naar de server verzonden…
+	Separator	Scheidingsteken
+	Server Status	Serverstatus
+	Set Shortcut…	Sneltoets instellen…
+	Set the snippet's shortcut	De sneltoets van het fragment instellen
+	Settings › Review changes them later.	Instellingen › Review wijzigt ze later.
+	Show Hidden Slide	Verborgen dia tonen
+	Show It	Tonen
+	Show Slide	Dia tonen
+	Show Slide: put it back in the PDF	Dia tonen: weer opnemen in de pdf
+	Show advanced tools	Geavanceerde hulpmiddelen tonen
+	Show as	Tonen als
+	Show breadcrumbs	Kruimelpad tonen
+	Show formula preview	Voorbeeld van formules tonen
+	Show the file map	De bestandskaart tonen
+	Show this line in the editor	Deze regel in de editor tonen
+	Shown as its definition sets it: {source}	Getoond zoals de definitie het instelt: {source}
+	Shown as its source: the formatted view does not show this command yet. Click, or select it and press Enter, to edit it here.	Getoond als broncode: de opgemaakte weergave toont dit commando nog niet. Klik, of selecteer het en druk op Enter, om het hier te bewerken.
+	Shown as its text: {source}. View › Hide Commands shows the command again.	Getoond als tekst: {source}. Beeld › Commando's verbergen toont het commando weer.
+	Shown with your comments and replies, and carried by your versions.	Getoond met uw opmerkingen en antwoorden, en meegedragen door uw versies.
+	Shows this line in the editor	Toont deze regel in de editor
+	Side Panel	Zijpaneel
+	Sign In to the Server	Aanmelden bij de server
+	Sign in on GitHub's page, in your browser.	Meld u aan op de pagina van GitHub, in uw browser.
+	Sign in on the server's page, in your browser.	Meld u aan op de pagina van de server, in uw browser.
+	Sign in to a Gitea or Forgejo server, your own or your organisation's: TeXCraft checks the server, then says what to register there, once (you, or its administrator for everyone).	Meld u aan bij een Gitea- of Forgejo-server, van uzelf of van uw organisatie: TeXCraft controleert de server en zegt dan wat u daar moet registreren, eenmalig (u, of de beheerder voor iedereen).
+	Sign out of the server	Afmelden bij de server
+	Signed in to the server as {name} (@{username}).	Aangemeld bij de server als {name} (@{username}).
+	Signed out of the server.	Afgemeld bij de server.
+	Signing in lets TeXCraft list your repositories on the server, import them, commit and make new ones. A personal access token works too.	Door aan te melden kan TeXCraft uw repository's op de server opsommen, importeren, ernaar committen en nieuwe maken. Een persoonlijk toegangstoken werkt ook.
+	Signing in to the server…	Bezig met aanmelden bij de server…
+	Slide Overview	Dia-overzicht
+	Slide hidden: it is left out of the PDF.	Dia verborgen: ze wordt weggelaten uit de pdf.
+	Slide moved: now slide {n} of {total}.	Dia verplaatst: nu dia {n} van {total}.
+	Slide overview closed.	Dia-overzicht gesloten.
+	Slide overview: arrows choose a slide, Alt+arrows move it, Enter opens it.	Dia-overzicht: pijltoetsen kiezen een dia, Alt+pijltoetsen verplaatsen haar, Enter opent haar.
+	Slide settings	Dia-instellingen
+	Slide shown: it is in the PDF again.	Dia getoond: ze staat weer in de pdf.
+	Slides are added and moved in the file itself: stop suggesting changes first.	Dia's worden in het bestand zelf toegevoegd en verplaatst: stop eerst met het voorstellen van wijzigingen.
+	Small text	Kleine tekst
+	Snippet filled in	Fragment ingevuld
+	Snippet: {name}	Fragment: {name}
+	Snippets	Fragmenten
+	Some errors are in the build's own files (in .retex/), not in the project's: an earlier build wrote them, and the document no longer fits them. Delete them and compile again.	Sommige fouten zitten in de eigen bestanden van de build (in .retex/), niet in die van het project: een eerdere build heeft ze geschreven, en het document past er niet meer bij. Verwijder ze en compileer opnieuw.
+	Sort by {column}	Sorteren op {column}
+	Source Toolbar	Werkbalk van de broncode
+	Spaces in one level	Spaties per niveau
+	Spelling dictionaries: SCOWL	Spellingwoordenboeken: SCOWL
+	Split cell	Cel splitsen
+	Start a new project	Een nieuw project beginnen
+	Structure, title and language	Structuur, titel en taal
+	Subparagraph Heading	Subalineakop
+	Sync sends:	Synchroniseren verzendt:
+	Tab goes to the snippet's next field, Shift+Tab back, Escape ends.	Tab gaat naar het volgende veld van het fragment, Shift+Tab terug, Escape stopt.
+	Table Caption	Tabelbijschrift
+	Table Label	Tabellabel
+	Table size:	Tabelgrootte:
+	Tabular	Tabular
+	TeXCraft cannot sign in to {host} yet: add the server once, then sign in to it. Until then, use a personal access token.	TeXCraft kan zich nog niet aanmelden bij {host}: voeg de server eenmaal toe en meld u er dan bij aan. Gebruik tot die tijd een persoonlijk toegangstoken.
+	TeXCraft checks the token when it first reaches one of your projects, on the next step.	TeXCraft controleert het token wanneer het voor het eerst een van uw projecten bereikt, bij de volgende stap.
+	TeXCraft makes a new repository on the server and commits this project's files to it, as one commit; the versions kept in this browser stay here. The project then commits to it.	TeXCraft maakt een nieuwe repository op de server en commit de bestanden van dit project ernaar, als één commit; de versies die in deze browser worden bewaard, blijven hier. Het project commit daarna ernaar.
+	TeXCraft makes a new repository on the server, sets it as this folder's remote (origin), and pushes the project's whole history to it. Changes not committed yet are committed first.	TeXCraft maakt een nieuwe repository op de server, stelt die in als remote van deze map (origin), en pusht de hele geschiedenis van het project ernaar. Wijzigingen die nog niet zijn gecommit, worden eerst gecommit.
+	TeXCraft needs a classic token with the repo scope: it works for every project on GitHub, yours and those you are added to. A fine-grained token would only reach one owner's repositories.	TeXCraft heeft een klassiek token met de scope repo nodig: dat werkt voor elk project op GitHub, van uzelf en die waaraan u bent toegevoegd. Een fijnmazig token zou alleen de repository's van één eigenaar bereiken.
+	TeXCraft needs a git token from your Overleaf account to open your Overleaf projects and sync them. You make this token once.	TeXCraft heeft een git-token van uw Overleaf-account nodig om uw Overleaf-projecten te openen en te synchroniseren. U maakt dit token eenmalig.
+	TeXCraft opens and syncs your Overleaf projects with git. Overleaf offers this only with a paid plan that includes Git integration.	TeXCraft opent en synchroniseert uw Overleaf-projecten met git. Overleaf biedt dit alleen aan met een betaald abonnement dat Git integration bevat.
+	TeXCraft uses the Overleaf token kept on this computer.	TeXCraft gebruikt het Overleaf-token dat op deze computer is bewaard.
+	TeXCraft uses the token you gave.	TeXCraft gebruikt het token dat u hebt opgegeven.
+	Text Width	Tekstbreedte
+	That place stands for unchanged lines left out: choose a line.	Die plek staat voor weggelaten ongewijzigde regels: kies een regel.
+	That snippet no longer exists.	Dat fragment bestaat niet meer.
+	The branch has new commits that change the same parts of these files. For each, keep your version or take the branch's; or commit to a new branch and open a pull request, where the server shows both.	De branch heeft nieuwe commits die dezelfde delen van deze bestanden wijzigen. Behoud voor elk uw versie of neem die van de branch; of commit naar een nieuwe branch en open een pull request, waar de server beide toont.
+	The browser may remove them when space runs low: download each as a zip (File menu) to keep a copy elsewhere.	De browser kan ze verwijderen als de ruimte opraakt: download elk als zip (menu Bestand) om elders een kopie te bewaren.
+	The build failed without an error message	De build is mislukt zonder foutmelding
+	The build files may be stale	De buildbestanden zijn mogelijk verouderd
+	The caption, in LaTeX	Het bijschrift, in LaTeX
+	The character {source}, which this document defines: shown as what it typesets.	Het teken {source}, dat dit document definieert: getoond als wat het zet.
+	The character {source}, which this document makes a no-break space.	Het teken {source}, dat dit document tot een harde spatie maakt.
+	The clipboard's text could not be read, so the snippet was not inserted.	De tekst van het klembord kon niet worden gelezen, dus is het fragment niet ingevoegd.
+	The editor shows slide {n}.	De editor toont dia {n}.
+	The editor toolbar's buttons, from left to right. When the editor is narrow, those at the end go into its More formatting menu.	De knoppen van de werkbalk van de editor, van links naar rechts. Als de editor smal is, gaan die aan het einde naar het menu Meer opmaak.
+	The editor's keys, and the shortcut of every command.	De toetsen van de editor, en de sneltoets van elke opdracht.
+	The empty folder is removed.	De lege map wordt verwijderd.
+	The end of the engine's log:\n{tail}	Het einde van het log van de machine:\n{tail}
+	The engine stopped before it wrote its log: while it started, or while it built its format.	De machine stopte voordat ze haar log schreef: tijdens het starten, of tijdens het bouwen van haar format.
+	The engine wrote no PDF and reported no error; the end of its log may say why.	De machine schreef geen pdf en meldde geen fout; het einde van haar log zegt misschien waarom.
+	The engine's log says it wrote the PDF, but TeXCraft did not receive it: the hand-over from the engine failed.	Het log van de machine zegt dat ze de pdf heeft geschreven, maar TeXCraft heeft die niet ontvangen: de overdracht vanuit de machine is mislukt.
+	The figure is at that end already.	De figuur staat al aan dat einde.
+	The first row in bold, with a rule under it	De eerste rij vet, met een lijn eronder
+	The formatted view does not show the {name} environment, so it shows its source.	De opgemaakte weergave toont de omgeving {name} niet, dus toont ze de broncode ervan.
+	The formula's source, while it is typeset. Click to edit it here.	De broncode van de formule, terwijl ze wordt gezet. Klik om haar hier te bewerken.
+	The formula's source: this version typesets formulas in the desktop app only. Click to edit it here.	De broncode van de formule: deze versie zet formules alleen in de desktopapp. Klik om haar hier te bewerken.
+	The kinds of grammar rules checked:	De soorten grammaticaregels die worden gecontroleerd:
+	The label references use, such as fig:plot	Het label dat verwijzingen gebruiken, zoals fig:plot
+	The label references use, such as tab:results	Het label dat verwijzingen gebruiken, zoals tab:results
+	The last build was for the screen, which is not checked: build for print (PDF/X) or as an accessible PDF (PDF/UA).	De laatste build was voor het scherm, dat niet wordt gecontroleerd: bouw voor druk (PDF/X) of als toegankelijke pdf (PDF/UA).
+	The main document is one of them.	Het hoofddocument is er een van.
+	The model is still answering the last request: wait for it or cancel it.	Het model antwoordt nog op het laatste verzoek: wacht erop of annuleer het.
+	The model that suggests and checks, and what it may read.	Het model dat voorstelt en controleert, en wat het mag lezen.
+	The page is about to reload.	De pagina wordt zo herladen.
+	The page overview always shows the pages one after the other.	Het paginaoverzicht toont de pagina's altijd na elkaar.
+	The preamble: the document's class, packages and settings. Click its source to edit it here.	De preambule: de klasse, pakketten en instellingen van het document. Klik op de broncode ervan om die hier te bewerken.
+	The preview is typeset in the desktop app; this version shows the formula's source.	Het voorbeeld wordt gezet in de desktopapp; deze versie toont de broncode van de formule.
+	The project changed since these checks: run them again to check it as it is now.	Het project is gewijzigd sinds deze controles: voer ze opnieuw uit om het te controleren zoals het nu is.
+	The project has no images yet: add one from your computer.	Het project heeft nog geen afbeeldingen: voeg er een toe vanaf uw computer.
+	The project has no main document to count.	Het project heeft geen hoofddocument om te tellen.
+	The project has no main document to put a comment on.	Het project heeft geen hoofddocument om een opmerking op te plaatsen.
+	The project's git remote “{name}” is removed, as git remote remove does. 	De git-remote “{name}” van het project is verwijderd, zoals git remote remove doet. 
+	The project's top folder	De bovenste map van het project
+	The selection goes at the Selection mark (or the caret, when nothing is selected); the caret ends at the Caret mark; Tab steps through the Fields, ${1:default} with a default; $${ writes ${.	De selectie komt op de markering Selectie (of de cursor, als er niets is geselecteerd); de cursor eindigt op de markering Cursor; Tab loopt door de velden, ${1:default} met een standaardwaarde; $${ schrijft ${.
+	The selection's case is already that.	De selectie heeft die schrijfwijze al.
+	The servers your projects live on, and your sign-ins there.	De servers waarop uw projecten staan, en uw aanmeldingen daar.
+	The slide is at that end already.	De dia staat al aan dat einde.
+	The snippet's other fields are filled in with their defaults: in Source, Tab steps through them.	De andere velden van het fragment zijn ingevuld met hun standaardwaarden: in Broncode loopt Tab erdoorheen.
+	The source and the formatted view, typing, spelling and grammar.	De broncode en de opgemaakte weergave, typen, spelling en grammatica.
+	The source changed while you edited it, so your edit was not made; it is on the clipboard.	De broncode is gewijzigd terwijl u die bewerkte, dus is uw bewerking niet uitgevoerd; ze staat op het klembord.
+	The system's title bar above the window, in place of the top bar under the window's buttons. Takes effect when TeXCraft starts again.	De titelbalk van het systeem boven het venster, in plaats van de bovenbalk onder de vensterknoppen. Wordt van kracht wanneer TeXCraft opnieuw start.
+	The table edits references, not text: switch to Source to edit the text.	De tabel bewerkt verwijzingen, geen tekst: schakel over naar Broncode om de tekst te bewerken.
+	The token lets TeXCraft read and write your repositories. You can revoke it on GitHub at any time (Settings › Developer settings › Personal access tokens); when it expires, make a new one the same way.	Het token laat TeXCraft uw repository's lezen en schrijven. U kunt het op elk moment intrekken op GitHub (Settings › Developer settings › Personal access tokens); als het verloopt, maakt u op dezelfde manier een nieuw.
+	The toolbar has its default buttons again.	De werkbalk heeft weer zijn standaardknoppen.
+	The typesetting engine did not load.	De zetmachine is niet geladen.
+	The typesetting engine is taking longer than usual to load.	Het laden van de zetmachine duurt langer dan gewoonlijk.
+	The view cannot tell how the PDF sets this slide, but this much text would likely not fit on it: it is shown whole, and the dashed line marks where the slide ends.	De weergave kan niet zien hoe de pdf deze dia zet, maar zoveel tekst zou er waarschijnlijk niet op passen: ze wordt geheel getoond, en de stippellijn markeert waar de dia eindigt.
+	The whole line	De hele regel
+	The {standard} standard	De standaard {standard}
+	Theme, colour, language, and what shows at startup.	Thema, kleur, taal, en wat bij het opstarten wordt getoond.
+	There is no PDF to comment on yet: compile the project first.	Er is nog geen pdf om op te reageren: compileer eerst het project.
+	There is no room left in this browser to keep {project}: its last changes are not saved. Download the project as a zip (File menu) to keep a copy, then delete projects you no longer need to make room.	Er is geen ruimte meer in deze browser om {project} te bewaren: de laatste wijzigingen zijn niet opgeslagen. Download het project als zip (menu Bestand) om een kopie te bewaren, en verwijder dan projecten die u niet meer nodig hebt om ruimte te maken.
+	There is no toolbar “{view}”: give source or formatted.	Er is geen werkbalk “{view}”: geef source of formatted.
+	There is nothing there to move the figure next to.	Er is daar niets om de figuur naast te zetten.
+	There is nothing there to move the slide next to.	Er is daar niets om de dia naast te zetten.
+	There is nothing to redo.	Er is niets om opnieuw uit te voeren.
+	There is nothing to undo.	Er is niets om ongedaan te maken.
+	Thesis	Scriptie
+	Thin lines	Dunne lijnen
+	This TeXCraft's site does not offer this forge.	De site van deze TeXCraft biedt deze forge niet aan.
+	This TeXCraft's site does not offer {host}.	De site van deze TeXCraft biedt {host} niet aan.
+	This build has no application on this server yet	Deze build heeft nog geen applicatie op deze server
+	This cannot be undone.	Dit kan niet ongedaan worden gemaakt.
+	This comparison has no lines to show.	Deze vergelijking heeft geen regels om te tonen.
+	This figure, or the block next to it, shares a line with other text: put each on lines of its own in the source.	Deze figuur, of het blok ernaast, deelt een regel met andere tekst: zet elk op eigen regels in de broncode.
+	This file has no slides (beamer frames).	Dit bestand heeft geen dia's (beamer-frames).
+	This is a Gitea or Forgejo repository: use the Gitea or Forgejo Server card for its suggestions.	Dit is een Gitea- of Forgejo-repository: gebruik de kaart Gitea- of Forgejo-server voor de voorstellen ervan.
+	This is a beta of TeXCraft, for trying what comes next. Click to report a problem.	Dit is een bèta van TeXCraft, om uit te proberen wat er komt. Klik om een probleem te melden.
+	This link proposes to add the Gitea or Forgejo server {host}, with TeXCraft's application there ({id}), so that you can sign in to it.	Deze link stelt voor de Gitea- of Forgejo-server {host} toe te voegen, met de applicatie van TeXCraft daar ({id}), zodat u zich erbij kunt aanmelden.
+	This link proposes to add {host}, but this TeXCraft's site does not let users add servers: ask its administrator.	Deze link stelt voor {host} toe te voegen, maar de site van deze TeXCraft laat gebruikers geen servers toevoegen: vraag het aan de beheerder.
+	This project is not linked to an online repository: use Import a Project… first.	Dit project is niet gekoppeld aan een online repository: gebruik eerst Een project importeren….
+	This project's repository sets its own email, {email}, which its versions carry.	De repository van dit project stelt een eigen e-mailadres in, {email}, dat de versies ervan dragen.
+	This reference cannot be read to its end, so it is not edited here: correct it in Source.	Deze referentie kan niet tot het einde worden gelezen, dus wordt ze hier niet bewerkt: corrigeer haar in Broncode.
+	This reference cannot be read to its end: correct it in Source.	Deze referentie kan niet tot het einde worden gelezen: corrigeer haar in Broncode.
+	This sign-in, made by an earlier version, can only read: sign in again to commit.	Deze aanmelding, gemaakt door een eerdere versie, kan alleen lezen: meld u opnieuw aan om te committen.
+	This site's server	De server van deze site
+	This slide has its own overlay specification (<{spec}>): edit it in the source to hide the slide.	Deze dia heeft een eigen overlayspecificatie (<{spec}>): bewerk die in de broncode om de dia te verbergen.
+	This slide shares a group, and its settings, with other slides: move it in the source.	Deze dia deelt een groep, en de instellingen ervan, met andere dia's: verplaats haar in de broncode.
+	This slide, or the one next to it, shares a line with other text: put each on lines of its own in the source.	Deze dia, of die ernaast, deelt een regel met andere tekst: zet elk op eigen regels in de broncode.
+	This style comes from a declaration such as \\bfseries or \\itshape in its group: change it in the source.	Deze stijl komt van een declaratie zoals \\bfseries of \\itshape in de groep: wijzig hem in de broncode.
+	Through Overleaf's Git integration	Via Git integration van Overleaf
+	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or bring a project from your computer, as a folder or a zip file; you can also drop it here.	Probeer om te beginnen het voorbeeld: een kort artikel dat u kunt wijzigen en bouwen, om te zien hoe TeXCraft werkt. Of breng een project van uw computer mee, als map of zipbestand; u kunt het ook hierheen slepen.
+	To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or open a project's folder on this computer; you can also drop a folder or zip file here.	Probeer om te beginnen het voorbeeld: een kort artikel dat u kunt wijzigen en bouwen, om te zien hoe TeXCraft werkt. Of open de map van een project op deze computer; u kunt ook een map of zipbestand hierheen slepen.
+	To end TeXCraft's access, remove it on the server, under Settings › Applications › Authorized OAuth2 applications.	Om de toegang van TeXCraft te beëindigen, verwijdert u die op de server onder Settings › Applications › Authorized OAuth2 applications.
+	Toggle Line Comment	Regelcommentaar aan/uit
+	Toolbar	Werkbalk
+	Toolbar menu	Werkbalkmenu
+	Total ink and registration colour	Totale inkt en registratiekleur
+	Transparency and layers	Transparantie en lagen
+	Type a formula to see it typeset here.	Typ een formule om haar hier gezet te zien.
+	Type part of the image's name or folder	Typ een deel van de naam of map van de afbeelding
+	Typesetting…	Bezig met zetten…
+	Typing it offers the snippet in the completion list.	Door het te typen wordt het fragment aangeboden in de aanvullijst.
+	Undefined commands	Niet-gedefinieerde commando's
+	Undo the deletion	Het verwijderen ongedaan maken
+	Unpublished	Ongepubliceerd
+	Up	Omhoog
+	Update from the Server	Bijwerken vanaf de server
+	Updating from the server…	Bezig met bijwerken vanaf de server…
+	Use Another Token	Een ander token gebruiken
+	Use this pattern	Dit patroon gebruiken
+	Used before:	Eerder gebruikt:
+	Usual fields	Gebruikelijke velden
+	Version made, with your name and email.	Versie gemaakt, met uw naam en e-mailadres.
+	Versions are git commits, which carry your name and email: those who share the project see them, and GitLab and GitHub link them to your account. TeXCraft keeps them for every project.	Versies zijn git-commits, die uw naam en e-mailadres dragen: wie het project deelt, ziet ze, en GitLab en GitHub koppelen ze aan uw account. TeXCraft bewaart ze voor elk project.
+	Versions of projects whose remote is here carry these; empty, your name and email of Settings › Review.	Versies van projecten waarvan de remote hier staat, dragen deze; leeg: uw naam en e-mailadres uit Instellingen › Review.
+	Warning: {what}	Waarschuwing: {what}
+	What the conversion did	Wat de conversie heeft gedaan
+	What this slide is set with, in a group around it (a background, colours): click to show its source.	Waarmee deze dia is ingesteld, in een groep eromheen (een achtergrond, kleuren): klik om de broncode ervan te tonen.
+	Where it fits best	Waar het het best past
+	Whole document	Hele document
+	Wide	Breed
+	With nothing selected:	Met niets geselecteerd:
+	With the caret in a formula in the source, the formula typeset above it.	Met de cursor in een formule in de broncode: de formule erboven gezet.
+	With “{text}” selected:	Met “{text}” geselecteerd:
+	Word Count	Woorden tellen
+	Words	Woorden
+	Words in captions and footnotes	Woorden in bijschriften en voetnoten
+	Words in headings	Woorden in koppen
+	Words in the text	Woorden in de tekst
+	Writing	Schrijven
+	Year	Jaar
+	You can also drag an image from your computer and drop it on the document: it becomes a figure there.	U kunt ook een afbeelding van uw computer naar het document slepen: die wordt daar een figuur.
+	You make this token once	U maakt dit token eenmalig
+	Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To commit, sign in again: GitLab asks once to let TeXCraft read and write. Your message is kept.	Uw GitLab-aanmelding, gemaakt door een eerdere versie van TeXCraft, kan alleen lezen. Meld u opnieuw aan om te committen: GitLab vraagt eenmaal om TeXCraft te laten lezen en schrijven. Uw bericht blijft bewaard.
+	Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write.	Uw GitLab-aanmelding, gemaakt door een eerdere versie van TeXCraft, kan alleen lezen. Meld u opnieuw aan om een project te maken: GitLab vraagt eenmaal om TeXCraft te laten lezen en schrijven.
+	Your Overleaf password does not work here: only a git token does.	Uw Overleaf-wachtwoord werkt hier niet: alleen een git-token.
+	Your email	Uw e-mailadres
+	Your email for versions	Uw e-mailadres voor versies
+	Your name and email are kept for versions.	Uw naam en e-mailadres worden bewaard voor versies.
+	Your name and email, which comments and versions carry, and your key.	Uw naam en e-mailadres, die opmerkingen en versies dragen, en uw sleutel.
+	Your own or your organisation's server	Een server van uzelf of van uw organisatie
+	Your own pieces of LaTeX, inserted from Insert › My Snippets, a shortcut or their abbreviation.	Uw eigen stukjes LaTeX, ingevoegd via Invoegen › Mijn fragmenten, een sneltoets of hun afkorting.
+	Your projects	Uw projecten
+	Your snippets appear here.	Uw fragmenten verschijnen hier.
+	Your versions (git commits) carry it with your name.	Uw versies (git-commits) dragen het met uw naam.
+	Your versions (git commits) carry it with your name. None yet: TeXCraft asks for it at the first version.	Uw versies (git-commits) dragen het met uw naam. Nog geen: TeXCraft vraagt erom bij de eerste versie.
+	Your versions use {email}, from git's own configuration (~/.gitconfig), until you give one here.	Uw versies gebruiken {email}, uit de eigen configuratie van git (~/.gitconfig), totdat u er hier een opgeeft.
+	cited in {place}, in no .bib file of the project	geciteerd in {place}, in geen enkel .bib-bestand van het project
+	it cannot be read to its end: {error}	het kan niet tot het einde worden gelezen: {error}
+	its key is used twice	de sleutel ervan wordt twee keer gebruikt
+	some text	wat tekst
+	sorted ascending	oplopend gesorteerd
+	sorted descending	aflopend gesorteerd
+	the server	de server
+	{checks}: {results}	{checks}: {results}
+	{field} (needed)	{field} (vereist)
+	{file} is no longer in the project.	{file} staat niet meer in het project.
+	{file} is not an image a figure can show: choose a PNG, JPEG, PDF, SVG or EPS file.	{file} is geen afbeelding die een figuur kan tonen: kies een PNG-, JPEG-, PDF-, SVG- of EPS-bestand.
+	{host} is a Gitea or Forgejo server (version {version}).	{host} is een Gitea- of Forgejo-server (versie {version}).
+	{host} is a Gitea or Forgejo server.	{host} is een Gitea- of Forgejo-server.
+	{id} is in the file already, as {key}.	{id} staat al in het bestand, als {key}.
+	{message}, at {place}	{message}, bij {place}
+	{message}, on page {n}	{message}, op pagina {n}
+	{name} (copy)	{name} (kopie)
+	{name} added	{name} toegevoegd
+	{name} deleted	{name} verwijderd
+	{name} is copied: Paste puts a copy of it in a folder.	{name} is gekopieerd: Plakken zet er een kopie van in een map.
+	{name} moved to place {n} of {total}	{name} verplaatst naar plaats {n} van {total}
+	{name} removed	{name} verwijderd
+	{name} restored	{name} hersteld
+	{name}, on the toolbar	{name}, op de werkbalk
+	{name}, {place}, changed {when}	{name}, {place}, gewijzigd {when}
+	{name}: {count}	{name}: {count}
+	{n} % of the line	{n} % van de regel
+	{n} failed	{n} mislukt
+	{n} lines commented out.	{n} regels uitgecommentarieerd.
+	{n} lines uncommented.	Commentaar van {n} regels verwijderd.
+	{n} not checked	{n} niet gecontroleerd
+	{n} passed	{n} geslaagd
+	{n} steps	{n} stappen
+	{n} steps of this slide: show the last only	{n} stappen van deze dia: alleen de laatste tonen
+	{n} steps of this slide: show them	{n} stappen van deze dia: ze tonen
+	{old} (kept)	{old} (behouden)
+	{passed} of {n} passed	{passed} van {n} geslaagd
+	{place} · on the toolbar	{place} · op de werkbalk
+	{project} could not be kept in this browser: {error}	{project} kon niet in deze browser worden bewaard: {error}
+	{rows} × {columns} table	Tabel van {rows} × {columns}
+	{standard}: {passed} of {n} passed	{standard}: {passed} van {n} geslaagd
+	{text} ({word}): Pre-flight Checks	{text} ({word}): Controles vóór het drukken
+	{used} used, {left} available.	{used} gebruikt, {left} beschikbaar.
+	“{item}” is not a command nor an item of this toolbar.	“{item}” is geen opdracht en geen item van deze werkbalk.
+@plural	, with {n} citation.|, with {n} citations.	, met {n} citatie.|, met {n} citaties.
+@plural	Added {n} reference.|Added {n} references.	{n} referentie toegevoegd.|{n} referenties toegevoegd.
+@plural	Counted in {n} file: the main document.|Counted in {n} files: the main document and the files it includes.	Geteld in {n} bestand: het hoofddocument.|Geteld in {n} bestanden: het hoofddocument en de bestanden die het invoegt.
+@plural	Gave {n} reference a new key|Gave {n} references new keys	{n} referentie een nieuwe sleutel gegeven|{n} referenties nieuwe sleutels gegeven
+@plural	Looked up {n} reference.|Looked up {n} references.	{n} referentie opgezocht.|{n} referenties opgezocht.
+@plural	Renamed to {key}, with {n} citation.|Renamed to {key}, with {n} citations.	Hernoemd naar {key}, met {n} citatie.|Hernoemd naar {key}, met {n} citaties.
+@plural	cited {n} time|cited {n} times	{n} keer geciteerd|{n} keer geciteerd
+@plural	{n} check|{n} checks	{n} controle|{n} controles
+@plural	{n} cited|{n} cited	{n} geciteerd|{n} geciteerd
+@plural	{n} file git does not track is not sent: {names}|{n} files git does not track are not sent: {names}	{n} bestand dat git niet volgt, wordt niet verzonden: {names}|{n} bestanden die git niet volgt, worden niet verzonden: {names}
+@plural	{n} found|{n} found	{n} gevonden|{n} gevonden
+@plural	{n} message|{n} messages	{n} melding|{n} meldingen
+@plural	{n} note|{n} notes	{n} noot|{n} noten
+@plural	{n} problem on line {line}|{n} problems on line {line}	{n} probleem op regel {line}|{n} problemen op regel {line}
+@plural	{n} project matches.|{n} projects match.	{n} project komt overeen.|{n} projecten komen overeen.
+@plural	{n} reference|{n} references	{n} referentie|{n} referenties
+@plural	{n} version to receive, as last fetched.|{n} versions to receive, as last fetched.	{n} versie te ontvangen, volgens de laatste ophaling.|{n} versies te ontvangen, volgens de laatste ophaling.
+unit	{n} GB	{n} GB
+@id	accounts.add	Verbinding met een token toevoegen
+@id	accounts.list	Verbindingen
+@id	accounts.reload	De bewaarde aanmeldingen opnieuw lezen
+@id	accounts.remember_in_browser	Aanmeldingen in deze browser onthouden
+@id	accounts.set_default	Als standaardverbinding instellen
+@id	build.add_search_folder	Zoekmap toevoegen
+@id	build.remove_search_folder	Zoekmap verwijderen
+@id	build.search_folders	Zoekmappen
+@id	edit.case.sentence	Zin met hoofdletter
+@id	edit.case.title	Elk woord met een hoofdletter
+@id	edit.comment_lines	Regels uitcommentariëren
+@id	edit.delete_line	Regel verwijderen
+@id	edit.env.center	Gecentreerd
+@id	edit.env.description	Beschrijvingslijst
+@id	edit.env.figure	Figuuromgeving
+@id	edit.env.quotation	Lang citaat
+@id	edit.env.quote	Kort citaat
+@id	edit.env.table	Tabelomgeving
+@id	edit.env.tabular	Tabular
+@id	edit.env.verbatim	Verbatim
+@id	edit.env.verse	Vers
+@id	edit.hide_slide	Dia verbergen
+@id	edit.indent_lines	Regels laten inspringen
+@id	edit.move_figure_down	Figuur omlaag
+@id	edit.move_figure_up	Figuur omhoog
+@id	edit.move_slide_down	Dia omlaag
+@id	edit.move_slide_up	Dia omhoog
+@id	edit.new_slide	Nieuwe dia
+@id	edit.part	Deel
+@id	edit.reflow	Alinea herschikken
+@id	edit.slanted	Schuin
+@id	edit.subparagraph	Subalineakop
+@id	edit.toggle_line_comment	Regelcommentaar aan/uit
+@id	edit.uncomment_lines	Commentaar van regels verwijderen
+@id	edit.unindent_lines	Inspringing van regels verkleinen
+@id	figure.move	Figuur verplaatsen
+@id	file.add_to_git	Aan git toevoegen
+@id	file.close_all	Alle tabbladen sluiten
+@id	file.close_others	Andere tabbladen sluiten
+@id	file.close_to_right	Tabbladen rechts sluiten
+@id	file.copy	Bestanden kopiëren
+@id	file.delete_folder	Map verwijderen
+@id	file.rename_folder	Map hernoemen…
+@id	file.reopen_all_closed	Alle gesloten tabbladen heropenen
+@id	file.reopen_closed	Gesloten tabblad heropenen
+@id	files.collapse_all	Alle mappen samenvouwen
+@id	files.expand_all	Alle mappen uitvouwen
+@id	forge.cancel_open	Openen vanuit GitLab of GitHub stoppen
+@id	forge.save_to_gitea	Project opslaan op een Gitea- of Forgejo-server…
+@id	git.credentials	Tokens bewaard op deze computer
+@id	git.identity	Uw naam en e-mailadres in versies
+@id	git.keep_credential	Een token voor een server bewaren
+@id	git.set_identity	Uw naam en e-mailadres instellen
+@id	help.report_problem	Een probleem melden…
+@id	history.show_line	Gewijzigde regel in de editor tonen
+@id	pdf.checks	Controles vóór het drukken
+@id	project.download_zip	Project als zip downloaden
+@id	project.sync_summary	Wat synchroniseren verzendt
+@id	project.word_count	Woorden tellen
+@id	slide.hide	Dia verbergen
+@id	slide.insert	Nieuwe dia
+@id	slide.list	Dia's opsommen
+@id	slide.move	Dia verplaatsen
+@id	snippet.add	Nieuw fragment
+@id	snippet.edit	Fragment bewerken
+@id	snippet.insert	Fragment invoegen
+@id	snippet.list	Fragmenten opsommen
+@id	snippet.manage	Fragmenten beheren…
+@id	snippet.move	Fragment verplaatsen
+@id	snippet.new_from_selection	Nieuw fragment uit selectie…
+@id	snippet.remove	Fragment verwijderen
+@id	start.search	Projecten zoeken
+@id	start.sort	Projecten sorteren op recente wijziging of naam
+@id	start.view	Projecten tonen als kaarten of lijst
+@id	view.breadcrumbs	Kruimelpad tonen
+@id	view.checks	Controles vóór het drukken…
+@id	view.comment_on_pdf	Opmerking bij de pdf
+@id	view.continuous	Doorlopende pagina's
+@id	view.file_map	Bestandskaart tonen
+@id	view.formula_preview	Voorbeeld van formules tonen
+@id	view.hide_commands	Commando's verbergen
+@id	view.pages.facing	Tegenoverliggende pagina's
+@id	view.pages.facing_even_right	Tegenoverliggende pagina's, even rechts
+@id	view.pages.overview	Paginaoverzicht
+@id	view.pages.single	Enkele pagina
+@id	view.present_start	Presenteren vanaf het begin
+@id	view.replace_in_project	Vervangen in project
+@id	view.review_list	Opmerkingen in alle bestanden
+@id	view.slide_overview	Dia-overzicht
+@id	view.text_width.automatic	Automatische tekstbreedte
+@id	view.text_width.full	Tekst zo breed als het paneel
+@id	view.text_width.narrow	Smalle tekst
+@id	view.text_width.wide	Brede tekst
+@id	view.toolbar.customize	Werkbalk aanpassen…
+@id	view.toolbar.reset	De werkbalk terugzetten
+@id	view.toolbar.set	De knoppen van de werkbalk instellen
+@id	view.word_count	Woorden tellen…
+@msg	A browser cannot wait for the lookup: start it with `wait: false` and read it with `bib.fetched`.	Een browser kan niet op het opzoeken wachten: start het met `wait: false` en lees het met `bib.fetched`.
+@msg	A change as asked takes an `instruction`; a rewrite takes `how`.	Een wijziging zoals gevraagd vereist een `instruction`; een herschrijving vereist `how`.
+@msg	A change did not say which text it replaces.	Een wijziging zei niet welke tekst ze vervangt.
+@msg	A change names a file that is not in the project ({named}).	Een wijziging noemt een bestand dat niet in het project staat ({named}).
+@msg	A change to {named} is not offered: the text it replaces is not in the file.	Een wijziging aan {named} wordt niet aangeboden: de tekst die ze vervangt, staat niet in het bestand.
+@msg	A change to {named} left the text as it was.	Een wijziging aan {named} liet de tekst zoals hij was.
+@msg	A change's place is past the end of the file.	De plek van een wijziging ligt voorbij het einde van het bestand.
+@msg	A deep slate background for dim rooms, Fira Sans, an amber accent and a progress line.	Een diepe leigrijze achtergrond voor donkere zalen, Fira Sans, een amberkleurig accent en een voortgangslijn.
+@msg	A file in conflict (conflict.list).	Een bestand met een conflict (conflict.list).
+@msg	A name in git cannot hold angle brackets or line breaks.	Een naam in git kan geen punthaken of regeleinden bevatten.
+@msg	A personal access token for the server (GitLab: the api scope to push, read_api or read_repository to pull; GitHub: a classic token with the repo scope, which reaches every repository one can; a fine-grained one reaches only one owner's); may be left out when one was given, kept (git.credentials) or a sign-in made for the server. Kept for this session only.	Een persoonlijk toegangstoken voor de server (GitLab: de scope api om te pushen, read_api of read_repository om te pullen; GitHub: een klassiek token met de scope repo, dat elke repository bereikt die men kan bereiken; een fijnmazig token bereikt alleen die van één eigenaar); mag worden weggelaten als er een is opgegeven, bewaard (git.credentials) of als er een aanmelding voor de server is gedaan. Alleen voor deze sessie bewaard.
+@msg	A personal access token; may be left out when one was given for the instance in this session, or when signed in to it.	Een persoonlijk toegangstoken; mag worden weggelaten als er in deze sessie een voor de instantie is opgegeven, of als u daarbij bent aangemeld.
+@msg	A project kept in the browser has no git repository.	Een project dat in de browser wordt bewaard, heeft geen git-repository.
+@msg	A prompt is the person's to change, in Settings › AI › Prompts: an agent session can only reset one.	Een prompt is aan de persoon om te wijzigen, in Instellingen › AI › Prompts: een agentsessie kan er alleen een terugzetten.
+@msg	A push, a pull or a link is still under way: wait for it to end.	Er is nog een push, een pull of een koppeling bezig: wacht tot die klaar is.
+@msg	A token for the repository's server (a personal access token, or Overleaf's git token); may be left out when one is kept (git.credentials) or a sign-in made for the server.	Een token voor de server van de repository (een persoonlijk toegangstoken, of het git-token van Overleaf); mag worden weggelaten als er een is bewaard (git.credentials) of als er een aanmelding voor de server is gedaan.
+@msg	A token is checked in the background here.	Een token wordt hier op de achtergrond gecontroleerd.
+@msg	A version needs your email, which git commits carry with your name: give it in Settings › Review.	Een versie heeft uw e-mailadres nodig, dat git-commits met uw naam dragen: geef het op in Instellingen › Review.
+@msg	Academic slides (beamer, 16:9)	Academische dia's (beamer, 16:9)
+@msg	Add a Gitea or Forgejo server first: Settings › Accounts › Add a Connection… (forge.check_server, forge.add_server).	Voeg eerst een Gitea- of Forgejo-server toe: Instellingen › Accounts › Verbinding toevoegen… (forge.check_server, forge.add_server).
+@msg	Agreeing to send text to an AI service is for the person at the window, not an agent session.	Instemmen met het verzenden van tekst naar een AI-dienst is aan de persoon achter het venster, niet aan een agentsessie.
+@msg	Ask a question: `question`.	Stel een vraag: `question`.
+@msg	Bold slides (beamer, 16:9)	Krachtige dia's (beamer, 16:9)
+@msg	Building is not available to agents yet: the engine cannot confine the files a document reads.	Bouwen is nog niet beschikbaar voor agents: de machine kan de bestanden die een document leest niet afbakenen.
+@msg	Crossref's answer could not be read.	Het antwoord van Crossref kon niet worden gelezen.
+@msg	Crossref's answer has no title.	Het antwoord van Crossref heeft geen titel.
+@msg	Dark slides for a talk (beamer, 16:9)	Donkere dia's voor een lezing (beamer, 16:9)
+@msg	Describe what to make: `description`.	Beschrijf wat er gemaakt moet worden: `description`.
+@msg	Exporting is not available to agents yet: the engine cannot confine the files a document reads.	Exporteren is nog niet beschikbaar voor agents: de machine kan de bestanden die een document leest niet afbakenen.
+@msg	For files in conflict (forge.status lists them): "mine" keeps the project's version, "theirs" takes the branch's, by path.	Voor bestanden met een conflict (forge.status somt ze op): "mine" behoudt de versie van het project, "theirs" neemt die van de branch, per pad.
+@msg	Formulas are typeset in the desktop app; this build shows their source.	Formules worden gezet in de desktopapp; deze build toont hun broncode.
+@msg	Git ignores {value}: the repository's ignore rules (.gitignore) leave it out of every version. To add it, change those rules first.	Git negeert {value}: de negeerregels van de repository (.gitignore) laten het weg uit elke versie. Wijzig eerst die regels om het toe te voegen.
+@msg	Git tracks {path} already: versions hold it.	Git volgt {path} al: versies bevatten het.
+@msg	Git's remotes, push and pull are for project folders on the desktop: in the browser, use File › Save Project Online.	De remotes, push en pull van git zijn voor projectmappen op de desktop: gebruik in de browser Bestand › Project online opslaan.
+@msg	GitHub's web API cannot write into an empty repository: add a file to it on GitHub first (a README), then link again, or use the desktop app.	De web-API van GitHub kan niet schrijven in een lege repository: voeg er eerst op GitHub een bestand aan toe (een README) en koppel dan opnieuw, of gebruik de desktopapp.
+@msg	GitLab's answer about the latest releases cannot be read: {e}	Het antwoord van GitLab over de nieuwste releases kan niet worden gelezen: {e}
+@msg	GitLab's answer about the latest releases is not a list	Het antwoord van GitLab over de nieuwste releases is geen lijst
+@msg	Gitea and Forgejo give applications no way to end their own sign-ins: remove TeXCraft's access on the server, under Settings › Applications › Authorized OAuth2 applications.	Gitea en Forgejo geven applicaties geen manier om hun eigen aanmeldingen te beëindigen: verwijder de toegang van TeXCraft op de server, onder Settings › Applications › Authorized OAuth2 applications.
+@msg	Gitea and Forgejo have no internal repositories: choose private or public.	Gitea en Forgejo hebben geen interne repository's: kies privé of openbaar.
+@msg	Give a `name`, an `email`, or both.	Geef een `name`, een `email`, of beide.
+@msg	Give the connection's instance or host, as accounts.list gives them.	Geef de instantie of host van de verbinding, zoals accounts.list ze geeft.
+@msg	Give the work's title or DOI: `query`.	Geef de titel of DOI van het werk: `query`.
+@msg	In the browser, missing packages come from the package server (build.package_server).	In de browser komen ontbrekende pakketten van de pakketserver (build.package_server).
+@msg	Keep the project in the browser first (Save), then link it.	Bewaar het project eerst in de browser (Opslaan) en koppel het dan.
+@msg	Keep the project in the browser first.	Bewaar het project eerst in de browser.
+@msg	Libertinus Serif text and mathematics, a teal title band, the sections along the top, a theorem.	Tekst en wiskunde in Libertinus Serif, een blauwgroene titelband, de secties bovenaan, een stelling.
+@msg	Lines {value} of {file} set TEXINPUTS otherwise than with ensure_path('TEXINPUTS', …): TeXCraft does not read them.	Regels {value} van {file} stellen TEXINPUTS anders in dan met ensure_path('TEXINPUTS', …): TeXCraft leest ze niet.
+@msg	Minimal slides (beamer, 16:9)	Minimalistische dia's (beamer, 16:9)
+@msg	Montserrat in heavy weights, a vermilion title page and full-page section dividers.	Montserrat in zware gewichten, een vermiljoenen titelpagina en sectiescheidingen over een hele pagina.
+@msg	Name the `language` to translate into, in words (such as French or Brazilian Portuguese).	Noem de `language` om naar te vertalen, in woorden (zoals French of Brazilian Portuguese).
+@msg	Name the file it goes in: `path`.	Noem het bestand waar het in komt: `path`.
+@msg	Name the file: `path`.	Noem het bestand: `path`.
+@msg	Name the message's `line` (from 1).	Noem de `line` van de melding (vanaf 1).
+@msg	Name the message: its `index`, or its `path` and `line`.	Noem de melding: de `index`, of het `path` en de `line`.
+@msg	Name the open file: `path`.	Noem het open bestand: `path`.
+@msg	Name the selection: `start` and `end`.	Noem de selectie: `start` en `end`.
+@msg	No BibTeX could be found for the DOI {doi}.	Er kon geen BibTeX worden gevonden voor de DOI {doi}.
+@msg	No DOI or arXiv identifier was given.	Er is geen DOI of arXiv-identificatie opgegeven.
+@msg	No closed tab to reopen.	Geen gesloten tabblad om te heropenen.
+@msg	No forge can be reached: this TeXCraft's site configuration (texcraft.toml) cannot be read ({why}). Tell its administrator.	Geen forge bereikbaar: de siteconfiguratie van deze TeXCraft (texcraft.toml) kan niet worden gelezen ({why}). Meld het aan de beheerder.
+@msg	No other tab is open.	Er is geen ander tabblad open.
+@msg	No reference has the DOI {doi}.	Geen referentie heeft de DOI {doi}.
+@msg	No source place is known for that point of the PDF (the last build gave no SyncTeX data for it): the comment is on the start of {main}.	Voor dat punt van de pdf is geen bronplek bekend (de laatste build gaf er geen SyncTeX-gegevens voor): de opmerking staat aan het begin van {main}.
+@msg	No source place is known for that point of the PDF, and the project has no main document to put the comment on: build the project, then try again.	Voor dat punt van de pdf is geen bronplek bekend, en het project heeft geen hoofddocument om de opmerking op te plaatsen: bouw het project en probeer het opnieuw.
+@msg	No tab is open.	Er is geen tabblad open.
+@msg	Only the browser keeps sign-ins either for this tab or for the whole browser.	Alleen de browser bewaart aanmeldingen voor dit tabblad of voor de hele browser.
+@msg	Projects in the browser are kept by TeXCraft alone: nothing changes them outside it.	Projecten in de browser worden alleen door TeXCraft bewaard: niets wijzigt ze daarbuiten.
+@msg	Renamed {a} to {b}	{a} hernoemd naar {b}
+@msg	Save the project in a folder first: its history is what goes to the repository.	Sla het project eerst op in een map: de geschiedenis ervan is wat naar de repository gaat.
+@msg	Saved from TeXCraft	Opgeslagen vanuit TeXCraft
+@msg	Say how to change the selection: `instruction`, such as "flesh out these bullet points".	Zeg hoe de selectie moet veranderen: `instruction`, zoals "werk deze opsommingstekens uit".
+@msg	Select at most {MAX_SELECTION_CHARS} characters to send with a message.	Selecteer hoogstens {MAX_SELECTION_CHARS} tekens om met een bericht te verzenden.
+@msg	Signing in took too long: the browser did not come back from the forge. Sign in again.	Het aanmelden duurde te lang: de browser kwam niet terug van de forge. Meld u opnieuw aan.
+@msg	Slides with code (beamer, metropolis, 16:9)	Dia's met code (beamer, metropolis, 16:9)
+@msg	Some changes are in no version yet: make a version of them first (or Sync, which makes one), then try again: {doing}.	Sommige wijzigingen staan nog in geen enkele versie: maak er eerst een versie van (of synchroniseer, wat er een maakt) en probeer het dan opnieuw: {doing}.
+@msg	Switching a kind of AI request on agrees to send text for the person: only they can, in Settings › AI.	Een soort AI-verzoek inschakelen stemt namens de persoon in met het verzenden van tekst: alleen die persoon kan dat, in Instellingen › AI.
+@msg	TeXCraft cannot wait for the forge's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token.	TeXCraft kan niet wachten op het antwoord van de forge op {addr} ({e}): een ander programma, of een andere TeXCraft die zich aanmeldt, gebruikt het. Probeer het opnieuw, of gebruik een persoonlijk toegangstoken.
+@msg	TeXCraft could not download it from TeX Live's repository (no network, or the repository did not answer; after a network failure downloads pause for 10 minutes): build again later, or {install}	TeXCraft kon het niet downloaden uit de repository van TeX Live (geen netwerk, of de repository antwoordde niet; na een netwerkstoring pauzeren downloads 10 minuten): bouw later opnieuw, of {install}
+@msg	TeXCraft did not download it: Missing packages in Settings › Building has not been chosen yet. Choose Download automatically there (or the command build.missing_packages with auto) and build again, or {install}	TeXCraft heeft het niet gedownload: Ontbrekende pakketten in Instellingen › Bezig met bouwen is nog niet gekozen. Kies daar Automatisch downloaden (of de opdracht build.missing_packages met auto) en bouw opnieuw, of {install}
+@msg	TeXCraft does not download packages (Missing packages in Settings › Building): {install}. See {GUIDE}	TeXCraft downloadt geen pakketten (Ontbrekende pakketten in Instellingen › Bezig met bouwen): {install}. Zie {GUIDE}
+@msg	TeXCraft does not download packages: Missing packages in Settings › Building is set to Don't download	TeXCraft downloadt geen pakketten: Ontbrekende pakketten in Instellingen › Bezig met bouwen staat op Niet downloaden
+@msg	TeXCraft downloaded the TeX Live files the document needs from TeX Live's repository	TeXCraft heeft de TeX Live-bestanden die het document nodig heeft gedownload uit de repository van TeX Live
+@msg	TeXCraft downloaded the TeX Live package `{p}` (for {file}) from TeX Live's repository	TeXCraft heeft het TeX Live-pakket `{p}` (voor {file}) gedownload uit de repository van TeX Live
+@msg	TeXCraft downloaded the TeX Live package that has {file} from TeX Live's repository	TeXCraft heeft het TeX Live-pakket met {file} gedownload uit de repository van TeX Live
+@msg	TeXCraft has been updated since this page was opened: reload the page to use the new version.	TeXCraft is bijgewerkt sinds deze pagina werd geopend: herlaad de pagina om de nieuwe versie te gebruiken.
+@msg	TeXCraft has no application on this server: add it first (Settings › Accounts › Add a Connection… › Gitea or Forgejo Server, or forge.add_server), or use a personal access token.	TeXCraft heeft geen applicatie op deze server: voeg die eerst toe (Instellingen › Accounts › Verbinding toevoegen… › Gitea- of Forgejo-server, of forge.add_server), of gebruik een persoonlijk toegangstoken.
+@msg	TeXCraft has no connection to {host}.	TeXCraft heeft geen verbinding met {host}.
+@msg	TeXCraft stopped waiting for the forge's answer: {e}	TeXCraft is gestopt met wachten op het antwoord van de forge: {e}
+@msg	TeXCraft's sign-in to {value}, made by an earlier version, can only read: committing needs permission to write. Sign in again (forge.sign_in), which asks for it, then commit.	De aanmelding van TeXCraft bij {value}, gemaakt door een eerdere versie, kan alleen lezen: committen vereist schrijfrechten. Meld u opnieuw aan (forge.sign_in), wat erom vraagt, en commit dan.
+@msg	TeXCraft's sign-in to {value}, made by an earlier version, can only read: linking sends the project's files, which needs permission to write. Sign in again (forge.sign_in), which asks for it, then link.	De aanmelding van TeXCraft bij {value}, gemaakt door een eerdere versie, kan alleen lezen: koppelen verzendt de bestanden van het project, wat schrijfrechten vereist. Meld u opnieuw aan (forge.sign_in), wat erom vraagt, en koppel dan.
+@msg	TeXCraft's sign-in to {value}, made by an earlier version, can only read: this needs permission to write. Sign in again (forge.sign_in), which asks for it, then try again.	De aanmelding van TeXCraft bij {value}, gemaakt door een eerdere versie, kan alleen lezen: dit vereist schrijfrechten. Meld u opnieuw aan (forge.sign_in), wat erom vraagt, en probeer het dan opnieuw.
+@msg	Templates cannot be downloaded in an agent session; kept templates can be used.	Sjablonen kunnen niet worden gedownload in een agentsessie; bewaarde sjablonen kunnen worden gebruikt.
+@msg	That is {size} characters of text, more than the {MAX_ASK_CHARS} a message sends at most: send it about the open file instead.	Dat is {size} tekens tekst, meer dan de {MAX_ASK_CHARS} die een bericht hoogstens verzendt: verzend het in plaats daarvan over het open bestand.
+@msg	The PDF has {pages} pages; there is no page {page}.	De pdf heeft {pages} pagina's; er is geen pagina {page}.
+@msg	The build was stopped at page {at}: the document usually has {usual} pages and kept making more. Something in the last change repeats without end, such as an overlay specification (`<+->`) that never runs out.	De build is gestopt bij pagina {at}: het document heeft gewoonlijk {usual} pagina's en bleef er meer maken. Iets in de laatste wijziging herhaalt zich eindeloos, zoals een overlayspecificatie (`<+->`) die nooit opraakt.
+@msg	The forge did not let TeXCraft in: {why}	De forge liet TeXCraft niet toe: {why}
+@msg	The last build is of {of}: wait until {now} is built, then save.	De laatste build is van {of}: wacht tot {now} is gebouwd, en sla dan op.
+@msg	The message: `index` in build.result's diagnostics (from 0), or its `path` and `line` (from 1).	De melding: `index` in de diagnostiek van build.result (vanaf 0), of het `path` en de `line` (vanaf 1).
+@msg	The metropolis theme with Inter, highlighted code listings and a picture built step by step.	Het thema metropolis met Inter, gemarkeerde codelistings en een afbeelding die stap voor stap wordt opgebouwd.
+@msg	The place must be on the page: numbers of PDF points from 0.	De plek moet op de pagina liggen: aantallen pdf-punten vanaf 0.
+@msg	The project and the branch {branch} both have {value}, with other contents. Nothing was changed: choose which version of each to keep (resolve), then link again.	Het project en de branch {branch} hebben allebei {value}, met een andere inhoud. Er is niets gewijzigd: kies welke versie van elk u wilt behouden (resolve) en koppel dan opnieuw.
+@msg	The project could not be zipped: {e}	Het project kon niet worden gezipt: {e}
+@msg	The project has a remote named {name} already ({url}): give this one another name (name), or unlink that one first (git.remove_remote).	Het project heeft al een remote met de naam {name} ({url}): geef deze een andere naam (name), of ontkoppel eerst die andere (git.remove_remote).
+@msg	The project has no file or folder {path}.	Het project heeft geen bestand of map {path}.
+@msg	The project has no folder `{folder}`.	Het project heeft geen map `{folder}`.
+@msg	The project has no main document to count.	Het project heeft geen hoofddocument om te tellen.
+@msg	The project has no main document: its search folders are kept beside it.	Het project heeft geen hoofddocument: de zoekmappen ervan worden ernaast bewaard.
+@msg	The project has no remote {name}.	Het project heeft geen remote {name}.
+@msg	The project has no text file to talk about.	Het project heeft geen tekstbestand om over te praten.
+@msg	The project is a folder inside a larger git repository: link that repository with git itself, so that its other files are not left out.	Het project is een map binnen een grotere git-repository: koppel die repository met git zelf, zodat de andere bestanden ervan niet worden weggelaten.
+@msg	The project is linked to a repository already: unlink it first (git.remove_remote).	Het project is al gekoppeld aan een repository: ontkoppel het eerst (git.remove_remote).
+@msg	The project is linked to no repository.	Het project is aan geen enkele repository gekoppeld.
+@msg	The project's folder is in no git repository.	De map van het project staat in geen enkele git-repository.
+@msg	The project's top folder	De bovenste map van het project
+@msg	The remote's changes would write over these files of the project's folder, which no version holds as they are: {value}. Move them out of the folder, or make a version of them (adding them to git first), then try again.	De wijzigingen van de remote zouden deze bestanden in de map van het project overschrijven, die geen enkele versie bevat zoals ze nu zijn: {value}. Verplaats ze uit de map, of maak er een versie van (voeg ze eerst aan git toe), en probeer het dan opnieuw.
+@msg	The review could not be zipped: {e}	De review kon niet worden gezipt: {e}
+@msg	The selection is empty: select some text, or send the message about the file.	De selectie is leeg: selecteer wat tekst, of verzend het bericht over het bestand.
+@msg	The server refused a request ({what}): the access token needs the read:repository scope to open a project and write:repository to commit or open a pull request, with read:user (and read:organization to make a repository in an organisation). Your access to the repository must allow it too.	De server weigerde een verzoek ({what}): het toegangstoken heeft de scope read:repository nodig om een project te openen en write:repository om te committen of een pull request te openen, met read:user (en read:organization om een repository in een organisatie te maken). Uw toegang tot de repository moet het ook toestaan.
+@msg	The sign-in this page kept names no server: sign in again.	De aanmelding die deze pagina bewaarde, noemt geen server: meld u opnieuw aan.
+@msg	The sign-ins kept could not all be moved: {e}	De bewaarde aanmeldingen konden niet allemaal worden verplaatst: {e}
+@msg	The token for {host} could not be kept: {e}	Het token voor {host} kon niet worden bewaard: {e}
+@msg	The token for {host} could not be removed from where it is kept: {e}	Het token voor {host} kon niet worden verwijderd van waar het wordt bewaard: {e}
+@msg	The token is kept for this session only: the store could not keep it ({e}).	Het token wordt alleen voor deze sessie bewaard: de opslag kon het niet bewaren ({e}).
+@msg	The token kept for {host} could not be removed from where it is kept: {e}	Het token dat voor {host} is bewaard, kon niet worden verwijderd van waar het wordt bewaard: {e}
+@msg	There is no AI request `{name}`: there are {value}.	Er is geen AI-verzoek `{name}`: er zijn {value}.
+@msg	There is no PDF to comment on yet: build the project first.	Er is nog geen pdf om op te reageren: bouw eerst het project.
+@msg	There is no `{kind}` to make: there are text, table, equation, tikz and figure.	Er is geen `{kind}` om te maken: er zijn text, table, equation, tikz en figure.
+@msg	There is no choice to {value} in {path}.	Er is geen keuze {value} in {path}.
+@msg	There is no conflict {value} in the file: it has {settled}.	Er is geen conflict {value} in het bestand: het heeft {settled}.
+@msg	There is no prompt for `{request}`.	Er is geen prompt voor `{request}`.
+@msg	There is no rewrite `{how}`: there are clearer, shorter, formal, grammar and translate.	Er is geen herschrijving `{how}`: er zijn clearer, shorter, formal, grammar en translate.
+@msg	There is nothing made to insert: make something first (ai.make).	Er is niets gemaakt om in te voegen: maak eerst iets (ai.make).
+@msg	This TeXCraft does not offer Overleaf: its site leaves it out.	Deze TeXCraft biedt Overleaf niet aan: de site laat het weg.
+@msg	This TeXCraft does not offer {host}: its site offers no forge.	Deze TeXCraft biedt {host} niet aan: de site biedt geen forge aan.
+@msg	This TeXCraft does not offer {host}: its site offers {value}.	Deze TeXCraft biedt {host} niet aan: de site biedt {value} aan.
+@msg	This TeXCraft's site does not let users add servers: ask its administrator to list the one you need.	De site van deze TeXCraft laat gebruikers geen servers toevoegen: vraag de beheerder de server die u nodig hebt op te nemen.
+@msg	This TeXCraft's site does not offer this {value} server.	De site van deze TeXCraft biedt deze {value}-server niet aan.
+@msg	This TeXCraft's site does not offer {value}.	De site van deze TeXCraft biedt {value} niet aan.
+@msg	This TeXCraft's site offers no {value} server.	De site van deze TeXCraft biedt geen {value}-server aan.
+@msg	This page cannot keep the sign-in while it goes to {value}: {e}	Deze pagina kan de aanmelding niet bewaren terwijl ze naar {value} gaat: {e}
+@msg	This page did not say its address, which the forge sends the browser back to.	Deze pagina heeft haar adres niet gezegd, waarnaar de forge de browser terugstuurt.
+@msg	This project is linked to its forge branch already: use Sync.	Dit project is al gekoppeld aan zijn forge-branch: gebruik Synchroniseren.
+@msg	This project is not linked to an online repository: use Import a Project… first.	Dit project is niet gekoppeld aan een online repository: gebruik eerst Een project importeren….
+@msg	This project was not opened from a forge (GitLab, GitHub, or a Gitea or Forgejo server).	Dit project is niet geopend vanaf een forge (GitLab, GitHub, of een Gitea- of Forgejo-server).
+@msg	This template has not been downloaded, and agent sessions cannot download.	Dit sjabloon is niet gedownload, en agentsessies kunnen niet downloaden.
+@msg	Turning AI features on is for the person at the window (Settings › AI), not an agent session.	AI-functies inschakelen is aan de persoon achter het venster (Instellingen › AI), niet aan een agentsessie.
+@msg	Updated the review comments	De review-opmerkingen bijgewerkt
+@msg	White pages, Source Sans Pro, one blue accent and a thin rule under each title.	Witte pagina's, Source Sans Pro, één blauw accent en een dunne lijn onder elke titel.
+@msg	With `choice: text`, give the passage's `text`.	Geef met `choice: text` de `text` van de passage.
+@msg	Write a message: `message`.	Schrijf een bericht: `message`.
+@msg	Write at most {MAX_MESSAGE_CHARS} characters in a message.	Schrijf hoogstens {MAX_MESSAGE_CHARS} tekens in een bericht.
+@msg	[texlive] repository: {e}	[texlive] repository: {e}
+@msg	`:{other}` is not a case: use `:lower`, `:upper` or `:title`	`:{other}` is geen schrijfwijze: gebruik `:lower`, `:upper` of `:title`
+@msg	`\\usepackage{lmodern}` sets the text in Latin Modern, whose fonts can be drawn	`\\usepackage{lmodern}` zet de tekst in Latin Modern, waarvan de lettertypen kunnen worden getekend
+@msg	`align` is left, center or right	`align` is left, center of right
+@msg	`at` is not inside a cell: give `row` and `column`	`at` ligt niet in een cel: geef `row` en `column`
+@msg	`at` is past the end of `{path}` ({chars} characters)	`at` ligt voorbij het einde van `{path}` ({chars} tekens)
+@msg	`at` is past the end of `{path}` ({len} characters)	`at` ligt voorbij het einde van `{path}` ({len} tekens)
+@msg	`at` is the caret's position, in characters from 0.	`at` is de positie van de cursor, in tekens vanaf 0.
+@msg	`at` is the caret, in characters from 0.	`at` is de cursor, in tekens vanaf 0.
+@msg	`bleed_mm` must be a number from 0 to {MAX_BLEED_MM}	`bleed_mm` moet een getal van 0 tot {MAX_BLEED_MM} zijn
+@msg	`borders` is none, all or booktabs	`borders` is none, all of booktabs
+@msg	`choice` is `mine` or `theirs`, not `{other}`.	`choice` is `mine` of `theirs`, niet `{other}`.
+@msg	`choice` is `mine`, `theirs`, `both` or `text`, not `{other}`.	`choice` is `mine`, `theirs`, `both` of `text`, niet `{other}`.
+@msg	`crop_marks` must be a boolean	`crop_marks` moet een boolean zijn
+@msg	`delay_ms` must be between 200 and 10000	`delay_ms` moet tussen 200 en 10000 liggen
+@msg	`direction` is up or down, not `{d}`	`direction` is up of down, niet `{d}`
+@msg	`draft_images` must be a boolean	`draft_images` moet een boolean zijn
+@msg	`enabled` (true or false) is missing	`enabled` (true of false) ontbreekt
+@msg	`existing` is `replace`, `keep_both` or `skip`, not `{other}`	`existing` is `replace`, `keep_both` of `skip`, niet `{other}`
+@msg	`files` is a list of paths	`files` is een lijst van paden
+@msg	`files` lists paths (strings)	`files` somt paden op (strings)
+@msg	`files` must be a list of paths and contents	`files` moet een lijst van paden en inhoud zijn
+@msg	`halt_on_error` must be a boolean	`halt_on_error` moet een boolean zijn
+@msg	`index` is a message's position in build.result's diagnostics, from 0.	`index` is de positie van een melding in de diagnostiek van build.result, vanaf 0.
+@msg	`index` is missing	`index` ontbreekt
+@msg	`instruction` is text: how to change the selection.	`instruction` is tekst: hoe de selectie moet veranderen.
+@msg	`keep` is `mine`, `theirs` or `both`, not `{other}`	`keep` is `mine`, `theirs` of `both`, niet `{other}`
+@msg	`limit` is a whole number from 1 to {MAX_LIMIT}	`limit` is een geheel getal van 1 tot {MAX_LIMIT}
+@msg	`line` (from 1) is missing	`line` (vanaf 1) ontbreekt
+@msg	`model` is a string	`model` is een string
+@msg	`on` (true or false) is missing	`on` (true of false) ontbreekt
+@msg	`only` is "completion", not `{other}`.	`only` is "completion", niet `{other}`.
+@msg	`page` (from 1) is missing	`page` (vanaf 1) ontbreekt
+@msg	`passage` is a number from 1 (conflict.list).	`passage` is een getal vanaf 1 (conflict.list).
+@msg	`path` names one file: a folder keeps its name (use `into` for where it goes).	`path` noemt één bestand: een map behoudt haar naam (gebruik `into` voor waar ze heen gaat).
+@msg	`paths` holds paths, as strings	`paths` bevat paden, als strings
+@msg	`placement` is made of the letters h, t, b, p, H and !	`placement` bestaat uit de letters h, t, b, p, H en !
+@msg	`scope` is file or project, not `{scope}`.	`scope` is file of project, niet `{scope}`.
+@msg	`scope` is selection, file or project, not `{scope}`.	`scope` is selection, file of project, niet `{scope}`.
+@msg	`skip` is a list of matches	`skip` is een lijst van overeenkomsten
+@msg	`span` (2 or more columns) is missing	`span` (2 of meer kolommen) ontbreekt
+@msg	`start` is a character position	`start` is een tekenpositie
+@msg	`text` is a string	`text` is een string
+@msg	`tlmgr search --global --file {file}` names the TeX Live package that has it; install that with tlmgr or your system's package manager	`tlmgr search --global --file {file}` noemt het TeX Live-pakket dat het bevat; installeer dat met tlmgr of de pakketbeheerder van uw systeem
+@msg	`to` is `user` or `project`, not `{other}`.	`to` is `user` of `project`, niet `{other}`.
+@msg	`to` is a place in the list	`to` is een plaats in de lijst
+@msg	`token` is a string	`token` is een string
+@msg	`value` must be a string: ask, auto, manual or off	`value` moet een string zijn: ask, auto, manual of off
+@msg	`width` is a fraction of the line's width, above 0 and at most 1	`width` is een fractie van de regelbreedte, boven 0 en hoogstens 1
+@msg	`{folder}` is not a search folder: the project has no {file}.	`{folder}` is geen zoekmap: het project heeft geen {file}.
+@msg	`{folder}` is not one of {file}'s search folders.	`{folder}` is geen van de zoekmappen van {file}.
+@msg	`{forge}` names no server: give its host, such as gitlab.com.	`{forge}` noemt geen server: geef de host ervan, zoals gitlab.com.
+@msg	`{from}` cannot go inside itself	`{from}` kan niet in zichzelf gaan
+@msg	`{name}` (a number of PDF points) is missing	`{name}` (een aantal pdf-punten) ontbreekt
+@msg	`{name}` (from 1) is missing	`{name}` (vanaf 1) ontbreekt
+@msg	`{name}` is a character position, from 0.	`{name}` is een tekenpositie, vanaf 0.
+@msg	`{name}` is missing	`{name}` ontbreekt
+@msg	`{name}` is not an origin	`{name}` is geen oorsprong
+@msg	`{name}` is not base64: {e}	`{name}` is geen base64: {e}
+@msg	`{name}` is too large	`{name}` is te groot
+@msg	`{name}` must be a base64 string	`{name}` moet een base64-string zijn
+@msg	`{other}` is not a kind: use comment, suggestion or all	`{other}` is geen soort: gebruik comment, suggestion of all
+@msg	`{other}` is not a state: use open, resolved or all	`{other}` is geen toestand: gebruik open, resolved of all
+@msg	`{other}` is not a table operation	`{other}` is geen tabelbewerking
+@msg	`{path}` cannot be read	`{path}` kan niet worden gelezen
+@msg	`{path}` is not open in a tab	`{path}` is niet open in een tabblad
+@msg	`{text}` is not an id	`{text}` is geen id
+@msg	`{to}` is a file, not a folder: copy into the folder it is in	`{to}` is een bestand, geen map: kopieer naar de map waarin het staat
+@msg	`{ty}` is not an entry type (letters only)	`{ty}` is geen vermeldingstype (alleen letters)
+@msg	`{value}` is not a choice for missing packages: give ask, auto, manual or off.	`{value}` is geen keuze voor ontbrekende pakketten: geef ask, auto, manual of off.
+@msg	a file `{to}` already exists	er bestaat al een bestand `{to}`
+@msg	a key cannot hold `{c}`	een sleutel kan geen `{c}` bevatten
+@msg	a packet line has a length of 3	een pakketregel heeft een lengte van 3
+@msg	a packet line is cut short	een pakketregel is afgekapt
+@msg	a packet line is longer than git's limit ({n} bytes)	een pakketregel is langer dan de limiet van git ({n} bytes)
+@msg	a ref's line is not text	de regel van een ref is geen tekst
+@msg	a side-band packet on channel {other}	een side-bandpakket op kanaal {other}
+@msg	a snippet needs a name	een fragment heeft een naam nodig
+@msg	a title cannot hold a blank line	een titel kan geen lege regel bevatten
+@msg	a {what} cannot hold `{c}`	een {what} kan geen `{c}` bevatten
+@msg	accessible PDFs and exports are typeset inside TeXCraft, which neither downloads packages nor finds those it downloaded: {install}	toegankelijke pdf's en exports worden binnen TeXCraft gezet, dat geen pakketten downloadt en de gedownloade niet vindt: {install}
+@msg	add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document	voeg {it} toe aan de zoekmappen van dit project (Instellingen › Bezig met bouwen, of de opdracht build.add_search_folder), of verplaats {name} naar naast het hoofddocument
+@msg	an edit has no `text`	een bewerking heeft geen `text`
+@msg	an edit has no `{name}` (a character offset)	een bewerking heeft geen `{name}` (een tekenpositie)
+@msg	an entry of the tree has no path, id or type	een item van de boom heeft geen pad, id of type
+@msg	an unexpected packet in the answer	een onverwacht pakket in het antwoord
+@msg	another entry has the key `{key}`	een andere vermelding heeft de sleutel `{key}`
+@msg	another entry has the key `{to}`	een andere vermelding heeft de sleutel `{to}`
+@msg	arXiv did not give the preprint (status {status}).	arXiv gaf de preprint niet (status {status}).
+@msg	arXiv has no preprint {id}.	arXiv heeft geen preprint {id}.
+@msg	automation path refused: {verb} {path} ({why}; {value})	automatiseringspad geweigerd: {verb} {path} ({why}; {value})
+@msg	automation root {root} is not a folder	automatiseringshoofdmap {root} is geen map
+@msg	automation root {root}: {e}	automatiseringshoofdmap {root}: {e}
+@msg	biblatex's labels are not read yet	de labels van biblatex worden nog niet gelezen
+@msg	both --automation-read-root and --automation-write-root are required	zowel --automation-read-root als --automation-write-root zijn vereist
+@msg	browser: git servers do not answer web pages (no CORS), so a page cannot reach them	browser: git-servers antwoorden geen webpagina's (geen CORS), dus een pagina kan ze niet bereiken
+@msg	client_id: {name} is not gitlab.com or github.com (a server's own goes in its [[forges.server]])	client_id: {name} is niet gitlab.com of github.com (die van een server zelf hoort in zijn [[forges.server]])
+@msg	client_id: {name} names the same forge as another; one is kept	client_id: {name} noemt dezelfde forge als een andere; er wordt er een behouden
+@msg	client_id: {name}: {why}	client_id: {name}: {why}
+@msg	doi.org and Crossref did not give the reference (status {s}).	doi.org en Crossref gaven de referentie niet (status {s}).
+@msg	downloading {name} if TeX Live has it	{name} downloaden als TeX Live het heeft
+@msg	each match of `skip` has a `path`, a `line` and a `column`	elke overeenkomst van `skip` heeft een `path`, een `line` en een `column`
+@msg	edited {value} ({path})	{value} bewerkt ({path})
+@msg	empty {field} in {VARIES}	lege {field} in {VARIES}
+@msg	exit {code}	exitcode {code}
+@msg	file {id} comes in no encoding	bestand {id} heeft geen enkele codering
+@msg	font `{name}` has no Type 1 font: its text is drawn with another font that has the same shapes but may differ	lettertype `{name}` heeft geen Type 1-lettertype: de tekst wordt getekend met een ander lettertype met dezelfde vormen, maar kan afwijken
+@msg	git could not run: {e}	git kon niet worden uitgevoerd: {e}
+@msg	gitlab (default), github, or gitea (Gitea and Forgejo servers).	gitlab (standaard), github, of gitea (Gitea- en Forgejo-servers).
+@msg	give one of `direction`, `before` and `after`	geef een van `direction`, `before` en `after`
+@msg	host: give the server's host for {kind}.	host: geef de host van de server voor {kind}.
+@msg	in the project's top folder	in de bovenste map van het project
+@msg	in {folder}/	in {folder}/
+@msg	install the TeX Live package `{p}`: `tlmgr install {p}`, or the package of your system's TeX Live that has it	installeer het TeX Live-pakket `{p}`: `tlmgr install {p}`, of het pakket van de TeX Live van uw systeem dat het bevat
+@msg	instance: give a connection's id (a string), or null.	instance: geef het id van een verbinding (een string), of null.
+@msg	it has no `kind`	het heeft geen `kind`
+@msg	it has no `version`	het heeft geen `version`
+@msg	it holds a `{other}`, not a thread or a suggestion	het bevat een `{other}`, geen discussie of voorstel
+@msg	it needed more TeX files than it could fetch	het had meer TeX-bestanden nodig dan het kon ophalen
+@msg	its script could not be loaded	het script ervan kon niet worden geladen
+@msg	kind: say gitlab, github, server, overleaf or git, not {other}.	kind: zeg gitlab, github, server, overleaf of git, niet {other}.
+@msg	no closed tab to reopen	geen gesloten tabblad om te heropenen
+@msg	no entry has the key `{key}`	geen vermelding heeft de sleutel `{key}`
+@msg	no flush after the service line	geen flush na de serviceregel
+@msg	no label or entry named {key} in the last build	geen label of vermelding met de naam {key} in de laatste build
+@msg	no pack	geen pack
+@msg	no tab is shown	er wordt geen tabblad getoond
+@msg	not a response	geen antwoord
+@msg	not built yet	nog niet gebouwd
+@msg	on: give true or false.	on: geef true of false.
+@msg	public: {name} is not gitlab.com or github.com (list the site's own servers as [[forges.server]])	public: {name} is niet gitlab.com of github.com (noem de eigen servers van de site als [[forges.server]])
+@msg	removing branch {name}	branch {name} wordt verwijderd
+@msg	renamed {value} to {value}	{value} hernoemd naar {value}
+@msg	resolve: give an object of paths and "mine" or "theirs".	resolve: geef een object van paden en "mine" of "theirs".
+@msg	resolve: {path}: say "mine" or "theirs".	resolve: {path}: zeg "mine" of "theirs".
+@msg	server {value} ({address}): listed twice; the first is kept	server {value} ({address}): twee keer vermeld; de eerste wordt behouden
+@msg	service is "gitlab", "github" or "gitea", not {s}	service is "gitlab", "github" of "gitea", niet {s}
+@msg	service: say "gitlab" or "github", not {named}.	service: zeg "gitlab" of "github", niet {named}.
+@msg	service: say "gitlab", "github" or "gitea", not {id}.	service: zeg "gitlab", "github" of "gitea", niet {id}.
+@msg	service: say "gitlab", "github" or "gitea", not {s}.	service: zeg "gitlab", "github" of "gitea", niet {s}.
+@msg	the advertisement is empty	de advertisement is leeg
+@msg	the answer about the commit is too large	het antwoord over de commit is te groot
+@msg	the answer has no pack	het antwoord heeft geen pack
+@msg	the braces of the value do not balance	de accolades van de waarde zijn niet in evenwicht
+@msg	the browser did not keep {path} ({e})	de browser heeft {path} niet bewaard ({e})
+@msg	the commit has no id	de commit heeft geen id
+@msg	the commit has no tree	de commit heeft geen tree
+@msg	the edits do not fit in `{path}` ({value} characters)	de bewerkingen passen niet in `{path}` ({value} tekens)
+@msg	the entry `{key}` cannot be read to its end ({error}): correct it in the source first	de vermelding `{key}` kan niet tot het einde worden gelezen ({error}): corrigeer haar eerst in de broncode
+@msg	the entry has no key	de vermelding heeft geen sleutel
+@msg	the file has no id	het bestand heeft geen id
+@msg	the merge is not text	de merge is geen tekst
+@msg	the new repository has no path	de nieuwe repository heeft geen pad
+@msg	the parameter `at` (a character offset) is missing	de parameter `at` (een tekenpositie) ontbreekt
+@msg	the parameter `edits` (a list) is missing	de parameter `edits` (een lijst) ontbreekt
+@msg	the parameter `fields` is not an object	de parameter `fields` is geen object
+@msg	the parameter `folder` (a string) is missing	de parameter `folder` (een string) ontbreekt
+@msg	the parameter `format` (a string) is missing	de parameter `format` (een string) ontbreekt
+@msg	the parameter `hidden` (a boolean) is missing	de parameter `hidden` (een boolean) ontbreekt
+@msg	the parameter `ids` (DOIs and arXiv identifiers) is missing	de parameter `ids` (DOI's en arXiv-identificaties) ontbreekt
+@msg	the parameter `image` is missing	de parameter `image` ontbreekt
+@msg	the parameter `keys` is not a list of keys	de parameter `keys` is geen lijst van sleutels
+@msg	the parameter `on` (a boolean) is missing	de parameter `on` (een boolean) ontbreekt
+@msg	the parameter `output` (a string) is missing	de parameter `output` (een string) ontbreekt
+@msg	the parameter `path` (a string) is missing	de parameter `path` (een string) ontbreekt
+@msg	the parameter `path` (a string) is missing: where to write the zip file	de parameter `path` (een string) ontbreekt: waar het zipbestand moet worden geschreven
+@msg	the parameter `paths` (a list of paths) is missing	de parameter `paths` (een lijst van paden) ontbreekt
+@msg	the parameter `value` (a string, or null to remove the field) is missing	de parameter `value` (een string, of null om het veld te verwijderen) ontbreekt
+@msg	the parameter `{name}` (a character offset) is missing	de parameter `{name}` (een tekenpositie) ontbreekt
+@msg	the parameter `{name}` (a string) is missing	de parameter `{name}` (een string) ontbreekt
+@msg	the pattern has no part in braces, so every reference would get the same key	het patroon heeft geen deel tussen accolades, dus elke referentie zou dezelfde sleutel krijgen
+@msg	the pattern is empty	het patroon is leeg
+@msg	the project has no id	het project heeft geen id
+@msg	the project's top folder	de bovenste map van het project
+@msg	the projects are not a list	de projecten zijn geen lijst
+@msg	the report does not say whether {reference} was updated	het rapport zegt niet of {reference} is bijgewerkt
+@msg	the report starts with {first}	het rapport begint met {first}
+@msg	the repositories found are not a list	de gevonden repository's zijn geen lijst
+@msg	the repository has no id	de repository heeft geen id
+@msg	the server did not start the new branch {name} at commit {start}: it may be older than Gitea 1.21, which TeXCraft needs	de server is de nieuwe branch {name} niet begonnen bij commit {start}: hij is misschien ouder dan Gitea 1.21, die TeXCraft nodig heeft
+@msg	the server's answer is not a pack	het antwoord van de server is geen pack
+@msg	the server's pack does not have commit {tip}	het pack van de server bevat commit {tip} niet
+@msg	the server's report is empty	het rapport van de server is leeg
+@msg	the slide has an overlay specification of its own (<{spec}>): hiding it would replace it with <0>; edit the source to hide it	de dia heeft een eigen overlayspecificatie (<{spec}>): haar verbergen zou die vervangen door <0>; bewerk de broncode om haar te verbergen
+@msg	the snippet went	het fragment is verdwenen
+@msg	the text has no BibTeX entry that can be read	de tekst heeft geen leesbare BibTeX-vermelding
+@msg	the text in font `{name}` is left out of the PDF: no Type 1 font or bitmap font was found for it, so that text is blank	de tekst in lettertype `{name}` wordt weggelaten uit de pdf: er is geen Type 1- of bitmaplettertype voor gevonden, dus die tekst blijft leeg
+@msg	the tree has no id	de boom heeft geen id
+@msg	the tree is not a list	de boom is geen lijst
+@msg	the tree says it goes on, but its next page lists nothing	de boom zegt dat hij verdergaat, maar de volgende pagina ervan somt niets op
+@msg	the typesetting engine asked for {source} to say its version	de zetmachine vroeg {source} om zijn versie te noemen
+@msg	the typesetting engine named no TeX Live year: {value}	de zetmachine noemde geen TeX Live-jaar: {value}
+@msg	the typesetting engine of this window was started with other TeX Live settings: restart TeXCraft, then export again	de zetmachine van dit venster is gestart met andere TeX Live-instellingen: start TeXCraft opnieuw en exporteer dan opnieuw
+@msg	the value of the field `{k}` is not a string	de waarde van het veld `{k}` is geen string
+@msg	the {what} are not a list	de {what} zijn geen lijst
+@msg	the {what} is empty	de {what} is leeg
+@msg	there is no file or folder `{source}` in the project	er is geen bestand of map `{source}` in het project
+@msg	there is no folder `{from}`	er is geen map `{from}`
+@msg	there is no folder `{path}`	er is geen map `{path}`
+@msg	there is no snippet `{id}`	er is geen fragment `{id}`
+@msg	unknown scope `{other}`: project or user	onbekend bereik `{other}`: project of user
+@msg	unknown source {source}	onbekende bron {source}
+@msg	use another font, or install the TeX Live package that has its Type 1 font and its map file	gebruik een ander lettertype, of installeer het TeX Live-pakket met het Type 1-lettertype en het map-bestand ervan
+@msg	whether {path} exists	of {path} bestaat
+@msg	{bytes} bytes	{bytes} bytes
+@msg	{email} is not an email address: it reads as name@example.org.	{email} is geen e-mailadres: het leest als naam@example.org.
+@msg	{extra} more changes were proposed than the {MAX_CHANGES} offered from one answer.	Er zijn {extra} wijzigingen meer voorgesteld dan de {MAX_CHANGES} die uit één antwoord worden aangeboden.
+@msg	{format}'s format was not made ({code}, {seconds} s, {stops} stops): {value}	het format van {format} is niet gemaakt ({code}, {seconds} s, {stops} stops): {value}
+@msg	{host} is not among the servers added: add it first (forge.add_server), or connect it as another git server (kind git).	{host} staat niet bij de toegevoegde servers: voeg het eerst toe (forge.add_server), of verbind het als een andere git-server (kind git).
+@msg	{id} is not a file's id	{id} is geen id van een bestand
+@msg	{id} is not an object id	{id} is geen object-id
+@msg	{name} came back with no code: sign in again.	{name} kwam terug zonder code: meld u opnieuw aan.
+@msg	{name} did not let TeXCraft in: {why}	{name} liet TeXCraft niet toe: {why}
+@msg	{name} is in the project, {in_it}, but builds look next to the main document and in TeX Live only	{name} staat in het project, {in_it}, maar builds zoeken alleen naast het hoofddocument en in TeX Live
+@msg	{name} is the main document's folder: builds always search it.	{name} is de map van het hoofddocument: builds doorzoeken die altijd.
+@msg	{name}'s answer is not for the sign-in this page started: sign in again.	Het antwoord van {name} is niet voor de aanmelding die deze pagina begon: meld u opnieuw aan.
+@msg	{package} has no documentation checksum	{package} heeft geen controlesom voor de documentatie
+@msg	{package}'s documentation has no {missing}	de documentatie van {package} heeft geen {missing}
+@msg	{parent} is not a commit's id	{parent} is geen id van een commit
+@msg	{path} as changed outside TeXCraft	{path} zoals gewijzigd buiten TeXCraft
+@msg	{path} cannot be settled passage by passage ({why}): keep yours or take theirs.	{path} kan niet passage per passage worden opgelost ({why}): behoud de uwe of neem de hunne.
+@msg	{path} in TeXCraft, before its conflict was settled	{path} in TeXCraft, voordat het conflict werd opgelost
+@msg	{path} in TeXCraft, before the version changed outside it was taken	{path} in TeXCraft, voordat de buiten TeXCraft gewijzigde versie werd overgenomen
+@msg	{path} is not a .bib file	{path} is geen .bib-bestand
+@msg	{path} is not in conflict.	{path} heeft geen conflict.
+@msg	{path} is not on the branch the commit is made on	{path} staat niet op de branch waarop de commit wordt gemaakt
+@msg	{path} is not saved yet: it goes to git when it is first saved.	{path} is nog niet opgeslagen: het gaat naar git wanneer het voor het eerst wordt opgeslagen.
+@msg	{path} still has passages in conflict.	{path} heeft nog passages met een conflict.
+@msg	{same} entries have the key `{key}`: give the line of the one meant	{same} vermeldingen hebben de sleutel `{key}`: geef de regel van de bedoelde
+@msg	{service} could not be reached ({e}).{browser}	{service} kon niet worden bereikt ({e}).{browser}
+@msg	{start}..{end} is not inside the file ({total} characters)	{start}..{end} ligt niet in het bestand ({total} tekens)
+@msg	{text} is not a ref's line	{text} is geen regel van een ref
+@msg	{url}: not a response	{url}: geen antwoord
+@msg	{url}: nothing arrived for {value} s	{url}: er kwam niets binnen gedurende {value} s
+@msg	{value} and {last}	{value} en {last}
+@msg	{value} cannot be the default: the default is gitlab.com, github.com or a server added (forge.add_server), which can host projects and create repositories.	{value} kan niet de standaard zijn: de standaard is gitlab.com, github.com of een toegevoegde server (forge.add_server), die projecten kan hosten en repository's kan maken.
+@msg	{value} is not a DOI or an arXiv identifier.	{value} is geen DOI of arXiv-identificatie.
+@msg	{value} is not a packet line's length	{value} is geen lengte van een pakketregel
+@msg	{value} runs version {version}: TeXCraft needs Gitea {value}.{value} or later (or a Forgejo that keeps it). Ask its administrator.	{value} draait versie {version}: TeXCraft heeft Gitea {value}.{value} of later nodig (of een Forgejo die daarmee compatibel blijft). Vraag het aan de beheerder.
+@msg	{what}. If one runs, let TeXCraft's Flatpak reach it: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})	{what}. Als er een draait, laat de Flatpak van TeXCraft die dan bereiken: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})
