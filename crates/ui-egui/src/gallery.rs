@@ -307,7 +307,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             tabs(app, ui, &t, true);
             ui.add_space(t.unit * 2.0);
             let (_, label, _) = CATEGORIES.get(app.gallery.category).copied().unwrap_or(("", "", ""));
-            let combo = craft_ui::ComboBox::from_id_salt("gallery-category")
+            let combo = crate::combo::ComboBox::from_id_salt("gallery-category")
                 .width(ui.available_width())
                 .selected_text(crate::i18n::t(label))
                 .show_ui(ui, |ui| {

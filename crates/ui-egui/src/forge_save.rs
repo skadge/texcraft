@@ -327,7 +327,7 @@ fn save_form(
         let label = ui.label(RichText::new(tl!("Connection")).color(t.text_muted));
         let shown = servers.iter().find(|(_, i)| *i == form.instance).map_or_else(|| form.instance.clone(), |(n, _)| n.clone());
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("forge-save-server").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+        let combo = crate::combo::ComboBox::from_id_salt("forge-save-server").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
             for (name, s) in servers {
                 if ui.selectable_label(*s == form.instance, name).clicked() {
                     chosen = Some(s.clone());
@@ -445,7 +445,7 @@ fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm) {
     };
     let shown = form.owner.clone().unwrap_or_else(|| account.clone());
     let mut chosen = None;
-    let combo = craft_ui::ComboBox::from_id_salt("forge-save-owner").width(ui.available_width()).selected_text(&shown).show_ui(ui, |ui| {
+    let combo = crate::combo::ComboBox::from_id_salt("forge-save-owner").width(ui.available_width()).selected_text(&shown).show_ui(ui, |ui| {
         for (i, o) in form.owners.iter().enumerate() {
             if ui.selectable_label(*o == shown, o).clicked() {
                 chosen = Some(if i == 0 { None } else { Some(o.clone()) });

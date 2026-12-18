@@ -1158,7 +1158,7 @@ fn form(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, (narrow, wide, biblat
         let dialect = if biblatex { texcraft_latex::bib::types::Dialect::Biblatex } else { texcraft_latex::bib::types::Dialect::Bibtex };
         ui.scope(|ui| {
             picker_look(ui, t);
-            let combo = craft_ui::ComboBox::from_id_salt(("bib-type", &row.key, row.line))
+            let combo = crate::combo::ComboBox::from_id_salt(("bib-type", &row.key, row.line))
                 .width(ui.available_width())
                 .selected_text(kind_name(&row.kind))
                 .show_ui(ui, |ui| {
@@ -1259,7 +1259,7 @@ fn add_field(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, label: egui::Id,
         let mut chosen = None;
         ui.scope(|ui| {
             picker_look(ui, t);
-            let combo = craft_ui::ComboBox::from_id_salt(("bib-add-field", &row.key, row.line))
+            let combo = crate::combo::ComboBox::from_id_salt(("bib-add-field", &row.key, row.line))
                 .width(ui.available_width())
                 .selected_text(tl!("Usual fields"))
                 .show_ui(ui, |ui| {

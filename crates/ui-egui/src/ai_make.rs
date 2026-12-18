@@ -379,7 +379,7 @@ pub(crate) fn reference_dialog(app: &mut App, ctx: &egui::Context) {
             ui.add_space(t.unit * 2.0);
             let label = ui.label(RichText::new(tl!("The bibliography file it goes in")).color(t.text_muted));
             let shown = form.bib.clone().unwrap_or_else(|| tl!("A new file").to_owned());
-            let combo = craft_ui::ComboBox::from_id_salt("ai-reference-bib").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+            let combo = crate::combo::ComboBox::from_id_salt("ai-reference-bib").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
                 for bib in &form.bibs {
                     if ui.selectable_label(form.bib.as_ref() == Some(bib), bib).clicked() {
                         form.bib = Some(bib.clone());

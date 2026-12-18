@@ -74,7 +74,7 @@ pub(crate) fn form(ui: &mut egui::Ui, t: &Tokens, f: &mut FigureForm) -> Outcome
     title(ui, t, tl!("Edit Figure"));
     let label = ui.label(RichText::new(tl!("Image")).color(t.text_muted));
     let shown = if f.image.is_empty() { tl!("No image").to_owned() } else { f.image.clone() };
-    let combo = craft_ui::ComboBox::from_id_salt("figure-image").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+    let combo = crate::combo::ComboBox::from_id_salt("figure-image").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
         for image in &f.images {
             if ui.selectable_label(&f.image == image, image).clicked() {
                 f.image = image.clone();

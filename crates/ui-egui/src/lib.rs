@@ -21,6 +21,7 @@ mod app_icon;
 mod autosave;
 mod bib_tools;
 mod bib_view;
+mod combo;
 pub mod commands;
 mod conflicts;
 pub mod control;

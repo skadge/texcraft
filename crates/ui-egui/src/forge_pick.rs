@@ -497,7 +497,7 @@ fn server_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut OpenForm, now: f64) {
     let label = ui.label(RichText::new(tl!("Server")).color(t.text_muted));
     let shown = texcraft_engine::forge::servers::host_of(&form.picker.server).to_owned();
     let mut chosen = None;
-    let combo = craft_ui::ComboBox::from_id_salt("forge-open-server").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+    let combo = crate::combo::ComboBox::from_id_salt("forge-open-server").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
         for s in &servers {
             if ui.selectable_label(*s == form.picker.server, texcraft_engine::forge::servers::host_of(s)).clicked() {
                 chosen = Some(s.clone());
@@ -596,7 +596,7 @@ pub(crate) fn project_field(ui: &mut egui::Ui, t: &Tokens, form: &mut OpenForm, 
     let utc = chrono::Utc::now();
     let mut active = None;
     let list_id = egui::Popup::default_response_id(&field);
-    craft_ui::combo::Menu::new(ui, &field).height(260.0).open(&mut menu_open).show_ui_with_header(
+    crate::combo::Menu::new(ui, &field).height(260.0).open(&mut menu_open).show_ui_with_header(
         |ui| {
             let status = ui.label(RichText::new(&summary_text).font(t.small()).color(t.text_muted));
             crate::status::announce(ui, &status, &summary_text);
@@ -724,7 +724,7 @@ fn branch_part(ui: &mut egui::Ui, t: &Tokens, form: &mut OpenForm, label: egui::
         let mut chosen = None;
         let mut typing = false;
         let combo = ui.allocate_ui(egui::vec2(ui.available_width(), control_height), |ui| {
-            craft_ui::ComboBox::from_id_salt("forge-open-branch").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
+            crate::combo::ComboBox::from_id_salt("forge-open-branch").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
                 for b in items {
                     if ui.selectable_label(b.name == form.branch, branch_text(b)).clicked() {
                         chosen = Some(b.name.clone());

@@ -1777,7 +1777,7 @@ fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, label: egui::
     let text = |(_, host, signed): &(String, String, bool)| format!("{host} ({})", state(*signed));
     let shown = info.servers.iter().find(|s| s.0 == f.instance).map(text).unwrap_or_default();
     let mut chosen = None;
-    let combo = craft_ui::ComboBox::from_id_salt("import-server").width(ui.available_width().min(360.0)).selected_text(shown).show_ui(ui, |ui| {
+    let combo = crate::combo::ComboBox::from_id_salt("import-server").width(ui.available_width().min(360.0)).selected_text(shown).show_ui(ui, |ui| {
         for s in &info.servers {
             if ui.selectable_label(s.0 == f.instance, text(s)).clicked() {
                 chosen = Some(s.0.clone());
@@ -2094,7 +2094,7 @@ fn git_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut GitPage, info: &Info, focus
     row(ui, t, narrow, tl!("Branch"), |ui, label| match &state {
         Checked::Found { branches, .. } if branches.len() > 1 => {
             let mut chosen = None;
-            let combo = craft_ui::ComboBox::from_id_salt("import-git-branch")
+            let combo = crate::combo::ComboBox::from_id_salt("import-git-branch")
                 .width(ui.available_width().min(260.0))
                 .selected_text(p.branch.clone())
                 .show_ui(ui, |ui| {

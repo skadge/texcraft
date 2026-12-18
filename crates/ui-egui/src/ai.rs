@@ -1049,7 +1049,7 @@ fn model(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &Value, busy: boo
     ui.horizontal(|ui| {
         let shown = if current.is_empty() { tl!("Choose a model").to_owned() } else { current.clone() };
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-ai-model").width(260.0).selected_text(shown).show_ui(ui, |ui| {
+        let combo = crate::combo::ComboBox::from_id_salt("settings-ai-model").width(260.0).selected_text(shown).show_ui(ui, |ui| {
             if models.is_empty() {
                 ui.label(RichText::new(tl!("List the models first")).color(t.text_muted));
             }

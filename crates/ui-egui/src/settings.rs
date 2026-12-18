@@ -823,7 +823,7 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 languages.iter().find(|(c, _)| *c == app.prefs.language).map_or_else(|| app.prefs.language.clone(), |(_, n)| n.clone())
             };
             ui.add_enabled_ui(languages.len() > 1, |ui| {
-                let combo = craft_ui::ComboBox::from_id_salt("settings-language")
+                let combo = crate::combo::ComboBox::from_id_salt("settings-language")
                     .width(t.settings_field_width)
                     .height(f32::INFINITY)
                     .selected_text(current)
@@ -1012,8 +1012,9 @@ fn spelling(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Spelling language"), &help, |ui| {
         let current = if options.language == "auto" { tl!("From the document").to_owned() } else { name(&options.language) };
         let mut chosen = None;
-        let combo =
-            craft_ui::ComboBox::from_id_salt("settings-spelling-language").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
+        let combo = crate::combo::ComboBox::from_id_salt("settings-spelling-language").width(t.settings_field_width).selected_text(current).show_ui(
+            ui,
+            |ui| {
                 if ui.selectable_label(options.language == "auto", tl!("From the document")).clicked() {
                     chosen = Some("auto");
                 }
@@ -1022,7 +1023,8 @@ fn spelling(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                         chosen = Some(tag);
                     }
                 }
-            });
+            },
+        );
         let _ = combo.response.accessible_name(tl!("Spelling language"));
         if let Some(tag) = chosen {
             app.run("language.spelling_options", json!({"language": tag}));
@@ -1133,7 +1135,7 @@ fn builds(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let engines = [(Engine::Auto, tl!("Chosen from the document")), (Engine::LuaLatex, "LuaLaTeX"), (Engine::PdfLatex, "pdfLaTeX")];
         let current = engines.iter().find(|(e, _)| *e == options.engine).map_or("", |(_, n)| *n);
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-engine").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
+        let combo = crate::combo::ComboBox::from_id_salt("settings-engine").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
             for (engine, name) in engines {
                 if ui.selectable_label(options.engine == engine, name).clicked() {
                     chosen = Some(engine);
@@ -1227,7 +1229,7 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         tl!("A folder of the project whose files builds should find, as if they were next to the main document.")
     };
     setting(ui, t, label, help, |ui| {
-        let combo = craft_ui::ComboBox::from_id_salt("settings-search-folder")
+        let combo = crate::combo::ComboBox::from_id_salt("settings-search-folder")
             .width(t.settings_field_width)
             .selected_text(tl!("Choose a folder…"))
             .show_ui(ui, |ui| {
@@ -1268,7 +1270,7 @@ fn missing_packages(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut chosen = None;
     setting(ui, t, label, help, |ui| {
         let combo =
-            craft_ui::ComboBox::from_id_salt("settings-missing-packages").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
+            crate::combo::ComboBox::from_id_salt("settings-missing-packages").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
                 for (m, name) in choices {
                     if ui.selectable_label(m == now, name).clicked() {
                         chosen = Some(m);
@@ -1303,16 +1305,16 @@ fn package_server(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     };
     let mut chosen = None;
     setting(ui, t, tl!("Package server"), help, |ui| {
-        let combo = craft_ui::ComboBox::from_id_salt("settings-package-server").width(t.settings_field_width).selected_text(choices[shown]).show_ui(
-            ui,
-            |ui| {
+        let combo = crate::combo::ComboBox::from_id_salt("settings-package-server")
+            .width(t.settings_field_width)
+            .selected_text(choices[shown])
+            .show_ui(ui, |ui| {
                 for (i, name) in choices.iter().enumerate() {
                     if ui.selectable_label(i == shown, *name).clicked() {
                         chosen = Some(i);
                     }
                 }
-            },
-        );
+            });
         let _ = combo.response.accessible_name(tl!("Package server"));
         None
     });
@@ -1408,16 +1410,16 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
         |ui| {
             let standards = [PdfX::X4, PdfX::X1a];
             let mut chosen = None;
-            let combo = craft_ui::ComboBox::from_id_salt("settings-pdfx").width(t.settings_field_width).selected_text(options.pdfx.name()).show_ui(
-                ui,
-                |ui| {
+            let combo = crate::combo::ComboBox::from_id_salt("settings-pdfx")
+                .width(t.settings_field_width)
+                .selected_text(options.pdfx.name())
+                .show_ui(ui, |ui| {
                     for standard in standards {
                         if ui.selectable_label(options.pdfx == standard, standard.name()).clicked() {
                             chosen = Some(standard);
                         }
                     }
-                },
-            );
+                });
             let _ = combo.response.accessible_name(tl!("PDF/X standard"));
             if let Some(standard) = chosen {
                 app.run("build.options", json!({"pdfx": standard}));
@@ -1598,7 +1600,7 @@ fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     );
     setting(ui, t, label, help, |ui| {
         let mut changed = false;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-indent").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
+        let combo = crate::combo::ComboBox::from_id_salt("settings-indent").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
             for (c, name) in choices {
                 if ui.selectable_label(c == now, name).clicked() {
                     app.prefs.indent = c;
@@ -1640,7 +1642,7 @@ fn text_width(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut chosen = None;
     setting(ui, t, label, help, |ui| {
         let combo =
-            craft_ui::ComboBox::from_id_salt("settings-text-width").width(t.settings_field_width).selected_text(name(now)).show_ui(ui, |ui| {
+            crate::combo::ComboBox::from_id_salt("settings-text-width").width(t.settings_field_width).selected_text(name(now)).show_ui(ui, |ui| {
                 for w in TextWidth::ALL {
                     if ui.selectable_label(w == now, name(w)).clicked() {
                         chosen = Some(w);

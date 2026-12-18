@@ -823,13 +823,14 @@ fn owner_row(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connection
         };
         let shown = step.owner.clone().unwrap_or_else(|| account.clone());
         let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("where-owner").width(ui.available_width().min(360.0)).selected_text(&shown).show_ui(ui, |ui| {
-            for (i, o) in step.owners.iter().enumerate() {
-                if ui.selectable_label(*o == shown, o).clicked() {
-                    chosen = Some(if i == 0 { None } else { Some(o.clone()) });
+        let combo =
+            crate::combo::ComboBox::from_id_salt("where-owner").width(ui.available_width().min(360.0)).selected_text(&shown).show_ui(ui, |ui| {
+                for (i, o) in step.owners.iter().enumerate() {
+                    if ui.selectable_label(*o == shown, o).clicked() {
+                        chosen = Some(if i == 0 { None } else { Some(o.clone()) });
+                    }
                 }
-            }
-        });
+            });
         let _ = combo.response.labelled_by(label);
         hint(
             ui,
