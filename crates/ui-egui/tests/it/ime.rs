@@ -20,9 +20,12 @@ fn window(text: &str, vim: bool) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, vim, ..Prefs::default() });
+    // The kana composed here are drawn as boxes in a build without craft-fonts (CI's): these tests
+    // check composition, not glyphs.
     let mut h = Harness::builder()
         .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1200.0, 800.0))
+        .allow_missing_glyphs()
         .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
