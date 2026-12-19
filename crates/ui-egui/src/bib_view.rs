@@ -1091,16 +1091,6 @@ fn heading(ui: &mut Ui, t: &Tokens, title: &str) {
     ui.add_space(t.unit);
 }
 
-/// A picker drawn as a button with its arrow (the frame's fill), unlike a box to type in, which
-/// is the surface's (#103).
-fn picker_look(ui: &mut Ui, t: &Tokens) {
-    let w = &mut ui.visuals_mut().widgets;
-    w.inactive.weak_bg_fill = t.frame;
-    w.hovered.weak_bg_fill = crate::theme::blend(t.frame, t.hover);
-    w.active.weak_bg_fill = crate::theme::blend(t.frame, t.pressed);
-    w.open.weak_bg_fill = w.active.weak_bg_fill;
-}
-
 fn details(app: &mut App, ui: &mut Ui, t: &Tokens, path: &ProjectPath, row: &Row, narrow: bool, act: &mut Vec<Act>) {
     let biblatex = app.bib.cache.as_ref().is_some_and(|(_, _, _, v)| v["dialect"] == "biblatex");
     // On the frame's fill, the boxes to type in (the surface's) stand out from it (#103).
@@ -1154,30 +1144,23 @@ fn form(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, (narrow, wide, biblat
     let muted = |text: &'static str| FieldLabel { text, color: t.text_muted, name: None };
     // The type.
     let mut chosen = None;
-    form_row(ui, t, wide, &muted(tl!("Type")), None, |ui, label| {
+    form_row(ui, t, wide, &muted(tl!("Type")), None, |ui, _| {
         let dialect = if biblatex { texcraft_latex::bib::types::Dialect::Biblatex } else { texcraft_latex::bib::types::Dialect::Bibtex };
-        ui.scope(|ui| {
-            picker_look(ui, t);
-            let combo = crate::combo::ComboBox::from_id_salt(("bib-type", &row.key, row.line))
-                .width(ui.available_width())
-                .selected_text(kind_name(&row.kind))
-                .show_ui(ui, |ui| {
-                    // The common types, then the others (#104); the separator is not an entry, so
-                    // the keyboard and a screen reader pass over it.
-                    let (common, others) = type_choices(dialect);
-                    for (i, group) in [common, others].iter().enumerate() {
-                        if i > 0 {
-                            ui.separator();
-                        }
-                        for (ty, shown) in group {
-                            if ui.selectable_label(ty.eq_ignore_ascii_case(&row.kind), shown).clicked() {
-                                chosen = Some((*ty).to_owned());
-                            }
-                        }
-                    }
-                });
-            let _ = combo.response.labelled_by(label);
-        });
+        // The common types, then the others (#104); the separator is not an entry, so the
+        // keyboard and a screen reader pass over it.
+        let (common, others) = type_choices(dialect);
+        let mut entries: Vec<craft_ui::contract::Entry<String>> = Vec::new();
+        for (i, group) in [common, others].iter().enumerate() {
+            if i > 0 {
+                entries.push(craft_ui::contract::Entry::separator());
+            }
+            entries.extend(group.iter().map(|(ty, shown)| craft_ui::contract::Entry::new((*ty).to_owned(), shown.clone())));
+        }
+        // The entry's type in any case is the list's.
+        let now = entries.iter().filter_map(|e| e.value()).find(|ty| ty.eq_ignore_ascii_case(&row.kind)).cloned().unwrap_or_else(|| row.kind.clone());
+        let width = ui.available_width();
+        let shown = kind_name(&row.kind);
+        chosen = crate::widgets::select_entries(ui, ("bib-type", &row.key, row.line), tl!("Type"), width, &now, Some(&shown), &entries).1;
     });
     if let Some(ty) = chosen.filter(|ty| *ty != row.kind && row.editable) {
         act.push(Act::SetType(row.key.clone(), row.line, ty));
@@ -1256,21 +1239,12 @@ fn field_row(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, (name, needed, w
 fn add_field(app: &mut App, ui: &mut Ui, t: &Tokens, row: &Row, label: egui::Id, act: &mut Vec<Act>) {
     let usual: Vec<&String> = row.optional.iter().filter(|f| row.field(f).is_none()).collect();
     if !usual.is_empty() {
-        let mut chosen = None;
-        ui.scope(|ui| {
-            picker_look(ui, t);
-            let combo = crate::combo::ComboBox::from_id_salt(("bib-add-field", &row.key, row.line))
-                .width(ui.available_width())
-                .selected_text(tl!("Usual fields"))
-                .show_ui(ui, |ui| {
-                    for f in &usual {
-                        if ui.selectable_label(false, f.as_str()).clicked() {
-                            chosen = Some((*f).clone());
-                        }
-                    }
-                });
-            let _ = combo.response.labelled_by(label);
-        });
+        // A list of fields to add, not a value: it always shows its invitation.
+        let choices: Vec<(Option<String>, String)> = usual.iter().map(|f| (Some((*f).clone()), (*f).clone())).collect();
+        let width = ui.available_width();
+        let name = tl!("Add a Field");
+        let chosen =
+            crate::widgets::select(ui, ("bib-add-field", &row.key, row.line), name, width, &None, Some(tl!("Usual fields")), &choices).1.flatten();
         if let Some(f) = chosen {
             act.push(Act::AddField(row.key.clone(), row.line, f));
         }

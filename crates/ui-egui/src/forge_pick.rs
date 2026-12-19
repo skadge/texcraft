@@ -494,17 +494,11 @@ fn server_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut OpenForm, now: f64) {
         return;
     }
     ui.add_space(t.unit * 2.0);
-    let label = ui.label(RichText::new(tl!("Server")).color(t.text_muted));
+    ui.label(RichText::new(tl!("Server")).color(t.text_muted));
     let shown = texcraft_engine::forge::servers::host_of(&form.picker.server).to_owned();
-    let mut chosen = None;
-    let combo = crate::combo::ComboBox::from_id_salt("forge-open-server").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
-        for s in &servers {
-            if ui.selectable_label(*s == form.picker.server, texcraft_engine::forge::servers::host_of(s)).clicked() {
-                chosen = Some(s.clone());
-            }
-        }
-    });
-    let _ = combo.response.labelled_by(label.id);
+    let choices: Vec<(String, String)> = servers.iter().map(|s| (s.clone(), texcraft_engine::forge::servers::host_of(s).to_owned())).collect();
+    let width = ui.available_width();
+    let (_, chosen) = crate::widgets::select(ui, "forge-open-server", tl!("Server"), width, &form.picker.server, Some(&shown), &choices);
     if let Some(s) = chosen
         && s != form.picker.server
     {
@@ -721,26 +715,16 @@ fn branch_part(ui: &mut egui::Ui, t: &Tokens, form: &mut OpenForm, label: egui::
     let control_height = 28.0;
     if let Some((items, truncated)) = &listed {
         let shown = items.iter().find(|b| b.name == form.branch).map_or_else(|| form.branch.clone(), branch_text);
-        let mut chosen = None;
-        let mut typing = false;
-        let combo = ui.allocate_ui(egui::vec2(ui.available_width(), control_height), |ui| {
-            crate::combo::ComboBox::from_id_salt("forge-open-branch").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
-                for b in items {
-                    if ui.selectable_label(b.name == form.branch, branch_text(b)).clicked() {
-                        chosen = Some(b.name.clone());
-                    }
-                }
-                if ui.selectable_label(false, tl!("Another branch…")).clicked() {
-                    typing = true;
-                }
-            })
-        });
-        let _ = combo.inner.response.labelled_by(label);
-        if let Some(name) = chosen {
-            form.branch = name;
-        }
-        if typing {
-            form.picker.typing_branch = true;
+        // Another branch… is an action at the list's end, not a branch: `None`.
+        let mut choices: Vec<(Option<String>, String)> = items.iter().map(|b| (Some(b.name.clone()), branch_text(b))).collect();
+        choices.push((None, tl!("Another branch…").to_owned()));
+        let now = Some(form.branch.clone());
+        let width = ui.available_width();
+        let (_, picked) = crate::widgets::select(ui, "forge-open-branch", tl!("Branch"), width, &now, Some(&shown), &choices);
+        match picked {
+            Some(Some(name)) => form.branch = name,
+            Some(None) => form.picker.typing_branch = true,
+            None => {}
         }
         let note = if *truncated { tl!("Only the first branches are listed: choose Another branch… to type one.") } else { "" };
         status_line(ui, t, note, None);

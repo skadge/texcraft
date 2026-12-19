@@ -20,7 +20,10 @@ fn harness() -> Harness<'static, App> {
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": TEXT})).is_ok());
     let build = texcraft_engine::BuildOptions { engine: Engine::LuaLatex, ..Default::default() };
     let app = App::with_prefs(s, Prefs { auto_compile: false, indent: Indent::Detect, build, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }
@@ -68,21 +71,21 @@ fn the_dialog_sets_the_projects_engine_from_the_keyboard_and_reset_gives_the_use
     assert!(says(&h, "Yours, from Settings."), "the rows do not say whose value they show");
     assert!(says(&h, "not shared through versions or sync"), "the dialog does not say the settings stay with this copy");
 
-    // Engine, with the keyboard alone: Tab to it, open it, Tab to pdfLaTeX, Enter.
+    // Engine, with the keyboard alone: Tab to it, open it, the arrows to pdfLaTeX, Enter.
     assert!(tab_to(&mut h, Role::ComboBox, "Engine", 4), "Tab does not reach Engine");
     h.key_press(egui::Key::Enter);
     h.run();
     h.run();
     let mut chosen = false;
     for _ in 0..4 {
-        if h.query_all_by_label("pdfLaTeX").any(|n| n.is_focused()) {
+        if h.query_all_by_label("pdfLaTeX").any(|n| n.is_focused() || n.accesskit_node().is_selected() == Some(true)) {
             chosen = true;
             break;
         }
-        h.key_press(egui::Key::Tab);
+        h.key_press(egui::Key::ArrowDown);
         h.run();
     }
-    assert!(chosen, "Tab in the open menu does not reach pdfLaTeX");
+    assert!(chosen, "the arrows in the open list do not reach pdfLaTeX");
     h.key_press(egui::Key::Enter);
     h.run();
     h.run();

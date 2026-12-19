@@ -295,3 +295,22 @@ fn the_shortcuts_page_keeps_a_new_shortcut_and_escape_still_closes_settings() {
     assert!(h.query_by_label("Search settings").is_none(), "Escape does not close Settings from its Shortcuts page");
     assert_ne!(h.state_mut().take_changed_prefs().map(|p| p.shortcuts.is_empty()), Some(true), "leaving with Escape undid the new shortcut");
 }
+
+/// Escape in a drop-down's open list (the suite's select) closes the list only: Settings, which
+/// closes on Escape, stays, and the next Escape closes it.
+#[test]
+fn escape_in_an_open_list_closes_the_list_not_settings() {
+    let mut h = harness(egui::vec2(1200.0, 800.0), "en");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "building"}));
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Engine").click();
+    h.run();
+    assert!(h.query_by_role(Role::ListBox).is_some(), "the list did not open");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_role(Role::ListBox).is_none(), "Escape did not close the list");
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Engine").is_some(), "Escape closed Settings too");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Engine").is_none(), "the next Escape did not close Settings");
+}

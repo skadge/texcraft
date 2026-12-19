@@ -72,16 +72,14 @@ pub(crate) fn open(app: &mut App, path: &ProjectPath, text: &str, at: usize) {
 /// The form; returns the outcome.
 pub(crate) fn form(ui: &mut egui::Ui, t: &Tokens, f: &mut FigureForm) -> Outcome {
     title(ui, t, tl!("Edit Figure"));
-    let label = ui.label(RichText::new(tl!("Image")).color(t.text_muted));
+    ui.label(RichText::new(tl!("Image")).color(t.text_muted));
     let shown = if f.image.is_empty() { tl!("No image").to_owned() } else { f.image.clone() };
-    let combo = crate::combo::ComboBox::from_id_salt("figure-image").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
-        for image in &f.images {
-            if ui.selectable_label(&f.image == image, image).clicked() {
-                f.image = image.clone();
-            }
-        }
-    });
-    let combo = combo.response.labelled_by(label.id);
+    let choices: Vec<(String, String)> = f.images.iter().map(|i| (i.clone(), i.clone())).collect();
+    let width = ui.available_width();
+    let (combo, chosen) = crate::widgets::select(ui, "figure-image", tl!("Image"), width, &f.image, Some(&shown), &choices);
+    if let Some(image) = chosen {
+        f.image = image;
+    }
     if std::mem::take(&mut f.focus) {
         combo.request_focus();
     }

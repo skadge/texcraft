@@ -1696,7 +1696,7 @@ pub(crate) fn folder_field(
 fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source, info: &Info, focus: bool, acts: &mut Vec<Act>) -> (bool, bool) {
     let (narrow, now) = (info.narrow, info.now);
     if source.servers() {
-        row(ui, t, narrow, tl!("Server"), |ui, label| server_choice(ui, f, info, label, acts));
+        row(ui, t, narrow, tl!("Server"), |ui, _| server_choice(ui, f, info, acts));
     }
     let mut action = None;
     let mut signed_in = false;
@@ -1772,22 +1772,25 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source,
 
 /// The GitLab Server or Gitea or Forgejo Server page's server: a drop-down of the servers added, each with its state, and
 /// Add a Server… last.
-fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, label: egui::Id, acts: &mut Vec<Act>) {
+fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, acts: &mut Vec<Act>) {
     let state = |signed: bool| if signed { tl!("signed in") } else { tl!("not signed in") };
     let text = |(_, host, signed): &(String, String, bool)| format!("{host} ({})", state(*signed));
-    let shown = info.servers.iter().find(|s| s.0 == f.instance).map(text).unwrap_or_default();
-    let mut chosen = None;
-    let combo = crate::combo::ComboBox::from_id_salt("import-server").width(ui.available_width().min(360.0)).selected_text(shown).show_ui(ui, |ui| {
-        for s in &info.servers {
-            if ui.selectable_label(s.0 == f.instance, text(s)).clicked() {
-                chosen = Some(s.0.clone());
-            }
-        }
-        if info.user_servers && ui.selectable_label(false, tl!("Add a Server…")).clicked() {
+    // Add a Server… is an action at the list's end, not a server: `None`.
+    let mut choices: Vec<(Option<String>, String)> = info.servers.iter().map(|s| (Some(s.0.clone()), text(s))).collect();
+    if info.user_servers {
+        choices.push((None, tl!("Add a Server…").to_owned()));
+    }
+    let width = ui.available_width().min(360.0);
+    let now = Some(f.instance.clone());
+    let (_, picked) = crate::widgets::select(ui, "import-server", tl!("Server"), width, &now, Some(&f.instance), &choices);
+    let chosen = match picked {
+        Some(None) => {
             acts.push(Act::AddServer);
+            None
         }
-    });
-    let _ = combo.response.labelled_by(label);
+        Some(Some(i)) => Some(i),
+        None => None,
+    };
     if let Some(i) = chosen
         && i != f.instance
     {
@@ -2093,18 +2096,9 @@ fn git_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut GitPage, info: &Info, focus
     }
     row(ui, t, narrow, tl!("Branch"), |ui, label| match &state {
         Checked::Found { branches, .. } if branches.len() > 1 => {
-            let mut chosen = None;
-            let combo = crate::combo::ComboBox::from_id_salt("import-git-branch")
-                .width(ui.available_width().min(260.0))
-                .selected_text(p.branch.clone())
-                .show_ui(ui, |ui| {
-                    for b in branches {
-                        if ui.selectable_label(*b == p.branch, b).clicked() {
-                            chosen = Some(b.clone());
-                        }
-                    }
-                });
-            let _ = combo.response.labelled_by(label);
+            let choices: Vec<(String, String)> = branches.iter().map(|b| (b.clone(), b.clone())).collect();
+            let width = ui.available_width().min(260.0);
+            let (_, chosen) = crate::widgets::select(ui, "import-git-branch", tl!("Branch"), width, &p.branch, Some(&p.branch.clone()), &choices);
             if let Some(b) = chosen {
                 p.branch = b;
             }

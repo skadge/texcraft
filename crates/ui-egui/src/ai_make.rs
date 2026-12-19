@@ -377,19 +377,14 @@ pub(crate) fn reference_dialog(app: &mut App, ctx: &egui::Context) {
                 draft = true;
             }
             ui.add_space(t.unit * 2.0);
-            let label = ui.label(RichText::new(tl!("The bibliography file it goes in")).color(t.text_muted));
-            let shown = form.bib.clone().unwrap_or_else(|| tl!("A new file").to_owned());
-            let combo = crate::combo::ComboBox::from_id_salt("ai-reference-bib").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
-                for bib in &form.bibs {
-                    if ui.selectable_label(form.bib.as_ref() == Some(bib), bib).clicked() {
-                        form.bib = Some(bib.clone());
-                    }
-                }
-                if ui.selectable_label(form.bib.is_none(), tl!("A new file")).clicked() {
-                    form.bib = None;
-                }
-            });
-            let _ = combo.response.labelled_by(label.id);
+            ui.label(RichText::new(tl!("The bibliography file it goes in")).color(t.text_muted));
+            let mut choices: Vec<(Option<String>, String)> = form.bibs.iter().map(|b| (Some(b.clone()), b.clone())).collect();
+            choices.push((None, tl!("A new file").to_owned()));
+            let width = ui.available_width();
+            let name = tl!("The bibliography file it goes in");
+            if let (_, Some(bib)) = crate::widgets::select(ui, "ai-reference-bib", name, width, &form.bib, None, &choices) {
+                form.bib = bib;
+            }
             if form.bib.is_none() {
                 let label = ui.label(RichText::new(tl!("The new file's path")).color(t.text_muted));
                 ui.add(egui::TextEdit::singleline(&mut form.new_bib).desired_width(f32::INFINITY)).labelled_by(label.id);

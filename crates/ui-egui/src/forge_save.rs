@@ -324,17 +324,11 @@ fn save_form(
     ui.label(RichText::new(what).font(t.small()).color(t.text_muted));
     if servers.len() > 1 {
         ui.add_space(t.unit * 2.0);
-        let label = ui.label(RichText::new(tl!("Connection")).color(t.text_muted));
-        let shown = servers.iter().find(|(_, i)| *i == form.instance).map_or_else(|| form.instance.clone(), |(n, _)| n.clone());
-        let mut chosen = None;
-        let combo = crate::combo::ComboBox::from_id_salt("forge-save-server").width(ui.available_width()).selected_text(shown).show_ui(ui, |ui| {
-            for (name, s) in servers {
-                if ui.selectable_label(*s == form.instance, name).clicked() {
-                    chosen = Some(s.clone());
-                }
-            }
-        });
-        let _ = combo.response.labelled_by(label.id);
+        ui.label(RichText::new(tl!("Connection")).color(t.text_muted));
+        let choices: Vec<(String, String)> = servers.iter().map(|(name, s)| (s.clone(), name.clone())).collect();
+        let width = ui.available_width();
+        let (_, chosen) =
+            crate::widgets::select(ui, "forge-save-server", tl!("Connection"), width, &form.instance, Some(&form.instance.clone()), &choices);
         if let Some(s) = chosen.filter(|s| *s != form.instance) {
             form.instance = s;
             form.owners.clear();
@@ -425,15 +419,9 @@ fn save_form(
 /// The owner drop-down: the account, then its organisations or groups, once listed.
 fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm) {
     ui.add_space(t.unit * 2.0);
-    let label = ui.label(
-        RichText::new(say(
-            form.service,
-            tl!("Owner (you, or a group)"),
-            tl!("Owner (you, or an organisation)"),
-            tl!("Owner (you, or an organisation)"),
-        ))
-        .color(t.text_muted),
-    );
+    let label_text =
+        say(form.service, tl!("Owner (you, or a group)"), tl!("Owner (you, or an organisation)"), tl!("Owner (you, or an organisation)"));
+    ui.label(RichText::new(label_text).color(t.text_muted));
     let Some(account) = form.owners.first().cloned() else {
         let text = match &form.owners_error {
             Some(e) => crate::i18n::msg(e),
@@ -443,16 +431,12 @@ fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm) {
         ui.label(RichText::new(text).font(t.small()).color(color));
         return;
     };
+    // The first owner is the account itself: no owner of its own.
+    let choices: Vec<(Option<String>, String)> =
+        form.owners.iter().enumerate().map(|(i, o)| (if i == 0 { None } else { Some(o.clone()) }, o.clone())).collect();
     let shown = form.owner.clone().unwrap_or_else(|| account.clone());
-    let mut chosen = None;
-    let combo = crate::combo::ComboBox::from_id_salt("forge-save-owner").width(ui.available_width()).selected_text(&shown).show_ui(ui, |ui| {
-        for (i, o) in form.owners.iter().enumerate() {
-            if ui.selectable_label(*o == shown, o).clicked() {
-                chosen = Some(if i == 0 { None } else { Some(o.clone()) });
-            }
-        }
-    });
-    let _ = combo.response.labelled_by(label.id);
+    let width = ui.available_width();
+    let (_, chosen) = crate::widgets::select(ui, "forge-save-owner", label_text, width, &form.owner, Some(&shown), &choices);
     if let Some(c) = chosen {
         form.owner = c;
     }

@@ -307,21 +307,20 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
             tabs(app, ui, &t, true);
             ui.add_space(t.unit * 2.0);
             let (_, label, _) = CATEGORIES.get(app.gallery.category).copied().unwrap_or(("", "", ""));
-            let combo = crate::combo::ComboBox::from_id_salt("gallery-category")
-                .width(ui.available_width())
-                .selected_text(crate::i18n::t(label))
-                .show_ui(ui, |ui| {
-                    for (i, (key, label, _)) in CATEGORIES.iter().enumerate() {
-                        let count = templates.iter().filter(|t| key.is_empty() || t.category == *key).count();
-                        if count > 0 || key.is_empty() {
-                            let text = format!("{} ({count})", crate::i18n::t(label));
-                            if ui.selectable_label(app.gallery.category == i, text).clicked() {
-                                app.gallery.category = i;
-                            }
-                        }
-                    }
-                });
-            let _ = combo.response.accessible_name(tl!("Category"));
+            let choices: Vec<(usize, String)> = CATEGORIES
+                .iter()
+                .enumerate()
+                .filter_map(|(i, (key, label, _))| {
+                    let count = templates.iter().filter(|t| key.is_empty() || t.category == *key).count();
+                    (count > 0 || key.is_empty()).then(|| (i, format!("{} ({count})", crate::i18n::t(label))))
+                })
+                .collect();
+            let width = ui.available_width();
+            let shown = crate::i18n::t(label);
+            if let (_, Some(i)) = crate::widgets::select(ui, "gallery-category", tl!("Category"), width, &app.gallery.category, Some(shown), &choices)
+            {
+                app.gallery.category = i;
+            }
             ui.add_space(t.unit * 3.0);
             cards(app, ui, &t, &listing, &mut blank, None);
             ui.add_space(t.unit * 3.0);

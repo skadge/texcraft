@@ -85,7 +85,7 @@ fn whose(set: bool, users: &str) -> String {
 }
 
 /// A combo box of `choices` (value, name), `now` selected; the value chosen.
-fn choice<T: Copy + PartialEq>(
+fn choice<T: Copy + PartialEq + Send + Sync + 'static>(
     ui: &mut egui::Ui,
     t: &Tokens,
     salt: &str,
@@ -93,17 +93,7 @@ fn choice<T: Copy + PartialEq>(
     now: T,
     choices: &[(T, String)],
 ) -> (egui::Response, Option<T>) {
-    let shown = choices.iter().find(|(c, _)| *c == now).map_or(String::new(), |(_, n)| n.clone());
-    let mut chosen = None;
-    let combo = crate::combo::ComboBox::from_id_salt(salt).width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
-        for (c, name) in choices {
-            if ui.selectable_label(*c == now, name.as_str()).clicked() {
-                chosen = Some(*c);
-            }
-        }
-    });
-    let response = combo.response.accessible_name(label);
-    (response, chosen)
+    crate::widgets::select(ui, salt, label, t.settings_field_width, &now, None, choices)
 }
 
 /// Reset beside a row's control, when the project sets it: takes the project's value out.

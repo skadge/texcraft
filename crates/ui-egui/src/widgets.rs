@@ -793,3 +793,49 @@ pub fn hairline(ui: &mut Ui, t: &Tokens) {
 pub fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(20))
 }
+
+/// A choice among fixed `choices` (value, name) as the suite's select (craft-ui's `Select`): a
+/// field showing the chosen one's name that opens a list of them, the chosen one checked. Arrows,
+/// Home and End step through the choices while it is closed; typing a name's first letters picks
+/// it. `label` is its accessible name (the visible label beside it, where it has one); `shown`
+/// stands for a `current` that none of the choices is. It is `width` wide. Returns its response
+/// and the choice picked in this pass.
+pub(crate) fn select<T: Clone + PartialEq + Send + Sync + 'static>(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    label: &str,
+    width: f32,
+    current: &T,
+    shown: Option<&str>,
+    choices: &[(T, String)],
+) -> (Response, Option<T>) {
+    let entries: Vec<craft_ui::contract::Entry<T>> =
+        choices.iter().map(|(value, name)| craft_ui::contract::Entry::new(value.clone(), name.clone())).collect();
+    select_entries(ui, id_salt, label, width, current, shown, &entries)
+}
+
+/// [`select`] over the suite's entries, which may hold separators.
+pub(crate) fn select_entries<T: Clone + PartialEq + Send + Sync + 'static>(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    label: &str,
+    width: f32,
+    current: &T,
+    shown: Option<&str>,
+    entries: &[craft_ui::contract::Entry<T>],
+) -> (Response, Option<T>) {
+    use craft_ui::contract::{Bind, Props as _, Show as _, Sizing};
+    let mut value = current.clone();
+    let height = ui.spacing().interact_size.y;
+    let inner = ui.allocate_ui_with_layout(vec2(width, height), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_width(width);
+        let mut select =
+            craft_ui::pickers::Select::new(label.to_owned(), Bind::bound(&mut value), entries).id_salt(id_salt).sizing(Sizing::FillWidth);
+        if let Some(shown) = shown {
+            select = select.unlisted_label(shown.to_owned());
+        }
+        select.show(ui).response
+    });
+    let picked = (value != *current).then_some(value);
+    (inner.inner, picked)
+}

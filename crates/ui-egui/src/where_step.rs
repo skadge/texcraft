@@ -813,7 +813,7 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connect
 
 fn owner_row(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connection, info: &Info<'_>) {
     let label = tl!("Owner");
-    row(ui, t, info.narrow, label, |ui, label| {
+    row(ui, t, info.narrow, label, |ui, _| {
         let Some(account) = step.owners.first().cloned() else {
             match &step.owners_error {
                 Some(e) => hint(ui, t, &crate::i18n::msg(e), Tone::Bad),
@@ -822,16 +822,11 @@ fn owner_row(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connection
             return;
         };
         let shown = step.owner.clone().unwrap_or_else(|| account.clone());
-        let mut chosen = None;
-        let combo =
-            crate::combo::ComboBox::from_id_salt("where-owner").width(ui.available_width().min(360.0)).selected_text(&shown).show_ui(ui, |ui| {
-                for (i, o) in step.owners.iter().enumerate() {
-                    if ui.selectable_label(*o == shown, o).clicked() {
-                        chosen = Some(if i == 0 { None } else { Some(o.clone()) });
-                    }
-                }
-            });
-        let _ = combo.response.labelled_by(label);
+        // The first owner is the account itself: no owner of its own.
+        let choices: Vec<(Option<String>, String)> =
+            step.owners.iter().enumerate().map(|(i, o)| (if i == 0 { None } else { Some(o.clone()) }, o.clone())).collect();
+        let width = ui.available_width().min(360.0);
+        let (_, chosen) = crate::widgets::select(ui, "where-owner", tl!("Owner"), width, &step.owner, Some(&shown), &choices);
         hint(
             ui,
             t,

@@ -151,13 +151,19 @@ pub(crate) fn after_pass(ctx: &egui::Context, wanted: Wanted) {
 
 /// Before TeXCraft reads its keys: an Escape the runtime made the window's Cancel (nothing had the
 /// keyboard) goes back into egui's input as the key press it was, so TeXCraft's own Escape
-/// handling sees it as before. Not while a framework dialog is open (`framework_dialog`), whose
-/// Escape it is.
+/// handling sees it as before. Not while a framework dialog is open (`framework_dialog`) or a
+/// framework popup is open, whose Escape it is.
 pub(crate) fn give_back_window_keys(ctx: &egui::Context, framework_dialog: bool) {
     if framework_dialog || craft_ui::runtime::frame::running(ctx).is_none() {
         return;
     }
     give_back_clipboard(ctx);
+    // An Escape while a framework popup is open (a select's list) is the popup's: the runtime
+    // closes it with the window's Cancel, which is left to it. TeXCraft's dialogs, which close on
+    // Escape, do not see it.
+    if !craft_ui::runtime::overlay::open_popups(ctx).is_empty() {
+        return;
+    }
     let mut taken = 0;
     craft_ui::runtime::keys::with_window_intents(ctx, false, |intents| {
         while intents.take(craft_ui::runtime::keys::Intent::Cancel) {

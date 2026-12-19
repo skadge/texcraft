@@ -1045,21 +1045,18 @@ fn model(app: &mut App, ui: &mut egui::Ui, t: &Tokens, status: &Value, busy: boo
     let models: Vec<String> =
         status["models"].as_array().map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_owned)).collect()).unwrap_or_default();
     let current = status["model"].as_str().unwrap_or_default().to_owned();
-    let label = ui.label(RichText::new(tl!("Model")).font(t.strong()));
+    ui.label(RichText::new(tl!("Model")).font(t.strong()));
     ui.horizontal(|ui| {
-        let shown = if current.is_empty() { tl!("Choose a model").to_owned() } else { current.clone() };
-        let mut chosen = None;
-        let combo = crate::combo::ComboBox::from_id_salt("settings-ai-model").width(260.0).selected_text(shown).show_ui(ui, |ui| {
-            if models.is_empty() {
-                ui.label(RichText::new(tl!("List the models first")).color(t.text_muted));
-            }
-            for m in &models {
-                if ui.selectable_label(*m == current, m).clicked() {
-                    chosen = Some(m.clone());
-                }
-            }
-        });
-        let _ = combo.response.labelled_by(label.id);
+        // With no list yet the open list says how to get one; a model set before stays shown.
+        let shown = if current.is_empty() {
+            tl!("Choose a model").to_owned()
+        } else if models.is_empty() {
+            format!("{current} ({})", tl!("List the models first"))
+        } else {
+            current.clone()
+        };
+        let choices: Vec<(String, String)> = models.iter().map(|m| (m.clone(), m.clone())).collect();
+        let (_, chosen) = crate::widgets::select(ui, "settings-ai-model", tl!("Model"), 260.0, &current, Some(&shown), &choices);
         if ui.add_enabled(!busy, egui::Button::new(tl!("List Models"))).clicked() {
             app.run("ai.models", json!({"background": true}));
         }
