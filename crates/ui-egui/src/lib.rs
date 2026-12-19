@@ -268,6 +268,11 @@ pub(crate) struct View {
 /// The desktop's light or dark preference, asked with the frame's context.
 pub type SystemTheme = Box<dyn Fn(&egui::Context) -> Option<egui::Theme>>;
 
+/// GNOME's window-button layout (`org.gnome.desktop.wm.preferences` `button-layout`) as the
+/// desktop reports it while the app runs, such as `appmenu:minimize,close`; `None` while it has
+/// not answered.
+pub type ButtonLayout = Box<dyn Fn() -> Option<String>>;
+
 pub struct App {
     session: Session,
     tokens: Tokens,
@@ -291,6 +296,11 @@ pub struct App {
     /// The macOS window's `movable` flag as last set (craft-window's title bar).
     #[cfg(target_os = "macos")]
     movable: Option<bool>,
+    /// Keeps the window buttons where the desktop puts them while the app runs (#198), for an
+    /// integrated frame.
+    layouts: Option<craft_window::policy::LayoutWatch>,
+    /// GNOME's button layout, from the shell.
+    button_layout: Option<ButtonLayout>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -495,6 +505,8 @@ impl App {
             frame_decision: None,
             #[cfg(target_os = "macos")]
             movable: None,
+            layouts: None,
+            button_layout: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -642,7 +654,33 @@ impl App {
     /// The decision for the app's own bar on this desktop, from the shell, which reads the desktop
     /// once at start ([`craft_window::policy::decide_for`] with the app's bar asked for).
     pub fn set_frame_decision(&mut self, decision: craft_window::policy::Decision) {
+        self.layouts =
+            matches!(decision.frame, craft_window::policy::Frame::Integrated(_)).then(|| craft_window::policy::LayoutWatch::new(&decision));
         self.frame_decision = Some(decision);
+    }
+
+    /// Where GNOME's window-button layout comes from while the app runs, given by the shell
+    /// (craft-platform's appearance watcher, through the settings portal: inside a Flatpak the
+    /// layout read at start may not be the desktop's).
+    pub fn set_button_layout(&mut self, layout: ButtonLayout) {
+        self.button_layout = Some(layout);
+        self.ctx.request_repaint();
+    }
+
+    /// Moves the window buttons when the desktop's layout changed: GNOME's as the shell reports
+    /// it, other desktops' files read again when the window gains focus.
+    fn follow_button_layout(&mut self, ctx: &egui::Context) {
+        let Some(watch) = &mut self.layouts else { return };
+        let gnome = self.button_layout.as_ref().and_then(|f| f());
+        let mut changed = watch.set_gnome(gnome.as_deref());
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true)))) {
+            changed |= watch.on_focus();
+        }
+        if changed
+            && let Some(craft_window::policy::Decision { frame: craft_window::policy::Frame::Integrated(captions), .. }) = &mut self.frame_decision
+        {
+            captions.layout = watch.layout().clone();
+        }
     }
 
     /// Whether Settings › System title bar changes anything here: not where the desktop's frame
@@ -1221,6 +1259,7 @@ impl App {
         // An Escape or a paste the craft-ui runtime took as the window's (nothing had the
         // keyboard) is TeXCraft's, as before it hosted the runtime.
         host::give_back_window_keys(ui.ctx(), self.keys.dialog.is_some());
+        self.follow_button_layout(&ui.ctx().clone());
         self.draw(ui);
         // After the frame, so the system's menus show what it changed.
         self.sync_system_menu();

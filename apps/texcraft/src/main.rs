@@ -375,10 +375,12 @@ fn run() -> eframe::Result {
                 None => None,
             };
             let accent = accent::DesktopAccent::start(cc.egui_ctx.clone());
-            // The desktop's light or dark preference, followed as it changes (on Linux through
-            // the settings portal, which the window system often does not pass on).
-            if let Some(theme) = desktop_theme::service(&cc.egui_ctx) {
-                app.set_system_theme(theme);
+            // The desktop's light or dark preference and its window-button layout, followed as
+            // they change (on Linux through the settings portal, which the window system often
+            // does not pass on, and which a Flatpak can read when gsettings cannot).
+            if let Some(desktop) = desktop_theme::service(&cc.egui_ctx) {
+                app.set_system_theme(desktop.theme);
+                app.set_button_layout(desktop.button_layout);
             }
             Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement }))
         }),

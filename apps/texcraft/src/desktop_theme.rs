@@ -8,24 +8,40 @@
 //! from storytold/craft-libs at `f8c3cef36fbf8f735b373b66c4f81911993aba1f`
 //! (`crates/platform/src/appearance.rs`, feature `egui`), MIT OR Apache-2.0, Copyright (c) 2026
 //! ArtCraft Team and the craft-libs contributors (NOTICE). craft-libs' `main` removed them, with
-//! `egui_service`, and has no replacement outside its UI runtime. Drop this copy when TeXCraft
-//! hosts that runtime.
+//! `egui_service`. The UI runtime TeXCraft now hosts does not do it either (at craft-libs
+//! `5fa6906` nothing sends `SetTheme`), so the copy stays.
+//!
+//! The same watcher reports GNOME's window-button layout, which the app's own title bar follows.
+
+use std::rc::Rc;
 
 use craft_platform::appearance::{Theme, Watcher};
 
-/// The desktop's preference as the app asks for it each frame, or `None` where no watcher starts
-/// (the app then takes egui's). Wakes `ctx` when the preference changes.
-pub fn service(ctx: &egui::Context) -> Option<texcraft_ui_egui::SystemTheme> {
+/// What the desktop says, as the app asks for it each frame.
+pub struct Desktop {
+    /// The light or dark preference.
+    pub theme: texcraft_ui_egui::SystemTheme,
+    /// GNOME's window-button layout.
+    pub button_layout: texcraft_ui_egui::ButtonLayout,
+}
+
+/// The desktop's preferences, or `None` where no watcher starts (the app then takes egui's theme
+/// and the button layout read at start). Wakes `ctx` when one changes.
+pub fn service(ctx: &egui::Context) -> Option<Desktop> {
     let wake = ctx.clone();
-    let watcher = Watcher::start(move || wake.request_repaint())?;
-    Some(Box::new(move |ctx| {
-        let observed = watcher.current();
-        sync_native_window_theme(ctx, observed);
-        observed.map(|t| match t {
-            Theme::Dark => egui::Theme::Dark,
-            Theme::Light => egui::Theme::Light,
-        })
-    }))
+    let watcher = Rc::new(Watcher::start(move || wake.request_repaint())?);
+    let layout = Rc::clone(&watcher);
+    Some(Desktop {
+        theme: Box::new(move |ctx| {
+            let observed = watcher.current();
+            sync_native_window_theme(ctx, observed);
+            observed.map(|t| match t {
+                Theme::Dark => egui::Theme::Dark,
+                Theme::Light => egui::Theme::Light,
+            })
+        }),
+        button_layout: Box::new(move || layout.button_layout()),
+    })
 }
 
 /// Supplies the portal's answer for the native window decorations without changing egui's theme

@@ -206,3 +206,38 @@ fn window_buttons_go_where_the_desktop_puts_them() {
     assert!(x(&harness, "Close") < x(&harness, "Start Page"), "Close is not at the bar's start");
     assert!(x(&harness, "Minimize") > x(&harness, "Start Page"), "Minimize is not at the bar's end");
 }
+
+/// #198: inside a Flatpak the layout read at start can be GNOME's default (Close only), while the
+/// settings portal reports the desktop's. The bar follows what the desktop reports, also when it
+/// changes while TeXCraft runs.
+#[cfg(target_os = "linux")]
+#[test]
+fn window_buttons_follow_a_layout_the_desktop_reports_later() {
+    use craft_window::policy::{Backend, CaptionFamily, Captions, Desktop, DesktopKind, Frame, Os, Runtime, TitleBarPref, WindowKind, decide};
+    use std::{cell::RefCell, rc::Rc};
+    let desktop = Desktop { kind: DesktopKind::Gnome, ssd: Some(false), gtk_theme: None, icon_theme: None };
+    let mut decision = decide(Os::Linux, Runtime::Native, Backend::Wayland, &desktop, WindowKind::Main, TitleBarPref::Integrated, None);
+    let layout = craft_window::Layout { left: Vec::new(), right: vec![craft_window::Button::Close] };
+    decision.frame = Frame::Integrated(Captions { family: CaptionFamily::Adwaita, layout });
+    let reported: Rc<RefCell<Option<String>>> = Rc::default();
+    let mut app = app();
+    app.set_desktop_window(true);
+    app.set_frame_decision(decision);
+    let source = Rc::clone(&reported);
+    app.set_button_layout(Box::new(move || source.borrow().clone()));
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    harness.run();
+    assert!(harness.query_by_label("Minimize").is_none(), "the layout read at start has Close only");
+    *reported.borrow_mut() = Some("appmenu:minimize,maximize,close".into());
+    harness.run();
+    let x = |h: &Harness<'_, App>, label: &str| h.get_by_label(label).rect().center().x;
+    assert!(x(&harness, "Minimize") > x(&harness, "Start Page"), "the reported Minimize is not at the bar's end");
+    assert!(x(&harness, "Minimize") < x(&harness, "Close"), "the reported order is not kept");
+    *reported.borrow_mut() = Some("close:".into());
+    harness.run();
+    assert!(x(&harness, "Close") < x(&harness, "Start Page"), "a changed layout did not move Close to the bar's start");
+    assert!(harness.query_by_label("Minimize").is_none(), "a button the new layout drops stays");
+}
