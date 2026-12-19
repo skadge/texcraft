@@ -19,7 +19,9 @@
 //!   them back as the events they were, unless a framework dialog (Keyboard Shortcuts) is open,
 //!   which takes them.
 //! - **egui's style stays TeXCraft's**: the runtime's root mode follows TeXCraft's light or dark
-//!   theme only so that text renders with the matching coverage curve.
+//!   theme, and its framework components (the Keyboard Shortcuts dialog) draw in TeXCraft's
+//!   colours and bar heights ([`crate::framework_theme`]) and speak TeXCraft's interface language
+//!   ([`crate::i18n::host`]).
 //!
 //! The input for each frame is handed over by an egui plugin registered before the runtime's
 //! ([`install_runtime`]): eframe and the test harness both run plugin input hooks before every
@@ -66,9 +68,15 @@ fn unbound() -> Arc<Overrides> {
 }
 
 /// What the window tells the runtime each frame, from its last pass.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Wanted {
-    dark: bool,
+#[derive(Clone, Default)]
+pub(crate) struct Wanted {
+    pub dark: bool,
+    /// TeXCraft's theme for the framework components, with the accent chosen.
+    pub theme: Option<Arc<craft_theme::ThemeDef>>,
+    /// TeXCraft's bar heights.
+    pub sizes: Option<Arc<craft_theme::AppSizes>>,
+    /// The catalogs in the interface language.
+    pub host: Option<Arc<craft_host::Host>>,
 }
 
 fn wanted_id() -> egui::Id {
@@ -97,11 +105,23 @@ impl egui::Plugin for Feed {
     }
 }
 
-/// The frame's input: the runtime's own shortcuts unbound, the root in TeXCraft's light or dark.
+/// The frame's input: the runtime's own shortcuts unbound, the root in TeXCraft's light or dark,
+/// look and language.
 fn frame_input(overrides: Arc<Overrides>, wanted: Wanted) -> FrameInput {
     let mut root = RootEnv::default();
     root.mode = if wanted.dark { craft_theme::ModeChoice::Dark } else { craft_theme::ModeChoice::Light };
-    FrameInput::new(root).commands(CommandInput::new().overrides(overrides))
+    if let Some(theme) = wanted.theme {
+        root.set_library_theme(theme);
+    }
+    if let Some(sizes) = wanted.sizes {
+        root.sizes = sizes;
+    }
+    if let Some(host) = &wanted.host {
+        root.direction = craft_i18n::direction(host.language_code());
+    }
+    let mut input = FrameInput::new(root).commands(CommandInput::new().overrides(overrides));
+    input.host = wanted.host;
+    input
 }
 
 /// Installs the runtime on `ctx`, once, before its first frame: in eframe's creator, or the test
@@ -125,8 +145,8 @@ pub fn install_for_tests(ctx: &egui::Context) {
 }
 
 /// At the end of the window's pass: what the next frame's input tells the runtime.
-pub(crate) fn after_pass(ctx: &egui::Context, dark: bool) {
-    ctx.data_mut(|d| d.insert_temp(wanted_id(), Wanted { dark }));
+pub(crate) fn after_pass(ctx: &egui::Context, wanted: Wanted) {
+    ctx.data_mut(|d| d.insert_temp(wanted_id(), wanted));
 }
 
 /// Before TeXCraft reads its keys: an Escape the runtime made the window's Cancel (nothing had the

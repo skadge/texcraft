@@ -41,6 +41,7 @@ mod forge_server;
 mod formatted;
 mod formatted_bar;
 mod formatted_edit;
+pub mod framework_theme;
 mod gallery;
 mod git_identity;
 mod goto_file;
@@ -273,6 +274,14 @@ pub type SystemTheme = Box<dyn Fn(&egui::Context) -> Option<egui::Theme>>;
 /// not answered.
 pub type ButtonLayout = Box<dyn Fn() -> Option<String>>;
 
+/// TeXCraft's theme and bar heights for the framework components, and the accent they were made
+/// with.
+struct FrameworkLook {
+    accent: (String, Option<egui::Color32>),
+    theme: Option<std::sync::Arc<craft_theme::ThemeDef>>,
+    sizes: std::sync::Arc<craft_theme::AppSizes>,
+}
+
 pub struct App {
     session: Session,
     tokens: Tokens,
@@ -298,6 +307,9 @@ pub struct App {
     layouts: Option<craft_window::policy::LayoutWatch>,
     /// GNOME's button layout, from the shell.
     button_layout: Option<ButtonLayout>,
+    /// TeXCraft's look for the framework components, for the accent it was made with (the
+    /// setting and the desktop's).
+    framework: Option<FrameworkLook>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -502,6 +514,7 @@ impl App {
             frame_decision: None,
             layouts: None,
             button_layout: None,
+            framework: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -652,6 +665,26 @@ impl App {
         self.layouts =
             matches!(decision.frame, craft_window::policy::Frame::Integrated(_)).then(|| craft_window::policy::LayoutWatch::new(&decision));
         self.frame_decision = Some(decision);
+    }
+
+    /// What the framework components look like and speak next frame: TeXCraft's theme in both
+    /// modes with the accent chosen (made again when the accent changes), its bar heights, the
+    /// interface language.
+    fn framework_look(&mut self) -> host::Wanted {
+        let accent = (self.prefs.accent.clone(), self.desktop_accent);
+        if self.framework.as_ref().is_none_or(|f| f.accent != accent) {
+            let light = accent::apply(Tokens::light(), &accent.0, accent.1);
+            let dark = accent::apply(Tokens::dark(), &accent.0, accent.1);
+            let theme = framework_theme::theme_def(&light, &dark);
+            self.framework = Some(FrameworkLook { accent, theme, sizes: framework_theme::sizes(&light) });
+        }
+        let look = self.framework.as_ref();
+        host::Wanted {
+            dark: self.tokens.scheme == Scheme::Dark,
+            theme: look.and_then(|f| f.theme.clone()),
+            sizes: look.map(|f| std::sync::Arc::clone(&f.sizes)),
+            host: Some(i18n::host()),
+        }
     }
 
     /// Where GNOME's window-button layout comes from while the app runs, given by the shell
@@ -1260,7 +1293,8 @@ impl App {
         self.sync_system_menu();
         let ctx = ui.ctx().clone();
         window::after_frame(self, &ctx);
-        host::after_pass(&ctx, self.tokens.scheme == Scheme::Dark);
+        let wanted = self.framework_look();
+        host::after_pass(&ctx, wanted);
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) {

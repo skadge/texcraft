@@ -19,7 +19,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use craft_i18n::{I18n, Lang};
 
@@ -47,13 +47,13 @@ pub const LANGUAGES: &[Language] = &[
 /// The code of the pseudo locale (debug builds only).
 pub const PSEUDO: &str = "pseudo";
 
-static I18N: LazyLock<I18n> = LazyLock::new(|| {
+static I18N: LazyLock<Arc<I18n>> = LazyLock::new(|| {
     let offered: Vec<&str> = LANGUAGES.iter().map(|l| l.code).collect();
     let (i18n, problems) = I18n::new(CRAFT_I18N, &offered);
     for p in problems {
         log::warn!("translation catalog: {p}");
     }
-    i18n
+    Arc::new(i18n)
 });
 
 /// The `@msg` templates of each embedded locale, by code, read on first use.
@@ -162,6 +162,26 @@ fn with_region(code: &str, locale: &str) -> String {
         (language, Some(region)) if language == code => format!("{code}-{}", region.to_ascii_uppercase()),
         _ => code.to_owned(),
     }
+}
+
+thread_local! {
+    static HOST: std::cell::RefCell<Option<Arc<craft_host::Host>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The suite's host for the framework components: TeXCraft's catalogs in the interface language,
+/// so their words (a dialog's buttons, a list's announcements) are translated as TeXCraft's are.
+/// Built again when the language changes.
+pub fn host() -> Arc<craft_host::Host> {
+    let lang = CURRENT.get();
+    HOST.with_borrow_mut(|kept| {
+        if let Some(host) = kept.as_ref().filter(|h| h.lang() == lang) {
+            return Arc::clone(host);
+        }
+        let app = craft_host::AppInfo { id: "texcraft", name: "TeXCraft", version: env!("CARGO_PKG_VERSION") };
+        let host = Arc::new(craft_host::Host::builder(app).i18n(Arc::clone(&I18N)).lang(lang).build());
+        *kept = Some(Arc::clone(&host));
+        host
+    })
 }
 
 /// Follows the system language (on the web, the browser's `navigator.languages`).

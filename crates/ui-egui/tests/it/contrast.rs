@@ -196,3 +196,39 @@ fn a_mark_on_a_pdf_page_keeps_its_outline_on_the_paper_in_both_themes() {
         }
     }
 }
+
+/// The framework components (the Keyboard Shortcuts dialog) draw from craft-theme's tokens, made
+/// from TeXCraft's own: resolved through craft-theme, in both modes and with every accent, each
+/// colour they share is TeXCraft's, and none fails craft-theme's contrast rules.
+#[test]
+fn framework_components_resolve_to_texcraft_colours_with_every_accent() {
+    use craft_theme::{Appearance, Contrast, Mode, Size, TextSize, resolve};
+    use texcraft_ui_egui::framework_theme::theme_def;
+    let rgba = |c: egui::Color32| craft_theme::Rgba([c.r(), c.g(), c.b(), 255]);
+    let sources = std::iter::once(accent::TEXCRAFT).chain(accent::PALETTE.iter().map(|n| n.key));
+    for source in sources {
+        let (light, dark) = (accent::apply(Tokens::light(), source, None), accent::apply(Tokens::dark(), source, None));
+        let def = theme_def(&light, &dark).unwrap_or_else(|| panic!("{source}: craft-theme refused the theme"));
+        for (mode, t) in [(Mode::Light, &light), (Mode::Dark, &dark)] {
+            let appearance =
+                Appearance { mode, contrast: Contrast::Standard, size: Size::Comfortable, text_size: TextSize::Small, reduced_motion: false };
+            let resolved = resolve(&def, appearance, None);
+            let c = &resolved.tokens.color;
+            for (name, theirs, ours) in [
+                ("panel", c.surface.panel, t.frame),
+                ("raised", c.surface.raised, t.raised),
+                ("text", c.text.normal, t.text),
+                ("muted text", c.text.muted, t.text_muted),
+                ("accent fill", c.accent.fill, t.accent),
+                ("text on the accent", c.text.on_accent_fill, t.on_accent),
+                ("focus", c.line.focus, t.accent),
+                ("selected row", c.state.selected, blend(t.frame, t.accent_soft)),
+                ("divider", c.line.divider, t.separator),
+                ("error", c.status.bad.text, t.error),
+            ] {
+                assert_eq!(theirs, rgba(ours), "{source}, {mode:?}: the framework's {name} is not TeXCraft's");
+            }
+            assert!(resolved.warnings.is_empty(), "{source}, {mode:?}: {:?}", resolved.warnings);
+        }
+    }
+}
