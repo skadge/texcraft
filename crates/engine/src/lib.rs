@@ -23,6 +23,7 @@ pub mod message_groups;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+pub mod project_settings;
 mod search_folders;
 pub mod snippets;
 pub mod spelling;
@@ -323,6 +324,9 @@ pub struct Session {
     spelling: spelling::State,
     /// The build messages hidden by kind for this project.
     hidden: hidden::State,
+    /// This copy of the project's own settings (#206), as its `.retex/texcraft-project.toml`
+    /// holds them.
+    own_settings: project_settings::Local,
     /// The project's search folders in its builds (`build.search_folders`).
     search: search_folders::State,
     grammar: grammar::State,
@@ -434,6 +438,7 @@ impl Session {
             ai: ai::State::default(),
             spelling: spelling::State::default(),
             hidden: hidden::State::default(),
+            own_settings: project_settings::Local::default(),
             search: search_folders::State::default(),
             grammar: grammar::State::default(),
             saved_outputs: std::collections::BTreeMap::new(),
@@ -486,7 +491,7 @@ impl Session {
     /// builds with pdfLaTeX (the setting, or its main document's choice).
     #[cfg(target_arch = "wasm32")]
     fn warm_up_order(&self) -> [&'static str; 2] {
-        let pdflatex = match self.settings.build.engine {
+        let pdflatex = match self.build_options().engine {
             texcraft_compile::Engine::PdfLatex => true,
             texcraft_compile::Engine::LuaLatex => false,
             texcraft_compile::Engine::Auto => self.engine_choice().is_some_and(|c| c.engine == texcraft_compile::Engine::PdfLatex),
@@ -663,7 +668,7 @@ impl Session {
     /// The engine the document chooses now, as [`Self::built_engine`] would be for a build of
     /// the project as it is.
     pub fn engine_choice(&self) -> Option<texcraft_compile::engine_choice::Chosen> {
-        if self.settings.build.engine != texcraft_compile::Engine::Auto {
+        if self.build_options().engine != texcraft_compile::Engine::Auto {
             return None;
         }
         let main = self.project.main()?;
@@ -1041,7 +1046,7 @@ impl Session {
     /// A job of the current sources and build options, for an export.
     pub(crate) fn export_job(&self) -> Result<Job> {
         let mut job = Job::from_project(&self.project, 0).ok_or("The project has no main document to export.")?;
-        job.options = self.settings.build;
+        job.options = self.build_options();
         job.choose_engine();
         job.project = self.project_key();
         job.packages = self.package_server_used();
@@ -1233,10 +1238,14 @@ impl Session {
 
     pub(crate) fn replace_project(&mut self, project: Project, dir: Option<PathBuf>) {
         self.forget_conflicts();
-        self.current = project.main().cloned();
+        self.project = project;
+        // This copy's own settings, from its folder or the library, and the main document they
+        // name rather than the one found.
+        self.own_settings = self.read_project_settings(dir.as_deref());
+        self.follow_project_main();
+        self.current = self.project.main().cloned();
         self.open = self.current.iter().cloned().collect();
         self.closed.clear();
-        self.project = project;
         self.folders.clear();
         // A project of the library has a name, not a folder on disk.
         let folder = dir.as_deref().filter(|_| self.library.is_none());
@@ -1295,7 +1304,7 @@ impl Session {
             self.job_mains.remove(0);
         }
         self.job_mains.push((id, job.main.clone()));
-        job.options = self.settings.build;
+        job.options = self.build_options();
         self.built_engine = job.choose_engine();
         job.project = self.project_key();
         job.packages = self.package_server_used();

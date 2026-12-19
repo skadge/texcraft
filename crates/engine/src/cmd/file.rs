@@ -903,9 +903,20 @@ fn set_main(s: &mut Session, p: &Value) -> Result<Value> {
     if path.extension() != "tex" {
         return Err(format!("`{path}` is not a .tex file"));
     }
+    // Kept in the project's settings when TeXCraft would not find it by itself, or they name
+    // another (#206); a choice that cannot be kept there holds for the session, and says why.
+    let keep = s.project_settings().main().is_some() || s.project.found_main().as_ref() != Some(&path);
+    if keep {
+        if let Err(why) = s.set_project_setting("main", Some(&json!(path.as_str()))) {
+            s.project.set_main(&path).map_err(|e| e.to_string())?;
+            s.touch();
+            return Ok(json!({"kept": false, "why": why}));
+        }
+        return Ok(json!({"kept": true, "file": crate::project_settings::FILE}));
+    }
     s.project.set_main(&path).map_err(|e| e.to_string())?;
     s.touch();
-    Ok(json!({}))
+    Ok(json!({"kept": false}))
 }
 
 fn outline(s: &mut Session, p: &Value) -> Result<Value> {

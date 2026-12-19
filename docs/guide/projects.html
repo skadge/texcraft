@@ -52,7 +52,7 @@
         <dt>Renaming</dt>
         <dd>Click the project's name in the top bar and type. On the desktop this renames the project's folder; an untitled project is saved under the name you type.</dd>
         <dt>The main document</dt>
-        <dd>The file that is built, marked in the file tree. Choose another <code>.tex</code> file with <span class="ui">Set as Main Document</span> in its menu. A project can hold other documents of their own, such as a poster or a letter beside a paper: while a <code>.tex</code> file with its own <code>\documentclass</code> is shown, it is built and its PDF shown instead; showing any other file builds the main document again.</dd>
+        <dd>The file that is built, marked in the file tree. TeXCraft finds it by itself: <code>main.tex</code>, else the first <code>.tex</code> file with <code>\documentclass</code>. Choose another <code>.tex</code> file with <span class="ui">Set as Main Document</span> in its menu, or in <a href="#project-settings">Project Settings</a>; the choice is kept in the project's settings, so it is the main document the next time this copy of the project is opened. A project can hold other documents of their own, such as a poster or a letter beside a paper: while a <code>.tex</code> file with its own <code>\documentclass</code> is shown, it is built and its PDF shown instead; showing any other file builds the main document again.</dd>
       </dl>
 
       <h2 id="files">Files and folders</h2>
@@ -138,6 +138,21 @@
       <p>Before a restore, the project as it is is kept in a version; the restored files are then saved like any change. Nothing is lost: the history keeps every version, including the one you restored over.</p>
       <p>Commits carry your git identity when your system has one (<code>git config user.name</code> and <code>user.email</code>), and the name TeXCraft otherwise. When TeXCraft makes the repository, it also writes a <code>.gitignore</code> that keeps build files out.</p>
       <p>To keep the history on GitLab, GitHub or another git server too, see <a href="forges.html#sync">Sync</a>, <a href="forges.html#push-pull">Push and pull</a> and <a href="forges.html#save-to">Save Project to GitHub or GitLab</a>.</p>
+
+      <h2 id="project-settings">Project settings</h2>
+      <p>Some settings belong to a project rather than to you: which file is its main document, how it is built, the language of its text, how its source is indented. <span class="ui">File › Project Settings…</span> sets them for the open project. They are kept with this copy of the project on this computer only, in <code>.retex/texcraft-project.toml</code> in its folder; in the browser, with the project in the browser's storage. They are not a file of the project: they are not in its versions, not synced to GitLab, GitHub or Overleaf, not in its zip, and the people you work with do not get them. A setting the project does not set is your own, from <a href="settings.html">Settings</a>.</p>
+      <dl>
+        <dt>Main document</dt>
+        <dd>The file that is built (<a href="#projects">The main document</a>).</dd>
+        <dt>Engine, PDF for, PDF/X standard, Bleed, Crop marks</dt>
+        <dd>How the document is built and the kind of PDF it makes, as in <a href="settings.html#building">Settings › Building</a>; the print settings are shown when the PDF is for print.</dd>
+        <dt>Spelling language</dt>
+        <dd>The language spelling is checked in, or <span class="ui">From the document</span> (its babel or polyglossia language).</dd>
+        <dt>Indentation, Spaces in one level, Reflow width</dt>
+        <dd>How the source is indented and how long <span class="ui">Reflow Paragraph</span> makes its lines, as in <a href="settings.html#editor">Settings › Editor</a>.</dd>
+      </dl>
+      <p>Each row shows the value in use, and says <span class="ui">Set for this project</span> with your own value when the project sets it, or <span class="ui">Yours, from Settings</span> when it does not. Changing a value sets it for the project; <span class="ui">Reset</span> beside it takes the project's value out, so yours applies again, and <span class="ui">Reset all</span> does so for every setting. A project that sets nothing has no <code>.retex/texcraft-project.toml</code>. A project not saved yet keeps its settings until it is, then they are kept with it. In Settings, a setting the open project sets for itself says so under it.</p>
+      <p>The file is plain TOML, one setting a line (<code>engine = "pdflatex"</code>, <code>main = "thesis.tex"</code>), and can be edited in any text editor; TeXCraft reads it when it opens the project. It changes only the lines of the settings it sets, and keeps comments and settings it does not know. What it cannot use (a value that is not valid, a setting it does not know, a file that is not TOML) is listed at the top of the dialog. <code>.retex/</code> is also where retex keeps its build files; <span class="ui">Delete Build Files</span> leaves the settings there. On the desktop, to give your settings to someone else or to another copy of the project, copy the file by hand into that copy's <code>.retex</code> folder. Agents and scripts read and change the settings with <code>project.settings</code> and <code>project.reset_settings</code> (<a href="agents.html">Agents</a>).</p>
 
       <h2 id="texcraft-folder">The <code>.texcraft</code> folder</h2>
       <p>TeXCraft keeps a few things of a project in a hidden <code>.texcraft</code> folder inside it, so they travel with the project and its history:</p>

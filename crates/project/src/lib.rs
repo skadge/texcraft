@@ -308,13 +308,18 @@ impl Project {
     /// Makes the main document `main.tex` when there is one, else the first `.tex` file with
     /// `\documentclass`, else the first `.tex` file; none when there is no `.tex` file.
     pub fn choose_main(&mut self) {
+        self.main = self.found_main();
+    }
+
+    /// The main document [`Self::choose_main`] would choose: `main.tex` when there is one, else
+    /// the first `.tex` file with `\documentclass`, else the first `.tex` file.
+    pub fn found_main(&self) -> Option<ProjectPath> {
         let tex: Vec<&ProjectPath> = self.paths().filter(|p| p.extension() == "tex").collect();
-        self.main = tex
-            .iter()
+        tex.iter()
             .find(|p| p.as_str() == "main.tex")
             .or_else(|| tex.iter().find(|p| matches!(self.get(p), Some(Contents::Text(t)) if t.contains("\\documentclass"))))
             .or_else(|| tex.first())
-            .map(|p| (*p).clone());
+            .map(|p| (*p).clone())
     }
 
     pub fn set_main(&mut self, path: &ProjectPath) -> Result<()> {

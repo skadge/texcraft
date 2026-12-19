@@ -894,7 +894,8 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let help = tl!(
             "How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom."
         );
-        setting(ui, t, tl!("Reflow width"), help, |ui| {
+        let help = crate::project_settings::help(app, &["reflow_width"], help);
+        setting(ui, t, tl!("Reflow width"), &help, |ui| {
             let mut width = app.prefs.reflow_width.clamp(crate::prefs::REFLOW_MIN, crate::prefs::REFLOW_MAX);
             let r = ui
                 .add(egui::DragValue::new(&mut width).range(crate::prefs::REFLOW_MIN..=crate::prefs::REFLOW_MAX).suffix(tl!(" characters")))
@@ -992,6 +993,9 @@ pub(crate) fn spelling_help(app: &App) -> String {
         (Err(why), _) if app.session.settings.spelling.on => crate::i18n::msg(&why),
         (_, texcraft_engine::spelling::LanguageFrom::Document) => {
             tl!("Checking {language}, as the document's babel or polyglossia sets it.").replace("{language}", &name)
+        }
+        (_, texcraft_engine::spelling::LanguageFrom::Project) => {
+            tl!("Checking {language}, as the open project sets it (File › Project Settings…).").replace("{language}", &name)
         }
         (_, texcraft_engine::spelling::LanguageFrom::Interface) => {
             tl!("Checking {language}, from the interface's language and the system's region: the document names none.").replace("{language}", &name)
@@ -1132,7 +1136,9 @@ fn builds(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         Some(r)
     });
     let options = app.session.settings.build;
-    setting(ui, t, tl!("Engine"), tl!("How the document is typeset: as LuaLaTeX, as pdfLaTeX, or chosen from the document."), |ui| {
+    let help =
+        crate::project_settings::help(app, &["engine"], tl!("How the document is typeset: as LuaLaTeX, as pdfLaTeX, or chosen from the document."));
+    setting(ui, t, tl!("Engine"), &help, |ui| {
         let engines = [(Engine::Auto, tl!("Chosen from the document")), (Engine::LuaLatex, "LuaLaTeX"), (Engine::PdfLatex, "pdfLaTeX")];
         let current = engines.iter().find(|(e, _)| *e == options.engine).map_or("", |(_, n)| *n);
         let mut chosen = None;
@@ -1424,7 +1430,8 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
     let help = tl!(
         "For reading on a screen; accessible (tagged, PDF/UA, checked for screen readers); or for print (a PDF/X, checked as printers check it)."
     );
-    setting(ui, t, tl!("PDF for"), help, |ui| {
+    let help = crate::project_settings::help(app, &["output", "pdfx", "bleed_mm", "crop_marks"], help);
+    setting(ui, t, tl!("PDF for"), &help, |ui| {
         let kinds = [Output::Screen, Output::Accessible, Output::Print];
         let labels = [(tl!("Screen"), None), (tl!("Accessible"), None), (crate::i18n::tc("pdf", "Print"), None)];
         let selected = kinds.iter().position(|k| *k == options.output).unwrap_or(0);
@@ -1648,7 +1655,8 @@ fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let help = tl!(
         "One level of indentation in the source, for Tab and Shift+Tab on selected lines and Edit › Indent Lines. As the file does: tabs or spaces as the file already indents, and the number of spaces here for a file that does not indent yet."
     );
-    setting(ui, t, label, help, |ui| {
+    let help = crate::project_settings::help(app, &["indent", "indent_width"], help);
+    setting(ui, t, label, &help, |ui| {
         let mut changed = false;
         let combo = crate::combo::ComboBox::from_id_salt("settings-indent").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
             for (c, name) in choices {

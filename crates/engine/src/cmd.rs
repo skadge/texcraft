@@ -33,6 +33,7 @@ mod language;
 mod outside;
 mod pdf;
 mod project;
+mod project_settings;
 mod review;
 mod search;
 mod search_folders;
@@ -93,6 +94,7 @@ pub fn all() -> &'static [CommandSpec] {
     static ALL: OnceLock<Vec<CommandSpec>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut v = project::specs();
+        v.extend(project_settings::specs());
         v.extend(file::specs());
         v.extend(search::specs());
         v.extend(image::specs());

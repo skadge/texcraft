@@ -567,7 +567,7 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
 /// The engine of the last build: the one the settings name, or the one the document chose and why
 /// (`chosen: "document"`), or retex's own choice.
 fn engine_of(s: &Session) -> Value {
-    match (s.settings.build.engine, s.built_engine()) {
+    match (s.build_options().engine, s.built_engine()) {
         (_, Some(c)) => json!({"engine": c.engine, "chosen": "document", "why": c.why}),
         (texcraft_compile::Engine::Auto, None) => json!({"engine": "auto", "chosen": "retex"}),
         (e, None) => json!({"engine": e, "chosen": "settings"}),

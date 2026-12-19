@@ -106,6 +106,8 @@ pub(crate) enum Dialog {
     WordCount(Box<crate::word_count::Form>),
     /// Customize Toolbar: the editor toolbar's buttons, and those to add (#128).
     Toolbar(Box<crate::toolbar_dialog::Form>),
+    /// File › Project Settings…: the open project's own settings (#206).
+    ProjectSettings(Box<crate::project_settings::Form>),
 }
 
 impl Dialog {
@@ -145,6 +147,7 @@ impl Dialog {
             Dialog::BibAdd(_) => "bib_add",
             Dialog::WordCount(_) => "word_count",
             Dialog::Toolbar(_) => "toolbar",
+            Dialog::ProjectSettings(_) => "project_settings",
         }
     }
 }
@@ -164,6 +167,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::Checks(_)) => crate::preflight::dialog,
         Some(Dialog::Snippets(_)) => crate::snippets::dialog,
         Some(Dialog::Toolbar(_)) => crate::toolbar_dialog::dialog,
+        Some(Dialog::ProjectSettings(_)) => crate::project_settings::dialog,
         Some(Dialog::BibRegenerate(_)) => crate::bib_tools::regenerate_dialog,
         Some(Dialog::BibAdd(_)) => crate::bib_tools::add_dialog,
         Some(Dialog::GoToFile(_)) => crate::goto_file::show,
@@ -230,6 +234,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::Checks(_)
         | Dialog::Snippets(_)
         | Dialog::Toolbar(_)
+        | Dialog::ProjectSettings(_)
         | Dialog::BibRegenerate(_)
         | Dialog::BibAdd(_)
         | Dialog::Updates => {}

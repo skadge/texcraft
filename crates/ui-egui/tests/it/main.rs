@@ -86,6 +86,7 @@ mod pdf_window;
 mod phone_dialogs;
 mod preflight;
 mod progress;
+mod project_settings;
 mod projects_page;
 mod raw_log;
 mod reading_order;

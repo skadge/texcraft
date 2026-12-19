@@ -247,6 +247,7 @@ mod web {
                             Change::Deleted(name) => store.delete_project(name).await,
                             Change::Versions { project, versions, blobs, removed } => store.put_versions(project, versions, blobs, removed).await,
                             Change::Thread { project, file, text } => store.put_thread(project, file, text.as_deref()).await,
+                            Change::Settings { project, text } => store.put_settings(project, text.as_deref()).await,
                         };
                         match result {
                             Err(e) => refused.borrow_mut().push((change, e)),
