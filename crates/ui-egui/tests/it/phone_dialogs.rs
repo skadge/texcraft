@@ -26,7 +26,11 @@ fn phone() -> Result<Harness<'static, App>, String> {
     s.execute("file.new", &json!({"path": "intro.tex", "text": "Intro.\n"}))?;
     s.execute("file.open", &json!({"path": "main.tex"}))?;
     let prefs = Prefs { auto_compile: false, layout: "split".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(PHONE).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(PHONE)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     run(&mut h);
     Ok(h)
 }

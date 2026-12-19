@@ -21,7 +21,10 @@ texcraft-vim = { workspace = true }
 craft-i18n = { workspace = true }
 craft-ui = { workspace = true }
 craft-keymap = { workspace = true }
-craft-window = { workspace = true, features = ["egui"] }
+# The UI runtime's root mode and platform facts (`host`).
+craft-theme = { workspace = true }
+craft-host = { workspace = true }
+craft-window = { workspace = true, features = ["ui"] }
 # The menus as a tree for the system's menu bar (macOS), and its per-frame driver.
 craft-menu = { workspace = true }
 egui_extras = { workspace = true, features = ["svg"] }
@@ -39,6 +42,16 @@ unicode-normalization = "0.1"
 # colour glyphs (colour emoji); desktop only.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 craft-ui = { workspace = true, features = ["system_fonts", "color_fonts"] }
+
+# AppKit's `movable` flag for the title bar's drag area (`craft_window::mac::set_movable`), and the
+# system menu bar's AppKit backend.
+[target.'cfg(target_os = "macos")'.dependencies]
+craft-window = { workspace = true, features = ["ui", "appkit"] }
+
+# The browser's languages and its time zone (craft-i18n's `js`); without it the web build shows
+# English and UTC.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+craft-i18n = { workspace = true, features = ["js"] }
 
 [build-dependencies]
 craft-fonts-build = { workspace = true }

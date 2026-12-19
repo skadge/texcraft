@@ -39,7 +39,10 @@ fn harness_with(text: &str, spelling: SpellingOptions) -> Result<Harness<'static
     s.set_dictionary(Box::new(Fake));
     s.execute("file.write", &json!({"path": "main.tex", "text": text}))?;
     let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), spelling, ..Prefs::default() };
-    Ok(Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs)))
+    Ok(Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs)))
 }
 
 fn text(h: &mut Harness<'_, App>) -> String {

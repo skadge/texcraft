@@ -23,6 +23,9 @@ PDF goes beside it, FILE.pdf). TeX Live packages that are not installed are not 
 --missing-packages auto says so; they come from TeX Live's repository.";
 
 fn main() -> ExitCode {
+    // In a Flatpak, the host's TeX Live (#197): first, since it may start this program again
+    // with TEXMFCNF set, which the build worker and its builds then inherit.
+    texcraft_compile::host_texlive::use_host_texlive();
     // Started again as the build worker (retex's `worker`): run that, and nothing else.
     if let Some(code) = texcraft_compile::worker_entry() {
         return code;
@@ -102,6 +105,11 @@ fn compile(args: &[String]) -> Result<(), String> {
         let out = given.join("output.pdf");
         (given, None, out)
     };
+    // Without the TeX Live packages shipped beside the program, builds fall back to an installed
+    // TeX Live and downloads: said before the build, with where the file was looked for.
+    if let Some(note) = texcraft_compile::texlive_bundle::missing_note() {
+        eprintln!("note: {note}");
+    }
     let mut session = Session::new();
     if let Some(missing) = &missing {
         if missing == "ask" {
@@ -142,7 +150,7 @@ fn compile(args: &[String]) -> Result<(), String> {
     }
     let pdf = session.pdf().ok_or("the build wrote no PDF")?;
     let target = output.map_or(default_output, PathBuf::from);
-    craft_atomic::atomic_write(&target, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", target.display()))?;
+    texcraft_engine::project::write_file(&target, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", target.display()))?;
     eprintln!("wrote {} ({} pages, {:.1} s)", target.display(), result["pages"], result["seconds"].as_f64().unwrap_or(0.0));
     Ok(())
 }

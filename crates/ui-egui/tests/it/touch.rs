@@ -16,8 +16,11 @@ fn harness(text: &str) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h =
-        Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }

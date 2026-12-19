@@ -76,6 +76,8 @@ pub(crate) enum Dialog {
     Connection(Box<crate::accounts::Form>),
     /// A token for a remote's server, for a Sync, a push or a pull.
     GitToken(Box<crate::sync::TokenForm>),
+    /// The user's email, for a commit that needs one (#205).
+    GitIdentity(Box<crate::git_identity::Form>),
     Figure(Box<crate::figure_dialog::FigureForm>),
     /// What explaining a message sends, before the first one goes.
     /// Make with AI: a description, the model's LaTeX typeset, Insert.
@@ -104,6 +106,8 @@ pub(crate) enum Dialog {
     WordCount(Box<crate::word_count::Form>),
     /// Customize Toolbar: the editor toolbar's buttons, and those to add (#128).
     Toolbar(Box<crate::toolbar_dialog::Form>),
+    /// File › Project Settings…: the open project's own settings (#206).
+    ProjectSettings(Box<crate::project_settings::Form>),
 }
 
 impl Dialog {
@@ -128,6 +132,7 @@ impl Dialog {
             Dialog::ForgeProposal(_) => "forge_proposal",
             Dialog::Connection(_) => "connection",
             Dialog::GitToken(_) => "git_token",
+            Dialog::GitIdentity(_) => "git_identity",
             Dialog::Figure(_) => "figure",
             Dialog::AiMake(_) => "ai_make",
             Dialog::AiReference(_) => "ai_reference",
@@ -142,6 +147,7 @@ impl Dialog {
             Dialog::BibAdd(_) => "bib_add",
             Dialog::WordCount(_) => "word_count",
             Dialog::Toolbar(_) => "toolbar",
+            Dialog::ProjectSettings(_) => "project_settings",
         }
     }
 }
@@ -161,6 +167,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::Checks(_)) => crate::preflight::dialog,
         Some(Dialog::Snippets(_)) => crate::snippets::dialog,
         Some(Dialog::Toolbar(_)) => crate::toolbar_dialog::dialog,
+        Some(Dialog::ProjectSettings(_)) => crate::project_settings::dialog,
         Some(Dialog::BibRegenerate(_)) => crate::bib_tools::regenerate_dialog,
         Some(Dialog::BibAdd(_)) => crate::bib_tools::add_dialog,
         Some(Dialog::GoToFile(_)) => crate::goto_file::show,
@@ -169,6 +176,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::ForgeServer(_) | Dialog::ForgeProposal(_)) => crate::forge_server::dialog,
         Some(Dialog::ForgeSave(_)) => crate::forge_save::dialog,
         Some(Dialog::GitToken(_)) => crate::sync::dialog,
+        Some(Dialog::GitIdentity(_)) => crate::git_identity::dialog,
         Some(Dialog::Import(_)) => crate::import::dialog,
         Some(Dialog::Connection(_)) => crate::accounts::dialog,
         Some(Dialog::ForgeCommit(_) | Dialog::ForgeResolve(_) | Dialog::ForgeMergeRequest(_)) => crate::forge::dialog,
@@ -180,6 +188,10 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
 
 /// The window's open dialog, if any.
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
+    // Over Settings, when opened from there.
+    if !matches!(app.view.dialog, Some(Dialog::Shortcuts)) {
+        shortcuts_dialog(app, ctx);
+    }
     if own_window(app, ctx) {
         return;
     }
@@ -191,9 +203,15 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         failed: app.autosave.failure().map(str::to_owned),
     };
     let mut commit = false;
-    let Some(dialog) = app.view.dialog.as_mut() else { return };
     let t = app.tokens;
+    let framework = asks_in_framework(app, ctx);
+    let Some(dialog) = app.view.dialog.as_mut() else { return };
     let mut outcome = Outcome::Open;
+    if framework {
+        (outcome, commit) = question(ctx, dialog, &project, keeping);
+        after(app, outcome, commit);
+        return;
+    }
     let shown = crate::sheet::show(ctx, &t, "texcraft-dialog", 400.0, crate::sheet::Leave::Close, |ui| match dialog {
         Dialog::Prompt(p) => outcome = prompt(ui, &t, p),
         Dialog::Confirm(c) => outcome = confirm(ui, &t, c),
@@ -212,6 +230,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::ForgeProposal(_)
         | Dialog::Connection(_)
         | Dialog::GitToken(_)
+        | Dialog::GitIdentity(_)
         | Dialog::AiMake(_)
         | Dialog::AiReference(_)
         | Dialog::AiInstruct(_)
@@ -221,6 +240,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::Checks(_)
         | Dialog::Snippets(_)
         | Dialog::Toolbar(_)
+        | Dialog::ProjectSettings(_)
         | Dialog::BibRegenerate(_)
         | Dialog::BibAdd(_)
         | Dialog::Updates => {}
@@ -231,6 +251,12 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     if shown.close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         outcome = Outcome::Cancel;
     }
+    after(app, outcome, commit);
+}
+
+/// What the open dialog's answer does: `outcome`, or Commit (`commit`) in the unsaved-changes
+/// question.
+fn after(app: &mut App, outcome: Outcome, commit: bool) {
     if commit && matches!(app.view.dialog.take(), Some(Dialog::Unsaved(_))) {
         keep_and_commit(app);
         return;
@@ -367,14 +393,29 @@ struct Keeping {
 /// sends the changes to a forge: for a project opened from one, committing is a choice of its own.
 /// Returns the outcome, and whether Commit was chosen.
 fn unsaved(ui: &mut egui::Ui, t: &Tokens, project: &str, next: &Next, keeping: Keeping) -> (Outcome, bool) {
-    let failed = keeping.failed.as_deref().map(|why| {
-        if keeping.browser {
+    let words = unsaved_words(project, next, &keeping);
+    title(ui, t, &words.title);
+    ui.horizontal_wrapped(|ui| ui.label(words.message));
+    unsaved_buttons(ui, t, words.keep, words.drop, keeping.forge)
+}
+
+/// What the unsaved-changes question says: its title, its message and its answers' names.
+struct UnsavedWords {
+    title: String,
+    message: String,
+    keep: &'static str,
+    drop: &'static str,
+}
+
+/// The unsaved-changes question's words for `project`, before `next` (see [`unsaved`]).
+fn unsaved_words(project: &str, next: &Next, keeping: &Keeping) -> UnsavedWords {
+    if let Some(why) = keeping.failed.as_deref() {
+        let (question, how, keep, drop) = if keeping.browser {
             (
                 tl!("The last changes to {project} could not be kept in this browser"),
                 tl!("{why} Try again, or download the project as a zip from the File menu to keep a copy."),
                 tl!("Try Again"),
                 tl!("Don't Keep"),
-                why,
             )
         } else {
             (
@@ -382,14 +423,14 @@ fn unsaved(ui: &mut egui::Ui, t: &Tokens, project: &str, next: &Next, keeping: K
                 tl!("{why} Try again, or leave them unsaved."),
                 tl!("Try Again"),
                 tl!("Don't Save"),
-                why,
             )
-        }
-    });
-    if let Some((question, how, keep, drop, why)) = failed {
-        title(ui, t, &question.replace("{project}", project));
-        ui.horizontal_wrapped(|ui| ui.label(format!("{} {}", why_now(next), how.replace("{why}", why))));
-        return unsaved_buttons(ui, t, keep, drop, keeping.forge);
+        };
+        return UnsavedWords {
+            title: question.replace("{project}", project),
+            message: format!("{} {}", why_now(next), how.replace("{why}", why)),
+            keep,
+            drop,
+        };
     }
     let (question, how, keep, drop) = if keeping.browser {
         (
@@ -406,9 +447,64 @@ fn unsaved(ui: &mut egui::Ui, t: &Tokens, project: &str, next: &Next, keeping: K
             tl!("Don't Save"),
         )
     };
-    title(ui, t, &question.replace("{project}", project));
-    ui.horizontal_wrapped(|ui| ui.label(format!("{} {how}", why_now(next))));
-    unsaved_buttons(ui, t, keep, drop, keeping.forge)
+    UnsavedWords { title: question.replace("{project}", project), message: format!("{} {how}", why_now(next)), keep, drop }
+}
+
+/// The commit answer's name for a project opened from `service`.
+fn commit_words(service: texcraft_engine::forge::Service) -> &'static str {
+    crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"))
+}
+
+/// Whether the open dialog is a question the suite's prompt asks: a confirmation or the
+/// unsaved-changes question, in a window wide enough for a box. A phone's sheet keeps TeXCraft's
+/// own drawing, which the suite has no sheet for; so does the one-line prompt, whose field the
+/// suite's prompt would not give the keyboard first.
+pub(crate) fn asks_in_framework(app: &App, ctx: &egui::Context) -> bool {
+    matches!(app.view.dialog, Some(Dialog::Confirm(_) | Dialog::Unsaved(_))) && !crate::sheet::narrow(ctx, &app.tokens)
+}
+
+/// The confirmation or the unsaved-changes question as the suite's prompt: a title row with
+/// Close, the message, and its answers in the platform's order. Escape and Close cancel. Returns
+/// the outcome, and whether Commit was chosen.
+fn question(ctx: &egui::Context, dialog: &mut Dialog, project: &str, keeping: Keeping) -> (Outcome, bool) {
+    use craft_ui::dialog::Prompt;
+    use craft_ui::sections::{DialogRole, FooterButton};
+    let mut open = true;
+    let mut answers: Vec<(FooterButton, Outcome, bool)> = Vec::new();
+    let picked = {
+        let prompt = match dialog {
+            Dialog::Confirm(c) => {
+                answers.push((FooterButton::new(c.action, DialogRole::Destructive), Outcome::Run, false));
+                answers.push((FooterButton::new(tl!("Cancel"), DialogRole::Cancel), Outcome::Cancel, false));
+                Prompt::new(c.title.clone(), c.message.clone())
+            }
+            Dialog::Unsaved(next) => {
+                let words = unsaved_words(project, next, &keeping);
+                answers.push((FooterButton::new(words.keep, DialogRole::Accept), Outcome::Run, false));
+                // Only for a project opened from a forge: committing sends the changes there.
+                if let Some(service) = keeping.forge {
+                    answers.push((FooterButton::new(commit_words(service), DialogRole::Other), Outcome::Open, true));
+                }
+                answers.push((FooterButton::new(tl!("Cancel"), DialogRole::Cancel), Outcome::Cancel, false));
+                answers.push((FooterButton::new(words.drop, DialogRole::Alternate), Outcome::Discard, false));
+                Prompt::new(words.title, words.message)
+            }
+            _ => return (Outcome::Open, false),
+        };
+        let buttons: Vec<FooterButton> = answers.iter().map(|(b, ..)| b.clone()).collect();
+        let prompt = prompt.answers(buttons).opened(craft_ui::contract::Bind::bound(&mut open));
+        let mut picked = None;
+        // The prompt opens its own modal layer; the area only hands it a `Ui`.
+        egui::Area::new(egui::Id::unique("texcraft-question")).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
+            picked = prompt.show(ui).picked;
+        });
+        picked
+    };
+    match picked.and_then(|at| answers.into_iter().nth(at)) {
+        Some((_, outcome, commit)) => (outcome, commit),
+        None if !open => (Outcome::Cancel, false),
+        None => (Outcome::Open, false),
+    }
 }
 
 /// The question's buttons: keep or save, Commit to the forge for a project opened from one,
@@ -422,11 +518,10 @@ fn unsaved_buttons(ui: &mut egui::Ui, t: &Tokens, keep: &str, drop: &str, forge:
             outcome = Outcome::Run;
         }
         // Only for a project opened from a forge: committing sends the changes there.
-        if let Some(service) = forge {
-            let label = crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
-            if secondary(ui, label, true).clicked() {
-                commit = true;
-            }
+        if let Some(service) = forge
+            && secondary(ui, commit_words(service), true).clicked()
+        {
+            commit = true;
         }
         if secondary(ui, tl!("Cancel"), true).clicked() {
             outcome = Outcome::Cancel;
@@ -577,53 +672,64 @@ fn confirm(ui: &mut egui::Ui, t: &Tokens, c: &Confirm) -> Outcome {
 }
 
 /// Whether the Keyboard Shortcuts dialog lists `b` while AI is not offered: not when it is AI's.
-fn not_ai(b: &craft_keymap::Bindable) -> bool {
+fn not_ai(b: &craft_keymap::CommandDef) -> bool {
     !crate::ui_cmd::is_ai(&b.command.id)
 }
 
-/// The Keyboard Shortcuts editor's options, in its dialog and on Settings › Shortcuts: AI's
-/// commands are listed only while AI is offered (issue #43); hidden, they keep their shortcuts.
-pub(crate) fn shortcut_options(app: &App) -> craft_keymap::ui::Options {
+/// The Keyboard Shortcuts editor's options: AI's commands are listed only while AI is offered
+/// (issue #43); hidden, they keep their shortcuts.
+pub(crate) fn shortcut_options(app: &App) -> craft_menu::shortcuts::Options {
     let ai = crate::ai::offered(app);
-    craft_keymap::ui::Options::default().with(|o| o.visible = (!ai).then_some(not_ai as fn(&craft_keymap::Bindable) -> bool))
+    craft_menu::shortcuts::Options::default().with(|o| {
+        o.title = Some(tl!("Keyboard Shortcuts").to_owned());
+        o.visible = (!ai).then_some(not_ai as fn(&craft_keymap::CommandDef) -> bool);
+    })
 }
 
-/// The shared Keyboard Shortcuts dialog (craft-keymap): every command, its shortcuts, editing
-/// and conflicts. Changes are kept in the preferences.
-///
-/// The dialog's body is hosted in a modal of ours, so the window behind it cannot take the keyboard
-/// while it is open; the body draws its own OK and Cancel and handles Escape.
+/// Help › Keyboard Shortcuts: opens the suite's dialog (below) with nothing else open.
 fn shortcuts(app: &mut App, ctx: &egui::Context) {
-    // A state closed with OK or Cancel shows nothing: opening the dialog again starts a new one.
-    if !app.keys.dialog.is_open() {
-        app.keys.dialog = craft_keymap::ui::DialogState::new();
+    if app.keys.dialog.is_none() {
+        open_shortcuts(app, None);
     }
-    let text = crate::i18n::keymap_text();
-    let t = app.tokens;
+    shortcuts_dialog(app, ctx);
+}
+
+/// Opens the Keyboard Shortcuts dialog over what is open (Settings, for one), at `command`'s row
+/// when one is given.
+pub(crate) fn open_shortcuts(app: &mut App, command: Option<&craft_keymap::CommandRef>) {
+    let mut state = craft_menu::shortcuts::DialogState::new();
+    if let Some(command) = command {
+        state.select(command);
+    }
+    app.keys.dialog = Some(state);
+}
+
+/// The suite's Keyboard Shortcuts dialog (craft-menu), while it is open: every command, its
+/// shortcuts, recording, conflicts, undo and redo. It is a modal of its own over whatever is open,
+/// with its own title, Cancel and OK, in the framework's look. Each change shows at once in the
+/// menus and is kept in the preferences; Cancel puts back the shortcuts as they were when it opened.
+pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
+    if app.keys.dialog.is_none() {
+        return;
+    }
     let options = shortcut_options(app);
-    let screen = ctx.content_rect().size();
-    let size = (screen * 0.8).min(egui::vec2(1320.0, 900.0)).max(egui::vec2(240.0, 180.0)).min(screen - egui::vec2(48.0, 48.0));
     let mut outcome = None;
-    egui::Modal::new(egui::Id::unique("texcraft-shortcuts")).frame(crate::widgets::dialog_frame(ctx)).show(ctx, |ui| {
-        title(ui, &t, tl!("Keyboard Shortcuts"));
-        let body = egui::vec2(size.x, (size.y - ui.min_rect().height()).max(120.0));
-        ui.allocate_ui(body, |ui| {
-            ui.set_min_size(body);
-            outcome = craft_keymap::ui::ShortcutsDialog::new(&mut app.keys.keymap, &text).options(&options).ui(ui, &mut app.keys.dialog);
-        });
+    // The dialog opens its own modal layer; the area only hands it a `Ui`.
+    egui::Area::new(egui::Id::unique("texcraft-shortcuts")).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
+        if let Some(state) = app.keys.dialog.as_mut() {
+            outcome = craft_menu::shortcuts::ShortcutsDialog::new(&mut app.keys.keymap).options(&options).show(ui, state).outcome;
+        }
     });
-    match outcome {
-        Some(craft_keymap::ui::Outcome::Ok) => {
-            app.prefs.shortcuts = app.keys.keymap.overrides().clone();
-            app.prefs_changed = true;
+    use craft_menu::shortcuts::Outcome;
+    if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
+        app.prefs.shortcuts = app.keys.keymap.overrides().clone();
+        app.prefs_changed = true;
+    }
+    if !app.keys.dialog.as_ref().is_some_and(craft_menu::shortcuts::DialogState::is_open) {
+        app.keys.dialog = None;
+        if matches!(app.view.dialog, Some(Dialog::Shortcuts)) {
             app.view.dialog = None;
         }
-        Some(craft_keymap::ui::Outcome::Changed) => {
-            app.prefs.shortcuts = app.keys.keymap.overrides().clone();
-            app.prefs_changed = true;
-        }
-        Some(craft_keymap::ui::Outcome::Cancel) => app.view.dialog = None,
-        _ => {}
     }
 }
 

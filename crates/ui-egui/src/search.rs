@@ -227,7 +227,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.horizontal(|ui| {
         ui.add_space(t.unit + 24.0 + t.unit * 1.5);
-        if find_bar::toggle(ui, &t, "Aa", tl!("Match Case"), search.query.case) {
+        if find_bar::toggle_with_tip(ui, &t, "Aa", tl!("Match Case"), find_bar::match_case_tip(), search.query.case) {
             search.query.case = !search.query.case;
         }
         if find_bar::toggle(ui, &t, ".*", tl!("Regular Expression"), search.query.regex) {

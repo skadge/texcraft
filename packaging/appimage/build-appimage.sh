@@ -2,16 +2,20 @@
 # Assembles TeXCraft's AppDir from release binaries and packs it into an AppImage with appimagetool.
 #
 #   cargo build --release -p texcraft -p texcraft-cli      # with CRAFT_FONTS_DIR, see docs/releasing.md
+#   cargo xtask texlive-bundle --out target/release        # the TeX Live packages, beside them
 #   APPIMAGETOOL=/path/to/appimagetool packaging/appimage/build-appimage.sh [OUT_DIR]
 #
 # Environment:
 #   APPIMAGETOOL   appimagetool to run (an extracted AppRun or the AppImage itself). Required.
 #   RUNTIME_FILE   the AppImage runtime to embed (type2-runtime's runtime-x86_64). Optional: without
 #                  it appimagetool downloads the newest one, so CI always passes a pinned file.
-#   TARGET_DIR     where the binaries are (default: target/release).
+#   TARGET_DIR     where the binaries are, and the TeX Live packages' file retex-core-YEAR.tar.xz
+#                  with its .sha256 (default: target/release).
 #   VERSION        the version in the file name (default: the workspace version from Cargo.toml).
 #
-# The AppDir holds the two binaries, the desktop entry, the icons and the metainfo, and no shared
+# The AppDir holds the two binaries, retex's TeX Live packages in usr/share/retex/ (a separate,
+# unchanged file, which retex finds in ../share/retex/ relative to the program), the desktop
+# entry, the icons and the metainfo, and no shared
 # libraries: the binaries link only glibc (libc, libm, libgcc_s) and open the rest at run time
 # (winit: libwayland-client, libxkbcommon, libX11 and its extensions; wgpu: libvulkan or libEGL and
 # the system's graphics driver), which a desktop always has and which must come from the system to
@@ -30,6 +34,17 @@ VERSION="${VERSION:-$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)
 for bin in texcraft texcraft-cli; do
   [ -x "$TARGET_DIR/$bin" ] || { echo "error: $TARGET_DIR/$bin is missing; build the release binaries first" >&2; exit 1; }
 done
+# The TeX Live packages: one archive, and its checksum, which must match.
+shopt -s nullglob
+bundles=("$TARGET_DIR"/retex-*.tar.xz)
+shopt -u nullglob
+if [ "${#bundles[@]}" -ne 1 ] || [ ! -f "${bundles[0]}.sha256" ]; then
+  echo "error: $TARGET_DIR needs one retex-NAME-YEAR.tar.xz and its .sha256: run cargo xtask texlive-bundle --out $TARGET_DIR" >&2
+  exit 1
+fi
+BUNDLE="${bundles[0]}"
+BUNDLE_SUM="$(cut -d' ' -f1 "$BUNDLE.sha256")"
+[ "$(sha256sum "$BUNDLE" | cut -d' ' -f1)" = "$BUNDLE_SUM" ] || { echo "error: $BUNDLE does not match its .sha256" >&2; exit 1; }
 
 APPDIR="$OUT_DIR/TeXCraft.AppDir"
 rm -rf "$APPDIR"
@@ -39,6 +54,8 @@ mkdir -p "$APPDIR"
 install -Dm755 "$TARGET_DIR/texcraft" "$APPDIR/usr/bin/texcraft"
 install -Dm755 "$TARGET_DIR/texcraft-cli" "$APPDIR/usr/bin/texcraft-cli"
 install -Dm755 "$ROOT/packaging/appimage/AppRun" "$APPDIR/AppRun"
+# The TeX Live packages, unchanged, where retex looks for them (../share/retex/ from usr/bin/).
+install -Dm644 -t "$APPDIR/usr/share/retex" "$BUNDLE" "$BUNDLE.sha256"
 
 # The desktop entry, icons and metainfo where a desktop looks for them, and the entry and icon at
 # the top of the AppDir, where appimagetool and AppImage integrators look.
@@ -68,6 +85,18 @@ if [ -n "${RUNTIME_FILE:-}" ]; then
   args+=(--runtime-file "$RUNTIME_FILE")
 fi
 ARCH="$ARCH" "$APPIMAGETOOL" "${args[@]}" "$APPDIR" "$OUTPUT"
+
+# The packed AppImage has the TeX Live packages, unchanged: extracted from it (no FUSE needed).
+CHECK="$(mktemp -d)"
+(cd "$CHECK" && "$OUTPUT" --appimage-extract "usr/share/retex/*" >/dev/null)
+packed="$CHECK/squashfs-root/usr/share/retex/$(basename "$BUNDLE")"
+if [ ! -f "$packed" ] || [ "$(sha256sum "$packed" | cut -d' ' -f1)" != "$BUNDLE_SUM" ]; then
+  echo "error: $OUTPUT lacks usr/share/retex/$(basename "$BUNDLE") or it changed" >&2
+  rm -rf "$CHECK"
+  exit 1
+fi
+rm -rf "$CHECK"
+echo "The AppImage has usr/share/retex/$(basename "$BUNDLE") (SHA-256 $BUNDLE_SUM)."
 
 # What the AppImage asks of the system it runs on.
 if command -v objdump >/dev/null; then

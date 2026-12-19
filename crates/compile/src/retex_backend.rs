@@ -63,10 +63,12 @@ struct WorkerSlot {
 
 /// How the build worker starts: running `program`, downloading missing TeX Live packages only
 /// when `missing` says so. retex's own settings (`retex config`) are not asked: TeXCraft's
-/// setting decides.
+/// setting decides. The TeX Live packages shipped beside the program are the worker's too (it
+/// receives them as `RETEX_BUNDLE`), also from a macOS app's resources, where retex does not look.
 pub fn worker_config(program: PathBuf, missing: MissingPackages) -> retex::WorkerConfig {
     let mut config = retex::WorkerConfig::new();
     config.program = Some(program);
+    config.bundle = crate::texlive_bundle::for_retex().map(Path::to_path_buf);
     config.downloads = if missing.downloads() { retex::Downloads::Always } else { retex::Downloads::Never };
     config
 }
@@ -288,6 +290,9 @@ impl Backend for Retex {
             for (i, lack) in lacks(diagnostics) {
                 if let Some(d) = out.get_mut(i) {
                     missing::advise(&mut d.help, &lack, job.missing_packages, in_process);
+                    // Without the packages shipped beside the program, a common package can be
+                    // missing: the message says that file was not found, and where it was looked for.
+                    d.help.extend(crate::texlive_bundle::missing_note());
                 }
                 if !lacked.contains(&lack) {
                     lacked.push(lack);

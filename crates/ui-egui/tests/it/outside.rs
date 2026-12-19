@@ -27,7 +27,10 @@ fn window(dir: &Path, text: &str) -> Result<Harness<'static, App>, String> {
     s.execute("project.save_as", &json!({"path": dir.display().to_string()}))?;
     let mut app = crate::support::app(s);
     app.set_outside_checks(0.0, 0.0);
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.step();
     h.get_by_label("main.tex source").focus();
     steps(&mut h, 2);

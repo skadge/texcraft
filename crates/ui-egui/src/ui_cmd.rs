@@ -60,6 +60,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.show_in_pdf", "Show in PDF", "Edit", Some("Cmd+Alt+J")),
     // From the formatted view: the source, with the caret and selection where they were.
     ui("view.show_in_source", "Show in Source", "Edit", None),
+    // A line of a version's changes in History, shown in the editor (#200); `{"line"}`, and
+    // `{"commit", "path"}` for another comparison than the one open (`history::show_line`).
+    ui("history.show_line", "Show Changed Line in Editor", "Edit", None),
     ui("edit.quick_fix", "Quick Fix", "Edit", Some("Cmd+.")),
     ui("edit.spelling.next", "Next Spelling or Grammar Problem", "Edit", Some("F7")),
     // Sends the selection, or the paragraph at the caret, to the connected model; the problems it
@@ -109,6 +112,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The one name comments and live sessions carry (#108): `{"name": "Ada"}` sets it; without
     // one, Settings › General, where it is typed. `ui.inspect` says it (`name`).
     ui("app.name", "Your Name…", "Edit", None),
+    // The open project's own settings, kept with this copy in .retex/texcraft-project.toml (#206).
+    ui("view.project_settings", "Project Settings…", "File", None),
     // Settings › Accounts' Add a Connection… (`{"kind": "gitlab"}` at that card's page).
     ui("app.add_connection", "Add a Connection…", "Edit", None),
     // Every command in a searchable list (`commands.rs`): what the menus leave out is there.
@@ -346,8 +351,9 @@ pub fn guide_page(page: &str) -> String {
     if ok { format!("{USER_GUIDE}{page}") } else { USER_GUIDE.to_owned() }
 }
 
-/// A new issue on TeXCraft's GitLab project, its description holding this copy's version and
-/// system: what a report needs first, and nothing about the user. A beta's says it is one.
+/// A new issue on TeXCraft's issue tracker, on GitHub (#202), its description holding this copy's
+/// version and system: what a report needs first, and nothing about the user. A beta's says it is
+/// one.
 pub fn problem_report() -> String {
     let system = if cfg!(target_arch = "wasm32") { "the browser" } else { std::env::consts::OS };
     let version = env!("CARGO_PKG_VERSION");
@@ -363,12 +369,7 @@ pub fn problem_report() -> String {
             out
         })
     };
-    format!(
-        "https://gitlab.com/{}/-/issues/new?issue%5Btitle%5D={}&issue%5Bdescription%5D={}",
-        texcraft_engine::update::GITLAB_PROJECT,
-        encode(&title),
-        encode(&description)
-    )
+    format!("https://github.com/{}/issues/new?title={}&body={}", texcraft_engine::update::GITHUB_REPO, encode(&title), encode(&description))
 }
 
 /// retex's user manual: the engine's options, its packages and fonts, and its messages.
@@ -418,6 +419,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("build.save_pdf"),
             C("view.checks"),
             C("view.word_count"),
+            C("view.project_settings"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
             S,
@@ -1128,8 +1130,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             }
             None => crate::settings::open(app, &json!({"tab": "general"})),
         },
+        "view.project_settings" => crate::project_settings::open(app),
         "help.example" => app.open_example(),
-        "help.first_steps" => crate::first_steps::open(app),
+        "help.first_steps" => app.ctx.open_url(egui::OpenUrl::new_tab(guide_page("getting-started.html"))),
         "app.start" => app.start = true,
         "view.menu_bar" => crate::top_bar::toggle_menu_bar(app),
         "view.focus_mode" => {
@@ -1213,6 +1216,14 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.save" if app.session.dir().is_none() => run(app, "project.save_as"),
         "file.new" => ask(app, tl!("New File"), tl!("Its path in the project, such as chapters/intro.tex"), tl!("Create"), "file.new"),
         "file.new_folder" => ask(app, tl!("New Folder"), tl!("Its path in the project, such as chapters/figures"), tl!("Create"), "file.new_folder"),
+        // Compiling from the button, its shortcut, a menu or All Commands shows the PDF again
+        // when the build log was shown in its place (#209). The automatic build leaves the log
+        // where it is: it runs while the log is read.
+        "build.compile" => {
+            app.view.logs = false;
+            app.run(id, json!({}));
+        }
+        "history.show_line" => crate::history::show_line(app, params),
         "build.auto" => {
             let on = !app.session.settings.auto_compile;
             app.run("build.auto", json!({"on": on}));

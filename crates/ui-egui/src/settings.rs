@@ -46,7 +46,7 @@ const PAGES: &[PageInfo] = &[
         label: tn!("General"),
         icon: "people",
         group: tn!("You"),
-        about: tn!("The name and key your comments carry, and the name those you work with live see."),
+        about: tn!("Your name and email, which comments, versions and live sessions carry, and your key."),
     },
     PageInfo {
         page: Page::Appearance,
@@ -162,12 +162,11 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
                 area = area.vertical_scroll_offset(0.0);
             }
             if shows_shortcuts(app) {
-                // The shortcuts' table scrolls by itself, under the page's title.
                 ui.vertical(|ui| {
                     ui.set_height(room);
                     page_title(app, ui, &t);
                     ui.add_space(t.unit * 3.0);
-                    close |= shortcuts_page(app, ui);
+                    shortcuts_page(app, ui, &t);
                 });
                 return;
             }
@@ -186,8 +185,9 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         app.view.settings_page = false;
         app.view.settings_focus = true;
     }
-    // Escape while a shortcut is being recorded is the recording's, not a way out of Settings.
-    let recording = shows_shortcuts(app) && app.keys.dialog.is_recording();
+    // Escape while the Keyboard Shortcuts dialog is open over Settings is the dialog's, not a way
+    // out of Settings.
+    let recording = app.keys.dialog.is_some();
     if close || (shown.close && !recording) {
         app.view.dialog = None;
         app.view.settings_page = false;
@@ -824,31 +824,19 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             tl!("This build has English only: translations come from the craft-i18n catalogs.")
         };
         setting(ui, t, tl!("Interface language"), help, |ui| {
-            let current = if app.prefs.language == "auto" {
-                tl!("System").to_owned()
-            } else {
-                languages.iter().find(|(c, _)| *c == app.prefs.language).map_or_else(|| app.prefs.language.clone(), |(_, n)| n.clone())
-            };
+            let mut choices = vec![("auto".to_owned(), tl!("System").to_owned())];
+            choices.extend(languages.iter().cloned());
+            let shown = app.prefs.language.clone();
             ui.add_enabled_ui(languages.len() > 1, |ui| {
-                let combo = craft_ui::ComboBox::from_id_salt("settings-language")
-                    .width(t.settings_field_width)
-                    .height(f32::INFINITY)
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        let mut choose = |ui: &mut egui::Ui, code: &str, name: &str| {
-                            if ui.selectable_label(app.prefs.language == code, name).clicked() {
-                                app.prefs.language = code.to_owned();
-                                app.prefs_changed = true;
-                                crate::i18n::set_language(code);
-                                app.session.set_interface_language(&crate::i18n::spelling_fallback());
-                            }
-                        };
-                        choose(ui, "auto", tl!("System"));
-                        for (code, name) in &languages {
-                            choose(ui, code, name);
-                        }
-                    });
-                let _ = combo.response.accessible_name(tl!("Interface language"));
+                let field = t.settings_field_width;
+                let (_, chosen) =
+                    crate::widgets::select(ui, "settings-language", tl!("Interface language"), field, &app.prefs.language, Some(&shown), &choices);
+                if let Some(code) = chosen {
+                    app.prefs.language = code.clone();
+                    app.prefs_changed = true;
+                    crate::i18n::set_language(&code);
+                    app.session.set_interface_language(&crate::i18n::spelling_fallback());
+                }
             });
             None
         });
@@ -901,7 +889,8 @@ fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let help = tl!(
             "How long Edit › Reflow Paragraph and Vim's gq make the source's lines, in characters: shorter lines stay easy to read at a low zoom."
         );
-        setting(ui, t, tl!("Reflow width"), help, |ui| {
+        let help = crate::project_settings::help(app, &["reflow_width"], help);
+        setting(ui, t, tl!("Reflow width"), &help, |ui| {
             let mut width = app.prefs.reflow_width.clamp(crate::prefs::REFLOW_MIN, crate::prefs::REFLOW_MAX);
             let r = ui
                 .add(egui::DragValue::new(&mut width).range(crate::prefs::REFLOW_MIN..=crate::prefs::REFLOW_MAX).suffix(tl!(" characters")))
@@ -1000,6 +989,9 @@ pub(crate) fn spelling_help(app: &App) -> String {
         (_, texcraft_engine::spelling::LanguageFrom::Document) => {
             tl!("Checking {language}, as the document's babel or polyglossia sets it.").replace("{language}", &name)
         }
+        (_, texcraft_engine::spelling::LanguageFrom::Project) => {
+            tl!("Checking {language}, as the open project sets it (File › Project Settings…).").replace("{language}", &name)
+        }
         (_, texcraft_engine::spelling::LanguageFrom::Interface) => {
             tl!("Checking {language}, from the interface's language and the system's region: the document names none.").replace("{language}", &name)
         }
@@ -1017,20 +1009,16 @@ fn spelling(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let name = spelling_language_name;
     let help = spelling_help(app);
     setting(ui, t, tl!("Spelling language"), &help, |ui| {
-        let current = if options.language == "auto" { tl!("From the document").to_owned() } else { name(&options.language) };
-        let mut chosen = None;
-        let combo =
-            craft_ui::ComboBox::from_id_salt("settings-spelling-language").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
-                if ui.selectable_label(options.language == "auto", tl!("From the document")).clicked() {
-                    chosen = Some("auto");
-                }
-                for (tag, n) in SPELLING_LANGUAGES {
-                    if ui.selectable_label(options.language.eq_ignore_ascii_case(tag), crate::i18n::t(n)).clicked() {
-                        chosen = Some(tag);
-                    }
-                }
-            });
-        let _ = combo.response.accessible_name(tl!("Spelling language"));
+        let mut choices = vec![("auto".to_owned(), tl!("From the document").to_owned())];
+        choices.extend(SPELLING_LANGUAGES.iter().map(|(tag, n)| ((*tag).to_owned(), crate::i18n::t(n).to_owned())));
+        // The document's tag in any case is the list's.
+        let now = choices
+            .iter()
+            .find(|(tag, _)| tag.eq_ignore_ascii_case(&options.language))
+            .map_or_else(|| options.language.clone(), |(tag, _)| tag.clone());
+        let shown = name(&options.language);
+        let field = t.settings_field_width;
+        let (_, chosen) = crate::widgets::select(ui, "settings-spelling-language", tl!("Spelling language"), field, &now, Some(&shown), &choices);
         if let Some(tag) = chosen {
             app.run("language.spelling_options", json!({"language": tag}));
         }
@@ -1112,6 +1100,7 @@ fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             package_server(app, ui, t);
         } else {
             missing_packages(app, ui, t);
+            builtin_packages(ui, t);
         }
     });
     section(app, ui, t, tl!("Search folders"), |app, ui| search_folders(app, ui, t));
@@ -1136,18 +1125,12 @@ fn builds(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         Some(r)
     });
     let options = app.session.settings.build;
-    setting(ui, t, tl!("Engine"), tl!("How the document is typeset: as LuaLaTeX, as pdfLaTeX, or chosen from the document."), |ui| {
-        let engines = [(Engine::Auto, tl!("Chosen from the document")), (Engine::LuaLatex, "LuaLaTeX"), (Engine::PdfLatex, "pdfLaTeX")];
-        let current = engines.iter().find(|(e, _)| *e == options.engine).map_or("", |(_, n)| *n);
-        let mut chosen = None;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-engine").width(t.settings_field_width).selected_text(current).show_ui(ui, |ui| {
-            for (engine, name) in engines {
-                if ui.selectable_label(options.engine == engine, name).clicked() {
-                    chosen = Some(engine);
-                }
-            }
-        });
-        let _ = combo.response.accessible_name(tl!("Engine"));
+    let help =
+        crate::project_settings::help(app, &["engine"], tl!("How the document is typeset: as LuaLaTeX, as pdfLaTeX, or chosen from the document."));
+    setting(ui, t, tl!("Engine"), &help, |ui| {
+        let engines = [(Engine::Auto, tl!("Chosen from the document")), (Engine::LuaLatex, "LuaLaTeX"), (Engine::PdfLatex, "pdfLaTeX")]
+            .map(|(e, n)| (e, n.to_owned()));
+        let (_, chosen) = crate::widgets::select(ui, "settings-engine", tl!("Engine"), t.settings_field_width, &options.engine, None, &engines);
         if let Some(engine) = chosen {
             let id = match engine {
                 Engine::Auto => "auto",
@@ -1234,18 +1217,13 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         tl!("A folder of the project whose files builds should find, as if they were next to the main document.")
     };
     setting(ui, t, label, help, |ui| {
-        let combo = craft_ui::ComboBox::from_id_salt("settings-search-folder")
-            .width(t.settings_field_width)
-            .selected_text(tl!("Choose a folder…"))
-            .show_ui(ui, |ui| {
-                for d in &offered {
-                    let shown = if d.is_empty() { tl!("The project's top folder").to_owned() } else { format!("{d}/") };
-                    if ui.selectable_label(false, shown).clicked() {
-                        add = Some(d.clone());
-                    }
-                }
-            });
-        let _ = combo.response.accessible_name(label);
+        // A list of folders to add, not a value: it always shows its invitation.
+        let choices: Vec<(Option<String>, String)> = offered
+            .iter()
+            .map(|d| (Some(d.clone()), if d.is_empty() { tl!("The project's top folder").to_owned() } else { format!("{d}/") }))
+            .collect();
+        let field = t.settings_field_width;
+        add = crate::widgets::select(ui, "settings-search-folder", label, field, &None, Some(tl!("Choose a folder…")), &choices).1.flatten();
         None
     });
     if let Some(d) = add {
@@ -1274,21 +1252,48 @@ fn missing_packages(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let shown = choices.iter().find(|(m, _)| *m == now).map_or("", |(_, n)| *n);
     let mut chosen = None;
     setting(ui, t, label, help, |ui| {
-        let combo =
-            craft_ui::ComboBox::from_id_salt("settings-missing-packages").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
-                for (m, name) in choices {
-                    if ui.selectable_label(m == now, name).clicked() {
-                        chosen = Some(m);
-                    }
-                }
-            });
-        let _ = combo.response.accessible_name(label);
+        let choices = choices.map(|(m, name)| (m, name.to_owned()));
+        chosen = crate::widgets::select(ui, "settings-missing-packages", label, t.settings_field_width, &now, Some(shown), &choices).1;
         None
     });
     if let Some(m) = chosen {
         app.run("build.missing_packages", json!({"value": m.name()}));
         app.prefs_changed = true;
     }
+}
+
+/// The TeX Live packages shipped beside the program (`build.builtin_packages`): the file builds
+/// use, or that it was not found and where it was looked for (AGENTS.md rule 15).
+fn builtin_packages(ui: &mut egui::Ui, t: &Tokens) {
+    use texcraft_engine::texlive_bundle::{FILE_NAME, status};
+    let Some(b) = status() else { return };
+    let (state, help) = match (&b.found, b.off) {
+        (Some(p), _) => {
+            (tl!("In use"), tf!("{file}: common documents build with no TeX Live installed and no network.", file = p.display()))
+        }
+        (None, true) => (
+            tl!("Turned off"),
+            tl!("RETEX_BUNDLE=none turns them off: builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it.")
+                .to_owned(),
+        ),
+        (None, false) => {
+            let places = b.looked_in.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
+            (
+                tl!("Not found"),
+                tf!(
+                    "The file {file} was not found. Looked in: {places}. Builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it. Installing TeXCraft again puts the file back.",
+                    file = FILE_NAME,
+                    places = places
+                ),
+            )
+        }
+    };
+    let name = tl!("Built-in packages");
+    setting(ui, t, name, &help, |ui| {
+        let color = if b.found.is_some() { t.text } else { t.warning };
+        let _ = ui.label(RichText::new(state).color(color)).accessible_name(format!("{name}: {state}"));
+        None
+    });
 }
 
 /// Where the browser build downloads the TeX Live packages its own TeX files lack: TeXCraft's
@@ -1310,17 +1315,8 @@ fn package_server(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     };
     let mut chosen = None;
     setting(ui, t, tl!("Package server"), help, |ui| {
-        let combo = craft_ui::ComboBox::from_id_salt("settings-package-server").width(t.settings_field_width).selected_text(choices[shown]).show_ui(
-            ui,
-            |ui| {
-                for (i, name) in choices.iter().enumerate() {
-                    if ui.selectable_label(i == shown, *name).clicked() {
-                        chosen = Some(i);
-                    }
-                }
-            },
-        );
-        let _ = combo.response.accessible_name(tl!("Package server"));
+        let choices: Vec<(usize, String)> = choices.iter().enumerate().map(|(i, name)| (i, (*name).to_owned())).collect();
+        chosen = crate::widgets::select(ui, "settings-package-server", tl!("Package server"), t.settings_field_width, &shown, None, &choices).1;
         None
     });
     match chosen {
@@ -1394,7 +1390,8 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
     let help = tl!(
         "For reading on a screen; accessible (tagged, PDF/UA, checked for screen readers); or for print (a PDF/X, checked as printers check it)."
     );
-    setting(ui, t, tl!("PDF for"), help, |ui| {
+    let help = crate::project_settings::help(app, &["output", "pdfx", "bleed_mm", "crop_marks"], help);
+    setting(ui, t, tl!("PDF for"), &help, |ui| {
         let kinds = [Output::Screen, Output::Accessible, Output::Print];
         let labels = [(tl!("Screen"), None), (tl!("Accessible"), None), (crate::i18n::tc("pdf", "Print"), None)];
         let selected = kinds.iter().position(|k| *k == options.output).unwrap_or(0);
@@ -1413,19 +1410,10 @@ fn output(app: &mut App, ui: &mut egui::Ui, t: &Tokens, options: texcraft_engine
         tl!("PDF/X standard"),
         tl!("PDF/X-4 keeps colour profiles and transparency; PDF/X-1a is CMYK only, for older print workflows."),
         |ui| {
-            let standards = [PdfX::X4, PdfX::X1a];
-            let mut chosen = None;
-            let combo = craft_ui::ComboBox::from_id_salt("settings-pdfx").width(t.settings_field_width).selected_text(options.pdfx.name()).show_ui(
-                ui,
-                |ui| {
-                    for standard in standards {
-                        if ui.selectable_label(options.pdfx == standard, standard.name()).clicked() {
-                            chosen = Some(standard);
-                        }
-                    }
-                },
-            );
-            let _ = combo.response.accessible_name(tl!("PDF/X standard"));
+            let standards = [PdfX::X4, PdfX::X1a].map(|s| (s, s.name().to_owned()));
+            let shown = options.pdfx.name();
+            let field = t.settings_field_width;
+            let (_, chosen) = crate::widgets::select(ui, "settings-pdfx", tl!("PDF/X standard"), field, &options.pdfx, Some(shown), &standards);
             if let Some(standard) = chosen {
                 app.run("build.options", json!({"pdfx": standard}));
             }
@@ -1472,10 +1460,10 @@ fn key_bindings(app: &mut App, ui: &mut egui::Ui, t: &Tokens, salt: &str) {
     });
 }
 
-/// General: the one name that reviews and live sessions carry (#108), and the key that tells
-/// this person's comments from others of the same name.
+/// General: the one name that reviews, live sessions and versions carry (#108, #205), the email
+/// versions carry, and the key that tells this person's comments from others of the same name.
 fn general(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    section(app, ui, t, tl!("Name and key"), |app, ui| identity(app, ui, t));
+    section(app, ui, t, tl!("Name, email and key"), |app, ui| identity(app, ui, t));
 }
 
 /// The name comments and live sessions carry, and the key that tells this person's comments from
@@ -1483,10 +1471,15 @@ fn general(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let current = app.prefs.identity.clone();
     let mut name = current.as_ref().map(|i| i.name.clone()).unwrap_or_default();
-    setting(ui, t, tl!("Your name"), tl!("Shown with your comments, and to those you work with live."), |ui| {
+    let before = name.clone();
+    setting(ui, t, tl!("Your name"), tl!("Shown with your comments, to those you work with live, and carried by your versions."), |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(t.settings_field_width));
         Some(r)
     });
+    if name != before && !name.trim().is_empty() {
+        // One name for comments, live sessions and versions (#108, #205).
+        app.run("git.set_identity", json!({"name": name.trim()}));
+    }
     // Typed is set: there is no second step (the key is made with the name).
     if !name.trim().is_empty()
         && current.as_ref().is_none_or(|i| i.name != name.trim())
@@ -1494,6 +1487,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     {
         app.view.status = Some((e, true));
     }
+    email(app, ui, t);
     if let Some(identity) = &app.prefs.identity {
         let fingerprint = identity.author().fingerprint();
         setting(ui, t, tl!("Your key"), tl!("Made on this computer with your name; others see this short form of it."), |ui| {
@@ -1507,6 +1501,47 @@ fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
 }
 
+/// The email versions carry (#205): TeXCraft's own, or where the one used comes from.
+fn email(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let known = app.session.execute("git.identity", &json!({})).unwrap_or_default();
+    let own = known["texcraft"]["email"].as_str().unwrap_or_default().to_owned();
+    let git = known["git"]["email"].as_str().unwrap_or_default().to_owned();
+    let help = if !own.is_empty() {
+        tl!("Your versions (git commits) carry it with your name.").to_owned()
+    } else if !git.is_empty() {
+        tl!("Your versions use {email}, from git's own configuration (~/.gitconfig), until you give one here.").replace("{email}", &git)
+    } else {
+        tl!("Your versions (git commits) carry it with your name. None yet: TeXCraft asks for it at the first version.").to_owned()
+    };
+    let mut text = app.view.email_draft.clone().unwrap_or(own.clone());
+    let mut field = None;
+    setting(ui, t, tl!("Your email"), &help, |ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut text).hint_text(git.as_str()).desired_width(t.settings_field_width));
+        field = Some(r.clone());
+        Some(r)
+    });
+    let Some(field) = field else { return };
+    if field.changed() {
+        let typed = text.trim();
+        if typed.is_empty() || texcraft_engine::cmd::identity::check_email(typed).is_ok() {
+            app.run("git.set_identity", json!({"email": typed}));
+            app.view.email_draft = None;
+        } else {
+            app.view.email_draft = Some(text.clone());
+        }
+    }
+    if app.view.email_draft.is_some() && !field.has_focus() {
+        let said = tl!("Not an email yet: it reads as name@example.org. Versions keep the one before.");
+        let label = ui.label(RichText::new(said).font(t.small()).color(t.error));
+        crate::status::announce(ui, &label, said);
+    }
+    let repository = known["repository"]["email"].as_str().unwrap_or_default();
+    if !repository.is_empty() && !searching(ui) {
+        let said = tl!("This project's repository sets its own email, {email}, which its versions carry.").replace("{email}", repository);
+        form_row(ui, t, None, &said, |_| {});
+    }
+}
+
 fn keyboard(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     section(app, ui, t, tl!("Keys"), |app, ui| {
         key_bindings(app, ui, t, "settings-keys-keyboard");
@@ -1514,18 +1549,12 @@ fn keyboard(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     });
 }
 
-/// Keyboard shortcuts, with Change Shortcuts…, which shows Settings › Shortcuts (on a phone, the
-/// Keyboard Shortcuts dialog, which has the room for them).
+/// Keyboard shortcuts, with Change Shortcuts…, which opens the Keyboard Shortcuts dialog over
+/// Settings.
 fn shortcuts_row(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Keyboard shortcuts"), tl!("See and change the shortcut of every command."), |ui| {
         if ui.button(tl!("Change Shortcuts…")).clicked() {
-            if crate::sheet::narrow(ui.ctx(), t) {
-                app.view.dialog = Some(Dialog::Shortcuts);
-            } else {
-                app.view.settings_search.clear();
-                choose_tab(app, "shortcuts");
-                app.view.settings_focus = true;
-            }
+            crate::dialogs::open_shortcuts(app, None);
         }
         None
     });
@@ -1538,41 +1567,15 @@ pub(crate) fn shows_shortcuts(app: &App) -> bool {
         && PAGES.get(app.view.settings_tab).is_some_and(|p| p.page == Page::Shortcuts)
 }
 
-/// Settings › Shortcuts: the shared shortcuts editor (craft-keymap) in the page's room. A change is
-/// kept in the preferences at once, as every setting is; its Cancel puts back the shortcuts as
-/// they were when the page was shown, and OK keeps them as they are. Escape, when the editor has
-/// nothing of its own to close, closes Settings as on every page, the changes kept: gives whether
-/// it did.
-fn shortcuts_page(app: &mut App, ui: &mut egui::Ui) -> bool {
-    // Shown again after another page, or closed with OK or Cancel: the editor starts afresh.
-    let key = egui::Id::unique("texcraft-settings-shortcuts-pass");
-    let pass = ui.ctx().cumulative_pass_nr();
-    let last: Option<u64> = ui.data(|d| d.get_temp(key));
-    ui.data_mut(|d| d.insert_temp(key, pass));
-    if !app.keys.dialog.is_open() || last.is_none_or(|l| l + 1 < pass) {
-        app.keys.dialog = craft_keymap::ui::DialogState::new();
+/// Settings › Shortcuts: what the page is for, and Change Shortcuts…, which opens the Keyboard
+/// Shortcuts dialog over Settings (craft-menu's, a modal of its own since craft-libs moved it
+/// onto its UI runtime). Each change in it is kept in the preferences at once.
+fn shortcuts_page(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    ui.add(egui::Label::new(RichText::new(tl!("See and change the shortcut of every command.")).color(t.text_muted)).wrap());
+    ui.add_space(t.unit * 3.0);
+    if ui.button(tl!("Change Shortcuts…")).clicked() {
+        crate::dialogs::open_shortcuts(app, None);
     }
-    let text = crate::i18n::keymap_text();
-    let options = crate::dialogs::shortcut_options(app);
-    let size = ui.available_size();
-    let before = app.keys.keymap.overrides().clone();
-    let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
-    let mut outcome = None;
-    ui.allocate_ui(size, |ui| {
-        ui.set_min_size(size);
-        outcome = craft_keymap::ui::ShortcutsDialog::new(&mut app.keys.keymap, &text).options(&options).ui(ui, &mut app.keys.dialog);
-    });
-    use craft_keymap::ui::Outcome;
-    // The editor's Escape, with nothing else to close, is its Cancel: here a way out instead.
-    let leave = escape && matches!(outcome, Some(Outcome::Cancel));
-    if leave {
-        app.keys.keymap.set_overrides(before);
-    }
-    if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
-        app.prefs.shortcuts = app.keys.keymap.overrides().clone();
-        app.prefs_changed = true;
-    }
-    leave
 }
 
 /// One level of indentation in the source (#122): as the file indents, a tab, or a number of
@@ -1587,17 +1590,14 @@ fn indentation(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let help = tl!(
         "One level of indentation in the source, for Tab and Shift+Tab on selected lines and Edit › Indent Lines. As the file does: tabs or spaces as the file already indents, and the number of spaces here for a file that does not indent yet."
     );
-    setting(ui, t, label, help, |ui| {
+    let help = crate::project_settings::help(app, &["indent", "indent_width"], help);
+    setting(ui, t, label, &help, |ui| {
         let mut changed = false;
-        let combo = craft_ui::ComboBox::from_id_salt("settings-indent").width(t.settings_field_width).selected_text(shown).show_ui(ui, |ui| {
-            for (c, name) in choices {
-                if ui.selectable_label(c == now, name).clicked() {
-                    app.prefs.indent = c;
-                    changed = true;
-                }
-            }
-        });
-        let _ = combo.response.accessible_name(label);
+        let choices = choices.map(|(c, name)| (c, name.to_owned()));
+        if let (_, Some(c)) = crate::widgets::select(ui, "settings-indent", label, t.settings_field_width, &now, Some(shown), &choices) {
+            app.prefs.indent = c;
+            changed = true;
+        }
         if app.prefs.indent != Indent::Tab {
             let mut width = app.prefs.indent_width.clamp(*INDENT_WIDTHS.start(), *INDENT_WIDTHS.end());
             let r = ui.add(egui::DragValue::new(&mut width).range(INDENT_WIDTHS).suffix(tl!(" spaces"))).accessible_name(tl!("Spaces in one level"));
@@ -1630,15 +1630,8 @@ fn text_width(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     );
     let mut chosen = None;
     setting(ui, t, label, help, |ui| {
-        let combo =
-            craft_ui::ComboBox::from_id_salt("settings-text-width").width(t.settings_field_width).selected_text(name(now)).show_ui(ui, |ui| {
-                for w in TextWidth::ALL {
-                    if ui.selectable_label(w == now, name(w)).clicked() {
-                        chosen = Some(w);
-                    }
-                }
-            });
-        let _ = combo.response.accessible_name(label);
+        let choices = TextWidth::ALL.map(|w| (w, name(w).to_owned()));
+        chosen = crate::widgets::select(ui, "settings-text-width", label, t.settings_field_width, &now, None, &choices).1;
         None
     });
     if let Some(w) = chosen {

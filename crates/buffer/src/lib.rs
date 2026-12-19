@@ -365,31 +365,52 @@ impl Buffer {
         !self.redo.is_empty()
     }
 
-    /// Undoes the last group; returns the selection before it.
+    /// Undoes the last group; returns the selection before it. Inside a group
+    /// ([`Buffer::begin_group`]), what was edited in it so far is that last group, and the edits
+    /// after the undo make a new one: they never join a group made before.
     pub fn undo(&mut self) -> Option<Selection> {
-        while self.undo.last().is_some_and(|g| g.steps.is_empty()) && self.open == 0 {
+        while self.undo.last().is_some_and(|g| g.steps.is_empty()) {
             self.undo.pop();
         }
-        let group = self.undo.pop()?;
-        for step in group.steps.iter().rev() {
-            self.apply(&step.inverse, Origin::Undo);
-        }
-        let before = group.steps.first().map(|s| s.before.clone());
-        self.redo.push(group);
-        self.sealed = true;
-        before
+        let group = self.undo.pop();
+        let before = group.map(|group| {
+            for step in group.steps.iter().rev() {
+                self.apply(&step.inverse, Origin::Undo);
+            }
+            let before = group.steps.first().map(|s| s.before.clone());
+            self.redo.push(group);
+            before
+        });
+        self.reopen();
+        before.flatten()
     }
 
     /// Redoes the last undone group; returns the selection after it.
     pub fn redo(&mut self) -> Option<Selection> {
-        let group = self.redo.pop()?;
-        for step in &group.steps {
-            self.apply(&step.forward, Origin::Redo);
+        while self.undo.last().is_some_and(|g| g.steps.is_empty()) {
+            self.undo.pop();
         }
-        let after = group.steps.last().map(|s| s.after.clone());
-        self.undo.push(group);
+        let group = self.redo.pop();
+        let after = group.map(|group| {
+            for step in &group.steps {
+                self.apply(&step.forward, Origin::Redo);
+            }
+            let after = group.steps.last().map(|s| s.after.clone());
+            self.undo.push(group);
+            after
+        });
+        self.reopen();
+        after.flatten()
+    }
+
+    /// After an undo or a redo: the next edit starts a new group, and inside an open group an
+    /// empty one waits for it.
+    fn reopen(&mut self) {
         self.sealed = true;
-        after
+        self.join = false;
+        if self.open > 0 {
+            self.undo.push(Group { steps: Vec::new(), kind: GroupKind::Other, last: 0.0, end: 0, after_space: false });
+        }
     }
 
     /// Replaces the whole text as one undoable edit (a file changed on disk, an agent's write).

@@ -78,6 +78,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "build.builtin_packages",
+            label: "Built-in TeX Live Packages",
+            menu: &[],
+            shortcut: None,
+            params: no_params,
+            enabled: desktop_engine,
+            run: builtin_packages,
+            changes: false,
+        },
+        CommandSpec {
             id: "build.clean",
             label: "Delete Build Files",
             menu: &["Build"],
@@ -280,6 +290,19 @@ fn missing_packages(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"value": m.name(), "downloads": m.downloads()}))
 }
 
+/// The TeX Live packages shipped beside the program (`retex-core-2026.tar.xz`): the file builds
+/// use, or that none was found and where it was looked for (AGENTS.md rule 15).
+fn builtin_packages(s: &mut Session, _: &Value) -> Result<Value> {
+    desktop_engine(s)?;
+    let Some(b) = texcraft_compile::texlive_bundle::status() else {
+        return Err("This build has no built-in TeX Live packages.".to_owned());
+    };
+    let mut out = serde_json::to_value(b).map_err(|e| e.to_string())?;
+    out["file"] = json!(texcraft_compile::texlive_bundle::FILE_NAME);
+    out["message"] = json!(b.missing_note());
+    Ok(out)
+}
+
 fn can_clean(s: &Session) -> Result<()> {
     if !s.can_clean() {
         return Err("This typesetting engine keeps no build files.".to_owned());
@@ -362,7 +385,7 @@ fn save_pdf(s: &mut Session, p: &Value) -> Result<Value> {
         None => path,
     };
     let (pdf, kind) = s.pdf_to_save()?;
-    craft_atomic::atomic_write(&path, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    texcraft_project::write_file(&path, pdf.as_slice()).map_err(|e| format!("writing {}: {e}", path.display()))?;
     Ok(json!({"path": path.display().to_string(), "bytes": pdf.len(), "kind": kind}))
 }
 
@@ -407,7 +430,7 @@ fn write_output(s: &mut Session, kind: &'static str, data: &[u8], path: std::pat
         Some(roots) => roots.check(&path, crate::file_access::Access::Write)?,
         None => path,
     };
-    craft_atomic::atomic_write(&path, data).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    texcraft_project::write_file(&path, data).map_err(|e| format!("writing {}: {e}", path.display()))?;
     s.output_saved(kind, path.clone());
     Ok(json!({"output": kind, "path": path.display().to_string(), "bytes": data.len()}))
 }
@@ -494,7 +517,7 @@ fn export_to(s: &mut Session, p: &Value, format: texcraft_compile::Export, path:
 /// Writes an export's file and its media beside it; what was written, for the command's result.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_export(format: texcraft_compile::Export, path: &std::path::Path, exported: &texcraft_compile::Exported) -> Result<Value> {
-    craft_atomic::atomic_write(path, &exported.data).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    texcraft_project::write_file(path, &exported.data).map_err(|e| format!("writing {}: {e}", path.display()))?;
     let dir = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     let mut files = vec![path.display().to_string()];
     for (rel, data) in &exported.media {
@@ -502,7 +525,7 @@ fn write_export(format: texcraft_compile::Export, path: &std::path::Path, export
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("creating {}: {e}", parent.display()))?;
         }
-        craft_atomic::atomic_write(&target, data).map_err(|e| format!("writing {}: {e}", target.display()))?;
+        texcraft_project::write_file(&target, data).map_err(|e| format!("writing {}: {e}", target.display()))?;
         files.push(target.display().to_string());
     }
     Ok(json!({"format": format, "path": path.display().to_string(), "bytes": exported.data.len(), "files": files}))
@@ -544,7 +567,7 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
 /// The engine of the last build: the one the settings name, or the one the document chose and why
 /// (`chosen: "document"`), or retex's own choice.
 fn engine_of(s: &Session) -> Value {
-    match (s.settings.build.engine, s.built_engine()) {
+    match (s.build_options().engine, s.built_engine()) {
         (_, Some(c)) => json!({"engine": c.engine, "chosen": "document", "why": c.why}),
         (texcraft_compile::Engine::Auto, None) => json!({"engine": "auto", "chosen": "retex"}),
         (e, None) => json!({"engine": e, "chosen": "settings"}),
@@ -562,7 +585,9 @@ fn missing_of(s: &Session, o: &crate::Outcome) -> Value {
         texcraft_compile::missing::MissingPackages::Auto => "The download did not succeed; build again later, or install the packages yourself.",
         _ => "Nothing was downloaded. Missing packages in Settings › Building, or the command build.missing_packages with auto, downloads them.",
     };
-    json!({"lacked": o.missing, "setting": m.name(), "downloads": m.downloads(), "how": how})
+    // Without the packages shipped beside the program: that, and where they were looked for.
+    let builtin = texcraft_compile::texlive_bundle::missing_note();
+    json!({"lacked": o.missing, "setting": m.name(), "downloads": m.downloads(), "how": how, "builtInPackages": builtin})
 }
 
 /// For a failed build that reported no error: the step that failed, what it means, and the end of
@@ -577,6 +602,18 @@ fn silent_failure_of(o: &crate::Outcome) -> Value {
         texcraft_compile::SilentFailure::NoPdf => "The engine wrote no PDF and reported no error; the end of its log may say why.",
     };
     json!({"step": step, "message": said, "logTail": o.log_tail(crate::LOG_TAIL)})
+}
+
+/// The build's messages, each with its category (#208, [`crate::message_groups`]).
+fn with_categories(diagnostics: &[texcraft_compile::Diagnostic]) -> Vec<Value> {
+    diagnostics
+        .iter()
+        .map(|d| {
+            let mut v = json!(d);
+            v["category"] = json!(crate::message_groups::Category::of(d).id());
+            v
+        })
+        .collect()
 }
 
 fn result(s: &mut Session, _: &Value) -> Result<Value> {
@@ -596,7 +633,14 @@ fn result(s: &mut Session, _: &Value) -> Result<Value> {
         "warnings": o.warnings(),
         "hidden": s.hidden_count(),
         "pdfBytes": o.pdf.as_ref().map(|p| p.len()),
-        "diagnostics": o.diagnostics,
+        "diagnostics": with_categories(&o.diagnostics),
+        // The messages by category (#208), as the Build Log groups them: errors' groups first.
+        "groups": crate::message_groups::groups(o.diagnostics.iter().enumerate()).iter().map(|g| json!({
+            "category": g.category.id(),
+            "severity": g.severity,
+            "count": g.messages.len(),
+            "messages": g.messages,
+        })).collect::<Vec<_>>(),
         "draft": draft,
         "output": o.output,
         "engine": engine_of(s),

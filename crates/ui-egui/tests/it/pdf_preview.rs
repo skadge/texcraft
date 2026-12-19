@@ -39,7 +39,10 @@ fn built_in(language: &str) -> Harness<'static, App> {
 fn built_with(prefs: Prefs) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(Sample));
     let app = App::with_prefs(s, prefs);
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     ui_cmd::run(harness.state_mut(), "build.compile");
     for _ in 0..400 {
         harness.step();
@@ -369,7 +372,10 @@ fn a_presentations_pdf_has_play_buttons_from_the_start_and_from_the_slide_in_vie
         .is_ok()
     );
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     ui_cmd::run(harness.state_mut(), "build.compile");
     for _ in 0..400 {
         harness.step();

@@ -37,6 +37,9 @@ pub struct Stored {
     /// The forge branch it was opened from, with the base its changes are counted from (C5);
     /// never a token.
     pub forge: Option<texcraft_forge::Link>,
+    /// Its own settings, as a project folder keeps them in `.retex/texcraft-project.toml`
+    /// (`crate::project_settings`): this browser's, not one of its files.
+    pub settings: Option<String>,
 }
 
 /// A change the shell has to store.
@@ -63,6 +66,12 @@ pub enum Change {
         file: String,
         text: Option<String>,
     },
+    /// The settings of a project changed: their new text, or `None` when it has none. Stored at
+    /// once, as a project folder's settings file is written at once.
+    Settings {
+        project: String,
+        text: Option<String>,
+    },
 }
 
 impl Change {
@@ -70,7 +79,7 @@ impl Change {
     pub fn project(&self) -> &str {
         match self {
             Change::Saved(name, _) | Change::Deleted(name) => name,
-            Change::Versions { project, .. } | Change::Thread { project, .. } => project,
+            Change::Versions { project, .. } | Change::Thread { project, .. } | Change::Settings { project, .. } => project,
         }
     }
 }
@@ -150,9 +159,17 @@ impl Library {
         self.projects.get(name).map_or(&NONE, |p| &p.review)
     }
 
-    /// Keeps `project`, its `review` (thread files by name) and the forge branch it is linked to
-    /// as `name`, replacing the project of that name.
-    pub fn save(&mut self, name: &str, project: &Project, review: BTreeMap<String, String>, saved: i64, forge: Option<texcraft_forge::Link>) {
+    /// Keeps `project`, its `review` (thread files by name), the forge branch it is linked to and
+    /// its own `settings` as `name`, replacing the project of that name.
+    pub fn save(
+        &mut self,
+        name: &str,
+        project: &Project,
+        review: BTreeMap<String, String>,
+        saved: i64,
+        forge: Option<texcraft_forge::Link>,
+        settings: Option<String>,
+    ) {
         let stored = Stored {
             files: project.files().map(|(p, c)| (p.as_str().to_owned(), c.as_bytes().to_vec())).collect(),
             main: project.chosen_main().map(|m| m.as_str().to_owned()),
@@ -160,6 +177,7 @@ impl Library {
             review,
             history: Versions::default(),
             forge,
+            settings,
         };
         self.changes.push(Change::Saved(name.to_owned(), Box::new(stored.clone())));
         // The project of that name keeps its history.
@@ -232,6 +250,21 @@ impl Library {
         let project = self.projects.get_mut(name).ok_or_else(|| format!("There is no project named {name} in this browser."))?;
         if project.review.remove(file).is_some() {
             self.changes.push(Change::Thread { project: name.to_owned(), file: file.to_owned(), text: None });
+        }
+        Ok(())
+    }
+
+    /// The own settings kept with project `name`, if it has some.
+    pub fn settings(&self, name: &str) -> Option<&str> {
+        self.projects.get(name).and_then(|p| p.settings.as_deref())
+    }
+
+    /// Keeps `text` as the own settings of project `name` (`None`: it has none).
+    pub fn put_settings(&mut self, name: &str, text: Option<String>) -> Result<()> {
+        let project = self.projects.get_mut(name).ok_or_else(|| format!("There is no project named {name} in this browser."))?;
+        if project.settings != text {
+            project.settings.clone_from(&text);
+            self.changes.push(Change::Settings { project: name.to_owned(), text });
         }
         Ok(())
     }

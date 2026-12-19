@@ -13,7 +13,10 @@ fn harness(text: &str, vim: bool) -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": text}))?;
     let prefs = Prefs { auto_compile: false, vim, layout: "editor".to_owned(), identity: Some(Identity::new("Ada")?), ..Prefs::default() };
-    Ok(Harness::builder().with_size(egui::vec2(1500.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs)))
+    Ok(Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1500.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs)))
 }
 
 /// Writes `text` in the open composer and posts it; the passage the new comment is on.
@@ -92,8 +95,10 @@ fn add_a_comment_from_the_mouse_menu_comments_the_text_selected_with_the_mouse()
         // Split: the editor's pane is too narrow for the margin, and the Review panel opens for the
         // comment; the editor alone: the margin opens.
         let prefs = Prefs { auto_compile: false, vim, layout: layout.to_owned(), identity: Some(Identity::new("Ada").unwrap()), ..Prefs::default() };
-        let mut h =
-            Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+        let mut h = Harness::builder()
+            .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+            .with_size(egui::vec2(1200.0, 800.0))
+            .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
         h.run();
         // A drag across "quick", on the first line, past the gutter.
         let r = h.get_by_label("main.tex source").rect();

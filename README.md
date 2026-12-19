@@ -104,6 +104,7 @@ TeXCraft builds with [retex](https://gitlab.com/severin-lemaignan/retex), a TeX 
 git clone https://gitlab.com/severin-lemaignan/texcraft
 cd texcraft
 
+cargo xtask texlive-bundle                                        # TeX Live packages beside the programs
 cargo run --release -p texcraft                                   # start page
 cargo run --release -p texcraft -- examples/article               # open a project folder
 cargo run --release -p texcraft -- --control                      # + JSON control channel
@@ -111,7 +112,7 @@ cargo run --release -p texcraft-cli -- compile examples/article   # build withou
 cargo xtask ci                                                    # fmt, clippy, tests, layering, wasm32 build
 ```
 
-TeXCraft needs Rust 1.95 (`rust-toolchain.toml` selects it). TeX Live is optional: the desktop apps build with retex's bundle of TeX Live 2026 packages (retex's `bundled` feature, the crate `retex-data`), searched after an installed TeX Live of the same year; a TeX Live 2025 is used on its own, and packages neither has are downloaded.
+TeXCraft needs Rust 1.95 (`rust-toolchain.toml` selects it). TeX Live is optional: the desktop apps build with retex's bundle of TeX Live 2026 packages, searched after an installed TeX Live of the same year; a TeX Live 2025 is used on its own, and packages neither has are downloaded. The bundle is not compiled into the programs: it is a separate file, `retex-core-2026.tar.xz` from the crate `retex-data` that `Cargo.lock` pins, which `cargo xtask texlive-bundle` copies beside them into `target/debug/` and `target/release/` (`--out DIR` for another folder). Without it, Settings › Building › Built-in packages and `texcraft-cli compile` say so and where they looked.
 
 The interface uses Inter from [storytold/craft-fonts](https://github.com/storytold/craft-fonts), an optional build input: clone it into `./craft-fonts`, which `.cargo/config.toml` points `CRAFT_FONTS_DIR` at. Without it, egui's bundled fonts are used.
 

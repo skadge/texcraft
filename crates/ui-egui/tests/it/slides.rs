@@ -29,7 +29,10 @@ fn formatted(text: &str) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 1600.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();
@@ -79,7 +82,10 @@ fn the_built_in_decks_slides_are_not_said_to_be_too_long_even_in_a_narrow_column
         let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
         assert!(s.execute("file.write", &json!({"path": "main.tex", "text": text})).is_ok());
         let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-        let mut h = Harness::builder().with_size(egui::vec2(900.0, 4000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+        let mut h = Harness::builder()
+            .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+            .with_size(egui::vec2(900.0, 4000.0))
+            .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
         h.run();
         h.get_by_label("Formatted").click();
         h.run();
@@ -194,7 +200,10 @@ fn a_new_or_moved_slide_starts_the_automatic_build_as_typing_does() {
     let mut s = Session::with_backend(Box::new(Counting(builds.clone())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": TALK})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: true, auto_compile_delay_ms: 200, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 1600.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     let first = settle(&mut h, &builds);
@@ -271,7 +280,10 @@ fn with_picture(slide: &str) -> Harness<'static, App> {
     assert!(written.is_ok(), "{written:?}");
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1600.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 1600.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();

@@ -12,7 +12,10 @@ use texcraft_ui_egui::prefs::{TEXT_SIZE_MAX, TEXT_SIZE_MIN};
 fn harness() -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "Some text.\n"})).is_ok());
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.run();
     h
 }

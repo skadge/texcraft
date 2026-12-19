@@ -17,6 +17,9 @@ const MAX_ZOOM: f32 = 4.0;
 const PAGE_GAP: f32 = 16.0;
 /// Miniatures kept on either side of those in view; the others are let go.
 const THUMBNAILS_KEPT: usize = 24;
+/// The most the pages' drawings take (RGBA, in bytes), the nearest to view kept: a long PDF
+/// scrolled through no longer keeps every page it showed, at screen resolution.
+const PAGES_KEPT_BYTES: usize = 256 << 20;
 
 /// A running build, as the PDF pane shows it.
 pub(crate) struct Building {
@@ -1384,6 +1387,7 @@ impl PdfView {
         if let Some(doc) = self.doc.clone() {
             self.pages.request(ctx, &doc, self.generation, pages, scale);
         }
+        self.pages.keep_near(pages, PAGES_KEPT_BYTES);
     }
 
     /// Takes the pages the renderers drew.
@@ -1445,6 +1449,30 @@ impl Drawings {
                 ctx.request_repaint();
             }
         }
+    }
+
+    /// Lets go of the drawings farthest from `wanted` (the pages in view and around it) past
+    /// `budget` bytes; those wanted are kept whatever they take. A page let go is drawn again when
+    /// it comes back into view.
+    fn keep_near(&mut self, wanted: &[usize], budget: usize) {
+        let bytes = |t: &egui::TextureHandle| t.size().iter().product::<usize>() * 4;
+        if self.textures.values().map(|(_, _, t)| bytes(t)).sum::<usize>() <= budget {
+            return;
+        }
+        let distance = |i: usize| wanted.iter().map(|w| w.abs_diff(i)).min().unwrap_or(usize::MAX);
+        let mut by_distance: Vec<(usize, usize)> = self.textures.iter().map(|(i, (_, _, t))| (distance(*i), bytes(t))).collect();
+        by_distance.sort_unstable();
+        // The farthest distance kept: the pages up to it fit in the budget (those wanted always).
+        let mut total = 0;
+        let mut kept = 0;
+        for (d, b) in by_distance {
+            total += b;
+            if d > 0 && total > budget {
+                break;
+            }
+            kept = d;
+        }
+        self.textures.retain(|i, _| distance(*i) <= kept);
     }
 
     /// Takes the pages the renderer drew.

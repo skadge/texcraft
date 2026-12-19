@@ -69,6 +69,19 @@ fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
+/// Renames the entry `from` of `bytes` to `to`, of the same length, in its local header and the
+/// central directory: craft-zip's writer refuses a name that would leave the folder, which a zip
+/// from elsewhere can still carry.
+fn rename(bytes: &mut [u8], from: &str, to: &str) {
+    assert_eq!(from.len(), to.len(), "a rename keeps the name's length");
+    let mut at = 0;
+    while let Some(found) = bytes.get(at..).and_then(|b| b.windows(from.len()).position(|w| w == from.as_bytes())) {
+        let start = at + found;
+        bytes[start..start + to.len()].copy_from_slice(to.as_bytes());
+        at = start + to.len();
+    }
+}
+
 /// Marks the central directory entry `name` of `bytes` as a Unix symbolic link.
 fn make_symlink(bytes: &mut [u8], name: &str) {
     let mut at = 0;
@@ -224,12 +237,15 @@ fn a_zip_unpacks_without_its_common_folder_or_unsafe_names_or_links() -> R {
         ("paper/main.tex", b"\\documentclass{article}"),
         ("paper/sections/one.tex", b"one"),
         ("paper/main.log", b"log"),
-        ("paper/../../evil.tex", b"x"),
-        ("/etc/evil.tex", b"x"),
-        ("C:/evil.tex", b"x"),
+        ("paper/@@/@@/evil.tex", b"x"),
+        ("@etc/evil.tex", b"x"),
+        ("C@/evil.tex", b"x"),
         ("paper/link.tex", b"/etc/passwd"),
         ("__MACOSX/paper/._main.tex", b"x"),
     ])?;
+    for (from, to) in [("paper/@@/@@/evil.tex", "paper/../../evil.tex"), ("@etc/evil.tex", "/etc/evil.tex"), ("C@/evil.tex", "C:/evil.tex")] {
+        rename(&mut bytes, from, to);
+    }
     make_symlink(&mut bytes, "paper/link.tex");
     let mut s = session();
     let result = s.execute("file.unzip", &json!({"data": b64(&bytes), "into": "imported"}))?;

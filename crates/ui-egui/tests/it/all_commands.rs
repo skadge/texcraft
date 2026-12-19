@@ -12,7 +12,10 @@ use texcraft_ui_egui::ui_cmd::{self, MENU_BAR, UI_COMMANDS};
 fn window() -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": "Hello.\n"}))?;
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.run();
     h.get_by_label("main.tex source").focus();
     h.run();
@@ -50,7 +53,8 @@ fn every_command_is_in_the_menus_or_the_list() {
     // Those that need what only their own control gives (a zoom, a way of rewriting, a symbol), or
     // act on the word or problem their menu was opened on.
     // (`view.toolbar.set`: a toolbar's buttons, which Customize Toolbar… gives.)
-    let own_control = ["view.zoom", "edit.rewrite", "edit.insert_symbol", "view.commands", "view.toolbar.set"];
+    // (`history.show_line`: a line of a version's changes, which the History panel gives.)
+    let own_control = ["view.zoom", "history.show_line", "edit.rewrite", "edit.insert_symbol", "view.commands", "view.toolbar.set"];
     let own_menu = |id: &str| (id.starts_with("edit.spelling.") && id != "edit.spelling.next") || id.starts_with("edit.grammar.");
     let view = UI_COMMANDS.iter().map(|c| c.id).filter(|id| !own_control.contains(id) && !own_menu(id) && !id.starts_with("view.present."));
     // AI's are listed only while a model is connected and AI is on (ai_off.rs checks they are then).

@@ -46,7 +46,11 @@ fn harness(prefs: Prefs, size: egui::Vec2) -> Harness<'static, App> {
     s.set_template_store(std::env::temp_dir().join(format!("texcraft-projects-page-templates-{}", std::process::id())));
     let mut app = App::with_prefs(s, prefs);
     app.show_start_page();
-    let mut h = Harness::builder().with_size(size).with_max_steps(40).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .with_max_steps(40)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     run(&mut h);
     h
 }

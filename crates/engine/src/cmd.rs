@@ -27,6 +27,7 @@ mod link;
 pub use link::{remote_name_ok, suggested_name};
 mod grammar;
 pub(crate) mod history;
+pub mod identity;
 mod image;
 mod language;
 mod live;
@@ -40,6 +41,7 @@ pub fn live_link_repo(link: &str) -> Option<String> {
 mod outside;
 mod pdf;
 mod project;
+mod project_settings;
 mod review;
 mod search;
 mod search_folders;
@@ -100,6 +102,7 @@ pub fn all() -> &'static [CommandSpec] {
     static ALL: OnceLock<Vec<CommandSpec>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut v = project::specs();
+        v.extend(project_settings::specs());
         v.extend(file::specs());
         v.extend(search::specs());
         v.extend(image::specs());
@@ -122,6 +125,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(accounts::specs());
         v.extend(forge_pick::specs());
         v.extend(git::specs());
+        v.extend(identity::specs());
         v.extend(clone::specs());
         v.extend(link::specs());
         v.extend(ai::specs());

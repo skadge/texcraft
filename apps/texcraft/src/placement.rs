@@ -1,8 +1,9 @@
 //! The main window opens where it was left: its size, its place where the system tells it
-//! (not on Wayland), and whether it was maximized (craft-window's restore, `window.json` beside
+//! (not on Wayland), and whether it was maximized (craft-window's store and craft-behavior's placement, `window.json` beside
 //! the preferences' `config.toml`). The PDF's own window opens at its default size.
 
-use craft_window::restore::{Defaults, MAIN, Placement, Store, place};
+use craft_behavior::placement::{Defaults, Placement, place};
+use craft_window::restore::{MAIN, Store};
 
 /// The window's size the first time, and the smallest it opens at, in points.
 const SIZE: [f32; 2] = [1400.0, 900.0];

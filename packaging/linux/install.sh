@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Installs TeXCraft for the current user: the desktop app in ~/.local/bin, its desktop entry and
+# Installs TeXCraft for the current user: the desktop app in ~/.local/bin, its TeX Live packages
+# (retex-core-YEAR.tar.xz, a separate file, see `cargo xtask texlive-bundle`) in
+# ~/.local/share/retex/, where retex finds them from ../share/retex/, its desktop entry and
 # metainfo, and its icons in the hicolor theme, so it appears in the application menu with its icon
 # and opens .tex files.
 #
@@ -19,8 +21,9 @@ if [ "${1:-}" = "--dev" ]; then
   mkdir -p "$PREFIX/share/applications"
   sed "s|^Exec=texcraft |Exec=$ROOT/target/debug/texcraft |" "$ROOT/packaging/linux/$ID.desktop" > "$PREFIX/share/applications/$ID.desktop"
 else
-  (cd "$ROOT" && cargo build --release -p texcraft)
+  (cd "$ROOT" && cargo build --release -p texcraft && cargo xtask texlive-bundle --out "$ROOT/target/release")
   install -Dm755 "$ROOT/target/release/texcraft" "$PREFIX/bin/texcraft"
+  install -Dm644 -t "$PREFIX/share/retex" "$ROOT"/target/release/retex-*.tar.xz "$ROOT"/target/release/retex-*.tar.xz.sha256
   install -Dm644 "$ROOT/packaging/linux/$ID.desktop" "$PREFIX/share/applications/$ID.desktop"
 fi
 install -Dm644 "$ROOT/packaging/linux/$ID.metainfo.xml" "$PREFIX/share/metainfo/$ID.metainfo.xml"

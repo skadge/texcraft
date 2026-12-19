@@ -40,19 +40,18 @@ pub(crate) fn bar_space(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) {
     if !app.bar_is_title_bar() {
         return;
     }
-    // craft-window's title bar: a drag moves the window, a double-click does what the system
-    // says (macOS's setting; maximize elsewhere), and the bar's controls keep their own clicks.
-    craft_window::title_bar::empty_area(ui, bar);
+    // A drag moves the window, a double-click does what the system says (macOS's setting;
+    // maximize elsewhere), and the bar's controls keep their own clicks.
+    crate::title_bar::empty_area(ui, bar);
 }
 
 /// After the frame: on macOS, whether a drag in the title-bar band moves the window (not from the
-/// bar's controls).
-pub(crate) fn after_frame(app: &mut App, ctx: &egui::Context) {
-    #[cfg(target_os = "macos")]
+/// bar's controls). The craft-ui runtime sets the window's `movable` flag from it at the end of the
+/// pass; it is the flag's one owner, so the two never set it apart.
+pub(crate) fn after_frame(app: &App, ctx: &egui::Context) {
     if matches!(app.window_frame(), craft_window::policy::Frame::Inset(_)) {
-        craft_window::title_bar::sync_movable(ctx, &mut app.movable);
+        craft_ui::shell::title_bar::set_window_movable(ctx, crate::title_bar::window_movable(ctx));
     }
-    let _ = (app, ctx);
 }
 
 /// The window's buttons on one end of the bar, in the desktop's order (GNOME's `button-layout`,
@@ -106,6 +105,8 @@ fn draw_controls(app: &mut App, ui: &mut egui::Ui, close: &str, which: &[craft_w
                 craft_window::Button::Minimize => ("window.minimize", "minus", tl!("Minimize"), false),
                 craft_window::Button::Maximize => ("window.maximize", if is_max { "copy" } else { "square" }, restore, false),
                 craft_window::Button::Close => ("window.close", "x", tl!("Close"), true),
+                // A button craft-window adds later is not drawn until TeXCraft knows it.
+                _ => continue,
             };
             if button(ui, &t, icon, label, danger).clicked() {
                 chosen = Some(id);

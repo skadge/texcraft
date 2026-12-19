@@ -119,6 +119,9 @@ pub struct Prefs {
     pub build: texcraft_engine::BuildOptions,
     /// Who the user's comments are from; made on the first comment.
     pub identity: Option<Identity>,
+    /// The name and email versions carry (`git.set_identity`): the name, when empty, is the
+    /// comments' one.
+    pub git_identity: texcraft_engine::cmd::identity::GitIdentity,
     /// The AI connection (its token is in the keychain, never here), model and agreements.
     pub ai: texcraft_engine::ai::Saved,
     /// The GitLab and GitHub Enterprise servers added for signing in: address, service and
@@ -144,8 +147,6 @@ pub struct Prefs {
     /// kept apart, so the own window's thumbnails do not follow the PDF back (issue #59).
     pub pdf_pane: PdfLayout,
     pub pdf_window: PdfLayout,
-    /// The first-steps hint above the editor was dismissed (it shows with the first project).
-    pub first_steps_seen: bool,
     /// The kinds of build message hidden in every project (Hide Messages Like This).
     pub hidden_messages: Vec<String>,
     /// Where the browser build downloads missing TeX Live packages (Settings › Building).
@@ -397,6 +398,7 @@ impl Default for Prefs {
             system_title_bar: false,
             build: texcraft_engine::BuildOptions::default(),
             identity: None,
+            git_identity: Default::default(),
             ai: texcraft_engine::ai::Saved::default(),
             forge_servers: Vec::new(),
             spelling: texcraft_engine::SpellingOptions::default(),
@@ -412,7 +414,6 @@ impl Default for Prefs {
             dim_pdf: false,
             pdf_pane: PdfLayout::PANE,
             pdf_window: PdfLayout::WINDOW,
-            first_steps_seen: false,
             clone_folder: None,
             git_hosts: Vec::new(),
             remember_in_browser: true,
@@ -510,8 +511,8 @@ pub enum Indent {
 }
 
 /// The fewest and the most spaces one level can be.
-pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = 1..=8;
+pub const INDENT_WIDTHS: std::ops::RangeInclusive<usize> = texcraft_engine::project_settings::INDENT_WIDTHS;
 
 /// The narrowest and widest a reflowed line can be set to.
-pub const REFLOW_MIN: usize = 20;
-pub const REFLOW_MAX: usize = 200;
+pub const REFLOW_MIN: usize = *texcraft_engine::project_settings::REFLOW_WIDTHS.start();
+pub const REFLOW_MAX: usize = *texcraft_engine::project_settings::REFLOW_WIDTHS.end();

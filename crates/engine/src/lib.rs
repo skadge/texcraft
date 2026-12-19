@@ -19,9 +19,11 @@ mod git_marks;
 pub mod grammar;
 pub mod hidden;
 mod language;
+pub mod message_groups;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+pub mod project_settings;
 mod search_folders;
 pub mod snippets;
 pub mod spelling;
@@ -66,6 +68,7 @@ pub use texcraft_compile::engine_load;
 pub use texcraft_compile::missing;
 pub use texcraft_compile::packages;
 pub use texcraft_compile::search;
+pub use texcraft_compile::texlive_bundle;
 pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
     Diagnostic, Draft, Engine, Export, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, SilentFailure,
@@ -122,6 +125,9 @@ pub struct Settings {
     /// (`bib.regenerate_keys`, `bib.add`, `bib.add_from`).
     #[serde(default)]
     pub key_patterns: Vec<String>,
+    /// The name and email TeXCraft's commits carry (`git.set_identity`, [`cmd::identity`]).
+    #[serde(default)]
+    pub git_identity: cmd::identity::GitIdentity,
 }
 
 fn yes() -> bool {
@@ -143,6 +149,7 @@ impl Default for Settings {
             package_server: Default::default(),
             missing_packages: Default::default(),
             key_patterns: Vec::new(),
+            git_identity: Default::default(),
         }
     }
 }
@@ -239,6 +246,10 @@ pub struct Session {
     review: review_store::State,
     /// Who comments: set by the shell from the preferences (or for agents); none until then.
     author: Option<review::Author>,
+    /// Git's configuration for the user (`user.name`, `user.email`), read when first needed.
+    git_globals: Option<texcraft_history::Configured>,
+    /// A commit with no email known is refused, for the window to ask for one ([`cmd::identity`]).
+    asks_for_email: bool,
     /// Projects kept by name, where there are no folders (the browser): then `dir` is the open
     /// project's name in it.
     library: Option<library::Library>,
@@ -315,6 +326,9 @@ pub struct Session {
     spelling: spelling::State,
     /// The build messages hidden by kind for this project.
     hidden: hidden::State,
+    /// This copy of the project's own settings (#206), as its `.retex/texcraft-project.toml`
+    /// holds them.
+    own_settings: project_settings::Local,
     /// The project's search folders in its builds (`build.search_folders`).
     search: search_folders::State,
     grammar: grammar::State,
@@ -411,6 +425,8 @@ impl Session {
             edits: edits::Log::default(),
             review: review_store::State::default(),
             author: None,
+            git_globals: None,
+            asks_for_email: false,
             library: None,
             template_files: std::collections::BTreeMap::new(),
             folders: std::collections::BTreeSet::new(),
@@ -446,6 +462,7 @@ impl Session {
             ai: ai::State::default(),
             spelling: spelling::State::default(),
             hidden: hidden::State::default(),
+            own_settings: project_settings::Local::default(),
             search: search_folders::State::default(),
             grammar: grammar::State::default(),
             saved_outputs: std::collections::BTreeMap::new(),
@@ -509,7 +526,7 @@ impl Session {
     /// builds with pdfLaTeX (the setting, or its main document's choice).
     #[cfg(target_arch = "wasm32")]
     fn warm_up_order(&self) -> [&'static str; 2] {
-        let pdflatex = match self.settings.build.engine {
+        let pdflatex = match self.build_options().engine {
             texcraft_compile::Engine::PdfLatex => true,
             texcraft_compile::Engine::LuaLatex => false,
             texcraft_compile::Engine::Auto => self.engine_choice().is_some_and(|c| c.engine == texcraft_compile::Engine::PdfLatex),
@@ -686,7 +703,7 @@ impl Session {
     /// The engine the document chooses now, as [`Self::built_engine`] would be for a build of
     /// the project as it is.
     pub fn engine_choice(&self) -> Option<texcraft_compile::engine_choice::Chosen> {
-        if self.settings.build.engine != texcraft_compile::Engine::Auto {
+        if self.build_options().engine != texcraft_compile::Engine::Auto {
             return None;
         }
         let main = self.project.main()?;
@@ -1064,7 +1081,7 @@ impl Session {
     /// A job of the current sources and build options, for an export.
     pub(crate) fn export_job(&self) -> Result<Job> {
         let mut job = Job::from_project(&self.project, 0).ok_or("The project has no main document to export.")?;
-        job.options = self.settings.build;
+        job.options = self.build_options();
         job.choose_engine();
         job.project = self.project_key();
         job.packages = self.package_server_used();
@@ -1193,6 +1210,18 @@ impl Session {
         self.author.as_ref()
     }
 
+    /// Whether a commit with no email known is refused ([`cmd::identity::EMAIL_NEEDED`]), for
+    /// the window to ask the user for one; otherwise it is made without (agents, the command line).
+    pub fn set_asks_for_email(&mut self, asks: bool) {
+        self.asks_for_email = asks;
+    }
+
+    /// Git's configuration for the user as the session sees it, in place of reading it from
+    /// `~/.gitconfig` (tests, which must not depend on the machine's).
+    pub fn set_git_globals(&mut self, configured: texcraft_history::Configured) {
+        self.git_globals = Some(configured);
+    }
+
     fn author_or_refuse(&self) -> Result<review::Author> {
         self.author.clone().ok_or_else(|| "Choose your name first (Settings › General).".to_owned())
     }
@@ -1253,10 +1282,14 @@ impl Session {
         self.live_failed_share = None;
         self.discovery_room = None;
         self.forget_conflicts();
-        self.current = project.main().cloned();
+        self.project = project;
+        // This copy's own settings, from its folder or the library, and the main document they
+        // name rather than the one found.
+        self.own_settings = self.read_project_settings(dir.as_deref());
+        self.follow_project_main();
+        self.current = self.project.main().cloned();
         self.open = self.current.iter().cloned().collect();
         self.closed.clear();
-        self.project = project;
         self.folders.clear();
         // A project of the library has a name, not a folder on disk.
         let folder = dir.as_deref().filter(|_| self.library.is_none());
@@ -1315,7 +1348,7 @@ impl Session {
             self.job_mains.remove(0);
         }
         self.job_mains.push((id, job.main.clone()));
-        job.options = self.settings.build;
+        job.options = self.build_options();
         self.built_engine = job.choose_engine();
         job.project = self.project_key();
         job.packages = self.package_server_used();

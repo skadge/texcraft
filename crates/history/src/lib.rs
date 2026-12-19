@@ -16,14 +16,28 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod git;
 #[cfg(not(target_arch = "wasm32"))]
-pub use git::{Choose, Compared, History, MergeSides, Merged, Remote, Side};
+pub use git::{Choose, Compared, History, MergeSides, Merged, Remote, Side, global_configured};
 
 #[cfg(target_arch = "wasm32")]
 mod stub;
 #[cfg(target_arch = "wasm32")]
-pub use stub::History;
+pub use stub::{History, global_configured};
 
 pub mod store;
+
+/// Writes `bytes` to `path` in one step (craft-atomic). A write whose file is in place, with only
+/// the flush of its folder failing after it (craft-atomic's `NotFlushed`), counts as written, as
+/// in texcraft-project's `write_file`; it is logged.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    match craft_atomic::atomic_write(path, bytes) {
+        Err(e) if craft_atomic::written_but_not_flushed(&e) => {
+            log::warn!("{e}");
+            Ok(())
+        }
+        other => other,
+    }
+}
 
 /// A project's history as it is read: a repository on disk, or the versions a shell keeps.
 pub trait Versioned {
@@ -134,6 +148,13 @@ impl Person {
     }
 }
 
+/// The name and email a git configuration sets (`user.name`, `user.email`), each when set.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Configured {
+    pub name: Option<String>,
+    pub email: Option<String>,
+}
+
 /// How a file changed in a commit, against its first parent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ChangeKind {
@@ -161,6 +182,8 @@ pub struct Entry {
     pub parent: Option<String>,
     pub time: chrono::DateTime<chrono::Utc>,
     pub author: String,
+    /// The author's email; empty when it carries none (and in the browser's library).
+    pub email: String,
     pub message: String,
     /// The files of the project that changed, by path from the project's folder, sorted.
     pub changes: Vec<(String, ChangeKind)>,

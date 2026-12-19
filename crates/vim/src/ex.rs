@@ -4,7 +4,8 @@
 use regex::Regex;
 
 /// A Vim pattern as a regex. `\c` anywhere ignores case and `\C` keeps it; otherwise `ignorecase`
-/// and `smartcase` decide.
+/// and `smartcase` decide: with both, a capital letter of the pattern's text, in a `[]` class too,
+/// keeps the case; the letters of escapes (`\S`, `\W`, `\u`) are not text and do not.
 pub(crate) fn pattern(vim: &str, ignorecase: bool, smartcase: bool) -> Result<Regex, String> {
     let mut out = String::new();
     let mut fold = None;
@@ -23,6 +24,7 @@ pub(crate) fn pattern(vim: &str, ignorecase: bool, smartcase: bool) -> Result<Re
                 }
                 continue;
             }
+            has_upper |= c.is_uppercase();
             out.push(c);
             continue;
         }

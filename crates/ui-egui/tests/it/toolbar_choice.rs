@@ -42,7 +42,10 @@ fn harness_with(prefs: Prefs, width: f32) -> Harness<'static, App> {
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "Some words.\n"})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), side: String::new(), ..prefs };
-    let mut h = Harness::builder().with_size(egui::vec2(width, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(width, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run_steps(4);
     h
 }

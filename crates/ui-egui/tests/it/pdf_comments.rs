@@ -15,7 +15,10 @@ use crate::pdf_preview::Sample;
 fn built() -> Result<Harness<'static, App>, String> {
     let prefs = Prefs { auto_compile: false, identity: Some(Identity::new("Ada")?), ..Prefs::default() };
     let app = App::with_prefs(Session::with_backend(Box::new(Sample)), prefs);
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     ui_cmd::run(h.state_mut(), "build.compile");
     for _ in 0..400 {
         h.step();

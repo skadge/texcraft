@@ -216,6 +216,8 @@ enum Action {
     RestoreFile,
     RestoreProject(String),
     NameVersion,
+    /// A line of the comparison chosen, by its place in it (from 1): shown in the editor.
+    ShowLine(usize),
 }
 
 /// The list of versions; the chosen one with its files and Restore. `first`: the first row.
@@ -364,9 +366,101 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
                 focus: true,
             }));
         }
+        Some(Action::ShowLine(row)) => {
+            if let Some(diff) = &view.diff {
+                show_row(app, diff, row);
+            }
+        }
         None => {}
     }
     app.history = view;
+}
+
+/// `history.show_line {"line", "commit"?, "path"?}` (#200): the comparison's line `line` (from 1,
+/// in the order it lists them, each "unchanged lines left out" counted as one) shown in the editor,
+/// at the same line of the project's file, which is opened if it is not. The comparison is the
+/// one of `path` in version `commit`, or without them the one open in History. A removed line
+/// goes to where it was, the next line kept; a line whose text has moved since, to the nearest
+/// line with that text.
+pub(crate) fn show_line(app: &mut App, params: &Value) {
+    let row = params["line"].as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+    match (params["commit"].as_str(), params["path"].as_str()) {
+        (Some(commit), Some(path)) => match app.session.execute("history.diff", &json!({"commit": commit, "path": path})) {
+            Ok(v) => show_row(app, &parse_diff(commit, path, &v), row),
+            Err(e) => app.view.status = Some((e, true)),
+        },
+        (None, None) => match app.history.diff.take() {
+            Some(diff) => {
+                show_row(app, &diff, row);
+                app.history.diff = Some(diff);
+            }
+            None => {
+                let said = tl!("Choose a file of a version in History first, or give the version and the file.");
+                app.view.status = Some((said.to_owned(), true));
+            }
+        },
+        _ => app.view.status = Some((tl!("Give both the version (commit) and the file (path), or neither.").to_owned(), true)),
+    }
+}
+
+/// The comparison's line `row` (from 1) shown in the editor, or why it cannot be.
+fn show_row(app: &mut App, diff: &Diff, row: usize) {
+    let fail = |app: &mut App, said: String| app.view.status = Some((said, true));
+    if diff.binary || diff.lines.is_empty() {
+        return fail(app, tl!("This comparison has no lines to show.").to_owned());
+    }
+    if row == 0 || row > diff.lines.len() {
+        let said = tl!("Give the line of the comparison, from 1 to {n}.").replace("{n}", &diff.lines.len().to_string());
+        return fail(app, said);
+    }
+    let Some(line) = version_line(&diff.lines, row - 1) else {
+        return fail(app, tl!("That place stands for unchanged lines left out: choose a line.").to_owned());
+    };
+    let Some(path) = texcraft_engine::project::ProjectPath::new(&diff.path).ok().filter(|p| app.session.project().text(p).is_ok()) else {
+        return fail(app, tl!("{file} is no longer in the project.").replace("{file}", &diff.path));
+    };
+    let current = app.session.project().text(&path).unwrap_or_default();
+    let same = &diff.lines[row - 1];
+    let text = (same.kind != Kind::Removed).then_some(same.text.as_str());
+    let line = line_now(current, line, text);
+    if app.session.current() != Some(&path) && app.run("file.open", json!({"path": path.as_str()})).is_none() {
+        return;
+    }
+    app.view.goto = Some((path, line));
+    app.editor.focus = true;
+}
+
+/// The line (from 1) of the version that `lines[i]` stands for: its own, or for a removed line
+/// the place it was, before the next line kept (after the last one kept when none follows in
+/// its part). None for the unchanged lines left out.
+fn version_line(lines: &[Line], i: usize) -> Option<u64> {
+    let kept = |l: &Line| matches!(l.kind, Kind::Same | Kind::Added);
+    match lines.get(i)?.kind {
+        Kind::Gap => None,
+        Kind::Same | Kind::Added => lines[i].number,
+        Kind::Removed => {
+            let part = |l: &&Line| l.kind != Kind::Gap;
+            let after = lines[i..].iter().take_while(part).find(|l| kept(l)).and_then(|l| l.number);
+            let before = || lines[..i].iter().rev().take_while(part).find(|l| kept(l)).and_then(|l| l.number).map(|n| n + 1);
+            Some(after.or_else(before).unwrap_or(1))
+        }
+    }
+}
+
+/// Where `line` (from 1) of the version is in the file as it is now (`now`): the line itself when
+/// it still reads `text` (or no text is known), else the nearest line that does, else the same
+/// line number within the file.
+fn line_now(now: &str, line: u64, text: Option<&str>) -> u32 {
+    let count = now.lines().count().max(1) as u64;
+    let line = line.clamp(1, count);
+    let found = text.and_then(|text| {
+        let at = |n: u64| now.lines().nth((n - 1) as usize) == Some(text);
+        if at(line) {
+            return Some(line);
+        }
+        now.lines().enumerate().filter(|(_, l)| *l == text).map(|(i, _)| i as u64 + 1).min_by_key(|n| n.abs_diff(line))
+    });
+    u32::try_from(found.unwrap_or(line)).unwrap_or(u32::MAX)
 }
 
 /// The folder's remote (docs/forges.md, step 5): its name and address, the hosting service it is
@@ -654,14 +748,25 @@ fn diff_view(ui: &mut egui::Ui, t: &Tokens, diff: &Diff, action: &mut Option<Act
     let row = t.code_line_height.max(t.row_height - 2.0 * t.unit);
     egui::ScrollArea::both().id_salt("history-diff-lines").auto_shrink([false, false]).show_rows(ui, row, diff.lines.len(), |ui, range| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        for line in &diff.lines[range] {
-            diff_line(ui, t, line, row);
+        for i in range {
+            let Some(line) = diff.lines.get(i) else { continue };
+            if diff_line(ui, t, line, row).clicked() {
+                *action = Some(Action::ShowLine(i + 1));
+                // The key that chose the line is spent: the editor, given the keyboard in the
+                // same frame, does not type it too.
+                ui.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Space);
+                });
+            }
         }
     });
 }
 
-/// One line of the comparison: a + or − mark (not colour alone), its number, its text.
-fn diff_line(ui: &mut egui::Ui, t: &Tokens, line: &Line, height: f32) {
+/// One line of the comparison: a + or − mark (not colour alone), its number, its text. A click,
+/// or Enter or Space on it, shows the line in the editor (#200); the left-out lines' mark is not
+/// a control.
+fn diff_line(ui: &mut egui::Ui, t: &Tokens, line: &Line, height: f32) -> egui::Response {
     let font = t.code_font();
     let (mark, fill, said) = match line.kind {
         Kind::Added => ("+", Some(t.diff_added), crate::i18n::tc("line", "Added")),
@@ -673,18 +778,28 @@ fn diff_line(ui: &mut egui::Ui, t: &Tokens, line: &Line, height: f32) {
     let text_width = ui.painter().layout_no_wrap(text.clone(), font.clone(), t.text).size().x;
     let gutter = 9.0 * t.unit;
     let width = ui.available_width().max(gutter + text_width + 2.0 * t.unit);
-    let (rect, r) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let gap = line.kind == Kind::Gap;
+    let (rect, r) = ui.allocate_exact_size(vec2(width, height), if gap { Sense::hover() } else { Sense::click() });
     let number = line.number.map(|n| n.to_string()).unwrap_or_default();
-    let name = if line.kind == Kind::Gap { said.to_owned() } else { format!("{said} {number}: {}", line.text) };
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
+    let name = if gap { said.to_owned() } else { format!("{said} {number}: {}", line.text) };
+    r.widget_info(|| egui::WidgetInfo::labeled(if gap { egui::Role::Label } else { egui::Role::Button }, true, &name));
+    if !gap {
+        ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(tl!("Shows this line in the editor")));
+    }
+    let r = if gap { r } else { r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tl!("Show this line in the editor")) };
     if !ui.is_rect_visible(rect) {
-        return;
+        return r;
     }
     if let Some(fill) = fill {
         ui.painter().rect_filled(rect, 0.0, fill);
     }
+    if !gap && (r.hovered() || r.has_focus()) {
+        ui.painter().rect_filled(rect, 0.0, t.hover);
+    }
+    widgets::focus_ring(ui, t, &r, rect.shrink(2.0), 0);
     let y = rect.center().y;
     ui.painter().text(egui::pos2(rect.left() + 5.0 * t.unit, y), Align2::RIGHT_CENTER, &number, t.small(), t.text_muted);
     ui.painter().text(egui::pos2(rect.left() + 6.5 * t.unit, y), Align2::CENTER_CENTER, mark, font.clone(), t.text);
     ui.painter().text(egui::pos2(rect.left() + gutter, y), Align2::LEFT_CENTER, text, font, t.text);
+    r
 }

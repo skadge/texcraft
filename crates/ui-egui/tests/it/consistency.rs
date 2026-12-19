@@ -22,7 +22,11 @@ fn harness_in(size: egui::Vec2, language: &str) -> Harness<'static, App> {
     let _ = s.execute("file.open", &json!({"path": "main.tex"}));
     let prefs = texcraft_ui_egui::prefs::Prefs { auto_compile: false, language: language.to_owned(), ..Default::default() };
     let app = App::with_prefs(s, prefs);
-    let mut h = Harness::builder().with_size(size).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }

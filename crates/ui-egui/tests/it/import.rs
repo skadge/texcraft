@@ -64,7 +64,12 @@ pub(crate) fn window(session: Session, documents: &Path, size: egui::Vec2) -> Ha
 fn window_with(session: Session, documents: &Path, size: egui::Vec2, prefs: Prefs) -> Harness<'static, App> {
     let mut app = App::with_prefs(session, prefs);
     app.set_documents_dir(Some(documents.to_path_buf()));
-    let mut h = Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }
@@ -88,7 +93,10 @@ pub(crate) fn settle(h: &mut Harness<'_, App>) {
     for _ in 0..45 {
         h.step();
     }
-    for _ in 0..600 {
+    // By the clock, not a count of frames: a clone on a loaded machine (CI building beside it) can
+    // take far longer than a few seconds.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while std::time::Instant::now() < until {
         h.step();
         if h.state().session().import_busy().is_none() && h.state().session().forge_busy().is_none() {
             break;
@@ -457,7 +465,10 @@ fn without_a_kept_token_overleaf_asks_for_it_first_and_enter_goes_on_to_the_proj
     open(&mut h, Some("overleaf"));
     // The token's step first, the keyboard in its box; the project's address waits.
     assert!(h.query_by_label("Project address").is_none(), "the project is asked for before the token");
-    assert!(h.query_by_role_and_label(Role::Button, "Make the Token on Overleaf").is_some(), "no way to the page where the token is made");
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Open Overleaf settings in your browser").is_some(),
+        "no way to the page where the token is made"
+    );
     assert!(h.get_by_label("Git token").is_focused(), "the token's box does not have the keyboard");
     assert!(h.get_by_role_and_label(Role::Button, "Continue").accesskit_node().is_disabled(), "Continue without a token");
     h.get_by_label("Git token").type_text("olp_some0token");

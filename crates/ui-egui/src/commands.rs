@@ -60,7 +60,14 @@ fn alias(id: &str) -> Option<String> {
 fn listed_view_command(id: &str, menu: &str) -> bool {
     !matches!(
         id,
-        "view.zoom" | "edit.rewrite" | "view.commands" | "view.present.next" | "view.present.previous" | "view.present.end" | "view.toolbar.set"
+        "view.zoom"
+            | "history.show_line"
+            | "edit.rewrite"
+            | "view.commands"
+            | "view.present.next"
+            | "view.present.previous"
+            | "view.present.end"
+            | "view.toolbar.set"
     ) && !matches!(menu, "Spelling" | "Grammar" | "Symbols")
 }
 

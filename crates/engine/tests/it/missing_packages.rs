@@ -81,3 +81,22 @@ fn a_window_is_asked_once_and_only_while_the_setting_is_ask() -> Result<(), Stri
     }
     Ok(())
 }
+
+#[test]
+fn the_built_in_packages_are_found_or_the_answer_says_where_they_were_looked_for() -> Result<(), String> {
+    let (mut s, _) = session()?;
+    let b = s.execute("build.builtin_packages", &json!({}))?;
+    let looked: Vec<&str> = b["lookedIn"].as_array().ok_or("no lookedIn")?.iter().filter_map(|p| p.as_str()).collect();
+    match (b["found"].as_str(), b["message"].as_str()) {
+        (Some(_), None) => Ok(()),
+        (None, Some(message)) => {
+            assert!(message.contains(texcraft_compile::texlive_bundle::FILE_NAME), "the file is not named: {message}");
+            assert!(!looked.is_empty() && looked.iter().all(|p| message.contains(p)), "a place looked in is not named: {message}");
+            // A build that lacked a package says it too.
+            let r = s.execute("build.compile", &json!({"wait": true}))?;
+            assert_eq!(r["missingPackages"]["builtInPackages"].as_str(), Some(message), "the build's result does not say the file is missing");
+            Ok(())
+        }
+        other => Err(format!("found and message disagree: {other:?}")),
+    }
+}

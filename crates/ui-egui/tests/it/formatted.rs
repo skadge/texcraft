@@ -31,8 +31,11 @@ fn the_formatted_view_shows_headings_without_their_commands_and_goes_back_to_the
     s.execute("file.write", &json!({"path": "main.tex", "text": "Some \\textbf{bold} text.\n\n\\section{Methods}\nMore.\n"})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     // Steps short enough for two clicks to make a double-click.
-    let mut harness =
-        Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_step_dt(1.0 / 60.0).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     // The heading shows its number, as the PDF does.
     assert!(harness.query_by_role_and_label(egui::accesskit::Role::Heading, "1\u{2002}Methods").is_none(), "shown formatted before asking");
@@ -55,7 +58,10 @@ fn a_formula_is_drawn_typeset_once_retex_has_typeset_it() {
     let text = "\\documentclass{article}\n\\begin{document}\nInline $x^2$ here.\n\\[ \\frac{a}{b} \\]\nBad $\\nosuchmacro$.\n\\end{document}\n";
     s.execute("file.write", &json!({"path": "main.tex", "text": text})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run_steps(3);
     harness.get_by_label("Formatted").click();
     harness.run_steps(3);
@@ -74,7 +80,10 @@ fn formatted_of(main: &str) -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": main})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run();
     harness.get_by_label("Formatted").click();
     harness.run();
@@ -159,7 +168,10 @@ fn a_typeset_formula_a_paragraph_starts_with_takes_its_width() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": text})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run_steps(3);
     h.get_by_label("Formatted").click();
     h.run_steps(3);
@@ -187,7 +199,10 @@ fn a_right_aligned_cell_ending_in_a_typeset_formula_stays_in_its_column() {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.execute("file.write", &json!({"path": "main.tex", "text": text})).unwrap();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run_steps(3);
     h.get_by_label("Formatted").click();
     h.run_steps(3);
@@ -233,7 +248,10 @@ fn an_image_is_found_in_the_folders_of_the_graphics_path_an_input_file_sets() {
     assert!(s.execute("file.import", &json!({"path": "figures/kiln.png", "data": PNG})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 1000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 1000.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run_steps(3);
@@ -248,7 +266,10 @@ fn column(width: f32, command: Option<&str>) -> Result<f32, String> {
     let words = "The kiln was fired slowly through the night. ".repeat(40);
     s.execute("file.write", &json!({"path": "main.tex", "text": format!("{words}\n")}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(width, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(width, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     // The editor alone, so the pane is the window less the side panel.
     h.state_mut().control("engine.execute", &json!({"command": "view.layout.editor"}));
     h.run();

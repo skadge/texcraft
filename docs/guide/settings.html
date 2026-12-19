@@ -52,7 +52,9 @@
       <h2 id="general">General</h2>
       <dl>
         <dt id="review">Your name</dt>
-        <dd>Shown with your comments, replies and suggestions, and to those you work with live: one name for both. Suggest mode and sharing a project live need it; typing it sets it. While it is not set, the Live panel says so, with <span class="ui">Open Settings</span> to come here.</dd>
+        <dd>Shown with your comments, replies and suggestions, to those you work with live, and carried by your versions (git commits): one name for all of them. Suggest mode and sharing a project live need it; typing it sets it. While it is not set, the Live panel says so, with <span class="ui">Open Settings</span> to come here.</dd>
+        <dt>Your email</dt>
+        <dd>Carried by your versions with your name: those who share the project see it, and GitLab and GitHub link the commits to your account by it. Left empty, versions use the email of git's own configuration (<code>user.email</code> in <code>~/.gitconfig</code>), which the field shows greyed and its explanation names; with none anywhere, TeXCraft asks for it at the first version (<a href="projects.html#your-email">Your email in versions</a>). A project whose repository sets its own <code>user.name</code> or <code>user.email</code> (in its <code>.git/config</code>) keeps those, as git does, and this page says so.</dd>
         <dt>Your key</dt>
         <dd>Made on this computer with your name. It tells your comments from those of someone else with the same name; others see a short form of it.</dd>
       </dl>
@@ -87,7 +89,7 @@
         <dt id="indentation">Indentation</dt>
         <dd>One level of indentation in the source, for <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd> on selected lines, <span class="ui">Edit › Indent Lines</span> and <span class="ui">Unindent Lines</span>, and Vim's <code>&gt;</code> and <code>&lt;</code>: <span class="ui">As the file does</span> (the default: tabs, or the number of spaces its lines most often step in by), <span class="ui">A tab</span>, or <span class="ui">Spaces</span>. The number of spaces beside it, 4 at first, is used for <span class="ui">Spaces</span>, and for a file that does not indent yet (<a href="writing.html#indentation">Indentation and reflowing</a>).</dd>
         <dt id="reflow-width">Reflow width</dt>
-        <dd>How long <span class="ui">Edit › Reflow Paragraph</span> and Vim's <code>gq</code> make the source's lines, from 20 to 200 characters; 65 at first.</dd>
+        <dd>How long <span class="ui">Edit › Reflow Paragraph</span> and Vim's <code>gq</code> make the source's lines, from 20 to 200 characters; 65 at first. A project can set its own indentation and reflow width, kept with that copy of it on this computer (<a href="projects.html#project-settings">Project settings</a>).</dd>
         <dt id="formula-preview">Show formula preview</dt>
         <dd>On by default: with the caret inside a formula in the source, a small popup above the caret shows it typeset, updated as you type. An error in the formula shows there instead. <span class="ui">View › Show Formula Preview</span> turns it on or off too. The browser version does not typeset formulas yet, so it shows none.</dd>
         <dt>Save automatically</dt>
@@ -124,6 +126,8 @@
         <dd>Shown for <span class="ui">Print</span>: PDF/X-4 or PDF/X-1a, how far the art runs past the page's edges (printers often ask for 3 mm), and marks outside the bleed that show where to trim.</dd>
         <dt>Missing packages <span class="tag">Desktop only</span></dt>
         <dd>What a build does when the document needs a package your TeX Live lacks: <span class="ui">Download automatically</span> (from TeX Live's repository for the year of your TeX Live), <span class="ui">Install them myself</span> (the message says how), <span class="ui">Don't download</span>, or <span class="ui">Ask the first time</span> until you choose (<a href="troubleshooting.html#desktop-packages">Missing packages</a>).</dd>
+        <dt>Built-in packages <span class="tag">Desktop only</span></dt>
+        <dd>Whether TeXCraft found the TeX Live packages installed with it (the file <code>retex-core-2026.tar.xz</code>), and where it looked when it did not (<a href="troubleshooting.html#builtin-packages">Packages built in</a>). Nothing to set.</dd>
         <dt>Package server <span class="tag">Browser only</span></dt>
         <dd>Where the browser version downloads the TeX Live packages documents need (<a href="building.html#browser-packages">Building</a>): TeXCraft's server, or "This site's server" on a site that names its own, another server, or Off.</dd>
         <dt>Search folders</dt>
@@ -131,18 +135,18 @@
         <dt>Hidden messages</dt>
         <dd>The kinds of build message hidden with <span class="ui">Hide Like This</span> in the log, in this project and in all projects, each with <span class="ui">Show Again</span> (<a href="building.html#hide">Hiding messages of a kind</a>).</dd>
       </dl>
-      <p>The Compile button's menu has the most used of these too.</p>
+      <p>The Compile button's menu has the most used of these too. A project can set its own engine and PDF, kept with that copy of it on this computer, which then apply to it instead of yours: see <a href="projects.html#project-settings">Project settings</a>.</p>
 
       <h2 id="keyboard">Keyboard</h2>
       <dl>
         <dt>Editor key bindings</dt>
         <dd>The same choice as in the Editor tab.</dd>
         <dt>Keyboard shortcuts</dt>
-        <dd><span class="ui">Change Shortcuts…</span> shows the Shortcuts page (on a phone, the Keyboard Shortcuts dialog).</dd>
+        <dd><span class="ui">Change Shortcuts…</span> opens the Keyboard Shortcuts dialog over Settings.</dd>
       </dl>
 
       <h2 id="shortcuts">Shortcuts</h2>
-      <p>Every command with its shortcuts, by menu, in the same table as <span class="ui">Help › Keyboard Shortcuts</span> (<a href="keyboard.html#change">Changing shortcuts</a>). A change is kept at once. <span class="ui">Cancel</span> there puts back the shortcuts as they were when the page was shown, and <span class="ui">OK</span> keeps them; <kbd>Esc</kbd>, when nothing is being recorded or asked, closes Settings and keeps the changes. While this page is shown, the keys you press are for it and run no command.</p>
+      <p><span class="ui">Change Shortcuts…</span> opens the Keyboard Shortcuts dialog, the same as <span class="ui">Help › Keyboard Shortcuts</span>, over Settings: every command with its shortcuts, by menu (<a href="keyboard.html#change">Changing shortcuts</a>). A change is kept at once. <span class="ui">OK</span> keeps the changes and closes the dialog; <span class="ui">Cancel</span> and <kbd>Esc</kbd>, when nothing is being recorded or asked, put back the shortcuts as they were when it opened. Settings stays open behind it. While the dialog is open, the keys you press are for it and run no command.</p>
 
       <h2 id="ai">AI <span class="tag">Desktop only</span></h2>
       <p>At the top, <span class="ui">Use AI features</span>: untick it and every AI feature is hidden and nothing is sent; the tab then shows only the switch (<a href="ai.html#turn-off">more</a>). Below it, the connection to a model (endpoint, token, model), what may be sent with a switch for each kind of request, the prompts, the log of what was sent, the next words as you type, and the project's own switch. All of it is described on the <a href="ai.html">AI assistance</a> page. In the browser this tab says AI is not available there yet.</p>
@@ -150,6 +154,7 @@
       <h2 id="accounts">Accounts</h2>
       <p>Your connections: every place TeXCraft reaches for you, and how. Each is a card with the service's mark, its name and address, who is signed in, its state in words (<span class="ui">Signed in</span>, <span class="ui">Token</span>, <span class="ui">Signed out</span>, <span class="ui">Expired</span>, <span class="ui">Default</span>) and where its sign-in or token is kept (the system's keychain; in the browser, this browser or this tab). GitLab, GitHub and your organisation's servers come first, then <span class="ui">Other git servers</span> (Overleaf, any other host). A GitLab sign-in made by an earlier version of TeXCraft may only read: it says <span class="ui">Read only: sign in again to commit</span>, and <span class="ui">Sign In Again</span> asks once to read and write.</p>
       <p>Each card's buttons: <span class="ui">Sign In with GitLab</span> (or GitHub), <span class="ui">Sign In Again</span> when a sign-in expired or can only read, <span class="ui">Set as Default</span>, <span class="ui">Replace…</span> for a token (the new one is asked for in place), <span class="ui">Disconnect…</span> and, for a server you added, <span class="ui">Remove Server…</span>. Disconnect asks first, then signs out (GitLab withdraws TeXCraft's access; on GitHub, and on a Gitea or Forgejo server, remove it under your account's applications) and removes the token from the keychain. Projects linked to it stay as they are: their next Sync asks you to sign in. Servers your organisation provides are marked so and cannot be removed.</p>
+      <p id="forge-identity">Under its buttons, each card has <span class="ui">Name in versions</span> and <span class="ui">Email in versions</span>: the name and email of the versions of projects whose remote is on that server (the remote the branch follows, else <code>origin</code>), when they should differ there, such as a work email for your organisation's GitLab. Left empty, which the greyed text shows, they are your general ones (<a href="#general">General</a>). Versions made before the project had a remote keep the general ones, and a repository whose <code>.git/config</code> sets its own keeps those.</p>
       <p><span class="ui">Remember sign-ins in this browser</span> <span class="tag">Browser only</span>: on at first, sign-ins and tokens are kept in the browser's storage for TeXCraft's site, so every tab uses them and they last across restarts and days; only TeXCraft's own page can read them. Turn it off on a shared computer: they then stay in the tab until you close it, and other tabs and later visits forget them. A sign-in or a Disconnect in one tab shows in the others without reloading.</p>
       <p><span class="ui">Add a Connection…</span> offers the same cards as Import a Project: GitLab and GitHub (sign in, or a personal access token, which TeXCraft checks with the service before keeping it), a GitLab server, a GitHub Enterprise Server or a Gitea or Forgejo server (TeXCraft says what to register there), Overleaf (its git token) and any other git server (its name and a token). In the browser, Overleaf, other git servers and GitHub Enterprise are marked <span class="ui">Desktop app only</span>: a web page cannot reach them.</p>
       <p>The <strong>default</strong> connection is where new things go first: Import a Project opens on its card, and Save Project Online opens on it. See <a href="forges.html#sign-in">Signing in</a>, <a href="forges.html#servers">Your organisation's servers</a> and <a href="projects.html#import-project">Importing a project</a>.</p>
@@ -161,7 +166,7 @@
   </div>
   <footer class="site">
     <p>Describes TeXCraft 0.12.0 and the changes made since. What changed in each release is in the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md">changelog</a>.</p>
-    <p><a href="https://gitlab.com/severin-lemaignan/texcraft/-/edit/main/docs/guide/settings.html">Edit this page</a> · <a href="https://gitlab.com/severin-lemaignan/texcraft/-/issues">Report a problem</a> · The guide is licensed MIT OR Apache-2.0, like TeXCraft.</p>
+    <p><a href="https://gitlab.com/severin-lemaignan/texcraft/-/edit/main/docs/guide/settings.html">Edit this page</a> · <a href="https://github.com/skadge/texcraft/issues">Report a problem</a> · The guide is licensed MIT OR Apache-2.0, like TeXCraft.</p>
   </footer>
 </body>
 </html>

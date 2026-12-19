@@ -60,6 +60,7 @@ fn window(reply: &str) -> Result<(Harness<'static, App>, Sent), String> {
         ..Prefs::default()
     };
     let h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1500.0, 900.0))
         .with_max_steps(60)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));

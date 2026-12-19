@@ -112,6 +112,8 @@ pub(crate) enum Simple {
     Visual,
     VisualLine,
     VisualBlock,
+    /// `Ctrl-W` and the key after it: Vim's window commands, which TeXCraft has no use for.
+    Window,
     Reselect,
     SearchForward,
     SearchBackward,
@@ -326,6 +328,9 @@ fn simple(keys: &[Key], i: usize, visual: bool) -> Parse<(Simple, usize)> {
         Key::Delete => one(S::DeleteChar),
         Key::Ctrl('r') => one(S::Redo),
         Key::Ctrl('v') => one(S::VisualBlock),
+        // A prefix: the key after it is the window command's, not a command of its own.
+        Key::Ctrl('w') if keys.get(i + 1).is_none() => Parse::More,
+        Key::Ctrl('w') => Parse::Done((S::Window, 2)),
         Key::Ctrl('d') => one(S::HalfDown),
         Key::Ctrl('u') => one(S::HalfUp),
         Key::Ctrl('f') => one(S::PageDown),

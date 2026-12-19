@@ -19,10 +19,15 @@ fn parse_keys(s: &str) -> Vec<Key> {
                 "BS" => Some(Key::Backspace),
                 "Del" => Some(Key::Delete),
                 "Tab" => Some(Key::Tab),
+                "Left" => Some(Key::Left),
+                "Up" => Some(Key::Up),
+                "Down" => Some(Key::Down),
                 "C-Left" => Some(Key::CtrlLeft),
                 "C-Right" => Some(Key::CtrlRight),
                 "S-Left" => Some(Key::ShiftLeft),
                 "S-Right" => Some(Key::ShiftRight),
+                "Undo" => Some(Key::Undo),
+                "Redo" => Some(Key::Redo),
                 _ => name.strip_prefix("C-").and_then(|c| c.chars().next()).map(Key::Ctrl),
             };
             if let Some(key) = key {
@@ -188,6 +193,178 @@ fn the_keystroke_table() {
 }
 
 #[test]
+fn u_undoes_one_change_at_a_time() {
+    let table: &[(&str, &str, &str)] = &[
+        // Each insert, from entering Insert mode to leaving it, is one change.
+        ("|", "iabc<Esc>idef<Esc>u", "abc"),
+        ("|", "oabc<Esc>odef<Esc>u", "\nabc"),
+        // A caret moved in Insert mode starts a new change (`:help i_<Left>`).
+        ("|", "iabc<Left>def<Esc>u", "abc"),
+        // Typing after an undo inside an insert does not join the change before it.
+        ("|", "iab<Esc>icd<C-o>uef<Esc>u", "ab"),
+        // An Ex command is one change, however many lines it edits.
+        ("|a\nb", "x:%norm Ax<CR>u", "\nb"),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after) in table {
+        let got = run(before, keys).text.replacen('|', "", 1);
+        if got != *after {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
+#[test]
+fn a_search_moves_the_caret_as_it_is_typed() {
+    let table: &[(&str, &str, &str)] = &[
+        // The caret goes to the first match after it with each key, before Enter.
+        ("|foo bar baz", "/ba", "foo |bar baz"),
+        ("|foo bar baz", "/baz", "foo bar |baz"),
+        // Backspace goes back to the shorter pattern's match.
+        ("|foo bar baz", "/baz<BS><BS>", "foo |bar baz"),
+        // Escape goes back to where the search started; Enter keeps the match.
+        ("|foo bar baz", "/baz<Esc>", "|foo bar baz"),
+        ("|foo bar baz", "/ba<CR>", "foo |bar baz"),
+        // Not found yet: the caret stays.
+        ("|foo bar", "/x", "|foo bar"),
+        // `?` searches backwards from the caret.
+        ("foo bar fo|o", "?fo", "foo bar |foo"),
+        ("foo bar fo|o", "?ba", "foo |bar foo"),
+        ("foo bar fo|o", "?ba<Esc>", "foo bar fo|o"),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after) in table {
+        let got = run(before, keys).text;
+        if got != *after {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
+#[test]
+fn a_search_being_typed_shows_its_matches() {
+    let mut buffer = Buffer::new("foo bar baz");
+    let mut selection = Selection::point(0);
+    let mut vim = Vim::new();
+    type_keys(&mut vim, &mut buffer, &mut selection, "/ba");
+    assert!(vim.highlighted().is_some_and(|re| re.is_match("bar")), "the matches are not shown while the search is typed");
+    type_keys(&mut vim, &mut buffer, &mut selection, "<Esc>");
+    assert!(vim.highlighted().is_none(), "the matches stayed after Escape");
+}
+
+/// #216: smart case by default. A pattern in lower case matches any case; a capital letter in its
+/// text keeps the case; an escape's letter (`\S`) is not a capital. `*` uses ignorecase but not
+/// smartcase, as Vim's does.
+#[test]
+fn a_search_in_lower_case_matches_any_case_and_a_capital_keeps_it() {
+    let table: &[(&str, &str, &str)] = &[
+        ("|x Foo foo", "/foo<CR>", "x |Foo foo"),
+        ("|x foo Foo", "/Foo<CR>", "x foo |Foo"),
+        ("|x foo Foo", "?Foo<CR>", "x foo |Foo"),
+        ("|x AB ab", "/a\\S<CR>", "x |AB ab"),
+        ("|x b B", "/[B]<CR>", "x b |B"),
+        ("|x Foo foo", "/\\Cfoo<CR>", "x Foo |foo"),
+        ("|x Foo foo", ":set noic<CR>/foo<CR>", "x Foo |foo"),
+        ("|Foo foo", ":s/foo/x/g<CR>", "|x x"),
+        ("|Foo foo", ":s/Foo/x/g<CR>", "|x foo"),
+        ("|Foo x foo", "*", "Foo x |foo"),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after) in table {
+        let got = run(before, keys).text;
+        if got != *after {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?}, got {got:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
+/// #214: Up and Down on the command line go through the commands entered before, keeping those that
+/// start with what was typed before the first Up; Down past the newest gives back what was typed.
+#[test]
+fn up_and_down_go_through_the_command_lines_history_filtered_by_what_was_typed() {
+    let mut buffer = Buffer::new("one two");
+    let mut selection = Selection::point(0);
+    let mut vim = Vim::new();
+    let mut keys = |keys: &str| {
+        type_keys(&mut vim, &mut buffer, &mut selection, keys);
+        vim.command_line()
+    };
+    keys(":set ic<CR>:s/one/1/<CR>:set noic<CR>");
+    let line = |s: &str| Some(s.to_owned());
+    assert_eq!(keys(":<Up>"), line(":set noic"), "Up did not recall the last command");
+    assert_eq!(keys("<Up>"), line(":s/one/1/"));
+    assert_eq!(keys("<Up>"), line(":set ic"));
+    assert_eq!(keys("<Up>"), line(":set ic"), "Up went past the oldest command");
+    assert_eq!(keys("<Down><Down>"), line(":set noic"));
+    assert_eq!(keys("<Down>"), line(":"), "Down past the newest did not give back what was typed");
+    // Only the commands that start with what was typed.
+    assert_eq!(keys("<Esc>:se<Up>"), line(":set noic"));
+    assert_eq!(keys("<Up>"), line(":set ic"), "a command not starting with the typed text was recalled");
+    assert_eq!(keys("<Down><Down>"), line(":se"));
+    // A command recalled and entered again is the newest.
+    assert_eq!(keys("<Esc>:<Up><Up><Up><CR>:<Up>"), line(":set ic"));
+    // Searches have their own history.
+    assert_eq!(keys("<Esc>/<Up>"), line("/"), "a search recalled an Ex command");
+}
+
+/// #214: the searches' history, shared by `/` and `?` and kept when another file is shown; a search
+/// recalled moves the caret to its match, as typing it would.
+#[test]
+fn a_search_recalled_with_up_moves_the_caret_to_its_match() {
+    let mut buffer = Buffer::new("foo bar baz");
+    let mut selection = Selection::point(0);
+    let mut vim = Vim::new();
+    type_keys(&mut vim, &mut buffer, &mut selection, "/bar<CR>/baz<CR>0");
+    let mut keys = |keys: &str| {
+        type_keys(&mut vim, &mut buffer, &mut selection, keys);
+        (vim.command_line(), vim.cursor())
+    };
+    let at = |line: &str, cursor: usize| (Some(line.to_owned()), cursor);
+    assert_eq!(keys("/<Up>"), at("/baz", 8));
+    assert_eq!(keys("<Up>"), at("/bar", 4), "the caret did not follow the search recalled");
+    assert_eq!(keys("<Down><Down>"), at("/", 0), "the caret did not go back with what was typed");
+    assert_eq!(keys("<Esc>?b<Up>"), at("?baz", 8), "? does not share /'s history");
+    assert_eq!(keys("<Esc>:<Up>"), at(":", 0), "an Ex command recalled a search");
+    keys("<Esc>");
+    vim.switch_buffer();
+    type_keys(&mut vim, &mut buffer, &mut selection, "/<Up>");
+    assert_eq!((vim.command_line(), vim.cursor()), at("/baz", 8), "the history was lost with another file shown");
+}
+
+/// The window's Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) take back or redo one change in every mode,
+/// and leave Insert mode as it is.
+#[test]
+fn the_windows_undo_and_redo_work_in_every_mode() {
+    let table: &[(&str, &str, &str, Mode)] = &[
+        // Normal mode: `u` and Ctrl-R.
+        ("|", "iabc<Esc>idef<Esc><Undo>", "abc", Mode::Normal),
+        ("|", "iabc<Esc>u<Redo>", "abc", Mode::Normal),
+        // Visual mode ends, then the change is undone (its own `u` lowercases).
+        ("|abc", "xvl<Undo>", "abc", Mode::Normal),
+        // Insert mode: what this insert typed so far, then the change before it.
+        ("|", "iabc<Esc>Adef<Undo>", "abc", Mode::Insert),
+        ("|", "iabc<Esc>Adef<Undo><Undo>", "", Mode::Insert),
+        ("|", "iabc<Esc>Adef<Undo><Redo>", "abcdef", Mode::Insert),
+        // What is typed after it is a change of its own, which `u` takes back alone.
+        ("|", "iabc<Esc>Adef<Undo>gh<Esc>u", "abc", Mode::Normal),
+        // On the command line, nothing.
+        ("|", "iabc<Esc>:<Undo><Esc>", "abc", Mode::Normal),
+    ];
+    let mut failures = Vec::new();
+    for (before, keys, after, mode) in table {
+        let r = run(before, keys);
+        let got = r.text.replacen('|', "", 1);
+        if got != *after || r.mode != *mode {
+            failures.push(format!("{before:?} + {keys:?}: expected {after:?} in {mode:?}, got {got:?} in {:?}", r.mode));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} failed:\n{}", failures.len(), table.len(), failures.join("\n"));
+}
+
+#[test]
 fn modes_change_with_their_keys() {
     assert_eq!(run("|abc", "i").mode, Mode::Insert);
     assert_eq!(run("|abc", "i<Esc>").mode, Mode::Normal);
@@ -205,6 +382,11 @@ fn window_shortcuts_are_left_to_the_window_and_unsupported_commands_say_so() {
     assert_eq!(r.handled, [false], "Ctrl+S was kept from the window's Save");
     let r = run("|abc", "<C-v>");
     assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))), "Visual block mode was not reported as unsupported");
+    // Ctrl-W starts a window command: it says it is not supported, and the key after it is its
+    // own, not a motion.
+    let r = run("|abc def", "<C-w>w");
+    assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))), "window commands were not reported as unsupported");
+    assert_eq!(r.text, "|abc def");
     let r = run("|abc", "==");
     assert!(r.effects.iter().any(|e| matches!(e, Effect::Error(_))));
     assert_eq!(r.text, "|abc");

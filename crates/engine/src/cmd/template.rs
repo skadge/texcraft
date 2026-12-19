@@ -262,7 +262,7 @@ fn from_template_in_library(s: &mut Session, id: &str, folder: &str) -> Result<V
     project.set_main(&main).map_err(|e| e.to_string())?;
     let now = s.now().timestamp_millis();
     if let Some(library) = &mut s.library {
-        library.save(&name, &project, Default::default(), now, None);
+        library.save(&name, &project, Default::default(), now, None, None);
     }
     s.replace_project(project, Some(std::path::PathBuf::from(&name)));
     Ok(json!({"folder": name, "main": template.main}))

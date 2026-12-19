@@ -39,9 +39,10 @@ pub(crate) struct Form {
 
 /// Opens Pre-flight Checks (`view.checks`).
 pub(crate) fn open(app: &mut App) {
-    let kind = match app.session.settings.build.output {
+    let options = app.session.build_options();
+    let kind = match options.output {
         Output::Accessible => Kind::Accessible,
-        _ => Kind::Print(app.session.settings.build.pdfx),
+        _ => Kind::Print(options.pdfx),
     };
     app.view.dialog = Some(Dialog::Checks(Box::new(Form { open: None, job: None, kind, focus: true })));
 }
@@ -172,7 +173,7 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
         file,
         stale: app.session.is_stale(),
         building: app.session.is_building(),
-        output: app.session.settings.build.output,
+        output: app.session.build_options().output,
         reason,
     };
     let mut act = None;

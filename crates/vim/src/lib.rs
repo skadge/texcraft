@@ -6,8 +6,8 @@
 //!
 //! Behaviour follows Vim's documentation (`:help`); Vim's code is not read (clean room). What is
 //! not supported yet says so through [`Effect::Error`] instead of doing something else: Visual
-//! block mode, `=`, back-references in search patterns, case changes in replacements, and `:s`
-//! with confirmation.
+//! block mode, `=`, window commands (`Ctrl-W`), back-references in search patterns, case changes
+//! in replacements, and `:s` with confirmation.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -50,6 +50,10 @@ pub enum Key {
     End,
     PageUp,
     PageDown,
+    /// The window's Undo and Redo (Ctrl+Z, Ctrl+Shift+Z): one change back or forward in every
+    /// mode, as `u` and `Ctrl-R` in Normal mode.
+    Undo,
+    Redo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,6 +226,21 @@ struct Moved {
 
 const MAX_REPLAY_DEPTH: usize = 50;
 
+/// A command-line history keeps this many entries, the newest.
+const HISTORY: usize = 200;
+
+/// `text` entered on the command line, as the newest entry of `history`: once, the same entry
+/// entered before moved up (as Vim keeps its histories); nothing for an empty line.
+fn remember(history: &mut Vec<String>, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    history.retain(|h| h != text);
+    history.push(text.to_owned());
+    let extra = history.len().saturating_sub(HISTORY);
+    history.drain(..extra);
+}
+
 /// Vim's state for one editor.
 #[derive(Debug, Clone)]
 pub struct Vim {
@@ -236,6 +255,16 @@ pub struct Vim {
     search: Option<Search>,
     highlight: bool,
     line: Option<(LineKind, String)>,
+    /// The Ex commands and the searches entered, oldest first (`:help cmdline-history`): one
+    /// history for `:`, one for `/` and `?`, kept across files.
+    ex_history: Vec<String>,
+    search_history: Vec<String>,
+    /// While Up and Down go through a history: what was typed before the first Up (only the
+    /// entries that start with it are recalled), and the entry recalled (`None`: the text typed).
+    recall: Option<(String, Option<usize>)>,
+    /// While a search is typed: where the caret was before it, and the pattern typed so far, whose
+    /// matches are shown and whose next match the caret is on (Vim's `incsearch`).
+    typed_search: Option<(usize, Option<Regex>)>,
     insert: Option<InsertSession>,
     insert_register: bool,
     oneshot: bool,
@@ -276,6 +305,10 @@ impl Vim {
             search: None,
             highlight: false,
             line: None,
+            ex_history: Vec::new(),
+            search_history: Vec::new(),
+            recall: None,
+            typed_search: None,
             insert: None,
             insert_register: false,
             oneshot: false,
@@ -291,8 +324,10 @@ impl Vim {
             last_visual: None,
             jumps: Vec::new(),
             jump_at: 0,
-            ignorecase: false,
-            smartcase: false,
+            // Smart case by default (#216): a pattern in lower case matches any case, one with a
+            // capital matches its case.
+            ignorecase: true,
+            smartcase: true,
             written: None,
         }
     }
@@ -329,9 +364,27 @@ impl Vim {
         self.recording.as_ref().map(|(r, _)| *r)
     }
 
-    /// The last search, while its matches are highlighted.
+    /// The search being typed, or else the last search while its matches are highlighted.
     pub fn highlighted(&self) -> Option<&Regex> {
+        if let Some((_, typed)) = &self.typed_search {
+            return typed.as_ref();
+        }
         self.search.as_ref().filter(|_| self.highlight).map(|s| &s.re)
+    }
+
+    /// The buffer in `ctx` is about to be put away (another file is shown, Vim mode is turned
+    /// off): an insert in progress ends there, as Escape would end it, so that it is one undo step
+    /// of that buffer and later edits do not join it.
+    pub fn leave(&mut self, ctx: &mut Ctx) {
+        self.pending.clear();
+        self.line = None;
+        self.recall = None;
+        if let Some((origin, _)) = self.typed_search.take() {
+            self.cursor = origin;
+        }
+        if self.mode.is_inserting() {
+            self.finish_insert(ctx);
+        }
     }
 
     /// Another file is shown: its marks are not this one's, and commands in progress stop.
@@ -339,6 +392,8 @@ impl Vim {
         self.mode = Mode::Normal;
         self.pending.clear();
         self.line = None;
+        self.recall = None;
+        self.typed_search = None;
         self.insert = None;
         self.marks.clear();
         self.jumps.clear();
@@ -380,7 +435,9 @@ impl Vim {
     }
 
     fn key_inner(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) {
-        if self.line.is_some() {
+        if let Key::Undo | Key::Redo = key {
+            self.window_undo(key == Key::Redo, ctx, out);
+        } else if self.line.is_some() {
             self.line_key(key, ctx, out);
         } else if self.mode.is_inserting() {
             self.insert_key(key, ctx, out);
@@ -395,6 +452,9 @@ impl Vim {
         if self.written.as_ref() != Some(&*ctx.selection) {
             let r = ctx.selection.primary();
             if r.is_empty() {
+                if self.mode.is_inserting() && r.head != self.cursor {
+                    self.break_insert(ctx);
+                }
                 self.cursor = r.head;
                 if self.mode.is_visual() {
                     self.mode = Mode::Normal;
@@ -963,6 +1023,48 @@ impl Vim {
         }
     }
 
+    /// One change undone, or redone; false, with a message, when there is none.
+    fn undo_step(&mut self, redo: bool, ctx: &mut Ctx, out: &mut Outcome) -> bool {
+        let sel = if redo { ctx.buffer.redo() } else { ctx.buffer.undo() };
+        match sel {
+            Some(sel) => {
+                self.cursor = sel.primary().start().min(ctx.buffer.len_chars());
+                true
+            }
+            None => {
+                let which = if redo { "Already at the newest change" } else { "Already at the oldest change" };
+                out.effects.push(Effect::Message(which.to_owned()));
+                false
+            }
+        }
+    }
+
+    /// The window's Undo and Redo ([`Key::Undo`], [`Key::Redo`]). In Normal mode they are `u` and
+    /// `Ctrl-R`; Visual mode ends first (its `u` lowercases). In Insert mode the insert stays: its
+    /// undo group is open, so Undo takes back what this insert typed so far, then the changes
+    /// before it, and what is typed after makes a new change, ended by Escape. On the command line
+    /// they do nothing.
+    fn window_undo(&mut self, redo: bool, ctx: &mut Ctx, out: &mut Outcome) {
+        if self.line.is_some() {
+            return;
+        }
+        if self.mode.is_inserting() {
+            // What `.` and a count would repeat is no longer there.
+            if let Some(s) = &mut self.insert {
+                s.typed.clear();
+                s.replaced.clear();
+            }
+            self.dot_rec = None;
+            self.undo_step(redo, ctx, out);
+            return;
+        }
+        self.pending.clear();
+        if self.mode.is_visual() {
+            self.leave_visual(ctx);
+        }
+        self.normal_key(if redo { Key::Ctrl('r') } else { Key::Char('u') }, ctx, out);
+    }
+
     fn leave_visual(&mut self, ctx: &mut Ctx) {
         let (s, e) = (self.anchor.min(self.cursor), self.anchor.max(self.cursor));
         self.set_mark('<', s, ctx);
@@ -1057,14 +1159,8 @@ impl Vim {
             Simple::Put { before } => self.put(p.register, before, n, ctx, out),
             Simple::Undo | Simple::Redo => {
                 for _ in 0..n {
-                    let sel = if s == Simple::Undo { ctx.buffer.undo() } else { ctx.buffer.redo() };
-                    match sel {
-                        Some(sel) => self.cursor = sel.primary().start(),
-                        None => {
-                            let which = if s == Simple::Undo { "Already at the oldest change" } else { "Already at the newest change" };
-                            out.effects.push(Effect::Message(which.to_owned()));
-                            break;
-                        }
+                    if !self.undo_step(s == Simple::Redo, ctx, out) {
+                        break;
                     }
                 }
             }
@@ -1131,6 +1227,7 @@ impl Vim {
                 }
             }
             Simple::VisualBlock => out.effects.push(Effect::Error("Visual block mode is not supported yet".to_owned())),
+            Simple::Window => out.effects.push(Effect::Error("Window commands (Ctrl+W) are not supported yet".to_owned())),
             Simple::Reselect => {
                 let (Some(s), Some(e), Some(mode)) = (self.mark_pos('<', ctx), self.mark_pos('>', ctx), self.last_visual) else {
                     out.effects.push(Effect::Error("There is no earlier selection".to_owned()));
@@ -1142,6 +1239,7 @@ impl Vim {
             }
             Simple::SearchForward | Simple::SearchBackward => {
                 self.line = Some((LineKind::Search { forward: s == Simple::SearchForward }, String::new()));
+                self.typed_search = Some((pos, None));
             }
             Simple::CommandLine => {
                 let text = if visual {
@@ -1416,8 +1514,24 @@ impl Vim {
             }
             Key::Home => self.cursor = b.line_to_char(line),
             Key::End => self.cursor = b.line_end(line),
-            Key::PageUp | Key::PageDown => {}
+            Key::PageUp | Key::PageDown | Key::Undo | Key::Redo => {}
             Key::Ctrl(_) => out.handled = false,
+        }
+        let moves = matches!(
+            key,
+            Key::Left | Key::Right | Key::CtrlLeft | Key::CtrlRight | Key::ShiftLeft | Key::ShiftRight | Key::Up | Key::Down | Key::Home | Key::End
+        );
+        if moves && self.cursor != pos {
+            self.break_insert(ctx);
+        }
+    }
+
+    /// The caret moved in Insert mode (an arrow key, a click): as in Vim (`:help i_<Left>`), what
+    /// was typed before and what is typed after are undone separately.
+    fn break_insert(&mut self, ctx: &mut Ctx) {
+        if self.replaying == 0 && self.insert.is_some() {
+            ctx.buffer.end_group();
+            ctx.buffer.begin_group();
         }
     }
 
@@ -1491,7 +1605,61 @@ impl Vim {
     // ----- The command line -----
 
     fn line_key(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) {
-        let Some((kind, text)) = self.line.as_mut() else { return };
+        let Some((_, text)) = &self.line else { return };
+        let before = text.clone();
+        if let Key::Up | Key::Down = key {
+            self.recall_entry(key == Key::Up);
+        } else {
+            self.recall = None;
+            if self.edit_line(key, ctx, out) {
+                return;
+            }
+        }
+        match &self.line {
+            // Left without Enter: the caret goes back to where it was.
+            None => {
+                if let Some((origin, _)) = self.typed_search.take() {
+                    self.cursor = origin;
+                }
+            }
+            // A search typed, or recalled, moves the caret to its match.
+            Some((LineKind::Search { forward }, text)) if *text != before => {
+                let (forward, text) = (*forward, text.clone());
+                self.preview_search(&text, forward, ctx);
+            }
+            Some(_) => {}
+        }
+    }
+
+    /// Up (`older`) or Down on the command line: the entry of its history before or after the one
+    /// shown that starts with what was typed before the first Up; Down past the newest gives back
+    /// what was typed (`:help c_<Up>`).
+    fn recall_entry(&mut self, older: bool) {
+        let Some((kind, text)) = &mut self.line else { return };
+        let history = if *kind == LineKind::Command { &self.ex_history } else { &self.search_history };
+        let (typed, at) = self.recall.get_or_insert_with(|| (text.clone(), None));
+        let starts = |h: &String| h.starts_with(typed.as_str());
+        let found = if older {
+            history.get(..at.unwrap_or(history.len())).and_then(|older| older.iter().rposition(starts))
+        } else {
+            at.and_then(|a| history.get(a + 1..)?.iter().position(starts).map(|i| a + 1 + i))
+        };
+        match found {
+            Some(i) => {
+                *at = Some(i);
+                text.clone_from(&history[i]);
+            }
+            None if !older && at.is_some() => {
+                *at = None;
+                text.clone_from(typed);
+            }
+            None => {}
+        }
+    }
+
+    /// A key that edits the command line, or enters or leaves it; true when it was entered.
+    fn edit_line(&mut self, key: Key, ctx: &mut Ctx, out: &mut Outcome) -> bool {
+        let Some((kind, text)) = self.line.as_mut() else { return false };
         match key {
             Key::Esc | Key::Ctrl('[' | 'c') => self.line = None,
             Key::Char(c) => text.push(c),
@@ -1507,13 +1675,38 @@ impl Vim {
             Key::Enter => {
                 let (kind, text) = (*kind, std::mem::take(text));
                 self.line = None;
+                remember(if kind == LineKind::Command { &mut self.ex_history } else { &mut self.search_history }, &text);
+                // The search typed starts from where the caret was before it, as if not typed
+                // incrementally.
+                if let Some((origin, _)) = self.typed_search.take() {
+                    self.cursor = origin;
+                }
                 match kind {
-                    LineKind::Command => self.ex(&text, ctx, out),
+                    // Whatever the command changes is one undo step (`:%s`, `:norm` over lines).
+                    LineKind::Command => {
+                        ctx.buffer.begin_group();
+                        self.ex(&text, ctx, out);
+                        ctx.buffer.end_group();
+                    }
                     LineKind::Search { forward } => self.search_for(&text, forward, ctx, out),
                 }
+                return true;
             }
             _ => {}
         }
+        false
+    }
+
+    /// The search typed so far: the caret goes to its next match from where it was before the
+    /// search, and its matches are shown; with nothing typed, or a pattern not yet whole (`\(`),
+    /// the caret stays where it was.
+    fn preview_search(&mut self, text: &str, forward: bool, ctx: &mut Ctx) {
+        let Some((origin, _)) = self.typed_search else { return };
+        let re = (!text.is_empty()).then(|| ex::pattern(text, self.ignorecase, self.smartcase).ok()).flatten();
+        // Messages ("not found", "went on from the start") wait for Enter.
+        let mut quiet = Outcome { handled: true, effects: Vec::new() };
+        self.cursor = re.as_ref().and_then(|re| find(ctx.buffer, re, origin, forward, &mut quiet)).unwrap_or(origin);
+        self.typed_search = Some((origin, re));
     }
 
     fn search_for(&mut self, text: &str, forward: bool, ctx: &mut Ctx, out: &mut Outcome) {

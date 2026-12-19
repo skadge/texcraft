@@ -20,7 +20,12 @@ fn harness(script: &Script, size: egui::Vec2) -> Harness<'static, App> {
     let script = script.clone();
     s.set_forge_transport(move || script.transport());
     let app = crate::support::app(s);
-    let mut h = Harness::builder().with_size(size).with_step_dt(1.0 / 60.0).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }
@@ -99,6 +104,23 @@ fn add_a_connection_is_reached_and_left_by_keyboard() {
     key(&mut h, egui::Key::Escape);
     assert!(h.query_by_label("Add a Connection").is_none(), "Escape did not close the dialog");
     assert_eq!(focused(&h), "Add a Connection…", "the keyboard did not come back to Add a Connection…");
+}
+
+/// Whether the last frame asked for `url` to be opened in the browser.
+fn opened(h: &Harness<'_, App>, url: &str) -> bool {
+    h.output().platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(open) if open.url == url))
+}
+
+#[test]
+fn overleaf_s_token_page_opens_overleaf_s_settings_in_the_browser() {
+    let mut h = harness(&Script::default(), WIDE);
+    ui_cmd::run_with(h.state_mut(), "app.add_connection", &json!({"kind": "overleaf"}));
+    h.run();
+    // Where the token is asked for, a button to where it is made (#199).
+    let button = "Open Overleaf settings in your browser";
+    h.get_by_role_and_label(Role::Button, button).click();
+    h.step();
+    assert!(opened(&h, "https://www.overleaf.com/user/settings"), "Overleaf's settings were not opened");
 }
 
 #[test]
@@ -219,7 +241,12 @@ fn browser(local: &Memory) -> Harness<'static, App> {
     s.set_forge_redirect("https://texcraft.example/");
     s.set_forge_secrets(std::sync::Arc::new(texcraft_engine::browser_secrets::BrowserSecrets::new(local.clone(), Memory::default())));
     let app = crate::support::app(s);
-    let mut h = Harness::builder().with_size(WIDE).with_step_dt(1.0 / 60.0).with_max_steps(60).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(WIDE)
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h
 }

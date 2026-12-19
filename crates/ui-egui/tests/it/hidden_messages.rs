@@ -52,10 +52,16 @@ fn hiding_a_kind_hides_its_messages_and_settings_shows_them_again() -> Result<()
     s.execute("file.write", &json!({"path": "main.tex", "text": "One.\nTwo.\nThree.\n"}))?;
     s.execute("build.compile", &json!({}))?;
     s.wait();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     ui_cmd::run(h.state_mut(), "view.logs");
     h.run();
     assert!(h.query_by_label("Back to PDF").is_some());
+    // The overfull boxes' group, folded at first (#208), unfolded.
+    h.get_by_label("Overfull and underfull boxes").click();
+    h.run();
     // The first overfull box's card: Hide Like This, in this project.
     h.query_all_by_label("Hide Like This").next().ok_or("no card offers to hide its kind")?.click();
     h.run();

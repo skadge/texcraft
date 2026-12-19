@@ -7,12 +7,15 @@
 
 mod accent;
 mod control;
+mod desktop_theme;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod placement;
 mod thumbnails;
 
 use std::sync::Arc;
+
+use craft_ui::shell::embed::CloseDecision;
 use std::time::Instant;
 
 use craft_dialogs::{Answer, Dialogs, FileDialog};
@@ -71,12 +74,24 @@ impl Shell {
         }
         self.dialogs.show_pending(Some(frame));
         for (pick, answer) in self.dialogs.take_answers() {
-            match answer {
-                Answer::Paths(paths) if !paths.is_empty() => self.app.picked(pick, paths),
-                Answer::Unavailable(reason) => self.app.pick_failed(reason),
-                _ => {}
+            match picked(answer) {
+                Some(Ok(paths)) => self.app.picked(pick, paths),
+                Some(Err(reason)) => self.app.pick_failed(reason),
+                None => {}
             }
         }
+    }
+}
+
+/// What a file dialog's answer hands the window: the paths chosen (a Save panel's one name
+/// included), why no dialog could be shown, or nothing (cancelled, or a message box's button,
+/// which TeXCraft does not ask for).
+fn picked(answer: Answer) -> Option<Result<Vec<std::path::PathBuf>, String>> {
+    match answer {
+        Answer::Paths(paths) if !paths.is_empty() => Some(Ok(paths)),
+        Answer::Saved { path, .. } => Some(Ok(vec![path])),
+        Answer::Unavailable(reason) => Some(Err(reason)),
+        Answer::Paths(_) | Answer::Cancelled | Answer::Message(_) => None,
     }
 }
 
@@ -105,25 +120,24 @@ impl Shell {
 
 impl eframe::App for Shell {
     /// The system menu's key equivalents go back into egui's input as the key presses they were.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        self.app.system_menu_input(raw_input);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+        self.app.system_menu_poll(ctx);
     }
 
-    /// Runs before `ui`, also while the window is hidden: closing asks about unsaved changes first
-    /// (craft-quit's order: the app's decision, then `on_close_request`).
+    /// Runs before `ui`, also while the window is hidden: closing asks about unsaved changes first,
+    /// the window staying and coming forward meanwhile. A close the app lets through quits the
+    /// platform's own way where closing the window is not safe (the craft-ui runtime's close path,
+    /// through craft-quit: on macOS the window stays for the quit to close).
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if ctx.input(|i| i.viewport().close_requested()) && self.app.close_requested() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
+        let app = &mut self.app;
+        craft_ui::shell::embed::logic(ctx, || if app.close_requested() { CloseDecision::Hold } else { CloseDecision::Close });
         if self.app.take_quit() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        craft_quit::on_close_request(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        craft_ui::shell::embed::before_ui(ui.ctx(), frame);
         if let Some(control) = &self.control {
             control.answer(&mut self.app, ui.ctx());
         }
@@ -254,6 +268,9 @@ fn wgpu_options() -> eframe::WgpuConfiguration {
 }
 
 fn main() -> std::process::ExitCode {
+    // In a Flatpak, the host's TeX Live (#197): first, since it may start this program again
+    // with TEXMFCNF set, which the build worker and its builds then inherit.
+    texcraft_compile::host_texlive::use_host_texlive();
     // Started again as the build worker (retex's `worker`): run that, and nothing of the window.
     if let Some(code) = texcraft_compile::worker_entry() {
         return code;
@@ -293,6 +310,8 @@ fn run() -> eframe::Result {
     session.use_computer_site(settings.dir());
     // The daily update check, and the update this kind of install allows (docs/ROADMAP.md, A8).
     session.enable_updates(texcraft_engine::update::Install::detect());
+    // A commit with no email known waits for the window to ask the user for one (#205).
+    session.set_asks_for_email(true);
     if let Some(data) = dirs::data_dir() {
         session.set_template_store(data.join("TeXCraft").join("templates"));
         // Live projects' shared documents (docs/collaboration.md §5.4): the user's, not the project's.
@@ -331,7 +350,7 @@ fn run() -> eframe::Result {
     let frame = craft_window::policy::decide_for(craft_window::Prefix::new("TEXCRAFT"), backend, craft_window::policy::TitleBarPref::Integrated);
     app.set_frame_decision(frame.clone());
     let wanted = if system_title_bar && frame.overridden.is_none() { craft_window::policy::Frame::Native } else { frame.frame };
-    let viewport = egui::ViewportBuilder::default().with_title("TeXCraft").with_app_id("io.gitlab.severin_lemaignan.TeXCraft");
+    let viewport = egui::ViewportBuilder::default().with_title("TeXCraft").with_app_id(texcraft_ui_egui::APP_ID);
     // Where the window was left (craft-window's restore).
     let placement = placement::Remembered::open(backend == craft_window::policy::Backend::Wayland);
     let viewport = placement.apply(viewport);
@@ -345,12 +364,15 @@ fn run() -> eframe::Result {
         "TeXCraft",
         options,
         Box::new(|cc| {
+            // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host): before
+            // the first frame, and before the system menu, whose key equivalents it delivers.
+            texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
             // In the creator, so that winit's default menu doesn't stay up.
             #[cfg(target_os = "macos")]
             let mut app = mac_menu::install(app, &cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             let wake = ctx.clone();
-            let dialogs = Dialogs::new(Arc::new(move || wake.request_repaint()));
+            let dialogs = Dialogs::new(craft_dialogs::Wake::new(move || wake.request_repaint()));
             let control = match args.control {
                 Some(port) => control::Control::start(port, ctx).unwrap_or_else(|e| {
                     eprintln!("{e}");
@@ -359,12 +381,31 @@ fn run() -> eframe::Result {
                 None => None,
             };
             let accent = accent::DesktopAccent::start(cc.egui_ctx.clone());
-            // The desktop's light or dark preference, followed as it changes (on Linux through
-            // the settings portal, which the window system often does not pass on).
-            if let Some(theme) = craft_platform::appearance::egui_service() {
-                app.set_system_theme(theme);
+            // The desktop's light or dark preference and its window-button layout, followed as
+            // they change (on Linux through the settings portal, which the window system often
+            // does not pass on, and which a Flatpak can read when gsettings cannot).
+            if let Some(desktop) = desktop_theme::service(&cc.egui_ctx) {
+                app.set_system_theme(desktop.theme);
+                app.set_button_layout(desktop.button_layout);
             }
             Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement }))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Save panel answers with `Answer::Saved` (craft-dialogs since late 2026), not `Paths`: its
+    /// name must reach the window, or Export and Save as Zip would write nothing.
+    #[test]
+    fn a_save_panel_answer_hands_its_path_to_the_window() {
+        let path = std::path::PathBuf::from("/tmp/paper.pdf");
+        assert_eq!(picked(Answer::Saved { path: path.clone(), filter: Some(0) }), Some(Ok(vec![path.clone()])));
+        assert_eq!(picked(Answer::Paths(vec![path.clone()])), Some(Ok(vec![path])));
+        assert_eq!(picked(Answer::Cancelled), None);
+        assert_eq!(picked(Answer::Paths(Vec::new())), None);
+        assert!(matches!(picked(Answer::Unavailable("no portal".into())), Some(Err(_))));
+    }
 }

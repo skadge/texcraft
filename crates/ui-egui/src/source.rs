@@ -2,9 +2,9 @@
 //! galley per line, with the gutter, the caret line's band, selection, search matches and the
 //! caret painted around it.
 //!
-//! - **Input** comes in the order the platform sent it through craft-ui's IME [`Composer`]: typed
-//!   and committed text, keys, line breaks, clipboard events and the IME's corrections. The marked
-//!   text of a composition is painted at the caret.
+//! - **Input** comes in the order the platform sent it through the input method's [`Composer`]:
+//!   typed and committed text, keys, line breaks, clipboard events and the IME's corrections. The
+//!   marked text of a composition is painted at the caret.
 //! - **Key bindings** are the standard ones, or Vim's ([`Vim`]) when the setting is on. In Vim
 //!   mode, Vim's Ctrl keys are taken from the input before the window's shortcuts see them
 //!   ([`SourceEditor::claim_keys`]); the others (Ctrl+S) still run the window's commands.
@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use craft_ui::ime::{Composer, Edit};
+use crate::ime::{Composer, Edit};
 use egui::text::{CCursor, LayoutJob, TextFormat};
 use egui::{Align2, Galley, Pos2, Rect, Sense, Vec2, pos2, vec2};
 use texcraft_buffer::{Bias, Buffer, Change, EditKind, MarkId, Range, Selection, Transaction};
@@ -49,11 +49,14 @@ pub(crate) struct Doc {
     folds: Vec<(MarkId, FoldKind)>,
     /// How its text is coloured.
     pub syntax: Syntax,
+    /// Where its view was when another file was shown: a mark at the start of the line then
+    /// first in view, which follows edits, and how far below that line's top the view began.
+    view: Option<(MarkId, f32)>,
 }
 
 impl Doc {
     pub fn new(text: &str) -> Self {
-        Self { buffer: Buffer::new(text), selection: Selection::point(0), folds: Vec::new(), syntax: Syntax::default() }
+        Self { buffer: Buffer::new(text), selection: Selection::point(0), folds: Vec::new(), syntax: Syntax::default(), view: None }
     }
 }
 
@@ -507,14 +510,17 @@ impl Default for SourceEditor {
     }
 }
 
-/// Vim's Ctrl keys, by mode: taken before the window's shortcuts.
-fn vim_claims(mode: Mode, key: egui::Key) -> bool {
+/// Vim's Ctrl keys, by mode (the command line apart, `line`): taken before the window's
+/// shortcuts. Ctrl+W is Vim's everywhere: it deletes a word in Insert mode and on the command
+/// line, and starts a window command in Normal and Visual mode, never the window's Close.
+fn vim_claims(mode: Mode, line: bool, key: egui::Key) -> bool {
     use egui::Key as K;
     match mode {
-        Mode::Insert | Mode::Replace => matches!(key, K::W | K::U | K::O | K::R | K::H | K::OpenBracket),
+        Mode::Insert | Mode::Replace if !line => matches!(key, K::W | K::U | K::O | K::R | K::H | K::OpenBracket),
+        // Normal mode's keys, which the command line drops, and its own Ctrl+W, Ctrl+U, Ctrl+H.
         _ => matches!(
             key,
-            K::R | K::D | K::U | K::F | K::B | K::O | K::I | K::V | K::A | K::X | K::E | K::Y | K::N | K::P | K::H | K::J | K::OpenBracket
+            K::W | K::R | K::D | K::U | K::F | K::B | K::O | K::I | K::V | K::A | K::X | K::E | K::Y | K::N | K::P | K::H | K::J | K::OpenBracket
         ),
     }
 }
@@ -527,6 +533,9 @@ fn vim_key(key: egui::Key, modifiers: egui::Modifiers) -> Option<Key> {
         (K::ArrowRight, true, _) => return Some(Key::CtrlRight),
         (K::ArrowLeft, false, true) => return Some(Key::ShiftLeft),
         (K::ArrowRight, false, true) => return Some(Key::ShiftRight),
+        // The window's Undo and Redo, which Vim has no other use for: one change in every mode.
+        (K::Z, true, false) => return Some(Key::Undo),
+        (K::Z, true, true) => return Some(Key::Redo),
         _ => {}
     }
     if modifiers.command || modifiers.ctrl {
@@ -569,12 +578,12 @@ impl SourceEditor {
         if !ctx.memory(|m| m.has_focus(id)) {
             return;
         }
-        let mode = vim.mode();
+        let (mode, line) = (vim.mode(), vim.command_line().is_some());
         let mut claimed = Vec::new();
         ctx.input_mut(|i| {
             i.events.retain(|e| match e {
                 egui::Event::Key { key, pressed: true, modifiers, .. }
-                    if modifiers.command && !modifiers.shift && !modifiers.alt && vim_claims(mode, *key) =>
+                    if modifiers.command && !modifiers.shift && !modifiers.alt && vim_claims(mode, line, *key) =>
                 {
                     claimed.push(e.clone());
                     false
@@ -631,8 +640,34 @@ impl SourceEditor {
         self.reveal = false;
     }
 
-    pub fn set_doc(&mut self, doc: Doc) {
-        self.anchor = None;
+    /// Takes the shown document away, to put it aside while another is shown ([`Self::set_doc`]).
+    /// Vim's insert in progress ends in it first: it is one undo step there.
+    /// Its caret and selection stay in it, and where its view was, to come back to.
+    pub fn take_doc(&mut self) -> Doc {
+        self.leave_vim();
+        let view = match self.anchor.take() {
+            // A view to restore not drawn yet: still the one to restore.
+            Some(anchor) => Some(anchor),
+            None if !self.layout.tops.is_empty() => {
+                let b = &self.doc.buffer;
+                let first = self.view.0.min(b.len_lines().saturating_sub(1));
+                let top = self.layout.tops.get(first).copied().unwrap_or(0.0) + TEXT_MARGIN.y;
+                let start = b.line_to_char(first);
+                Some((self.doc.buffer.add_mark(start, Bias::Right), self.offset - top))
+            }
+            None => None,
+        };
+        let mut doc = std::mem::take(&mut self.doc);
+        if let Some((old, _)) = std::mem::replace(&mut doc.view, view) {
+            doc.buffer.remove_mark(old);
+        }
+        doc
+    }
+
+    /// Shows `doc`: where its view was when it was put away ([`Self::take_doc`]), its caret and
+    /// selection as they were; a document not shown before, from its caret.
+    pub fn set_doc(&mut self, mut doc: Doc) {
+        self.anchor = doc.view.take();
         self.doc = doc;
         self.layout = Layout::default();
         self.regions = (None, Vec::new());
@@ -642,7 +677,9 @@ impl SourceEditor {
         if let Some(vim) = &mut self.vim {
             vim.switch_buffer();
         }
-        self.reveal = true;
+        // Vim's caret is the document's.
+        self.vim_sync();
+        self.reveal = self.anchor.is_none();
     }
 
     pub fn set_vim(&mut self, on: bool) {
@@ -653,9 +690,30 @@ impl SourceEditor {
                 self.doc.selection = Selection::single(r.anchor, r.head);
                 self.vim = Some(Vim::new());
             }
-            (false, true) => self.vim = None,
+            (false, true) => {
+                self.leave_vim();
+                self.vim = None;
+            }
             _ => {}
         }
+    }
+
+    /// Ends Vim's insert or command line in progress on the shown text, before it is put away or
+    /// Vim mode is turned off ([`Vim::leave`]).
+    fn leave_vim(&mut self) {
+        let Some(vim) = &mut self.vim else { return };
+        let (top, rows) = self.view;
+        let mut vctx = Ctx {
+            buffer: &mut self.doc.buffer,
+            selection: &mut self.doc.selection,
+            now: 0.0,
+            view_top: top,
+            view_rows: rows,
+            clipboard: None,
+            indent: "  ",
+            reflow: None,
+        };
+        vim.leave(&mut vctx);
     }
 
     pub fn caret(&self) -> usize {
@@ -1047,6 +1105,13 @@ impl SourceEditor {
         let ctx = ui.ctx().clone();
         let focused = ctx.memory(|m| m.has_focus(id));
         let vim_mode = self.vim.as_ref().map(Vim::mode);
+        // The window's document canvas for the craft-ui runtime, with Vim's Ctrl chords claimed.
+        let keys = match &self.vim {
+            None => crate::host::EditorKeys::Standard,
+            Some(vim) if matches!(vim.mode(), Mode::Insert | Mode::Replace) && vim.command_line().is_none() => crate::host::EditorKeys::VimInsert,
+            Some(_) => crate::host::EditorKeys::VimNormal,
+        };
+        crate::host::declare_editor(&ctx, id, keys);
         ctx.memory_mut(|m| {
             m.set_focus_lock_filter(
                 id,
@@ -1054,8 +1119,14 @@ impl SourceEditor {
                     tab: true,
                     horizontal_arrows: true,
                     vertical_arrows: true,
-                    // Escape returns several carets to one before it leaves the editor.
-                    escape: vim_mode.is_some() || self.completion.is_some() || self.multi() || self.ghost.is_some() || self.fields.is_some(),
+                    // Escape returns several carets to one before it leaves the editor; while an
+                    // input method composes, it only cancels the composition.
+                    escape: vim_mode.is_some()
+                        || self.completion.is_some()
+                        || self.multi()
+                        || self.ghost.is_some()
+                        || self.fields.is_some()
+                        || self.composer.is_composing(),
                 },
             );
         });
@@ -1070,6 +1141,14 @@ impl SourceEditor {
                     self.key(key, modifiers, now, indent, &ctx, &mut out);
                 }
             }
+            for edit in edits {
+                self.apply(edit, now, indent, &ctx, &mut out);
+            }
+        } else if self.vim.as_ref().is_none_or(|v| v.mode().is_inserting()) {
+            // The keyboard went elsewhere while composing: the composer keeps the marked text as
+            // typed (its only edits now), and it goes in at the caret, as in most editors. In
+            // Vim's Normal mode marked text is not yet keys, and runs nothing.
+            let now = ctx.input(|i| i.time);
             for edit in edits {
                 self.apply(edit, now, indent, &ctx, &mut out);
             }
@@ -1368,7 +1447,7 @@ impl SourceEditor {
                 let b = &self.doc.buffer;
                 let line = b.char_to_line(caret);
                 let (before, after) = (b.slice(b.line_to_char(line), caret), b.slice(caret, b.line_end(line)));
-                let (bc, ac) = craft_ui::ime::surrounding_chars(&before, &after, before_bytes, after_bytes);
+                let (bc, ac) = crate::ime::surrounding_chars(&before, &after, before_bytes, after_bytes);
                 self.replace_range(caret - bc, caret + ac, "", EditKind::Other);
             }
         }
@@ -1434,9 +1513,11 @@ impl SourceEditor {
             indent,
             reflow: Some(&reflow),
         };
+        // On the command line, Up and Down go through its history rather than the lines.
+        let on_line = vim.command_line().is_some();
         let result = vim.key(key, &mut vctx);
         // `j` and `k` step over a fold, as Vim's do, rather than open it.
-        if matches!(key, Key::Char('j' | 'k') | Key::Down | Key::Up) && vim.mode() == Mode::Normal {
+        if matches!(key, Key::Char('j' | 'k') | Key::Down | Key::Up) && vim.mode() == Mode::Normal && !on_line {
             self.step_over_fold(from);
         }
         for effect in result.effects {

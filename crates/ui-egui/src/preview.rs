@@ -6,6 +6,7 @@ use serde_json::json;
 use texcraft_engine::Engine;
 use texcraft_engine::Export;
 use texcraft_engine::engine_choice::{Chosen, Why};
+use texcraft_engine::message_groups::{Category, Group};
 use texcraft_engine::project::ProjectPath;
 use texcraft_engine::{Diagnostic, Outcome, Output, PageRect, Severity, Status};
 
@@ -245,19 +246,21 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         }
         let building = app.session.is_building();
         let auto = app.session.settings.auto_compile;
-        // Compiling automatically, the pill says so in a neutral shade, with the turning arrows
-        // of the automatic build (a spinner while it runs): the accent is for the action to
-        // take, and here the build happens by itself. Clicking it still compiles now.
+        // The button reads Compile either way (#210). Compiling automatically, it is in a neutral
+        // shade, with the turning arrows of the automatic build (a spinner while it runs): the
+        // accent is for the action to take, and here the build happens by itself. Clicking it
+        // still compiles now. Its name and tooltip say whether builds are automatic, so that is
+        // not told by the icon alone.
         let (label, name, tip) = match (building, auto) {
             (true, _) => (tl!("Compiling…"), tl!("Compiling…"), tl!("Compiling…")),
-            (false, true) => (tl!("Auto-Compile"), tl!("Auto-Compile: compile now"), tl!("Compiles as you type; click to compile now")),
-            (false, false) => (tl!("Compile"), tl!("Compile"), tl!("Compile")),
+            (false, true) => (tl!("Compile"), tl!("Compile, automatic builds on"), tl!("Compiles as you type; click to compile now")),
+            (false, false) => (tl!("Compile"), tl!("Compile"), tl!("Compile now; automatic builds are off")),
         };
         let (icon, tone) = if auto { ("refresh-cw", widgets::Tone::Neutral) } else { ("play", widgets::Tone::Accent) };
         let (main, menu) = widgets::primary_split(ui, &t, icon, label, name, building, tone);
         app.region(crate::Region::Preview, main.id);
         if main.clicked() {
-            app.run("build.compile", json!({}));
+            ui_cmd::run(app, "build.compile");
         }
         let tip = app.keys.shortcut_text("build.compile").map_or_else(|| tip.to_owned(), |k| format!("{tip} ({k})"));
         let _ = main.on_hover_text(tip);
@@ -519,7 +522,7 @@ fn compile_menu(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     ui.set_min_width(260.0);
     // The engine the next build runs, and why.
-    let engine = engine_said(app.session.settings.build.engine, app.session.engine_choice().as_ref());
+    let engine = engine_said(app.session.build_options().engine, app.session.engine_choice().as_ref());
     ui.label(RichText::new(engine).font(t.small()).color(t.text_muted));
     ui.separator();
     let mut auto = app.session.settings.auto_compile;
@@ -757,6 +760,66 @@ pub(crate) fn filters(outcome: &Outcome) -> Vec<Filter> {
     filters
 }
 
+/// Whether a group of the Build Log's messages is open until the user folds or unfolds it: one
+/// with an error is, so that what stopped the build shows, and so is a group listed alone (a
+/// filter of one category, Print or Accessibility); the others are folded (#208).
+pub(crate) fn group_open_by_default(group: &Group, alone: bool) -> bool {
+    alone || group.severity == Severity::Error
+}
+
+/// A category's name in the Build Log.
+pub(crate) fn category_name(category: Category) -> &'static str {
+    match category {
+        Category::Boxes => tl!("Overfull and underfull boxes"),
+        Category::References => tl!("References and labels"),
+        Category::Citations => tl!("Citations and bibliography"),
+        Category::Files => tl!("Missing files and packages"),
+        Category::Fonts => tl!("Fonts"),
+        Category::Commands => tl!("Undefined commands"),
+        Category::Structure => tl!("Braces, math and environments"),
+        Category::Accessibility => tl!("Accessibility"),
+        Category::Print => crate::i18n::tc("messages", "Print"),
+        Category::Other => tl!("Other messages"),
+    }
+}
+
+/// A group's header: a tree item with its chevron, its worst message's mark, its name and its
+/// count; a click, Enter or Space folds or unfolds it, and so do Left and Right when it has the
+/// focus (as the Outline's headings). Whether it was asked to.
+fn group_header(ui: &mut egui::Ui, t: &Tokens, group: &Group, open: bool) -> bool {
+    let (icon, color) = match group.severity {
+        Severity::Error => ("circle-exclamation-point", t.error),
+        Severity::Warning => ("triangle-exclamation-point", t.warning),
+        Severity::Note => ("info", t.note),
+        Severity::Hint => ("info", t.text_muted),
+    };
+    let name = category_name(group.category);
+    let count = group.messages.len().to_string();
+    let row = widgets::Row {
+        depth: 0,
+        icon,
+        label: name,
+        selected: false,
+        disclosure: Some(open),
+        tag: Some(&count),
+        icon_color: Some(color),
+        muted: false,
+        italic: false,
+    };
+    let r = widgets::row(ui, t, &row);
+    let said = crate::i18n::trn(group.messages.len(), "{n} message", "{n} messages");
+    ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(said));
+    let mut toggle = r.clicked();
+    if r.has_focus() {
+        // Left and Right reach the row instead of moving the keyboard to its neighbours.
+        ui.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
+        let (left, right) = ui
+            .input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)));
+        toggle |= (left && open) || (right && !open);
+    }
+    toggle
+}
+
 /// A print build's summary, at the top of the log: ready for print, or how many problems.
 fn print_summary(ui: &mut egui::Ui, t: &Tokens, outcome: &Outcome) -> CardAction {
     let (Some(preflight), Some(problems)) = (&outcome.preflight, outcome.print_problems()) else { return CardAction::None };
@@ -822,6 +885,8 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     let mut add_search: Option<String> = None;
     let mut search_settings = false;
     let mut toggle_hidden = false;
+    // A group of messages folded or unfolded, and how it is now.
+    let mut toggle_group = None;
     let checks = crate::preflight::short(app);
     let mut open_checks = false;
     // Errors in the build's own files (an earlier build's `.aux`, #115): delete them and compile.
@@ -845,7 +910,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                 });
             });
             // Which engine typeset it, and why (the document's choice, or the settings').
-            let engine = engine_said(app.session.settings.build.engine, app.session.built_engine());
+            let engine = engine_said(app.session.build_options().engine, app.session.built_engine());
             ui.label(RichText::new(engine).font(t.small()).color(t.text_muted));
             if hidden_count > 0 {
                 ui.horizontal(|ui| {
@@ -944,43 +1009,57 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                     _ => {}
                 }
             }
-            for d in shown.iter().copied() {
-                let (icon, color, word) = match d.severity {
-                    Severity::Error => ("circle-exclamation-point", t.error, tl!("Error")),
-                    Severity::Warning => ("triangle-exclamation-point", t.warning, tl!("Warning")),
-                    Severity::Note => ("info", t.note, tl!("Note")),
-                    Severity::Hint => ("info", t.text_muted, crate::i18n::tc("severity", "Hint")),
-                };
-                let place = d.file.as_ref().map(|f| (f.clone(), d.line));
-                let help = d.help.join("\n");
-                let title = match &d.origin {
-                    Some(o) => format!("{word} · {o}"),
-                    None => word.to_owned(),
-                };
-                let page = outcome.place_on_page(d).map(|c| PageRect { page: c.page, x: c.x, y: c.y, width: c.width, height: c.height });
-                // Errors and warnings can be explained, when a model is connected.
-                let ai = (ai_offered && d.severity >= Severity::Warning).then(|| (app.session.ai_explanation(d), ai_blocked.clone()));
-                let noticed = d.noticed.as_ref().map(|p| (p.file.clone(), p.line));
-                // Errors are never hidden.
-                let hide = (d.severity < Severity::Error).then(|| app.session.is_hidden(d));
-                let search = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)).and_then(|i| app.session.search_folder_offered(i));
-                match card(
-                    ui,
-                    &t,
-                    Card { icon, color, title: &title, message: &d.message, help: &help, ai, noticed: noticed.as_ref(), hide, search, clean: None },
-                    place.as_ref(),
-                    page,
-                ) {
-                    CardAction::Hide(scope) => hide_kind = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)).map(|i| (i, scope)),
-                    CardAction::ShowAgain => show_again = Some(texcraft_engine::hidden::kind(d)),
-                    CardAction::Explain => explain = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)),
-                    CardAction::CancelAi => cancel_ai = true,
-                    CardAction::Open(target) => goto = Some(target),
-                    CardAction::ShowOnPage(rect) => on_page = Some(rect),
-                    CardAction::Copy => copied = Some((diagnostic_text(d), tl!("The message is copied."))),
-                    CardAction::AddSearchFolder(folder) => add_search = Some(folder),
-                    CardAction::SearchFolderSettings => search_settings = true,
-                    CardAction::Clean | CardAction::None => {}
+            // By category (#208), each group's messages under its header: a group with an
+            // error, or alone, starts open, the others folded.
+            let listed_here = shown.iter().filter_map(|d| outcome.diagnostics.iter().position(|x| std::ptr::eq(x, *d)).map(|i| (i, *d)));
+            let groups = texcraft_engine::message_groups::groups(listed_here);
+            let alone = groups.len() == 1;
+            for group in groups {
+                let open = app.view.log_groups.get(&group.category).copied().unwrap_or_else(|| group_open_by_default(&group, alone));
+                if group_header(ui, &t, &group, open) {
+                    toggle_group = Some((group.category, !open));
+                }
+                if !open {
+                    continue;
+                }
+                for d in group.messages.iter().filter_map(|i| outcome.diagnostics.get(*i)) {
+                    let (icon, color, word) = match d.severity {
+                        Severity::Error => ("circle-exclamation-point", t.error, tl!("Error")),
+                        Severity::Warning => ("triangle-exclamation-point", t.warning, tl!("Warning")),
+                        Severity::Note => ("info", t.note, tl!("Note")),
+                        Severity::Hint => ("info", t.text_muted, crate::i18n::tc("severity", "Hint")),
+                    };
+                    let place = d.file.as_ref().map(|f| (f.clone(), d.line));
+                    let help = d.help.join("\n");
+                    let title = match &d.origin {
+                        Some(o) => format!("{word} · {o}"),
+                        None => word.to_owned(),
+                    };
+                    let page = outcome.place_on_page(d).map(|c| PageRect { page: c.page, x: c.x, y: c.y, width: c.width, height: c.height });
+                    // Errors and warnings can be explained, when a model is connected.
+                    let ai = (ai_offered && d.severity >= Severity::Warning).then(|| (app.session.ai_explanation(d), ai_blocked.clone()));
+                    let noticed = d.noticed.as_ref().map(|p| (p.file.clone(), p.line));
+                    // Errors are never hidden.
+                    let hide = (d.severity < Severity::Error).then(|| app.session.is_hidden(d));
+                    let search = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)).and_then(|i| app.session.search_folder_offered(i));
+                    match card(
+                        ui,
+                        &t,
+                        Card { icon, color, title: &title, message: &d.message, help: &help, ai, noticed: noticed.as_ref(), hide, search, clean: None },
+                        place.as_ref(),
+                        page,
+                    ) {
+                        CardAction::Hide(scope) => hide_kind = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)).map(|i| (i, scope)),
+                        CardAction::ShowAgain => show_again = Some(texcraft_engine::hidden::kind(d)),
+                        CardAction::Explain => explain = outcome.diagnostics.iter().position(|x| std::ptr::eq(x, d)),
+                        CardAction::CancelAi => cancel_ai = true,
+                        CardAction::Open(target) => goto = Some(target),
+                        CardAction::ShowOnPage(rect) => on_page = Some(rect),
+                        CardAction::Copy => copied = Some((diagnostic_text(d), tl!("The message is copied."))),
+                        CardAction::AddSearchFolder(folder) => add_search = Some(folder),
+                        CardAction::SearchFolderSettings => search_settings = true,
+                        CardAction::Clean | CardAction::None => {}
+                    }
                 }
             }
             if !outputs.is_empty() {
@@ -997,6 +1076,9 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     });
     if toggle_hidden {
         app.view.log_hidden = !app.view.log_hidden;
+    }
+    if let Some((category, open)) = toggle_group {
+        app.view.log_groups.insert(category, open);
     }
     if clean && app.run("build.clean", json!({})).is_some() {
         app.view.status = Some((tl!("Build files deleted: the next build starts from scratch.").to_owned(), false));
@@ -1070,10 +1152,12 @@ pub(crate) struct LogSearch {
 /// At most this many matches are marked in the raw log.
 const MAX_LOG_MATCHES: usize = 10_000;
 
-/// Where `needle` is in `log`, ignoring the case of ASCII letters: byte ranges, in order, not
-/// overlapping, at most [`MAX_LOG_MATCHES`].
+/// Where `needle` is in `log`, in smart case (#216): ignoring the case of ASCII letters when it has
+/// no capital letter, matching its case when it has one. Byte ranges, in order, not overlapping, at
+/// most [`MAX_LOG_MATCHES`].
 pub(crate) fn log_matches(log: &str, needle: &str) -> Vec<std::ops::Range<usize>> {
     let (hay, pattern) = (log.as_bytes(), needle.as_bytes());
+    let exact = needle.chars().any(char::is_uppercase);
     let mut found = Vec::new();
     if pattern.is_empty() {
         return found;
@@ -1081,7 +1165,10 @@ pub(crate) fn log_matches(log: &str, needle: &str) -> Vec<std::ops::Range<usize>
     let mut i = 0;
     while i + pattern.len() <= hay.len() && found.len() < MAX_LOG_MATCHES {
         let end = i + pattern.len();
-        if hay.get(i..end).is_some_and(|w| w.eq_ignore_ascii_case(pattern)) && log.is_char_boundary(i) && log.is_char_boundary(end) {
+        if hay.get(i..end).is_some_and(|w| if exact { w == pattern } else { w.eq_ignore_ascii_case(pattern) })
+            && log.is_char_boundary(i)
+            && log.is_char_boundary(end)
+        {
             found.push(i..end);
             i = end;
         } else {

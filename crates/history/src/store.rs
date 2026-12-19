@@ -226,6 +226,7 @@ impl Versioned for Versions {
                 parent: v.parent.clone(),
                 time: chrono::DateTime::from_timestamp(v.time, 0).unwrap_or_default(),
                 author: v.author.clone(),
+                email: String::new(),
                 message: v.message.clone(),
                 changes,
             });

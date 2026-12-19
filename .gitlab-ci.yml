@@ -209,11 +209,14 @@ appimage:
     - (cd tools && ./appimagetool.AppImage --appimage-extract >/dev/null)
   script:
     - cargo build --release --locked -p texcraft -p texcraft-cli
+    # retex's TeX Live packages, a separate file beside the binaries (not compiled into them):
+    # build-appimage.sh puts it in usr/share/retex/ and checks the packed AppImage has it.
+    - cargo xtask texlive-bundle --out target/release
     - VERSION="${CI_COMMIT_TAG#v}"
     - APPIMAGETOOL="$CI_PROJECT_DIR/tools/squashfs-root/AppRun" RUNTIME_FILE="$CI_PROJECT_DIR/tools/runtime-x86_64" VERSION="${VERSION:-$(git describe --tags --always)}" packaging/appimage/build-appimage.sh "$CI_PROJECT_DIR/out"
     - (cd out && sha256sum *.AppImage | tee SHA256SUMS-appimage)
     # The same binaries go into the Flatpak (its job's prebuilt/), instead of a second build.
-    - mkdir -p out/bin && cp target/release/texcraft target/release/texcraft-cli out/bin/
+    - mkdir -p out/bin && cp target/release/texcraft target/release/texcraft-cli target/release/retex-*.tar.xz target/release/retex-*.tar.xz.sha256 out/bin/
   artifacts:
     paths:
       - out/*.AppImage
@@ -272,9 +275,16 @@ flatpak:
     - flatpak --user info org.flatpak.Builder | sed -n 's/^ *\(Version\|Commit\):/\1:/p'
   script:
     - VERSION="${CI_COMMIT_TAG#v}"; VERSION="${VERSION:-$(git describe --tags --always)}"
-    - mkdir -p prebuilt && cp out/bin/texcraft out/bin/texcraft-cli prebuilt/
+    - mkdir -p prebuilt && cp out/bin/texcraft out/bin/texcraft-cli out/bin/retex-*.tar.xz prebuilt/
     - flatpak run --command=flatpak-cargo-generator --filesystem="$CI_PROJECT_DIR" org.flatpak.Builder "$CI_PROJECT_DIR/Cargo.lock" -o "$CI_PROJECT_DIR/packaging/flatpak/cargo-sources.json"
     - flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --force-clean --disable-cache --ccache --repo=flatpak-repo flatpak-build "$MANIFEST"
+    # The TeX Live packages are in /app/share/retex/, unchanged (the AppImage job's file).
+    - |
+      for f in out/bin/retex-*.tar.xz; do
+        packed="flatpak-build/files/share/retex/$(basename "$f")"
+        [ -f "$packed" ] && cmp -s "$f" "$packed" || { echo "the Flatpak lacks /app/share/retex/$(basename "$f") or it changed" >&2; exit 1; }
+        echo "the Flatpak has /app/share/retex/$(basename "$f")"
+      done
     # Lint findings are shown, not fatal: some (the app id's domain, the home folder) are decisions
     # for the operator (docs/releasing.md).
     - flatpak run --command=flatpak-builder-lint --filesystem="$CI_PROJECT_DIR" org.flatpak.Builder manifest "$CI_PROJECT_DIR/$MANIFEST" || true

@@ -31,7 +31,10 @@ fn saved(dir: &Path) -> Result<Session, String> {
 }
 
 fn harness(s: Session) -> Harness<'static, App> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     h.step();
     h
 }
@@ -142,7 +145,7 @@ fn a_write_that_fails_is_said_and_closing_asks_again() {
     // Not tried again every frame: once the project changes, or the user asks.
     assert!(h.state_mut().close_requested(), "closing does not ask");
     steps(&mut h, 2);
-    assert!(h.query_by_label_contains("could not be saved").is_some(), "the question does not say why it is asked");
+    assert!(h.query_all_by_label_contains("could not be saved").next().is_some(), "the question does not say why it is asked");
     assert!(h.query_by_label("Try Again").is_some() && h.query_by_label("Don't Save").is_some());
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -275,6 +278,8 @@ fn an_overleaf_remote_is_named_and_its_token_asked_for() {
     h.query_by_label_contains("Sync with").unwrap().click();
     steps(&mut h, 3);
     assert_eq!(dialog(&mut h), "git_token", "no token is asked for");
+    let settings = "Open Overleaf settings in your browser";
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, settings).is_some(), "no way to where Overleaf's token is made");
     h.get_by_label("Token").type_text(OVERLEAF);
     h.step();
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Sync").click();
@@ -383,7 +388,10 @@ fn on_a_phone_the_sync_button_stays_whole_beside_the_title() {
     let mut s = saved(&dir).unwrap();
     s.execute("git.set_remote", &json!({"name": "origin", "url": "https://git@git.overleaf.com/69cb8d545624606190d85c57"})).unwrap();
     let width = 400.0;
-    let mut h = Harness::builder().with_size(egui::vec2(width, 820.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(width, 820.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), crate::support::app(s));
     steps(&mut h, 4);
     let sync = h.get_by_label_contains("Sync with Overleaf:").rect();
     let title = h.get_by_label_contains(": rename the project").rect();

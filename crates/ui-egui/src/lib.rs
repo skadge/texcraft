@@ -21,17 +21,18 @@ mod app_icon;
 mod autosave;
 mod bib_tools;
 mod bib_view;
+mod combo;
 pub mod commands;
 mod conflicts;
 pub mod control;
 mod dialogs;
+mod dispatch;
 mod drop;
 mod editor;
 mod fields;
 mod figure_dialog;
 mod figure_view;
 mod find_bar;
-mod first_steps;
 pub mod fonts;
 mod forge;
 mod forge_pick;
@@ -40,7 +41,9 @@ mod forge_server;
 mod formatted;
 mod formatted_bar;
 mod formatted_edit;
+pub mod framework_theme;
 mod gallery;
+mod git_identity;
 mod goto_file;
 mod grammar;
 pub mod icons;
@@ -66,11 +69,14 @@ mod toolbar_dialog;
 pub use picks::{Pick, PickKind, PickRequest};
 pub use start::{BrowserStorage, THUMBNAIL_WIDTH, Thumbnail};
 mod history;
+pub mod host;
+mod ime;
 mod import;
 mod panes;
 mod picks;
 mod preflight;
 mod preview;
+mod project_settings;
 mod rail;
 mod resume;
 mod review;
@@ -84,6 +90,7 @@ mod suggest;
 mod sync;
 mod system_menu;
 mod tips;
+mod title_bar;
 mod top_bar;
 mod touch;
 pub mod ui_cmd;
@@ -98,6 +105,9 @@ use texcraft_engine::Session;
 use texcraft_engine::project::ProjectPath;
 
 use theme::{Scheme, Tokens};
+
+/// The app id every TeXCraft window carries (Wayland's app id, the desktop file's name).
+pub const APP_ID: &str = "io.gitlab.severin_lemaignan.TeXCraft";
 
 /// A region of the window, for F6 and Shift+F6.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +202,9 @@ pub(crate) struct View {
     pub settings_search_focus: bool,
     /// Which messages the build log lists.
     pub log_filter: preview::Filter,
+    /// The Build Log's groups the user unfolded (true) or folded (false); the others are as
+    /// [`preview::group_open_by_default`] says (#208).
+    pub log_groups: std::collections::HashMap<texcraft_engine::message_groups::Category, bool>,
     /// The build log lists the messages of hidden kinds too, to show them again.
     pub log_hidden: bool,
     /// The raw log's search.
@@ -199,6 +212,9 @@ pub(crate) struct View {
     /// The file tree's folders opened (true) or folded (false) by the user; the others are as
     /// the side panel's default has them (folded in a long tree).
     pub folders: std::collections::HashMap<String, bool>,
+    /// The files and folders the file tree's Copy took, for its Paste (#211): TeXCraft's own,
+    /// not the system's clipboard.
+    pub copied_files: Vec<String>,
     /// Entries folded in the outline, for the session: by document (its main file, or the file
     /// shown for one the document does not include), the entries' keys (`side::fold_key`).
     pub outline_folded: std::collections::HashMap<String, std::collections::HashSet<String>>,
@@ -214,6 +230,13 @@ pub(crate) struct View {
     pub progress: Option<(texcraft_engine::Progress, f64)>,
     /// The running build's draft PDF, this frame.
     pub draft: Option<texcraft_engine::Draft>,
+    /// The user said no when an automatic version asked for their email: not asked again while
+    /// the window is open (#205).
+    pub email_declined: bool,
+    /// Settings › General's email as typed, until it is one git can carry.
+    pub email_draft: Option<String>,
+    /// Settings › Accounts' email for a forge's versions as typed, by host, until git can carry it.
+    pub forge_email_drafts: std::collections::HashMap<String, String>,
     /// Settings › Building's address of another package server, while it is typed (the browser
     /// build); `None` when the field shows the setting.
     pub package_server_draft: Option<String>,
@@ -250,6 +273,19 @@ pub(crate) struct View {
 /// The desktop's light or dark preference, asked with the frame's context.
 pub type SystemTheme = Box<dyn Fn(&egui::Context) -> Option<egui::Theme>>;
 
+/// GNOME's window-button layout (`org.gnome.desktop.wm.preferences` `button-layout`) as the
+/// desktop reports it while the app runs, such as `appmenu:minimize,close`; `None` while it has
+/// not answered.
+pub type ButtonLayout = Box<dyn Fn() -> Option<String>>;
+
+/// TeXCraft's theme and bar heights for the framework components, and the accent they were made
+/// with.
+struct FrameworkLook {
+    accent: (String, Option<egui::Color32>),
+    theme: Option<std::sync::Arc<craft_theme::ThemeDef>>,
+    sizes: std::sync::Arc<craft_theme::AppSizes>,
+}
+
 pub struct App {
     session: Session,
     tokens: Tokens,
@@ -270,9 +306,14 @@ pub struct App {
     system_theme: Option<SystemTheme>,
     /// craft-window's frame decision for the app's own bar, from the shell.
     frame_decision: Option<craft_window::policy::Decision>,
-    /// The macOS window's `movable` flag as last set (craft-window's title bar).
-    #[cfg(target_os = "macos")]
-    movable: Option<bool>,
+    /// Keeps the window buttons where the desktop puts them while the app runs (#198), for an
+    /// integrated frame.
+    layouts: Option<craft_window::policy::LayoutWatch>,
+    /// GNOME's button layout, from the shell.
+    button_layout: Option<ButtonLayout>,
+    /// TeXCraft's look for the framework components, for the accent it was made with (the
+    /// setting and the desktop's).
+    framework: Option<FrameworkLook>,
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
@@ -394,6 +435,7 @@ impl App {
         session.settings.autosave = prefs.autosave;
         session.settings.build = prefs.build;
         session.set_author(prefs.identity.as_ref().map(prefs::Identity::author));
+        session.settings.git_identity = prefs.git_identity.clone();
         session.restore_ai(prefs.ai.clone());
         session.restore_forge_servers(prefs.forge_servers.clone());
         session.restore_git_hosts(prefs.git_hosts.clone());
@@ -426,6 +468,7 @@ impl App {
                 dialog: None,
                 cursor: None,
                 log_filter: preview::Filter::All,
+                log_groups: std::collections::HashMap::new(),
                 log_hidden: false,
                 log_search: preview::LogSearch::default(),
                 settings_tab: 0,
@@ -442,12 +485,16 @@ impl App {
                 focus_into_modal: false,
                 focus_fallback: None,
                 folders: std::collections::HashMap::new(),
+                copied_files: Vec::new(),
                 outline_folded: std::collections::HashMap::new(),
                 status: None,
                 last_edit: Some(0.0),
                 goto: None,
                 progress: None,
                 draft: None,
+                email_declined: false,
+                email_draft: None,
+                forge_email_drafts: std::collections::HashMap::new(),
                 package_server_draft: None,
                 rename: None,
                 menu_nav: None,
@@ -472,8 +519,9 @@ impl App {
             desktop_accent: None,
             system_theme: None,
             frame_decision: None,
-            #[cfg(target_os = "macos")]
-            movable: None,
+            layouts: None,
+            button_layout: None,
+            framework: None,
             fonts_ready: false,
             prefs,
             keys,
@@ -623,7 +671,53 @@ impl App {
     /// The decision for the app's own bar on this desktop, from the shell, which reads the desktop
     /// once at start ([`craft_window::policy::decide_for`] with the app's bar asked for).
     pub fn set_frame_decision(&mut self, decision: craft_window::policy::Decision) {
+        self.layouts =
+            matches!(decision.frame, craft_window::policy::Frame::Integrated(_)).then(|| craft_window::policy::LayoutWatch::new(&decision));
         self.frame_decision = Some(decision);
+    }
+
+    /// What the framework components look like and speak next frame: TeXCraft's theme in both
+    /// modes with the accent chosen (made again when the accent changes), its bar heights, the
+    /// interface language.
+    fn framework_look(&mut self) -> host::Wanted {
+        let accent = (self.prefs.accent.clone(), self.desktop_accent);
+        if self.framework.as_ref().is_none_or(|f| f.accent != accent) {
+            let light = accent::apply(Tokens::light(), &accent.0, accent.1);
+            let dark = accent::apply(Tokens::dark(), &accent.0, accent.1);
+            let theme = framework_theme::theme_def(&light, &dark);
+            self.framework = Some(FrameworkLook { accent, theme, sizes: framework_theme::sizes(&light) });
+        }
+        let look = self.framework.as_ref();
+        host::Wanted {
+            dark: self.tokens.scheme == Scheme::Dark,
+            theme: look.and_then(|f| f.theme.clone()),
+            sizes: look.map(|f| std::sync::Arc::clone(&f.sizes)),
+            host: Some(i18n::host()),
+        }
+    }
+
+    /// Where GNOME's window-button layout comes from while the app runs, given by the shell
+    /// (craft-platform's appearance watcher, through the settings portal: inside a Flatpak the
+    /// layout read at start may not be the desktop's).
+    pub fn set_button_layout(&mut self, layout: ButtonLayout) {
+        self.button_layout = Some(layout);
+        self.ctx.request_repaint();
+    }
+
+    /// Moves the window buttons when the desktop's layout changed: GNOME's as the shell reports
+    /// it, other desktops' files read again when the window gains focus.
+    fn follow_button_layout(&mut self, ctx: &egui::Context) {
+        let Some(watch) = &mut self.layouts else { return };
+        let gnome = self.button_layout.as_ref().and_then(|f| f());
+        let mut changed = watch.set_gnome(gnome.as_deref());
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true)))) {
+            changed |= watch.on_focus();
+        }
+        if changed
+            && let Some(craft_window::policy::Decision { frame: craft_window::policy::Frame::Integrated(captions), .. }) = &mut self.frame_decision
+        {
+            captions.layout = watch.layout().clone();
+        }
     }
 
     /// Whether Settings › System title bar changes anything here: not where the desktop's frame
@@ -666,6 +760,7 @@ impl App {
         current.updates = self.session.settings.updates.clone();
         current.package_server = self.session.settings.package_server.clone();
         current.missing_packages = self.session.settings.missing_packages;
+        current.git_identity = self.session.settings.git_identity.clone();
         current.words = self.session.user_words();
         if current != self.prefs {
             self.prefs = current;
@@ -947,6 +1042,7 @@ impl App {
                 Change::Saved(..) | Change::Deleted(_) => tl!("{project} could not be kept in this browser: {error}"),
                 Change::Versions { .. } => tl!("A version of {project} could not be kept in this browser: {error}"),
                 Change::Thread { .. } => tl!("A comment of {project} could not be kept in this browser: {error}"),
+                Change::Settings { .. } => tl!("The project settings of {project} could not be kept in this browser: {error}"),
             };
             let mut said = what.replace("{project}", project).replace("{error}", error);
             if !matches!(change, Change::Deleted(_)) {
@@ -1173,7 +1269,10 @@ impl App {
                 Some(v)
             }
             Err(e) => {
-                self.view.status = Some((e, true));
+                // A commit that needs the user's email asks for it, and runs again (#205).
+                if !git_identity::ask(self, &e, Some((id, params)), false) {
+                    self.view.status = Some((e, true));
+                }
                 None
             }
         }
@@ -1183,6 +1282,10 @@ impl App {
     pub(crate) fn saved(&mut self, result: &Value) {
         self.autosave.clear_failure();
         self.changed_now();
+        if let Some(e) = result["history"]["error"].as_str() {
+            // Saved, but its version needs the user's email: asked for, then made.
+            git_identity::ask(self, e, Some(("history.version", json!({}))), false);
+        }
         let names = |key: &str| -> Vec<String> {
             result["removed"][key].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
         };
@@ -1213,11 +1316,17 @@ impl App {
     /// Draws one frame into the window's root `ui`. Called by the desktop and web shells from
     /// `eframe::App::ui`.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
+        // An Escape or a paste the craft-ui runtime took as the window's (nothing had the
+        // keyboard) is TeXCraft's, as before it hosted the runtime.
+        host::give_back_window_keys(ui.ctx(), self.keys.dialog.is_some() || dialogs::asks_in_framework(self, ui.ctx()));
+        self.follow_button_layout(&ui.ctx().clone());
         self.draw(ui);
         // After the frame, so the system's menus show what it changed.
         self.sync_system_menu();
         let ctx = ui.ctx().clone();
         window::after_frame(self, &ctx);
+        let wanted = self.framework_look();
+        host::after_pass(&ctx, wanted);
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) {
@@ -1358,7 +1467,6 @@ impl App {
             if self.view.side.is_some() && !self.view.narrow {
                 side::show(self, ui);
             }
-            first_steps::show(self, ui);
         }
         self.panes(ui);
         status::show(self, ui, status);
@@ -1426,10 +1534,10 @@ impl App {
 
     /// Focus mode: Escape leaves it when nothing had the keyboard (in the standard bindings, the
     /// first Escape leaves the editor, the second focus mode) and nothing else is open to close.
-    /// Whether the Keyboard Shortcuts dialog, or Settings › Shortcuts, is open: the keys pressed
-    /// then are for it, and run no command (#160).
+    /// Whether the Keyboard Shortcuts dialog is open: the keys pressed then are for it, and run no
+    /// command (#160).
     pub(crate) fn choosing_shortcuts(&self) -> bool {
-        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts)) || settings::shows_shortcuts(self)
+        matches!(self.view.dialog, Some(dialogs::Dialog::Shortcuts)) || self.keys.dialog.is_some()
     }
 
     fn escape_focus_mode(&mut self, ctx: &egui::Context) {

@@ -110,6 +110,9 @@ pub struct Tokens {
     pub top_bar_height: f32,
     pub toolbar_height: f32,
     pub tab_height: f32,
+    /// The narrowest an editor tab's name is shortened to when the tabs do not fit, before the tab
+    /// strip scrolls (#213).
+    pub tab_name_min: f32,
     pub status_height: f32,
     pub rail_width: f32,
     pub rail_button: f32,
@@ -259,6 +262,7 @@ impl Tokens {
             top_bar_height: 44.0,
             toolbar_height: 36.0,
             tab_height: 32.0,
+            tab_name_min: 48.0,
             status_height: 24.0,
             rail_width: 48.0,
             rail_button: 36.0,

@@ -46,7 +46,10 @@ fn session() -> Result<Session, String> {
 /// The app over `s`, the main file shown formatted.
 fn harness(s: Session) -> Harness<'static, App> {
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut harness = Harness::builder().with_size(egui::vec2(1200.0, 900.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 900.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     harness.run_steps(3);
     harness.get_by_label("Formatted").click();
     harness.run_steps(3);

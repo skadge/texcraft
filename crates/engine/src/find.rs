@@ -11,7 +11,8 @@ pub struct Query {
     pub pattern: String,
     /// `pattern` is a regular expression (the `regex` crate's syntax; `$1` in replacements).
     pub regex: bool,
-    /// Upper and lower case differ.
+    /// Upper and lower case always differ. When false, smart case (#216): a pattern with no
+    /// capital letter matches any case, one with a capital matches its case ([`has_capital`]).
     pub case: bool,
     /// Only whole words match.
     pub word: bool,
@@ -20,6 +21,45 @@ pub struct Query {
 /// `text` as a regular expression that matches it literally.
 pub fn escape(text: &str) -> String {
     regex::escape(text)
+}
+
+/// `pattern` has a capital letter, which makes a search match its case (smart case, #216). In a
+/// regular expression only the letters of its text count: not those of escapes (`\S`, `\W`, `\B`,
+/// `\pL`, `\p{Greek}`, `\x4A`), nor of a group's flags or name (`(?U)`, `(?P<Name>…)`).
+pub fn has_capital(pattern: &str, regex: bool) -> bool {
+    if !regex {
+        return pattern.chars().any(char::is_uppercase);
+    }
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                let skip = match chars.next() {
+                    Some('p' | 'P') => 1,
+                    Some('x') => 2,
+                    Some('u') => 4,
+                    Some('U') => 8,
+                    _ => 0,
+                };
+                if skip > 0 && chars.peek() == Some(&'{') {
+                    chars.by_ref().take_while(|&d| d != '}').for_each(drop);
+                } else {
+                    chars.by_ref().take(skip).for_each(drop);
+                }
+            }
+            '(' if chars.peek() == Some(&'?') => {
+                chars.next();
+                if chars.next_if_eq(&'P').is_some() || chars.peek() == Some(&'<') {
+                    chars.by_ref().take_while(|&d| d != '>').for_each(drop);
+                } else {
+                    while chars.next_if(|&d| d != ':' && d != ')').is_some() {}
+                }
+            }
+            _ if c.is_uppercase() => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// At most this many matches are listed.
@@ -32,7 +72,7 @@ impl Query {
         }
         let core = if self.regex { self.pattern.clone() } else { regex::escape(&self.pattern) };
         let core = if self.word { format!(r"\b(?:{core})\b") } else { core };
-        let flags = if self.case { "(?m)" } else { "(?mi)" };
+        let flags = if self.case || has_capital(&self.pattern, self.regex) { "(?m)" } else { "(?mi)" };
         regex::RegexBuilder::new(&format!("{flags}{core}"))
             .size_limit(1 << 22)
             .build()

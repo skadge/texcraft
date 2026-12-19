@@ -256,6 +256,7 @@ mod web {
                             Change::Deleted(name) => store.delete_project(name).await,
                             Change::Versions { project, versions, blobs, removed } => store.put_versions(project, versions, blobs, removed).await,
                             Change::Thread { project, file, text } => store.put_thread(project, file, text.as_deref()).await,
+                            Change::Settings { project, text } => store.put_settings(project, text.as_deref()).await,
                         };
                         match result {
                             Err(e) => refused.borrow_mut().push((change, e)),
@@ -1049,7 +1050,17 @@ mod web {
                 writing: Rc::default(),
                 reloading: false,
             };
-            let started = eframe::WebRunner::new().start(canvas, eframe::WebOptions::default(), Box::new(|_cc| Ok(Box::new(shell)))).await;
+            let started = eframe::WebRunner::new()
+                .start(
+                    canvas,
+                    eframe::WebOptions::default(),
+                    Box::new(|cc| {
+                        // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host).
+                        texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
+                        Ok(Box::new(shell))
+                    }),
+                )
+                .await;
             if let Err(e) = started {
                 log::error!("TeXCraft could not start: {e:?}");
             }

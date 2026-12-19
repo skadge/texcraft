@@ -32,7 +32,10 @@ impl Backend for Five {
 fn built(prefs: Prefs) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(Five));
     let prefs = Prefs { auto_compile: false, layout: "split".to_owned(), ..prefs };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 1000.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 1000.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     ui_cmd::run(h.state_mut(), "build.compile");
     for _ in 0..400 {
         h.step();

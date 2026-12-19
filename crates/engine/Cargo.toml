@@ -13,8 +13,6 @@ workspace = true
 [features]
 default = ["retex", "grammar"]
 retex = ["texcraft-compile/retex"]
-# TeX Live packages built in (texcraft-compile's `bundled`), for the desktop apps.
-bundled = ["retex", "texcraft-compile/bundled"]
 # Offline English grammar with Harper (docs/ROADMAP.md, E12): megabytes and many crates, so
 # the browser build leaves it out.
 grammar = ["dep:harper-core", "dep:getrandom03"]
@@ -22,7 +20,6 @@ grammar = ["dep:harper-core", "dep:getrandom03"]
 templates-download = ["texcraft-templates/download"]
 
 [dependencies]
-craft-atomic.workspace = true
 texcraft-project = { workspace = true }
 base64 = "0.22"
 texcraft-latex = { workspace = true }
@@ -41,6 +38,8 @@ serde_json = { workspace = true }
 # arXiv's answers (Atom) for Add from DOI or arXiv (MIT OR Apache-2.0; retex-bib's already).
 roxmltree = "0.21"
 regex = { workspace = true }
+# The project's own settings, in its .retex/texcraft-project.toml (#206).
+toml = { workspace = true }
 retex-lsp = { workspace = true }
 retex-synctex = { workspace = true }
 log = { workspace = true }

@@ -22,7 +22,10 @@ fn window(session: Session) -> Window {
 fn window_with(session: Session, prefs: Prefs, online: bool) -> Window {
     let mut app = App::with_prefs(session, prefs);
     app.set_live_auto_online(online);
-    let mut h = Harness::builder().with_size(egui::vec2(1300.0, 760.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1300.0, 760.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run_steps(3);
     h
 }

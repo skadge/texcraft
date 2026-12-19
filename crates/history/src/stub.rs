@@ -3,14 +3,23 @@
 
 use std::path::Path;
 
-use crate::{Amended, Entry, Owner, Person, Result, Snapshot};
+use crate::{Amended, Configured, Entry, Owner, Person, Result, Snapshot};
 
 const NOT_YET: &str = "A folder's git repository cannot be reached in the browser.";
 
 /// Never made in the browser: [`History::find`] finds none and the rest refuse.
 pub struct History(());
 
+/// The browser reads no git configuration.
+pub fn global_configured() -> Configured {
+    Configured::default()
+}
+
 impl History {
+    pub fn configured(&self) -> Configured {
+        Configured::default()
+    }
+
     pub fn find(_dir: &Path) -> Result<Option<Self>> {
         Ok(None)
     }

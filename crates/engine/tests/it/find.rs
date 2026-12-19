@@ -15,6 +15,23 @@ fn whole_words_case_and_regular_expressions_narrow_the_matches() {
     assert!(q("(", true, false, false).matches(text).is_err());
 }
 
+/// #216: smart case. Without Match Case, a pattern in lower case matches any case and one with a
+/// capital matches its case; in a regular expression, an escape's letter is not a capital.
+#[test]
+fn a_capital_in_the_pattern_makes_the_search_match_case() {
+    let text = "Cat cat CAT";
+    let count = |pattern: &str, regex: bool, case: bool| {
+        Query { pattern: pattern.to_owned(), regex, case, word: false }.matches(text).map(|m| m.len()).unwrap_or(usize::MAX)
+    };
+    assert!(count("cat", false, false) > count("cat", false, true), "a pattern in lower case kept the case");
+    assert_eq!(count("Cat", false, false), count("Cat", false, true), "a capital did not make the search match case");
+    assert!(count("c.t", true, false) > count("c.t", true, true), "a regular expression in lower case kept the case");
+    assert_eq!(count("C.t", true, false), count("C.t", true, true));
+    for escaped in [r"\bc\w\w\b", r"c\Wt|c\pLt", r"\x63at", r"(?P<Name>cat)", r"(?U)cat", r"c\p{Latin}t"] {
+        assert!(count(escaped, true, false) > count(escaped, true, true), "{escaped}: an escape's letter or a group's name made it match case");
+    }
+}
+
 #[test]
 fn replacing_counts_and_expands_groups_only_for_regular_expressions() {
     let q = Query { pattern: r"x(\d)".to_owned(), regex: true, ..Query::default() };

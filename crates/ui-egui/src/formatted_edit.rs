@@ -18,7 +18,7 @@
 //! - **Accessibility:** the view is an editable multi-line text node with its value, caret and
 //!   selection, one text run per line.
 
-use craft_ui::ime::{Composer, Edit};
+use crate::ime::{Composer, Edit};
 use egui::text::CCursor;
 use egui::{Rect, Sense, pos2, vec2};
 use texcraft_buffer::{EditKind, Selection, Transaction};
@@ -121,8 +121,10 @@ pub(crate) fn caret_byte(app: &App) -> usize {
 pub(crate) fn begin(app: &mut App, ctx: &egui::Context, id: egui::Id, focused: bool) -> Vec<Edit> {
     let e = &mut app.editor.formatted.editing;
     let tab = e.in_cell || e.in_item;
+    // While an input method composes, Escape only cancels the composition.
+    let escape = e.composer.is_composing();
     ctx.memory_mut(|m| {
-        m.set_focus_lock_filter(id, egui::EventFilter { tab, horizontal_arrows: true, vertical_arrows: true, escape: false });
+        m.set_focus_lock_filter(id, egui::EventFilter { tab, horizontal_arrows: true, vertical_arrows: true, escape });
     });
     // Escape in a table cell (which takes the keyboard from the text) goes to the table's toolbar.
     if e.was_focused && !focused && e.in_cell && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -133,10 +135,11 @@ pub(crate) fn begin(app: &mut App, ctx: &egui::Context, id: egui::Id, focused: b
         ctx.memory_mut(|m| m.request_focus(id));
     }
     let mut edits = std::mem::take(&mut e.pending);
-    edits.extend(e.composer.update(ctx, focused));
     if !focused {
         edits.clear();
     }
+    // Without the keyboard, the composer's only edits keep the marked text as typed.
+    edits.extend(e.composer.update(ctx, focused));
     edits
 }
 
@@ -532,7 +535,7 @@ fn input(app: &mut App, ctx: &egui::Context, f: &Frame<'_>, edit: Edit) {
             let chars = f.chars(h.line);
             let before: String = chars.get(..h.at).unwrap_or_default().iter().collect();
             let after: String = chars.get(h.at..).unwrap_or_default().iter().collect();
-            delete_surrounding(app, f, craft_ui::ime::surrounding_chars(&before, &after, before_bytes, after_bytes));
+            delete_surrounding(app, f, crate::ime::surrounding_chars(&before, &after, before_bytes, after_bytes));
         }
         Edit::Preedit { .. } => {}
     }

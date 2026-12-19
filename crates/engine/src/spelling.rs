@@ -116,6 +116,8 @@ pub struct Misspelling {
 pub enum LanguageFrom {
     /// Chosen in the settings.
     Setting,
+    /// Chosen in this copy of the project's settings (`.retex/texcraft-project.toml`).
+    Project,
     /// babel's or polyglossia's, in the main file.
     Document,
     /// The interface's.
@@ -250,11 +252,15 @@ impl Session {
         self.spelling.user = words.iter().filter_map(|w| valid(w).ok()).map(|w| key(&w)).collect();
     }
 
-    /// The language checked and where it comes from.
+    /// The language checked and where it comes from: the project's settings, else the user's,
+    /// else the document's.
     pub fn spelling_language(&self) -> (String, LanguageFrom) {
-        let chosen = self.settings.spelling.language.trim();
+        let (chosen, from) = match self.project_settings().spelling_language() {
+            Some(tag) => (tag.to_owned(), LanguageFrom::Project),
+            None => (self.settings.spelling.language.trim().to_owned(), LanguageFrom::Setting),
+        };
         if !chosen.is_empty() && chosen != "auto" {
-            return (chosen.to_owned(), LanguageFrom::Setting);
+            return (chosen, from);
         }
         self.automatic_spelling_language()
     }
@@ -393,7 +399,7 @@ impl Session {
                 if let Some(parent) = file.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| format!("Could not make {}: {e}", parent.display()))?;
                 }
-                craft_atomic::atomic_write(&file, text.as_bytes()).map_err(|e| format!("Could not write {}: {e}", file.display()))?;
+                texcraft_project::write_file(&file, text.as_bytes()).map_err(|e| format!("Could not write {}: {e}", file.display()))?;
                 "project"
             }
             None => "session",

@@ -23,6 +23,7 @@ struct Stop {
 fn window(prefs: Prefs) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(Unavailable("tests".into())));
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 800.0))
         .with_max_steps(60)
         .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, Prefs { auto_compile: false, ..prefs }));
@@ -52,7 +53,7 @@ fn forward(a: &Stop, b: &Stop) -> bool {
 
 #[test]
 fn tab_follows_the_visual_order_in_every_region_of_the_main_window() {
-    let mut h = window(Prefs { first_steps_seen: true, ..Prefs::default() });
+    let mut h = window(Prefs::default());
     // The first control of each region, as F6 reaches them.
     let mut starts: Vec<Stop> = Vec::new();
     for _ in 0..8 {
@@ -107,7 +108,7 @@ fn tab_follows_the_visual_order_in_every_region_of_the_main_window() {
 
 #[test]
 fn the_rail_s_settings_and_shortcuts_are_buttons_after_its_section_tabs() {
-    let h = window(Prefs { first_steps_seen: true, ..Prefs::default() });
+    let h = window(Prefs::default());
     for name in ["Settings", "Keyboard Shortcuts"] {
         assert!(h.query_by_role_and_label(Role::Tab, name).is_none(), "{name} is announced as a tab");
         assert!(h.query_by_role_and_label(Role::Button, name).is_some(), "{name} is not a button");

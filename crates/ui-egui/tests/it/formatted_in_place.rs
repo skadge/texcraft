@@ -23,7 +23,10 @@ fn formatted(main: &str) -> Harness<'static, App> {
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": main})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();
@@ -175,7 +178,11 @@ fn a_click_on_a_formula_in_a_paragraph_selects_it_and_a_double_click_opens_its_e
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     // Short frames, so the two clicks of a double-click come quickly enough to count together.
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).with_step_dt(0.02).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .with_step_dt(0.02)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();

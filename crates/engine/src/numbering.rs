@@ -11,16 +11,21 @@ use texcraft_latex::numbers::{self, Numbers};
 use texcraft_latex::view::Declared;
 use texcraft_project::ProjectPath;
 
+/// What the numbers and the outline are made from: the project's revision, the `.aux`'s
+/// generation, and the document built, which follows the file shown (#151) without a new revision
+/// (issue #203).
+type Key = (u64, u64, Option<ProjectPath>);
+
 #[derive(Default)]
 pub(crate) struct State {
     aux: Option<Arc<Aux>>,
     /// Bumped by each build that brings an `.aux`.
     generation: u64,
-    /// The project revision and `.aux` generation `numbered` was made from.
-    of: Option<(u64, u64)>,
+    /// The project revision, `.aux` generation and document `numbered` was made from.
+    of: Option<Key>,
     numbered: Arc<Numbered>,
-    /// The project revision and `.aux` generation `outline` was made from.
-    outline_of: Option<(u64, u64)>,
+    /// The project revision, `.aux` generation and document `outline` was made from.
+    outline_of: Option<Key>,
     outline: Arc<Vec<Entry>>,
 }
 
@@ -53,8 +58,8 @@ impl crate::Session {
 
     /// The document's numbers, counted from its main file and the last build's `.aux`.
     pub fn numbered(&mut self) -> Arc<Numbered> {
-        let key = (self.revision, self.numbering.generation);
-        if self.numbering.of == Some(key) {
+        let key = (self.revision, self.numbering.generation, self.project.main().cloned());
+        if self.numbering.of.as_ref() == Some(&key) {
             return Arc::clone(&self.numbering.numbered);
         }
         let project = &self.project;
@@ -79,8 +84,8 @@ impl crate::Session {
     /// the files it includes, each in its place, numbered as the PDF numbers them; empty without
     /// a main file.
     pub fn document_outline(&mut self) -> Arc<Vec<Entry>> {
-        let key = (self.revision, self.numbering.generation);
-        if self.numbering.outline_of == Some(key) {
+        let key = (self.revision, self.numbering.generation, self.project.main().cloned());
+        if self.numbering.outline_of.as_ref() == Some(&key) {
             return Arc::clone(&self.numbering.outline);
         }
         let numbered = self.numbered();

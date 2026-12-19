@@ -308,13 +308,18 @@ impl Project {
     /// Makes the main document `main.tex` when there is one, else the first `.tex` file with
     /// `\documentclass`, else the first `.tex` file; none when there is no `.tex` file.
     pub fn choose_main(&mut self) {
+        self.main = self.found_main();
+    }
+
+    /// The main document [`Self::choose_main`] would choose: `main.tex` when there is one, else
+    /// the first `.tex` file with `\documentclass`, else the first `.tex` file.
+    pub fn found_main(&self) -> Option<ProjectPath> {
         let tex: Vec<&ProjectPath> = self.paths().filter(|p| p.extension() == "tex").collect();
-        self.main = tex
-            .iter()
+        tex.iter()
             .find(|p| p.as_str() == "main.tex")
             .or_else(|| tex.iter().find(|p| matches!(self.get(p), Some(Contents::Text(t)) if t.contains("\\documentclass"))))
             .or_else(|| tex.first())
-            .map(|p| (*p).clone());
+            .map(|p| (*p).clone())
     }
 
     pub fn set_main(&mut self, path: &ProjectPath) -> Result<()> {
@@ -336,6 +341,28 @@ fn check_size(path: &ProjectPath, contents: &Contents) -> Result<()> {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
+
+/// Writes `bytes` to `path` in one step (craft-atomic: a temporary file, flushed, renamed over
+/// it). A write whose file is in place, with only the flush of its folder after the rename failed,
+/// counts as written: every reader sees the new file, and only a power loss before the system
+/// writes the folder out could lose it, as with every save before craft-atomic reported that case
+/// (`NotFlushed`). Saying the save failed would keep the document unsaved while its file is on
+/// disk. It is logged.
+pub fn write_file(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    written(craft_atomic::atomic_write(path, bytes))
+}
+
+/// `result` of a craft-atomic write, with a write that is in place but whose folder was not
+/// flushed (`NotFlushed`) as a success (logged); see [`write_file`].
+pub fn written(result: std::io::Result<()>) -> std::io::Result<()> {
+    match result {
+        Err(e) if craft_atomic::written_but_not_flushed(&e) => {
+            log::warn!("{e}");
+            Ok(())
+        }
+        other => other,
+    }
+}
 
 const BLANK_DOCUMENT: &str = "\\documentclass{article}\n\
 \\title{Untitled}\n\

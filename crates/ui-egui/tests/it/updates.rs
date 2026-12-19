@@ -56,6 +56,7 @@ fn window(feed: &Feed, install: Install, updates: Saved, step: f32) -> Harness<'
     let mut app = App::with_prefs(s, Prefs { auto_compile: false, updates, ..Prefs::default() });
     app.show_start_page();
     let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1200.0, 800.0))
         .with_step_dt(step)
         .with_max_steps(60)

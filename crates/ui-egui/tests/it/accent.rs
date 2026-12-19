@@ -13,7 +13,10 @@ use texcraft_ui_egui::{App, ui_cmd};
 fn harness(theme: ThemePref) -> Harness<'static, App> {
     let s = Session::with_backend(Box::new(texcraft_compile::Unavailable("tests".into())));
     let prefs = Prefs { auto_compile: false, language: "en".to_owned(), theme, ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     h
 }

@@ -54,7 +54,10 @@ fn harness(build: bool) -> Result<(Harness<'static, App>, String), String> {
         s.execute("build.compile", &json!({}))?;
     }
     let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), ..Prefs::default() };
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
     h.run();
     Ok((h, hint))
 }

@@ -37,7 +37,10 @@ fn a_folder_with_a_file_too_large_to_load_opens_and_says_its_size_in_units() -> 
     std::fs::File::create(dir.join("atlas.pdf"))?.set_len(big)?;
     let mut app = crate::support::app(Session::with_backend(Box::new(Unavailable("tests".into()))));
     app.open_project(&dir.display().to_string());
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = egui_kittest::Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     let opened = h.state().session().dir().is_some();
     let said = h.query_by_label_contains("atlas.pdf (64").map(|n| n.accesskit_node().label().unwrap_or_default().to_string());

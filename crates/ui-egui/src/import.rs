@@ -45,7 +45,7 @@ const OVERLEAF: &str = "https://git.overleaf.com/";
 /// Overleaf's git server, whose token is kept by its host.
 const OVERLEAF_HOST: &str = "git.overleaf.com";
 /// Overleaf's account settings, where its git tokens are made.
-const OVERLEAF_TOKENS: &str = "https://www.overleaf.com/user/settings";
+pub(crate) const OVERLEAF_TOKENS: &str = "https://www.overleaf.com/user/settings";
 
 /// A place a project can come from, in the grid's order (the reading and the keyboard order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1723,7 +1723,7 @@ pub(crate) fn folder_field(
 fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source, info: &Info, focus: bool, acts: &mut Vec<Act>) -> (bool, bool) {
     let (narrow, now) = (info.narrow, info.now);
     if source.servers() {
-        row(ui, t, narrow, tl!("Server"), |ui, label| server_choice(ui, f, info, label, acts));
+        row(ui, t, narrow, tl!("Server"), |ui, _| server_choice(ui, f, info, acts));
     }
     let mut action = None;
     let mut signed_in = false;
@@ -1799,22 +1799,25 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, f: &mut OpenForm, source: Source,
 
 /// The GitLab Server or Gitea or Forgejo Server page's server: a drop-down of the servers added, each with its state, and
 /// Add a Server… last.
-fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, label: egui::Id, acts: &mut Vec<Act>) {
+fn server_choice(ui: &mut egui::Ui, f: &mut OpenForm, info: &Info, acts: &mut Vec<Act>) {
     let state = |signed: bool| if signed { tl!("signed in") } else { tl!("not signed in") };
     let text = |(_, host, signed): &(String, String, bool)| format!("{host} ({})", state(*signed));
-    let shown = info.servers.iter().find(|s| s.0 == f.instance).map(text).unwrap_or_default();
-    let mut chosen = None;
-    let combo = craft_ui::ComboBox::from_id_salt("import-server").width(ui.available_width().min(360.0)).selected_text(shown).show_ui(ui, |ui| {
-        for s in &info.servers {
-            if ui.selectable_label(s.0 == f.instance, text(s)).clicked() {
-                chosen = Some(s.0.clone());
-            }
-        }
-        if info.user_servers && ui.selectable_label(false, tl!("Add a Server…")).clicked() {
+    // Add a Server… is an action at the list's end, not a server: `None`.
+    let mut choices: Vec<(Option<String>, String)> = info.servers.iter().map(|s| (Some(s.0.clone()), text(s))).collect();
+    if info.user_servers {
+        choices.push((None, tl!("Add a Server…").to_owned()));
+    }
+    let width = ui.available_width().min(360.0);
+    let now = Some(f.instance.clone());
+    let (_, picked) = crate::widgets::select(ui, "import-server", tl!("Server"), width, &now, Some(&f.instance), &choices);
+    let chosen = match picked {
+        Some(None) => {
             acts.push(Act::AddServer);
+            None
         }
-    });
-    let _ = combo.response.labelled_by(label);
+        Some(Some(i)) => Some(i),
+        None => None,
+    };
     if let Some(i) = chosen
         && i != f.instance
     {
@@ -1873,6 +1876,15 @@ fn secret(ui: &mut egui::Ui, value: &mut String, show: &mut bool, label: egui::I
     .inner
 }
 
+/// Open Overleaf settings in your browser: Overleaf's account settings, where its git tokens are
+/// made, in the system's browser (a new tab in the browser build). Wherever a token for Overleaf
+/// is asked for (#199).
+pub(crate) fn overleaf_settings_button(ui: &mut egui::Ui) {
+    if crate::dialogs::secondary(ui, tl!("Open Overleaf settings in your browser"), true).clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(OVERLEAF_TOKENS));
+    }
+}
+
 /// What the Overleaf page says first, on both its steps: Overleaf's mark, and that its projects
 /// come through Overleaf's Git integration, which needs a plan of Overleaf's that includes it.
 fn overleaf_intro(ui: &mut egui::Ui, t: &Tokens) {
@@ -1893,7 +1905,7 @@ fn overleaf_intro(ui: &mut egui::Ui, t: &Tokens) {
 }
 
 /// Overleaf's token step, when no token for Overleaf is kept on this computer (or Overleaf refused
-/// it): why TeXCraft needs one, Make the Token on Overleaf and the steps there, the token's box
+/// it): why TeXCraft needs one, Open Overleaf settings in your browser and the steps there, the token's box
 /// (given the keyboard; Enter goes on), Remember, Continue and Cancel. No request checks a token
 /// alone: the project step's check does, with the first project (`git.check_address`), and a
 /// refusal comes back here. Whether the step was left for the project's (its field then gets the
@@ -1921,9 +1933,7 @@ fn overleaf_token_step(
         "TeXCraft needs a git token from your Overleaf account to open your Overleaf projects and sync them. You make this token once."
     )));
     ui.add_space(t.unit * 2.0);
-    if crate::dialogs::secondary(ui, tl!("Make the Token on Overleaf"), true).clicked() {
-        ui.ctx().open_url(egui::OpenUrl::new_tab(OVERLEAF_TOKENS));
-    }
+    overleaf_settings_button(ui);
     ui.add_space(t.unit);
     for step in [
         tl!("1. Sign in to Overleaf if it asks, then find Git integration in your account settings."),
@@ -2113,18 +2123,9 @@ fn git_fields(ui: &mut egui::Ui, t: &Tokens, p: &mut GitPage, info: &Info, focus
     }
     row(ui, t, narrow, tl!("Branch"), |ui, label| match &state {
         Checked::Found { branches, .. } if branches.len() > 1 => {
-            let mut chosen = None;
-            let combo = craft_ui::ComboBox::from_id_salt("import-git-branch")
-                .width(ui.available_width().min(260.0))
-                .selected_text(p.branch.clone())
-                .show_ui(ui, |ui| {
-                    for b in branches {
-                        if ui.selectable_label(*b == p.branch, b).clicked() {
-                            chosen = Some(b.clone());
-                        }
-                    }
-                });
-            let _ = combo.response.labelled_by(label);
+            let choices: Vec<(String, String)> = branches.iter().map(|b| (b.clone(), b.clone())).collect();
+            let width = ui.available_width().min(260.0);
+            let (_, chosen) = crate::widgets::select(ui, "import-git-branch", tl!("Branch"), width, &p.branch, Some(&p.branch.clone()), &choices);
             if let Some(b) = chosen {
                 p.branch = b;
             }

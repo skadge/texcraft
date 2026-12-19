@@ -25,7 +25,10 @@ fn formatted(prefs: Prefs) -> Harness<'static, App> {
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     // The editor alone: the whole toolbar shows.
     let app = App::with_prefs(s, Prefs { auto_compile: false, layout: "editor".to_owned(), side: String::new(), ..prefs });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();

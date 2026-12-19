@@ -28,7 +28,10 @@ fn formatted(main: &str, others: &[(&str, &str)]) -> Harness<'static, App> {
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": main})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();
@@ -258,7 +261,10 @@ fn a_misspelled_word_s_menu_in_the_view_offers_its_spelling() {
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "The \\textbf{wrod} is here.\n"})).is_ok());
     let spelling = texcraft_engine::SpellingOptions { language: "en-GB".to_owned(), ..Default::default() };
     let app = App::with_prefs(s, Prefs { auto_compile: false, spelling, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();
@@ -324,7 +330,10 @@ fn on_a_phone_bold_and_italic_stay_on_the_toolbar_and_the_paragraph_styles_go_to
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": "Some words.\n"})).is_ok());
     assert!(s.execute("file.open", &json!({"path": "main.tex"})).is_ok());
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(390.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(390.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.run();
     h.get_by_label("Formatted").click();
     h.run();

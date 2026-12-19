@@ -42,7 +42,7 @@
       <p class="lead">A build turns your sources into a PDF. TeXCraft runs it for you as you type, explains what went wrong, and exports the result to other formats.</p>
 
       <h2 id="compile">Compiling</h2>
-      <p>The <span class="ui">Compile</span> button at the top of the PDF pane builds the project now (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). With automatic builds on, it reads <span class="ui">Auto-Compile</span>, outlined in grey with turning arrows (a spinner while a build runs) instead of the blue of an action to take, and a build starts each time typing pauses (see <a href="getting-started.html#auto-compile">Automatic builds</a>). While a build runs, the status bar and the PDF pane's header show the pass and the page being built.</p>
+      <p>The <span class="ui">Compile</span> button at the top of the PDF pane builds the project now (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>). With automatic builds on, it still reads <span class="ui">Compile</span> but is outlined in grey with turning arrows (a spinner while a build runs) instead of blue with a play mark, its tooltip says it compiles as you type, and a build starts each time typing pauses (see <a href="getting-started.html#auto-compile">Automatic builds</a>). While a build runs, the status bar and the PDF pane's header show the pass and the page being built.</p>
       <p>The button's menu half (the arrow on its right) opens its options:</p>
       <ul>
         <li>The engine the next build runs, and why (<a href="#engine">below</a>).</li>
@@ -63,7 +63,7 @@
       <p>Bibliographies (BibTeX and biber) and indexes (makeindex) run inside the build, as many times as the document needs: there is nothing else to run.</p>
 
       <h2 id="log">The build log</h2>
-      <p><span class="ui">Build Log</span> in the PDF pane shows the last build's messages in the PDF's place; <span class="ui">Back to PDF</span> returns. Its badge counts the errors (or, without any, the warnings), and its name says the count too: <span class="ui">Build Log, 2 errors</span>.</p>
+      <p><span class="ui">Build Log</span> in the PDF pane shows the last build's messages in the PDF's place; <span class="ui">Back to PDF</span> returns, and so do <span class="ui">Compile</span> (the button, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or the menu) and choosing another file's tab. An automatic build leaves the log where it is, and a failed build does not open it: the badge says how many errors there are. Its badge counts the errors (or, without any, the warnings), and its name says the count too: <span class="ui">Build Log, 2 errors</span>.</p>
       <figure>
         <img src="../images/log-dark.png" width="1440" height="900" alt="The build log in the dark theme, in the place of the PDF: one error and two warnings as cards, each with its message, an explanation and a link to its line; in the editor, the same lines are marked in the gutter.">
         <figcaption>Messages as cards, each linked to its line.</figcaption>
@@ -71,6 +71,7 @@
       <ul>
         <li>Each message is a card: its kind (error, warning, note or hint), what it means in words, help on how to fix it, and a link to the line. The same lines are marked in the editor's gutter, and errors are underlined in the text.</li>
         <li>A problem is linked where it starts, which is not always where TeX noticed it: an environment left open in an included file is noticed only at the main document's <code>\end{document}</code>, and a <code>{</code> never closed at the <code>\input</code> line that read the file. Such a card links to the <code>\begin</code> (or the <code>{</code>) in its file, and under the message to <span class="ui">TeX noticed it at main.tex:59</span>; the editor marks both lines.</li>
+        <li id="groups">The messages are grouped by category, each group with its count: <span class="ui">Overfull and underfull boxes</span>, <span class="ui">References and labels</span>, <span class="ui">Citations and bibliography</span>, <span class="ui">Missing files and packages</span>, <span class="ui">Fonts</span>, <span class="ui">Undefined commands</span>, <span class="ui">Braces, math and environments</span>, <span class="ui">Accessibility</span>, <span class="ui">Print</span> and <span class="ui">Other messages</span>. Groups with an error come first, then those with warnings, then notes, the larger first. A group with an error is open, so what stopped the build shows; the others are folded, so hundreds of overfull boxes take one line, and so is none when it is the only group listed. A click on a group's line, or <kbd>Enter</kbd>, unfolds or folds it; with the keyboard on it, <kbd>Right</kbd> unfolds it and <kbd>Left</kbd> folds it. The groups stay as you left them while TeXCraft runs. <code>build.result</code> gives each message's <code>category</code> and the <code>groups</code> in this order.</li>
         <li>The filters at the top show <span class="ui">All</span>, <span class="ui">Errors</span>, <span class="ui">Warnings</span> or <span class="ui">Notes</span>, and for accessible and print builds <span class="ui">Accessibility</span> and <span class="ui">Print</span>.</li>
         <li>Errors in the build's own files (in <code>.retex/</code>, such as <code>.retex/main-…/main.aux</code>), not in the project's, mean that an earlier build left files the document no longer fits: biblatex's lines in the <code>.aux</code> once biblatex is no longer loaded, say. With more than TeX's 100 errors, or with <span class="ui">Stop at the first error</span>, the build stops before it writes them again, so every build repeats them. A card <span class="ui">The build files may be stale</span> then comes first, with <span class="ui">Delete Build Files and Compile</span>; <code>build.result</code> says so in <code>staleBuildFiles</code>.</li>
         <li>Messages can be selected and copied; <span class="ui">Copy the message</span> on a card, or <span class="ui">Copy the messages shown</span> for all of them.</li>
@@ -169,7 +170,7 @@
   </div>
   <footer class="site">
     <p>Describes TeXCraft 0.12.0 and the changes made since. What changed in each release is in the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md">changelog</a>.</p>
-    <p><a href="https://gitlab.com/severin-lemaignan/texcraft/-/edit/main/docs/guide/building.html">Edit this page</a> · <a href="https://gitlab.com/severin-lemaignan/texcraft/-/issues">Report a problem</a> · The guide is licensed MIT OR Apache-2.0, like TeXCraft.</p>
+    <p><a href="https://gitlab.com/severin-lemaignan/texcraft/-/edit/main/docs/guide/building.html">Edit this page</a> · <a href="https://github.com/skadge/texcraft/issues">Report a problem</a> · The guide is licensed MIT OR Apache-2.0, like TeXCraft.</p>
   </footer>
 </body>
 </html>

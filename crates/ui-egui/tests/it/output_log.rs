@@ -78,7 +78,10 @@ fn the_print_filter_lists_print_checks_under_their_summary_and_places_them_on_th
     s.execute("build.compile", &json!({}))?;
     s.wait();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.state_mut().control("engine.execute", &json!({"command": "view.logs"}));
     h.run();
     assert!(h.query_by_label("1 problem").is_some(), "the print build has no summary");
@@ -100,7 +103,10 @@ fn the_build_logs_icons_are_named_or_hidden_from_screen_readers() -> Result<(), 
     s.execute("build.compile", &json!({}))?;
     s.wait();
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
     h.state_mut().control("engine.execute", &json!({"command": "view.logs"}));
     h.run();
     assert!(h.query_by_label("Undefined control sequence").is_some(), "the log lists no card");

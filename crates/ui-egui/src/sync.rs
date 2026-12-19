@@ -333,6 +333,7 @@ pub(crate) fn start(app: &mut App, extra: Value) {
             app.view.status = Some((tl!("Syncing…").to_owned(), false));
         }
         Ok(done) => synced(app, &done),
+        Err(e) if crate::git_identity::ask(app, &e, Some(("project.sync", extra.clone())), false) => {}
         Err(e) => {
             app.view.status = Some((crate::i18n::msg(&e), true));
             after_failure(app, "project.sync");
@@ -454,6 +455,11 @@ fn token_form(ui: &mut egui::Ui, t: &Tokens, form: &mut TokenForm, browser: bool
         .replace("{host}", &host),
     };
     ui.label(how);
+    if form.hosting == Some(texcraft_engine::GitHosting::Overleaf) {
+        ui.add_space(t.unit * 2.0);
+        crate::import::overleaf_settings_button(ui);
+        ui.add_space(t.unit * 2.0);
+    }
     let field = crate::forge::field(ui, t, tl!("Token"), &mut form.token, "", true);
     if std::mem::take(&mut form.focus) {
         field.request_focus();
