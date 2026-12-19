@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.38.0" date="2026-12-19" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.38.0</url>
+      <description>
+        <p>Settings of a project's own; Vim mode fixes (Ctrl+W, Ctrl+Z, command history, search as you type); build messages in groups; files copied and pasted in the file tree; your email in versions; the Flatpak with the host's TeX Live and the keychain; a long document no longer fills the memory; TeXCraft runs on the Craft suite's shared interface.</p>
+      </description>
+    </release>
     <release version="0.37.0" date="2026-12-16" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.37.0</url>
       <description>

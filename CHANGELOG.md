@@ -5,6 +5,56 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.38.0 (2026-12-19)
+
+Settings of a project's own; Vim mode fixes (Ctrl+W, Ctrl+Z, history, search as you type); build messages in groups; files copied and pasted in the file tree; your email in versions; the Flatpak with the host's TeX Live and the keychain; a long document no longer fills the memory; and TeXCraft now runs on the Craft suite's shared interface. Live collaboration stays in the beta, which moves to 0.39.
+
+### Projects
+
+- **File › Project Settings…** (#206): a project can set its own main document, engine, kind of PDF, spelling language, indentation and reflow width. They are kept with this copy only (`.retex/texcraft-project.toml` in its folder, or with the project in the browser), never in its versions or shared; each row says whether the value is the project's or yours, with Reset beside it. Set as Main Document is now remembered. Agents use `project.settings` and `project.reset_settings`.
+- **Copy, Paste and Duplicate in the file tree** (#211), also Ctrl/Cmd+C and V on a row; a name already taken gets " copy".
+- **Your email in versions** (#205): from the repository's git configuration, then Settings › Review › Your email, then your own git configuration; asked once when none has one. Each connection in Settings › Accounts can have its own name and email, used for projects on that server.
+
+### Editing and Vim
+
+- **Ctrl+W no longer closes the file in Vim mode** (#219); **Ctrl+Z and Ctrl+Shift+Z undo and redo** in every Vim mode.
+- **Up and Down recall earlier commands and searches** on Vim's `:` line and in `/` and `?` (#214); **search as you type** after `/` and `?` (#201).
+- **Smart case in every search** (#216): lower case finds any case, a capital letter makes it match case.
+- **Undo takes back one change again** in Vim mode (#204), and **each tab keeps its caret and scroll** (#207).
+- **Input methods:** Escape while composing cancels only the composition, and text being composed is kept when the editor loses the keyboard (#219).
+- **Too many tabs** are shortened, then scrolled with arrow buttons and the wheel (#213).
+- **The outline shows the whole document** again with a main file of `\input`s (#203).
+
+### Builds, PDF and history
+
+- **Build messages grouped by category** (#208): overfull and underfull boxes, references, citations, missing files… each a line with its count; groups with an error start open.
+- **Compile shows the PDF again** in place of the build log (#209), and the button always reads Compile (#210).
+- **A long document no longer fills the memory**: the PDF keeps only the pages near the view (#196), and retex 2.10.11 keeps fewer resume points.
+- **History:** clicking a line of a version's changes shows it in the editor (#200).
+- **retex 2.11.0**: a format build that fails no longer leaves the build waiting.
+
+### The Craft suite's interface
+
+- **TeXCraft runs on the suite's UI runtime** (craft-libs `5fa6906`); its own keys stay as they were.
+- **Keyboard Shortcuts** is now the suite's dialog (Settings › Shortcuts › Change Shortcuts…, or Help › Keyboard Shortcuts): an edit applies at once, OK keeps it, and Cancel or Escape now puts the shortcuts back.
+- **Drop-downs** with fixed choices are the suite's: the chosen entry is checked, the arrow keys step through the choices without opening the list, and Escape closes only the list.
+- **Confirmations and the unsaved-changes question** are the suite's prompt in a wide window, with the answers in the platform's order (Don't Save first on Linux).
+- **Closing with unsaved work** keeps the window open while TeXCraft asks; the Save dialog on Linux comes from the desktop portal; a window larger than the screen opens maximized.
+- **The window's buttons follow the desktop's layout** while TeXCraft runs (#198).
+
+### Packages and platforms
+
+- **TeX Live packages beside the programs**: the desktop packages carry `retex-core-2026.tar.xz` as a separate, unchanged file, no longer compiled in; without it TeXCraft says so and where it looked.
+- **Flatpak:** it uses the TeX Live installed on the host (#197), and keeps tokens in the system keychain (#215).
+- **Help › Report a Problem…** opens the issue tracker on GitHub (#202); **Overleaf's token** has a button to the page where it is made (#199); the first-steps strip is gone (#212).
+- **Translations** catch up: about 1,170 strings in German, Spanish, French, Italian, Dutch and Portuguese.
+
+### Known limits
+
+- The suite's prompt and drop-downs use slightly smaller text and tighter margins than TeXCraft's own.
+- Tabs, the file tree, the status bar, the problems list, the palette and Settings are still TeXCraft's own components: [docs/craft-libs.md](docs/craft-libs.md) says why.
+- On macOS, the menu keys and the title bar drag under the new runtime have not been tried yet.
+
 ## 0.37.0 (2026-12-16)
 
 Comments on the PDF itself; Settings reorganised; the files git does not track shown in the file tree; the outline follows every `\input`; the formatted view's text as wide as you like; the browser shows the engine loading and offers a way out.
