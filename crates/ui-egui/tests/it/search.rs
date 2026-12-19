@@ -66,7 +66,7 @@ fn replace_all_in_the_project_asks_first_then_replaces_in_every_file() {
     let intro = ProjectPath::new("chapters/intro.tex").unwrap();
     let text = |h: &Harness<'_, App>| h.state().session().project().text(&intro).map(str::to_owned).unwrap_or_default();
     assert!(!text(&harness).contains("IN"), "replaced before the confirmation");
-    assert!(harness.query_by_label_contains("in 2 files?").is_some(), "the confirmation does not say how many files");
+    assert!(harness.query_all_by_label_contains("in 2 files?").next().is_some(), "the confirmation does not say how many files");
     // The dialog's button (the panel's is behind it).
     harness.get_all_by_label("Replace All").last().unwrap().click();
     harness.run();
@@ -93,7 +93,7 @@ fn replace_in_project_leaves_out_what_is_unticked() {
     harness.run();
     harness.get_by_label("Replace All").click();
     harness.run();
-    assert!(harness.query_by_label_contains("Replace 1 match in 1 file?").is_some(), "the confirmation counts the unticked match");
+    assert!(harness.query_all_by_label_contains("Replace 1 match in 1 file?").next().is_some(), "the confirmation counts the unticked match");
     harness.get_all_by_label("Replace All").last().unwrap().click();
     harness.run();
     let intro = ProjectPath::new("chapters/intro.tex").unwrap();

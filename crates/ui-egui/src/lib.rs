@@ -1286,7 +1286,7 @@ impl App {
     pub fn frame(&mut self, ui: &mut egui::Ui) {
         // An Escape or a paste the craft-ui runtime took as the window's (nothing had the
         // keyboard) is TeXCraft's, as before it hosted the runtime.
-        host::give_back_window_keys(ui.ctx(), self.keys.dialog.is_some());
+        host::give_back_window_keys(ui.ctx(), self.keys.dialog.is_some() || dialogs::asks_in_framework(self, ui.ctx()));
         self.follow_button_layout(&ui.ctx().clone());
         self.draw(ui);
         // After the frame, so the system's menus show what it changed.

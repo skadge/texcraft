@@ -486,7 +486,8 @@ fn the_small_dialogs_take_the_keyboard_keep_it_and_give_it_back() {
     // Unsaved changes, before a new project.
     h.state_mut().control("engine.execute", &json!({"command": "file.write", "params": {"path": "main.tex", "text": "changed"}}));
     h.run();
-    let unsaved = [(Role::Button, "Save"), (Role::Button, "Cancel"), (Role::Button, "Don't Save")];
+    // From Save, which has the keyboard first; the others follow in the platform's order.
+    let unsaved = [(Role::Button, "Save"), (Role::Button, "Don't Save"), (Role::Button, "Cancel")];
     dialog_path(&mut h, &from, |h| run(h, "project.new"), &unsaved);
 }
 

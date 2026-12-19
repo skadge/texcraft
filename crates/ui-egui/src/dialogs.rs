@@ -203,9 +203,15 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         failed: app.autosave.failure().map(str::to_owned),
     };
     let mut commit = false;
-    let Some(dialog) = app.view.dialog.as_mut() else { return };
     let t = app.tokens;
+    let framework = asks_in_framework(app, ctx);
+    let Some(dialog) = app.view.dialog.as_mut() else { return };
     let mut outcome = Outcome::Open;
+    if framework {
+        (outcome, commit) = question(ctx, dialog, &project, keeping);
+        after(app, outcome, commit);
+        return;
+    }
     let shown = crate::sheet::show(ctx, &t, "texcraft-dialog", 400.0, crate::sheet::Leave::Close, |ui| match dialog {
         Dialog::Prompt(p) => outcome = prompt(ui, &t, p),
         Dialog::Confirm(c) => outcome = confirm(ui, &t, c),
@@ -245,6 +251,12 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     if shown.close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         outcome = Outcome::Cancel;
     }
+    after(app, outcome, commit);
+}
+
+/// What the open dialog's answer does: `outcome`, or Commit (`commit`) in the unsaved-changes
+/// question.
+fn after(app: &mut App, outcome: Outcome, commit: bool) {
     if commit && matches!(app.view.dialog.take(), Some(Dialog::Unsaved(_))) {
         keep_and_commit(app);
         return;
@@ -381,14 +393,29 @@ struct Keeping {
 /// sends the changes to a forge: for a project opened from one, committing is a choice of its own.
 /// Returns the outcome, and whether Commit was chosen.
 fn unsaved(ui: &mut egui::Ui, t: &Tokens, project: &str, next: &Next, keeping: Keeping) -> (Outcome, bool) {
-    let failed = keeping.failed.as_deref().map(|why| {
-        if keeping.browser {
+    let words = unsaved_words(project, next, &keeping);
+    title(ui, t, &words.title);
+    ui.horizontal_wrapped(|ui| ui.label(words.message));
+    unsaved_buttons(ui, t, words.keep, words.drop, keeping.forge)
+}
+
+/// What the unsaved-changes question says: its title, its message and its answers' names.
+struct UnsavedWords {
+    title: String,
+    message: String,
+    keep: &'static str,
+    drop: &'static str,
+}
+
+/// The unsaved-changes question's words for `project`, before `next` (see [`unsaved`]).
+fn unsaved_words(project: &str, next: &Next, keeping: &Keeping) -> UnsavedWords {
+    if let Some(why) = keeping.failed.as_deref() {
+        let (question, how, keep, drop) = if keeping.browser {
             (
                 tl!("The last changes to {project} could not be kept in this browser"),
                 tl!("{why} Try again, or download the project as a zip from the File menu to keep a copy."),
                 tl!("Try Again"),
                 tl!("Don't Keep"),
-                why,
             )
         } else {
             (
@@ -396,14 +423,14 @@ fn unsaved(ui: &mut egui::Ui, t: &Tokens, project: &str, next: &Next, keeping: K
                 tl!("{why} Try again, or leave them unsaved."),
                 tl!("Try Again"),
                 tl!("Don't Save"),
-                why,
             )
-        }
-    });
-    if let Some((question, how, keep, drop, why)) = failed {
-        title(ui, t, &question.replace("{project}", project));
-        ui.horizontal_wrapped(|ui| ui.label(format!("{} {}", why_now(next), how.replace("{why}", why))));
-        return unsaved_buttons(ui, t, keep, drop, keeping.forge);
+        };
+        return UnsavedWords {
+            title: question.replace("{project}", project),
+            message: format!("{} {}", why_now(next), how.replace("{why}", why)),
+            keep,
+            drop,
+        };
     }
     let (question, how, keep, drop) = if keeping.browser {
         (
@@ -420,9 +447,64 @@ fn unsaved(ui: &mut egui::Ui, t: &Tokens, project: &str, next: &Next, keeping: K
             tl!("Don't Save"),
         )
     };
-    title(ui, t, &question.replace("{project}", project));
-    ui.horizontal_wrapped(|ui| ui.label(format!("{} {how}", why_now(next))));
-    unsaved_buttons(ui, t, keep, drop, keeping.forge)
+    UnsavedWords { title: question.replace("{project}", project), message: format!("{} {how}", why_now(next)), keep, drop }
+}
+
+/// The commit answer's name for a project opened from `service`.
+fn commit_words(service: texcraft_engine::forge::Service) -> &'static str {
+    crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"))
+}
+
+/// Whether the open dialog is a question the suite's prompt asks: a confirmation or the
+/// unsaved-changes question, in a window wide enough for a box. A phone's sheet keeps TeXCraft's
+/// own drawing, which the suite has no sheet for; so does the one-line prompt, whose field the
+/// suite's prompt would not give the keyboard first.
+pub(crate) fn asks_in_framework(app: &App, ctx: &egui::Context) -> bool {
+    matches!(app.view.dialog, Some(Dialog::Confirm(_) | Dialog::Unsaved(_))) && !crate::sheet::narrow(ctx, &app.tokens)
+}
+
+/// The confirmation or the unsaved-changes question as the suite's prompt: a title row with
+/// Close, the message, and its answers in the platform's order. Escape and Close cancel. Returns
+/// the outcome, and whether Commit was chosen.
+fn question(ctx: &egui::Context, dialog: &mut Dialog, project: &str, keeping: Keeping) -> (Outcome, bool) {
+    use craft_ui::dialog::Prompt;
+    use craft_ui::sections::{DialogRole, FooterButton};
+    let mut open = true;
+    let mut answers: Vec<(FooterButton, Outcome, bool)> = Vec::new();
+    let picked = {
+        let prompt = match dialog {
+            Dialog::Confirm(c) => {
+                answers.push((FooterButton::new(c.action, DialogRole::Destructive), Outcome::Run, false));
+                answers.push((FooterButton::new(tl!("Cancel"), DialogRole::Cancel), Outcome::Cancel, false));
+                Prompt::new(c.title.clone(), c.message.clone())
+            }
+            Dialog::Unsaved(next) => {
+                let words = unsaved_words(project, next, &keeping);
+                answers.push((FooterButton::new(words.keep, DialogRole::Accept), Outcome::Run, false));
+                // Only for a project opened from a forge: committing sends the changes there.
+                if let Some(service) = keeping.forge {
+                    answers.push((FooterButton::new(commit_words(service), DialogRole::Other), Outcome::Open, true));
+                }
+                answers.push((FooterButton::new(tl!("Cancel"), DialogRole::Cancel), Outcome::Cancel, false));
+                answers.push((FooterButton::new(words.drop, DialogRole::Alternate), Outcome::Discard, false));
+                Prompt::new(words.title, words.message)
+            }
+            _ => return (Outcome::Open, false),
+        };
+        let buttons: Vec<FooterButton> = answers.iter().map(|(b, ..)| b.clone()).collect();
+        let prompt = prompt.answers(buttons).opened(craft_ui::contract::Bind::bound(&mut open));
+        let mut picked = None;
+        // The prompt opens its own modal layer; the area only hands it a `Ui`.
+        egui::Area::new(egui::Id::unique("texcraft-question")).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
+            picked = prompt.show(ui).picked;
+        });
+        picked
+    };
+    match picked.and_then(|at| answers.into_iter().nth(at)) {
+        Some((_, outcome, commit)) => (outcome, commit),
+        None if !open => (Outcome::Cancel, false),
+        None => (Outcome::Open, false),
+    }
 }
 
 /// The question's buttons: keep or save, Commit to the forge for a project opened from one,
@@ -436,11 +518,10 @@ fn unsaved_buttons(ui: &mut egui::Ui, t: &Tokens, keep: &str, drop: &str, forge:
             outcome = Outcome::Run;
         }
         // Only for a project opened from a forge: committing sends the changes there.
-        if let Some(service) = forge {
-            let label = crate::forge::say(service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
-            if secondary(ui, label, true).clicked() {
-                commit = true;
-            }
+        if let Some(service) = forge
+            && secondary(ui, commit_words(service), true).clicked()
+        {
+            commit = true;
         }
         if secondary(ui, tl!("Cancel"), true).clicked() {
             outcome = Outcome::Cancel;

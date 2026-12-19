@@ -145,7 +145,7 @@ fn a_write_that_fails_is_said_and_closing_asks_again() {
     // Not tried again every frame: once the project changes, or the user asks.
     assert!(h.state_mut().close_requested(), "closing does not ask");
     steps(&mut h, 2);
-    assert!(h.query_by_label_contains("could not be saved").is_some(), "the question does not say why it is asked");
+    assert!(h.query_all_by_label_contains("could not be saved").next().is_some(), "the question does not say why it is asked");
     assert!(h.query_by_label("Try Again").is_some() && h.query_by_label("Don't Save").is_some());
     std::fs::remove_dir_all(&dir).unwrap();
 }
