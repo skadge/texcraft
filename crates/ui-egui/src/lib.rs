@@ -293,9 +293,6 @@ pub struct App {
     system_theme: Option<SystemTheme>,
     /// craft-window's frame decision for the app's own bar, from the shell.
     frame_decision: Option<craft_window::policy::Decision>,
-    /// The macOS window's `movable` flag as last set (craft-window's title bar).
-    #[cfg(target_os = "macos")]
-    movable: Option<bool>,
     /// Keeps the window buttons where the desktop puts them while the app runs (#198), for an
     /// integrated frame.
     layouts: Option<craft_window::policy::LayoutWatch>,
@@ -503,8 +500,6 @@ impl App {
             desktop_accent: None,
             system_theme: None,
             frame_decision: None,
-            #[cfg(target_os = "macos")]
-            movable: None,
             layouts: None,
             button_layout: None,
             fonts_ready: false,

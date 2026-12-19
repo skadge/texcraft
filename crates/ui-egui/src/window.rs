@@ -46,13 +46,12 @@ pub(crate) fn bar_space(app: &mut App, ui: &mut egui::Ui, bar: egui::Rect) {
 }
 
 /// After the frame: on macOS, whether a drag in the title-bar band moves the window (not from the
-/// bar's controls).
-pub(crate) fn after_frame(app: &mut App, ctx: &egui::Context) {
-    #[cfg(target_os = "macos")]
+/// bar's controls). The craft-ui runtime sets the window's `movable` flag from it at the end of the
+/// pass; it is the flag's one owner, so the two never set it apart.
+pub(crate) fn after_frame(app: &App, ctx: &egui::Context) {
     if matches!(app.window_frame(), craft_window::policy::Frame::Inset(_)) {
-        craft_window::mac::set_movable(crate::title_bar::window_movable(ctx), &mut app.movable);
+        craft_ui::shell::title_bar::set_window_movable(ctx, crate::title_bar::window_movable(ctx));
     }
-    let _ = (app, ctx);
 }
 
 /// The window's buttons on one end of the bar, in the desktop's order (GNOME's `button-layout`,

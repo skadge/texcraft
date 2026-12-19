@@ -16,8 +16,9 @@
 //! app (that is how the strip's own controls work), and AppKit does not zoom the window. It does
 //! move the window when a drag starts anywhere in the band, on the strip's controls and on any
 //! in-window panel that lies over the band, unless the window is not movable. [`empty_area`]
-//! notes when the pointer is on one of those, and after each frame craft-window's
-//! `mac::set_movable` sets the window's `movable` flag from [`window_movable`] before the press.
+//! notes when the pointer is on one of those; after each frame the app hands [`window_movable`] to
+//! the craft-ui runtime (`shell::title_bar::set_window_movable`), which sets the window's
+//! `movable` flag from it before the press.
 //!
 //! In full screen the strip is not a title bar: neither a drag nor a double-click acts on the
 //! window.
@@ -145,7 +146,6 @@ fn movable_id() -> egui::Id {
 /// pointer is on one of the strip's controls or on an in-window panel over the strip, so pressing
 /// and dragging there does not move the window. True when neither this pass nor the one before
 /// drew a title bar.
-#[cfg(any(target_os = "macos", test))]
 pub(crate) fn window_movable(ctx: &egui::Context) -> bool {
     match ctx.data(|d| d.get_temp::<(u64, bool)>(movable_id())) {
         Some((pass, movable)) if ctx.cumulative_pass_nr().saturating_sub(pass) <= 1 => movable,
