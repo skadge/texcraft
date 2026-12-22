@@ -216,6 +216,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Every folder of the file tree folded, or open (#81).
     ui("files.collapse_all", "Collapse All Folders", "View", None),
     ui("files.expand_all", "Expand All Folders", "View", None),
+    // The matches of every file found by Search, folded or shown (#226).
+    ui("search.collapse_all", "Collapse All Results", "View", None),
+    ui("search.expand_all", "Expand All Results", "View", None),
     ui("outline.collapse_all", "Collapse All", "View", None),
     ui("outline.expand_all", "Expand All", "View", None),
     ui("view.comments", "Show or Hide the Comments Beside the Text", "View", None),
@@ -999,6 +1002,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.hide" => app.view.side = None,
         "files.collapse_all" => crate::side::fold_folders(app, false),
         "files.expand_all" => crate::side::fold_folders(app, true),
+        "search.collapse_all" => app.search.fold_all(true),
+        "search.expand_all" => app.search.fold_all(false),
         "outline.collapse_all" => crate::side::fold_all(app, true),
         "outline.expand_all" => crate::side::fold_all(app, false),
         "view.comments" => crate::review::toggle_margin(app),

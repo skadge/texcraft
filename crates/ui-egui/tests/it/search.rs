@@ -144,3 +144,30 @@ fn only_open_files_searches_the_tabs_and_follows_them() {
     h.run();
     assert!(h.query_by_label_contains("in 2 files").is_some(), "the newly opened tab is not searched");
 }
+
+/// Issue #226: one button folds and unfolds the matches of every file found, as do its commands.
+#[test]
+fn collapse_all_and_expand_all_fold_the_matches_of_every_file() {
+    use egui::accesskit::Role;
+    let mut h = harness(project().unwrap());
+    ui_cmd::run(h.state_mut(), "view.find_in_project");
+    h.run();
+    assert!(h.query_by_label("Collapse All Results").is_none(), "offered with nothing found");
+    h.get_by_label("Search in the project").type_text("in");
+    h.run();
+    let open = |h: &Harness<'_, App>| {
+        let rows = h.query_all_by_role(Role::TreeItem).filter_map(|n| n.accesskit_node().data().is_expanded());
+        rows.collect::<Vec<_>>()
+    };
+    let folded = |h: &Harness<'_, App>| open(h).iter().filter(|o| !**o).count();
+    assert!(folded(&h) == 0 && open(&h).len() >= 2, "{:?}", open(&h));
+    h.get_by_label("Collapse All Results").click();
+    h.run();
+    assert!(folded(&h) >= 2, "a file's matches still show: {:?}", open(&h));
+    h.get_by_label("Expand All Results").click();
+    h.run();
+    assert_eq!(folded(&h), 0, "a file's matches are still folded");
+    ui_cmd::run(h.state_mut(), "search.collapse_all");
+    h.run();
+    assert!(folded(&h) >= 2, "the command did not fold the files");
+}

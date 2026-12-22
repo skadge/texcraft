@@ -1,0 +1,1 @@
+- 2026-12-22: **Collapse and expand every file of the search results (#226).** Search's header has one button that folds the matches of every file found, or shows them all, as the file tree and the outline have; also the commands `search.collapse_all` and `search.expand_all`.
