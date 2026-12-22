@@ -1,0 +1,1 @@
+- 2026-12-22: **The outline can move the PDF alone (#221).** Ctrl+click on a heading (Cmd on a Mac), or Shift+Enter, shows it in the PDF without opening its file. The command `view.show_in_pdf` takes a `path` and a `line` for the same.

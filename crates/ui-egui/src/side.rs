@@ -803,6 +803,7 @@ fn file_outline(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, text: &str
     let current = fold.shown(caret.and_then(|c| headings.iter().rposition(|h| h.line <= c)));
     let top = headings.iter().map(|h| h.level).min().unwrap_or(0);
     let mut goto = None;
+    let mut pdf = None;
     let mut toggle = None;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
@@ -826,12 +827,16 @@ fn file_outline(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, text: &str
             match fold.react(ui, &t, &r, i, depth) {
                 Some(Reaction::Toggle) => toggle = Some(i),
                 Some(Reaction::Open) => goto = Some(h.line + 1),
+                Some(Reaction::ShowInPdf) => pdf = Some(h.line + 1),
                 None => {}
             }
         }
     });
     if let Some(i) = toggle {
         fold.toggle(app, path.as_str(), &keys, i);
+    }
+    if let Some(line) = pdf {
+        ui_cmd::run_with(app, "view.show_in_pdf", &json!({"path": path.as_str(), "line": line}));
     }
     if let Some(line) = goto {
         app.view.goto = Some((path.clone(), line));
@@ -867,6 +872,7 @@ fn document_outline(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, entrie
         fold.shown(caret.and_then(|c| entries.iter().rposition(|e| e.file == shown && e.line <= c && matches!(e.kind, EntryKind::Heading { .. }))));
     let several = texcraft_latex::document::files(entries).len() > 1;
     let mut goto: Option<(String, u32)> = None;
+    let mut pdf: Option<(String, u32)> = None;
     let mut toggle = None;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.0;
@@ -915,12 +921,16 @@ fn document_outline(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath, entrie
             match fold.react(ui, &t, &r, i, depth) {
                 Some(Reaction::Toggle) => toggle = Some(i),
                 Some(Reaction::Open) => goto = Some((e.file.clone(), e.line + 1)),
+                Some(Reaction::ShowInPdf) => pdf = Some((e.file.clone(), e.line + 1)),
                 None => {}
             }
         }
     });
     if let Some(i) = toggle {
         fold.toggle(app, &doc, &keys, i);
+    }
+    if let Some((file, line)) = pdf {
+        ui_cmd::run_with(app, "view.show_in_pdf", &json!({"path": file, "line": line}));
     }
     if let Some((file, line)) = goto
         && let Ok(file) = ProjectPath::new(&file)
@@ -1017,6 +1027,9 @@ enum Reaction {
     Toggle,
     /// Open its file at its line: clicked elsewhere, or Enter.
     Open,
+    /// Show it in the PDF alone, its file not opened (#221): Ctrl+click (Cmd on a Mac), or
+    /// Shift+Enter (Ctrl+Enter compiles).
+    ShowInPdf,
 }
 
 /// The outline's folds this frame: which entries have entries under them, which are folded, and
@@ -1077,7 +1090,12 @@ impl Folding {
             return None;
         }
         let on_chevron = r.interact_pointer_pos().is_some_and(|p| widgets::disclosure_rect(t, r.rect, depth).contains(p));
-        Some(if self.parent[i] && on_chevron { Reaction::Toggle } else { Reaction::Open })
+        let pdf_only = ui.input(|i| if i.key_pressed(egui::Key::Enter) { i.modifiers.shift } else { i.modifiers.command });
+        Some(match (self.parent[i] && on_chevron, pdf_only) {
+            (true, _) => Reaction::Toggle,
+            (false, true) => Reaction::ShowInPdf,
+            (false, false) => Reaction::Open,
+        })
     }
 
     /// Folds or unfolds entry `i`, for the rest of the session.

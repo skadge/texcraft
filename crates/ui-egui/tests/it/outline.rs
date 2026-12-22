@@ -174,9 +174,8 @@ fn pdf_scroll(h: &mut Harness<'_, App>) -> f64 {
     h.state_mut().control("ui.inspect", &json!({}))["result"]["preview"]["scroll"][1].as_f64().unwrap_or_default()
 }
 
-/// Issue #30: an entry chosen in the outline shows its heading in the PDF too, once built.
-#[test]
-fn choosing_an_entry_scrolls_the_pdf_to_its_heading_too() {
+/// `MAIN` built, its PDF of two pages beside the outline.
+fn built() -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Synced));
     for (path, text) in [("chapters/one.tex", ONE), ("main.tex", MAIN)] {
         let _ = s.execute("file.new", &json!({"path": path}));
@@ -199,6 +198,45 @@ fn choosing_an_entry_scrolls_the_pdf_to_its_heading_too() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(h.query_by_label_contains("1 / 2").is_some(), "the PDF is not shown");
+    h
+}
+
+/// Issue #221: Ctrl+click on an entry, or Shift+Enter, moves the PDF alone: its file is not opened.
+#[test]
+fn ctrl_click_and_shift_enter_show_an_entry_in_the_pdf_without_opening_its_file() {
+    for keyboard in [false, true] {
+        let mut h = built();
+        // Another file shown: the entry's own is not opened.
+        assert!(
+            h.state_mut().control("engine.execute", &json!({"command": "file.open", "params": {"path": "chapters/one.tex"}})).get("error").is_none()
+        );
+        assert!(h.state_mut().control("engine.execute", &json!({"command": "file.close", "params": {"path": "main.tex"}})).get("error").is_none());
+        for _ in 0..4 {
+            h.step();
+        }
+        let before = pdf_scroll(&mut h);
+        let end = rows(&h).into_iter().map(|(l, _)| l).find(|l| l.ends_with("End")).unwrap_or_default();
+        let row = h.get_by_role_and_label(Role::TreeItem, &end);
+        if keyboard {
+            row.focus();
+            h.step();
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Enter);
+        } else {
+            row.click_modifiers(egui::Modifiers::COMMAND);
+        }
+        for _ in 0..4 {
+            h.step();
+        }
+        assert!(pdf_scroll(&mut h) > before + 100.0, "keyboard {keyboard}: the PDF did not go to the heading");
+        assert_eq!(shown_file(&mut h).as_deref(), Some("chapters/one.tex"), "keyboard {keyboard}: another file is shown");
+        assert_eq!(h.state().session().open_files().len(), 1, "keyboard {keyboard}: the heading's file was opened");
+    }
+}
+
+/// Issue #30: an entry chosen in the outline shows its heading in the PDF too, once built.
+#[test]
+fn choosing_an_entry_scrolls_the_pdf_to_its_heading_too() {
+    let mut h = built();
     let before = pdf_scroll(&mut h);
     let end = rows(&h).into_iter().map(|(l, _)| l).find(|l| l.ends_with("End")).unwrap_or_default();
     h.get_by_role_and_label(Role::TreeItem, &end).click();
