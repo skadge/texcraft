@@ -425,10 +425,8 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, search: &Search, focus_
                     };
                     let r = ui
                         .horizontal(|ui| {
-                            if ticks {
-                                if tick(ui, t, search.file_state(f), &tl!("Replace in {file}").replace("{file}", &f.path)) {
-                                    *action = Some(Action::Tick(f.path.clone(), None));
-                                }
+                            if ticks && tick(ui, t, search.file_state(f), &tl!("Replace in {file}").replace("{file}", &f.path)) {
+                                *action = Some(Action::Tick(f.path.clone(), None));
                             }
                             widgets::row(ui, t, &row)
                         })
