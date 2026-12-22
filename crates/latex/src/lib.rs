@@ -270,39 +270,155 @@ pub fn outline(text: &str) -> Vec<Heading> {
         .collect()
 }
 
-/// The title as the heading reads: the formatted view's inlines, with commands' text kept,
-/// names and keys (`\index`, `\label`, `\cite`) and notes dropped, and white space collapsed.
+/// The title as the heading reads: the formatted view's inlines, commands that show nothing
+/// (`\index`, `\label`) or only a number the source does not have (`\ref`, `\cite`) and notes
+/// dropped, and white space collapsed. A command this does not know stays as its source, and a
+/// title with nothing left is its source: no heading goes without a name.
 pub(crate) fn plain_title(title: &str) -> String {
-    let mut wrapped = String::with_capacity(title.len() + "\\section{}".len());
-    wrapped.push_str("\\section{");
-    wrapped.push_str(title);
-    wrapped.push('}');
-    let blocks = view::view(&wrapped);
-    let content = blocks.iter().find_map(|b| match &b.kind {
-        view::BlockKind::Heading { content, .. } => Some(content),
-        _ => None,
-    });
-    let Some(content) = content else { return collapse_whitespace(title) };
-    let mut out = String::new();
-    flatten_inlines(content, &wrapped, &mut out);
-    collapse_whitespace(&out)
+    plain_title_in(title, 0)
 }
 
-/// The text a heading's inlines show: text as it reads, commands' text (not their keys or
-/// names), links' text, and a formula's source; nothing for chips, notes or source shown as
-/// code.
-fn flatten_inlines(inlines: &[view::Inline], text: &str, out: &mut String) {
-    for i in inlines {
-        match &i.kind {
-            view::InlineKind::Text { text: t, .. } => out.push_str(t),
-            view::InlineKind::LineBreak => out.push(' '),
-            view::InlineKind::Formula { source, .. } => out.push_str(text.get(source.clone()).unwrap_or_default()),
-            view::InlineKind::Link { text: inner, .. } | view::InlineKind::Command { text: inner, .. } => {
-                flatten_inlines(inner, text, out);
-            }
-            view::InlineKind::Chip { .. } | view::InlineKind::Note { .. } | view::InlineKind::Source => {}
+/// How many `\texorpdfstring`s one inside the other are read; no title has more.
+const MAX_NESTED_TITLES: usize = 4;
+
+/// [`plain_title`], `depth` titles deep.
+fn plain_title_in(title: &str, depth: usize) -> String {
+    if depth > MAX_NESTED_TITLES {
+        return collapse_whitespace(title);
+    }
+    let wrapped = format!("\\section{{{title}}}");
+    let blocks = view::view(&wrapped);
+    let mut out = String::new();
+    for b in &blocks {
+        if let view::BlockKind::Heading { content, .. } = &b.kind {
+            flatten_inlines(content, &wrapped, depth, &mut out);
+            break;
         }
     }
+    let shown = collapse_whitespace(&out);
+    if shown.is_empty() { collapse_whitespace(title) } else { shown }
+}
+
+/// The text a heading's inlines show, for [`plain_title`].
+fn flatten_inlines(inlines: &[view::Inline], text: &str, depth: usize, out: &mut String) {
+    use view::{ChipKind, CommandKind, InlineKind};
+    for i in inlines {
+        let source = text.get(i.range.clone()).unwrap_or_default();
+        match &i.kind {
+            InlineKind::Text { text: t, .. } => out.push_str(t),
+            InlineKind::LineBreak => out.push(' '),
+            InlineKind::Formula { source, .. } => out.push_str(text.get(source.clone()).unwrap_or_default()),
+            InlineKind::Link { text: inner, .. } => flatten_inlines(inner, text, depth, out),
+            InlineKind::Command { name, text: inner, kind: CommandKind::Unknown } => match name.as_str() {
+                // The version for the PDF's bookmarks is the plain one.
+                "texorpdfstring" => match last_group(source) {
+                    Some(plain) => out.push_str(&plain_title_in(plain, depth + 1)),
+                    None => out.push_str(source),
+                },
+                // A glossary's entry or an acronym: its key, the word the source has for it.
+                "gls" | "Gls" | "glspl" | "Glspl" | "acrshort" | "acrlong" | "acrfull" | "ac" | "acp" | "acs" | "acl" => {
+                    out.push_str(last_group(source).unwrap_or(source));
+                }
+                name if shows_nothing(name) => {}
+                _ if inner.is_empty() => out.push_str(source),
+                _ => flatten_inlines(inner, text, depth, out),
+            },
+            InlineKind::Command { text: inner, .. } => flatten_inlines(inner, text, depth, out),
+            InlineKind::Chip { kind: ChipKind::Label | ChipKind::Reference | ChipKind::Citation | ChipKind::Overlay, .. }
+            | InlineKind::Note { .. } => {}
+            InlineKind::Chip { .. } => out.push_str(source),
+            // A control symbol the view has no text for (`\/`, `\-`) shows nothing.
+            InlineKind::Source => {
+                if !source.strip_prefix('\\').is_some_and(|s| !s.starts_with(|c: char| c.is_alphabetic())) {
+                    out.push_str(source);
+                }
+            }
+        }
+    }
+}
+
+/// Commands that put nothing in a heading's text: index entries, spacing, and settings of the
+/// type or the colour.
+fn shows_nothing(name: &str) -> bool {
+    matches!(
+        name,
+        "index"
+            | "sindex"
+            | "glsadd"
+            | "protect"
+            | "phantom"
+            | "hphantom"
+            | "vphantom"
+            | "phantomsection"
+            | "addcontentsline"
+            | "markboth"
+            | "markright"
+            | "color"
+            | "selectfont"
+            | "fontsize"
+            | "fontfamily"
+            | "fontseries"
+            | "fontshape"
+            | "usefont"
+            | "fontspec"
+            | "selectlanguage"
+            | "setlength"
+            | "addtolength"
+            | "boldmath"
+            | "unboldmath"
+            | "nobreak"
+            | "nolinebreak"
+            | "allowbreak"
+            | "pagebreak"
+            | "nopagebreak"
+            | "ignorespaces"
+            | "unskip"
+            | "relax"
+            | "strut"
+            | "hfill"
+            | "hfil"
+            | "leavevmode"
+            | "sloppy"
+            | "tiny"
+            | "scriptsize"
+            | "footnotesize"
+            | "small"
+            | "normalsize"
+            | "large"
+            | "Large"
+            | "LARGE"
+            | "huge"
+            | "Huge"
+    )
+}
+
+/// The inside of the last brace group of `call`, a command with its arguments; `None` when it
+/// does not end with one.
+fn last_group(call: &str) -> Option<&str> {
+    let mut depth = 0usize;
+    let mut open = 0;
+    let mut last = None;
+    let mut escaped = false;
+    for (i, c) in call.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '{' => {
+                if depth == 0 {
+                    open = i + 1;
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    last = call.get(open..i);
+                }
+            }
+            _ => {}
+        }
+    }
+    last.filter(|_| depth == 0)
 }
 
 /// `text` with every run of white space as one space, trimmed.

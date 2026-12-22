@@ -95,7 +95,7 @@ fn elide(ui: &egui::Ui, text: &str, font: &egui::FontId, max_width: f32) -> Stri
         return text.to_owned();
     }
     if max_width <= 0.0 {
-        return String::new();
+        return "…".to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
     let (mut lo, mut hi) = (0usize, chars.len());

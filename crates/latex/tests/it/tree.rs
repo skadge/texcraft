@@ -187,3 +187,27 @@ fn a_headings_title_drops_the_commands_and_keys_that_do_not_show() {
     let titles: Vec<String> = texcraft_latex::outline(text).into_iter().map(|h| h.title).collect();
     assert_eq!(titles, ["Security in Robotics", "Privacy violations and data", "Café x^2"]);
 }
+
+/// A command whose text is not known stays in the title, and no heading is left without a name.
+#[test]
+fn a_headings_title_keeps_what_it_cannot_read() {
+    let title = |t: &str| texcraft_latex::outline(&format!("\\section{{{t}}}\n")).into_iter().map(|h| h.title).collect::<String>();
+    for (source, shown) in [
+        ("\\projectname", "\\projectname"),
+        ("\\SI{5}{\\metre} rule", "\\SI{5}{\\metre} rule"),
+        ("\\label{sec:x}", "\\label{sec:x}"),
+        ("\\gls{cpu} design", "cpu design"),
+        ("\\texorpdfstring{$\\alpha$}{alpha} decay", "alpha decay"),
+        ("\\texorpdfstring{x}{a \\texorpdfstring{y}{\\emph{b}}} c", "a b c"),
+        ("\\protect\\foo{kept} and \\Large big", "kept and big"),
+    ] {
+        assert_eq!(title(source), shown, "{source}");
+    }
+    assert!(title("Using \\projectname{} here").contains("\\projectname"), "a command in the middle vanished");
+}
+
+#[test]
+fn a_title_nested_without_end_is_read() {
+    let title = format!("{}x{}", "\\texorpdfstring{a}{".repeat(20_000), "}".repeat(20_000));
+    assert_eq!(texcraft_latex::outline(&format!("\\section{{{title}}}\n")).len(), 1);
+}
