@@ -32,7 +32,14 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let trail = texcraft_latex::heading_path(&headings, caret);
     let mut goto = None;
     let height = t.small().size + 2.0 * t.unit;
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::left_to_right(Align::Center), |ui| {
+    let whole = ui.available_rect_before_wrap();
+    let bar = egui::Rect::from_min_size(whole.min, vec2(whole.width(), height));
+    // A bar of its own, clipped to its width: a long heading must not widen the editor's UI and
+    // push the file map away (#218).
+    let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
+    bar_ui.set_clip_rect(bar.intersect(ui.clip_rect()));
+    {
+        let ui = &mut bar_ui;
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.surface);
         ui.spacing_mut().item_spacing.x = t.unit;
         // Crumbs are text, as the file's name is (#147): no button padding to set them off its
@@ -62,7 +69,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
                 }
             });
         }
-    });
+    }
+    ui.advance_cursor_after_rect(bar);
     widgets::hairline(ui, &t);
     if let Some(line) = goto {
         app.view.goto = Some((path.clone(), line));
