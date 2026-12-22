@@ -1,0 +1,1 @@
+- 2026-12-22: **Facing pages keep their place when shown one at a time (#239).** A spread shown a page at a time keeps each page's side and row by its physical page number instead of pairing the pages that happen to be shown together.

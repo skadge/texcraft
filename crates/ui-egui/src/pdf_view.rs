@@ -1568,19 +1568,22 @@ fn facing(sizes: &[[f32; 2]], order: &[usize], zoom: f32, first_alone: bool, wid
     let fold = total_width / 2.0;
     let mut places = vec![egui::Rect::NOTHING; sizes.len()];
     let mut folds = Vec::new();
-    // Each row: its left page and its right one.
-    let mut rows: Vec<(Option<usize>, Option<usize>)> = Vec::new();
-    let rest = match (first_alone, order.split_first()) {
-        (true, Some((first, rest))) => {
-            rows.push((None, Some(*first)));
-            rest
+    // Each row: its left page and its right one. A page's side and row come from its own index,
+    // so that hiding the other rows (one spread at a time) or a folded step leaves every page on
+    // its side.
+    let mut rows: std::collections::BTreeMap<usize, (Option<usize>, Option<usize>)> = std::collections::BTreeMap::new();
+    for &i in order {
+        let (row, left) = if first_alone { if i == 0 { (0, false) } else { (i.div_ceil(2), i % 2 == 1) } } else { (i / 2, i % 2 == 0) };
+        let slot = rows.entry(row).or_default();
+        if left {
+            slot.0 = Some(i);
+        } else {
+            slot.1 = Some(i);
         }
-        _ => order,
-    };
-    rows.extend(rest.chunks(2).map(|pair| (pair.first().copied(), pair.get(1).copied())));
+    }
     let size = |i: usize| egui::vec2(sizes[i][0], sizes[i][1]) * zoom;
     let mut y = PAGE_GAP;
-    for (left, right) in rows {
+    for (left, right) in rows.into_values() {
         if let Some(i) = left {
             places[i] = egui::Rect::from_min_size(egui::pos2(fold - size(i).x, y), size(i));
         }
@@ -1668,5 +1671,30 @@ mod tests {
         assert!((fold.left() - three.left()).abs() < 0.01 && fold.bottom() <= two.bottom() + 0.01, "the fold is not where they touch: {fold:?}");
         // The overview and Single Page have no fold.
         assert!(layout(&sizes, &[true; 4], 1.0, Pages::Overview, 3, 1000.0).folds.is_empty());
+    }
+
+    /// Issue #239: with one spread shown at a time, the pages of that spread keep their sides and
+    /// stay together, in both facing layouts.
+    #[test]
+    fn a_shown_spread_keeps_each_pages_side_and_row() {
+        let sizes = [[400.0, 600.0]; 6];
+        // Facing Pages: page 2 (index 1) on the left and page 3 (index 2) on the right.
+        let mut shown = [false; 6];
+        shown[1] = true;
+        shown[2] = true;
+        let placed = layout(&sizes, &shown, 1.0, Pages::Facing, 2, 1000.0);
+        let (two, three) = (placed.places[1], placed.places[2]);
+        assert!((two.top() - three.top()).abs() < 0.01 && (two.right() - three.left()).abs() < 0.01, "pages 2 and 3 do not face: {two:?} {three:?}");
+        assert_eq!(placed.folds.len(), 1, "no fold between the shown facing pages");
+        // Facing Pages Even on the Right: pages 3 (index 2) and 4 (index 3).
+        let mut shown = [false; 6];
+        shown[2] = true;
+        shown[3] = true;
+        let placed = layout(&sizes, &shown, 1.0, Pages::FacingEvenRight, 2, 1000.0);
+        let (three, four) = (placed.places[2], placed.places[3]);
+        assert!(
+            (three.top() - four.top()).abs() < 0.01 && (four.left() - three.right()).abs() < 0.01,
+            "pages 3 and 4 do not face: {three:?} {four:?}"
+        );
     }
 }
