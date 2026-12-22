@@ -144,3 +144,44 @@ fn only_open_files_searches_the_tabs_and_follows_them() {
     h.run();
     assert!(h.query_by_label_contains("in 2 files").is_some(), "the newly opened tab is not searched");
 }
+
+/// Issue #227: in an unticked file one match can be ticked alone; the file's box says whether all,
+/// some or none of its matches are, and ticks them all again.
+#[test]
+fn a_match_of_an_unticked_file_is_ticked_alone_and_the_file_s_box_is_mixed() {
+    use egui::accesskit::Toggled;
+    let mut h = harness(project().unwrap());
+    ui_cmd::run(h.state_mut(), "view.replace_in_project");
+    h.run();
+    h.get_by_label("Search in the project").type_text("needle");
+    h.run();
+    h.get_by_label("Replace with").click();
+    h.run();
+    h.get_by_label("Replace with").type_text("pin");
+    h.run();
+    let (file, second, third) = ("Replace in chapters/intro.tex", "Replace the match at line 2", "Replace the match at line 3");
+    let click = |h: &mut Harness<'_, App>, name: &str| {
+        h.get_by_label(name).click();
+        h.run();
+    };
+    let states = |h: &Harness<'_, App>| [file, second, third].map(|n| h.get_by_label(n).accesskit_node().toggled());
+    let (on, off, mixed) = (Some(Toggled::True), Some(Toggled::False), Some(Toggled::Mixed));
+    assert_eq!(states(&h), [on, on, on]);
+    click(&mut h, file);
+    assert_eq!(states(&h), [off, off, off], "the file's box did not untick its matches");
+    click(&mut h, third);
+    assert_eq!(states(&h), [mixed, off, on], "the match was not ticked alone");
+    click(&mut h, file);
+    assert_eq!(states(&h), [on, on, on], "the mixed box did not tick every match");
+    click(&mut h, second);
+    click(&mut h, third);
+    assert_eq!(states(&h), [off, off, off], "the last match unticked does not untick the file");
+    click(&mut h, third);
+    click(&mut h, "Replace All");
+    assert!(h.query_all_by_label_contains("Replace 1 match in 1 file?").next().is_some(), "the confirmation counts other matches");
+    h.get_all_by_label("Replace All").last().unwrap().click();
+    h.run();
+    let intro = ProjectPath::new("chapters/intro.tex").unwrap();
+    let text = h.state().session().project().text(&intro).map(str::to_owned).unwrap_or_default();
+    assert_eq!(text, "First line\nThe needle is here.\nA pin again.");
+}

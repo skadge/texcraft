@@ -1,0 +1,1 @@
+- 2026-12-22: **Matches of an unticked file can be ticked one by one (#227).** In Search with Replace shown, a file's box says whether all, some (a dash) or none of its matches are ticked, to screen readers too; ticking a match in an unticked file ticks it alone, and clicking a mixed box ticks them all.
