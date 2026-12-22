@@ -120,3 +120,27 @@ fn ctrl_h_opens_replace_from_the_text() {
     assert!(h.query_by_label("Replace with").is_some(), "Ctrl+H did not open Replace");
     assert_eq!(text(&mut h), "one two one");
 }
+
+/// Issue #225: the find bar's buttons stay beside its field in a wide editor, in reading order.
+#[test]
+fn the_find_bars_buttons_are_beside_the_field_whatever_the_width() {
+    let gaps = [900.0, 2400.0].map(|width| {
+        let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+        s.execute("file.write", &json!({"path": "main.tex", "text": "one two one"})).unwrap();
+        let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), side: String::new(), ..Prefs::default() };
+        let mut h = Harness::builder()
+            .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+            .with_size(egui::vec2(width, 800.0))
+            .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+        h.run();
+        ui_cmd::run(h.state_mut(), "edit.find");
+        h.run();
+        h.get_by_label("Find").type_text("one");
+        h.run();
+        let [field, previous, next, close] = ["Find", "Previous Match", "Next Match", "Close Find"].map(|n| h.get_by_label(n).rect());
+        assert!(field.right() < previous.left() && previous.right() <= next.left() && next.right() <= close.left(), "not in reading order");
+        assert!(close.right() <= width, "Close is out of the window");
+        close.left() - field.right()
+    });
+    assert!(gaps[1] <= gaps[0] + 1.0, "the buttons go away from the field in a wide editor: {gaps:?}");
+}

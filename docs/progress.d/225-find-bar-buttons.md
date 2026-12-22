@@ -1,0 +1,1 @@
+- 2026-12-22: **The find bar's buttons are beside its field (#225).** Previous Match, Next Match and Close follow the field and its options, before the count, instead of the far right end of a wide editor; the keyboard goes through them in that order.
