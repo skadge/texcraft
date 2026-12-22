@@ -177,3 +177,13 @@ fn the_heading_path_and_siblings_follow_the_levels() {
     assert_eq!(titles(texcraft_latex::heading_siblings(&h, a2)), ["A1", "A2"], "B1 is not beside A2");
     assert_eq!(titles(texcraft_latex::heading_siblings(&h, 0)), ["A", "B"]);
 }
+
+/// Issue #217: a heading's title is what it shows, not the LaTeX commands and keys in it.
+#[test]
+fn a_headings_title_drops_the_commands_and_keys_that_do_not_show() {
+    let text = "\\section{Security\\index{security|textbf} in Robotics}\n\
+                \\subsection{Privacy \\emph{violations} and \\textcolor{red}{data}}\n\
+                \\subsubsection{Caf\\'e \\ref{sec:x} $x^2$}\n";
+    let titles: Vec<String> = texcraft_latex::outline(text).into_iter().map(|h| h.title).collect();
+    assert_eq!(titles, ["Security in Robotics", "Privacy violations and data", "Café x^2"]);
+}

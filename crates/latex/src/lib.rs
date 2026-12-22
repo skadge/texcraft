@@ -259,11 +259,63 @@ pub fn heading_siblings(headings: &[Heading], i: usize) -> Vec<usize> {
     (start..end).filter(|&k| headings[k].level == level).collect()
 }
 
-/// The sectioning commands of `text`, in order, from retex's language-server scanner.
+/// The sectioning commands of `text`, in order, from retex's language-server scanner. Each
+/// title is the text the heading shows, without LaTeX's commands and their keys (`\index{…}`,
+/// `\label{…}`, `\emph{…}`'s command, and the like).
 pub fn outline(text: &str) -> Vec<Heading> {
     retex_lsp::scan::places(text)
         .into_iter()
         .filter(|p| p.kind == retex_lsp::scan::Kind::Section)
-        .map(|p| Heading { level: p.level, title: p.name, line: p.line })
+        .map(|p| Heading { level: p.level, title: plain_title(&p.name), line: p.line })
         .collect()
+}
+
+/// The title as the heading reads: the formatted view's inlines, with commands' text kept,
+/// names and keys (`\index`, `\label`, `\cite`) and notes dropped, and white space collapsed.
+pub(crate) fn plain_title(title: &str) -> String {
+    let mut wrapped = String::with_capacity(title.len() + "\\section{}".len());
+    wrapped.push_str("\\section{");
+    wrapped.push_str(title);
+    wrapped.push('}');
+    let blocks = view::view(&wrapped);
+    let content = blocks.iter().find_map(|b| match &b.kind {
+        view::BlockKind::Heading { content, .. } => Some(content),
+        _ => None,
+    });
+    let Some(content) = content else { return collapse_whitespace(title) };
+    let mut out = String::new();
+    flatten_inlines(content, &wrapped, &mut out);
+    collapse_whitespace(&out)
+}
+
+/// The text a heading's inlines show: text as it reads, commands' text (not their keys or
+/// names), links' text, and a formula's source; nothing for chips, notes or source shown as
+/// code.
+fn flatten_inlines(inlines: &[view::Inline], text: &str, out: &mut String) {
+    for i in inlines {
+        match &i.kind {
+            view::InlineKind::Text { text: t, .. } => out.push_str(t),
+            view::InlineKind::LineBreak => out.push(' '),
+            view::InlineKind::Formula { source, .. } => out.push_str(text.get(source.clone()).unwrap_or_default()),
+            view::InlineKind::Link { text: inner, .. } | view::InlineKind::Command { text: inner, .. } => {
+                flatten_inlines(inner, text, out);
+            }
+            view::InlineKind::Chip { .. } | view::InlineKind::Note { .. } | view::InlineKind::Source => {}
+        }
+    }
+}
+
+/// `text` with every run of white space as one space, trimmed.
+fn collapse_whitespace(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_whitespace() {
+            if !out.is_empty() && !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.trim_end().to_owned()
 }
