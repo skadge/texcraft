@@ -241,3 +241,51 @@ fn window_buttons_follow_a_layout_the_desktop_reports_later() {
     assert!(x(&harness, "Close") < x(&harness, "Start Page"), "a changed layout did not move Close to the bar's start");
     assert!(harness.query_by_label("Minimize").is_none(), "a button the new layout drops stays");
 }
+
+/// The system takes a press that moves or resizes the window, and its release with it: the pointer
+/// just comes back. The edges must offer the resize again then, not only after a click (#240).
+#[test]
+fn the_edges_resize_again_after_the_system_moved_or_resized_the_window() {
+    let mut desktop = app();
+    desktop.set_desktop_window(true);
+    let mut harness = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), desktop);
+    harness.run();
+    let sent = |harness: &Harness<'_, App>, what: fn(&egui::ViewportCommand) -> bool| {
+        harness.output().viewport_output.values().any(|v| v.commands.iter().any(what))
+    };
+    let press = |harness: &mut Harness<'_, App>, pos| {
+        harness.event(egui::Event::PointerMoved(pos));
+        harness.step();
+        harness.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        harness.step();
+    };
+    // The pointer comes back over the right edge with no button held.
+    let back_on_the_edge = |harness: &mut Harness<'_, App>, after: &str| {
+        harness.event(egui::Event::PointerGone);
+        harness.step();
+        harness.event(egui::Event::PointerMoved(egui::pos2(600.0, 400.0)));
+        harness.step();
+        harness.event(egui::Event::PointerMoved(egui::pos2(1198.0, 400.0)));
+        harness.step();
+        assert_eq!(harness.output().platform_output.cursor_icon, egui::CursorIcon::ResizeHorizontal, "no resize cursor after {after}");
+    };
+
+    press(&mut harness, egui::pos2(1198.0, 400.0));
+    assert!(sent(&harness, |c| matches!(c, egui::ViewportCommand::BeginResize(_))), "a press on the edge did not resize");
+    back_on_the_edge(&mut harness, "a resize");
+
+    let minimize = harness.get_by_label("Minimize").rect();
+    let bar = egui::pos2(400.0, minimize.center().y);
+    press(&mut harness, bar);
+    let mut moved = false;
+    for step in 1..=5 {
+        harness.event(egui::Event::PointerMoved(bar + egui::vec2(10.0, 4.0) * step as f32));
+        harness.step();
+        moved |= sent(&harness, |c| matches!(c, egui::ViewportCommand::StartDrag));
+    }
+    assert!(moved, "a drag of the bar did not move the window");
+    back_on_the_edge(&mut harness, "a move");
+}
