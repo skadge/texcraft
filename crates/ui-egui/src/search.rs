@@ -127,6 +127,20 @@ impl Search {
         }
     }
 
+    /// `search.collapse_all` and `search.expand_all`: every file's matches folded away, or shown.
+    pub(crate) fn fold_all(&mut self, folded: bool) {
+        self.collapsed.clear();
+        if folded {
+            self.collapsed.extend(self.found.iter().flat_map(|f| &f.files).map(|f| f.path.clone()));
+        }
+    }
+
+    /// Whether some file's matches show; `None` with no files found.
+    fn any_open(&self) -> Option<bool> {
+        let files = &self.found.as_ref()?.files;
+        (!files.is_empty()).then(|| files.iter().any(|f| !self.collapsed.contains(&f.path)))
+    }
+
     fn params(&self) -> Value {
         let q = &self.query;
         let mut params = json!({"pattern": q.pattern, "regex": q.regex, "case": q.case, "word": q.word});
@@ -188,6 +202,14 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.add_space(t.unit * 2.0);
         widgets::section_title(ui, &t, tl!("Search"));
+        // One button that folds or unfolds every file, as the files' and the outline's have (#95).
+        if let Some(any_open) = search.any_open() {
+            let (icon, id) = if any_open { ("chevrons-down-up", "search.collapse_all") } else { ("chevrons-up-down", "search.expand_all") };
+            let (label, _) = crate::ui_cmd::menu_entry(app, id);
+            if widgets::right_aligned(ui, "search-actions", |ui| widgets::icon_button(ui, &t, icon, label, true).clicked()) {
+                search.fold_all(any_open);
+            }
+        }
     });
     let mut action = None;
     let mut to_results = false;
