@@ -1,0 +1,1 @@
+- 2026-12-22: **An `\includeonly` build does not set the usual page count (#238).** A build that excludes included files is partial: its page count no longer becomes the known baseline for a full build.
