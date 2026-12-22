@@ -925,6 +925,27 @@ fn present(app: &mut App, id: &str) {
     }
 }
 
+/// `view.show_in_pdf`: the place `{path, line}` names, its file not opened, or the caret's. The
+/// formatted view shares the source's caret: its line is the place to show.
+fn show_in_pdf(app: &mut App, params: &serde_json::Value) {
+    if let Some(line) = params.get("line") {
+        let line = line.as_u64().and_then(|l| u32::try_from(l).ok()).filter(|l| *l > 0);
+        let path = match params["path"].as_str() {
+            Some(path) => texcraft_engine::project::ProjectPath::new(path).ok(),
+            None => app.session.current().cloned(),
+        };
+        match (path, line) {
+            (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
+            _ => app.view.status = Some((tl!("Show in PDF needs a file of the project and a line from 1.").to_owned(), true)),
+        }
+        return;
+    }
+    match (app.session.current().cloned(), app.view.cursor.map(|(line, _)| line).or_else(|| formatted_caret_line(app))) {
+        (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
+        _ => app.view.status = Some((tl!("Open a source file to show its place in the PDF.").to_owned(), false)),
+    }
+}
+
 fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
     match id {
         "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
@@ -1022,22 +1043,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs.recent_times.clear();
             app.prefs_changed = true;
         }
-        // The formatted view shares the source's caret: its line is the place to show.
-        "view.show_in_pdf" if params.get("line").is_some() => {
-            let line = params["line"].as_u64().and_then(|l| u32::try_from(l).ok()).filter(|l| *l > 0);
-            let path = match params["path"].as_str() {
-                Some(path) => texcraft_engine::project::ProjectPath::new(path).ok(),
-                None => app.session.current().cloned(),
-            };
-            match (path, line) {
-                (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
-                _ => app.view.status = Some((tl!("Show in PDF needs a file of the project and a line from 1.").to_owned(), true)),
-            }
-        }
-        "view.show_in_pdf" => match (app.session.current().cloned(), app.view.cursor.map(|(line, _)| line).or_else(|| formatted_caret_line(app))) {
-            (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
-            _ => app.view.status = Some((tl!("Open a source file to show its place in the PDF.").to_owned(), false)),
-        },
+        "view.show_in_pdf" => show_in_pdf(app, params),
         "view.show_in_source" => match enabled(app, id) {
             Err(reason) => app.view.status = Some((reason, false)),
             Ok(()) => crate::formatted::show_in_source(app),
