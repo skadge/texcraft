@@ -1,24 +1,28 @@
-//! A TeX Live installed on the host, for TeXCraft in a Flatpak (#197).
+//! A TeX Live installed on the system, for TeXCraft in a Flatpak (#197) and on macOS (#236).
 //!
 //! In a Flatpak the runtime's `/usr` replaces the host's, so retex finds no TeX Live in the usual
 //! places and builds from its built-in packages, asking to download the others. The manifest
 //! shares the host's system read-only (`--filesystem=host-os:ro`: its `/usr` at `/run/host/usr`,
 //! `/etc` at `/run/host/etc`) and the files Debian and Arch generate in `/var/lib/texmf` at the same
-//! path; [`use_host_texlive`] then writes a `texmf.cnf` for that TeX Live in TeXCraft's cache and
-//! starts the program again with kpathsea's `TEXMFCNF` pointing at it. It is the environment, not
-//! a setting of the process (`retex_kpath::set_job_var`), because retex builds its formats with
-//! the environment alone, and the build worker and its builds (this same program) inherit it; and
-//! the program is started again because changing its own environment is `unsafe` in Rust 2024.
+//! path. On macOS an app opened from Finder has no `/Library/TeX/texbin` on its `PATH`, where
+//! MacTeX and BasicTeX put `kpsewhich` (installed by Homebrew's casks among others), so retex
+//! cannot locate their TeX Live either. [`use_host_texlive`] then writes a `texmf.cnf` for that
+//! TeX Live in TeXCraft's cache and starts the program again with kpathsea's `TEXMFCNF` pointing
+//! at it. It is the environment, not a setting of the process (`retex_kpath::set_job_var`),
+//! because retex builds its formats with the environment alone, and the build worker and its
+//! builds (this same program) inherit it; and the program is started again because changing its
+//! own environment is `unsafe` in Rust 2024.
 //!
-//! The `texmf.cnf` is the host's own, every file kpathsea would read there in its order (first
+//! The `texmf.cnf` is the system's own, every file kpathsea would read there in its order (first
 //! definition wins), with their paths moved to where the sandbox sees them: `/usr/…` and `/etc/…`
-//! to `/run/host/…`, and `$SELFAUTOLOC` and its kin (the folder of the TeX binaries and its
-//! parents, which kpathsea would take from `kpsewhich` on the `PATH`) written out for the host's
-//! installation. A distribution's TeX Live (Debian's and Ubuntu's `/usr/share/texlive`, Fedora's,
-//! Arch's `/usr/share/texmf-dist`) and one installed with TeX Live's own installer
-//! (`/usr/local/texlive/YEAR`, `/opt/texlive/YEAR`) are both read this way.
+//! to `/run/host/…` in a Flatpak, unchanged on the system itself, and `$SELFAUTOLOC` and its kin
+//! (the folder of the TeX binaries and its parents, which kpathsea would take from `kpsewhich` on
+//! the `PATH`) written out for the installation. A distribution's TeX Live (Debian's and Ubuntu's
+//! `/usr/share/texlive`, Fedora's, Arch's `/usr/share/texmf-dist`) and one installed with TeX
+//! Live's own installer (`/usr/local/texlive/YEAR` or `/usr/local/texlive/YEARbasic`,
+//! `/opt/texlive/YEAR`) are both read this way.
 //!
-//! When the host has no TeX Live, or one this does not make usable, nothing is set and retex
+//! When the system has no TeX Live, or one this does not make usable, nothing is set and retex
 //! chooses as before; and when kpathsea finds no LaTeX kernel through this file, retex uses its
 //! built-in packages, downloading the others as the setting says. A `TEXMFCNF` given in the
 //! environment (`flatpak run --env=TEXMFCNF=…`, or set by the first start) is left alone.
@@ -31,17 +35,20 @@ const HOST: &str = "/run/host";
 /// path.
 const OPT: &str = "/opt";
 
-/// For `main`, first: when this process runs in a Flatpak, without `TEXMFCNF`, and the host has a
-/// usable TeX Live, starts this program again in its place with `TEXMFCNF` set to a `texmf.cnf`
-/// for it (see the module's comment). Returns otherwise, also when that start fails.
+/// For `main`, first: when this process runs in a Flatpak or on macOS, without `TEXMFCNF`, and
+/// the system has a usable TeX Live, starts this program again in its place with `TEXMFCNF` set to
+/// a `texmf.cnf` for it (see the module's comment). Returns otherwise, also when that start fails.
 pub fn use_host_texlive() {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        if !in_flatpak() || std::env::var_os("TEXMFCNF").is_some() {
+        let sandboxed = in_flatpak();
+        if (!sandboxed && !cfg!(target_os = "macos")) || std::env::var_os("TEXMFCNF").is_some() {
             return;
         }
-        let Some(found) = host_texlive(Path::new(HOST), Path::new(OPT)) else {
+        // The Flatpak's host is under /run/host; macOS has its system at the root.
+        let (host, opt) = if sandboxed { (Path::new(HOST), Path::new(OPT)) } else { (Path::new("/"), Path::new(OPT)) };
+        let Some(found) = host_texlive(host, opt) else {
             return;
         };
         let Some(dir) = cache_dir().map(|c| c.join("texcraft").join("host-texlive")) else {
@@ -60,7 +67,7 @@ pub fn use_host_texlive() {
         }
         // Returns only when it fails: this process then goes on without the host's TeX Live.
         let failed = again.args(args).env("TEXMFCNF", &dir).exec();
-        eprintln!("texcraft: the host's TeX Live is not used: {failed}");
+        eprintln!("texcraft: the system's TeX Live is not used: {failed}");
     }
 }
 
@@ -118,9 +125,10 @@ pub(crate) struct HostTexLive {
     pub cnf: String,
 }
 
-/// The TeX Live of the host whose system is at `host` (`/run/host`) with `/opt` at `opt`: one from
-/// TeX Live's installer (`usr/local/texlive/YEAR`, then `opt/texlive/YEAR`, the latest year), else
-/// the distribution's. `None` when there is none with a `texmf.cnf` and a LaTeX kernel.
+/// The TeX Live of the host whose system is at `host` (`/run/host`, or `/` on the system itself)
+/// with `/opt` at `opt`: one from TeX Live's installer (`usr/local/texlive/YEAR` or `YEARbasic`,
+/// then `opt/texlive/YEAR`, the latest year), else the distribution's. `None` when there is none
+/// with a `texmf.cnf` and a LaTeX kernel.
 pub(crate) fn host_texlive(host: &Path, opt: &Path) -> Option<HostTexLive> {
     let installer = [host.join("usr/local/texlive"), opt.join("texlive")];
     for parent in &installer {
@@ -145,20 +153,24 @@ pub(crate) fn host_texlive(host: &Path, opt: &Path) -> Option<HostTexLive> {
     Some(HostTexLive { cnf })
 }
 
-/// The folders `YEAR` of `parent` holding a TeX Live, the latest first.
+/// The folders `YEAR` (or BasicTeX's `YEARbasic`) of `parent` holding a TeX Live, the latest first.
 fn years(parent: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<(u16, PathBuf)> = std::fs::read_dir(parent)
+    let mut found: Vec<((u16, bool), PathBuf)> = std::fs::read_dir(parent)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
             let name = e.file_name();
             let name = name.to_str()?;
-            let year = name.parse::<u16>().ok().filter(|_| name.len() == 4)?;
-            Some((year, e.path()))
+            let (year, basic) = match name.strip_suffix("basic") {
+                Some(year) => (year, true),
+                None => (name, false),
+            };
+            let year = year.parse::<u16>().ok().filter(|_| year.len() == 4)?;
+            Some(((year, !basic), e.path()))
         })
         .collect();
-    found.sort_by_key(|(year, _)| std::cmp::Reverse(*year));
+    found.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
     found.into_iter().map(|(_, p)| p).collect()
 }
 
@@ -166,11 +178,11 @@ fn has_kernel(dist: &Path) -> bool {
     dist.join("tex/latex/base/latex.ltx").is_file()
 }
 
-/// The folder of an installer's TeX Live's binaries (`bin/x86_64-linux` and the like): this
-/// machine's, else the first with `kpsewhich`.
+/// The folder of an installer's TeX Live's binaries (`bin/x86_64-linux`, or MacTeX's
+/// `bin/universal-darwin`): this machine's, else the first with `kpsewhich`.
 fn binaries(root: &Path) -> PathBuf {
     let bin = root.join("bin");
-    let own = bin.join(format!("{}-linux", std::env::consts::ARCH));
+    let own = if cfg!(target_os = "macos") { bin.join("universal-darwin") } else { bin.join(format!("{}-linux", std::env::consts::ARCH)) };
     if own.is_dir() {
         return own;
     }
@@ -212,8 +224,8 @@ fn config(host: &Path, loc: &Path, dirs: &[PathBuf]) -> Option<String> {
     let names = selfauto(loc);
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut out = String::from(
-        "% Written by TeXCraft in its Flatpak: the TeX Live configuration of the host, its paths\n\
-         % as the sandbox sees them. Written again when TeXCraft starts; not to be edited.\n",
+        "% Written by TeXCraft: the system's TeX Live configuration, with any sandbox paths\n\
+         % moved where TeXCraft sees them. Written again when TeXCraft starts; not to be edited.\n",
     );
     for dir in dirs {
         let Some(file) = follow(host, &dir.join("texmf.cnf")) else {
@@ -262,14 +274,16 @@ fn on_host(host: &Path, p: &Path) -> PathBuf {
 /// `text`, a `texmf.cnf`, with the host's `/usr/…` and `/etc/…` paths under `host` and the
 /// `$SELFAUTO…` variables replaced by `names`.
 fn in_sandbox(text: &str, host: &Path, names: &[(&str, PathBuf)]) -> String {
-    let host = host.to_string_lossy();
+    let root = host.to_string_lossy();
+    // The system itself has no prefix to put before its paths.
+    let host = if root == "/" { "" } else { &root };
     let mut out = String::with_capacity(text.len() + 256);
     let mut rest = text;
     let mut previous: Option<char> = None;
     while let Some(c) = rest.chars().next() {
         let starts_path = previous.is_none_or(|p| matches!(p, '=' | ';' | ':' | ',' | '{' | '}' | '!' | ' ' | '\t' | '\n' | '"' | '\''));
         if starts_path && (rest.starts_with("/usr/") || rest.starts_with("/etc/")) {
-            out.push_str(&host);
+            out.push_str(host);
         }
         if c == '$'
             && let Some((len, value)) = names.iter().find_map(|(name, value)| {
@@ -425,6 +439,34 @@ mod tests {
             "% ls-R -- filename database for kpathsea; do not change this line.\n./tex/latex/base:\nlatex.ltx\n",
         );
         assert!(kernel_found(&cnf), "with its ls-R, the kernel is found");
+    }
+
+    #[test]
+    fn a_basictex_tree_and_mactex_s_universal_binaries_are_found() {
+        let dir = scratch("mactex");
+        let host = dir.join("host");
+        let root = host.join("usr/local/texlive/2025basic");
+        put(
+            &root.join("texmf-dist/web2c/texmf.cnf"),
+            "TEXMFROOT = $SELFAUTOPARENT\nTEXMFDIST = $TEXMFROOT/texmf-dist\n\
+             TEXMF = {$TEXMFDIST}\nTEXINPUTS = .;$TEXMF/tex/{latex,}//\n",
+        );
+        put(&root.join("texmf-dist/tex/latex/base/latex.ltx"), "% kernel\n");
+        put(&root.join("bin/universal-darwin/kpsewhich"), "");
+        let found = host_texlive(&host, &dir.join("opt")).expect("BasicTeX");
+        let mut k = kpathsea(&found, &dir);
+        assert_eq!(k.var_value("TEXMFROOT").map(PathBuf::from), Some(root.clone()));
+        assert!(k.find_file("latex.ltx", retex_kpath::FileFormat::Tex).is_some_and(|f| f.starts_with(&root)));
+    }
+
+    #[test]
+    fn a_system_at_the_root_keeps_its_paths_as_they_are() {
+        let text = "A = /usr/local/texlive/2025;!!/etc/texmf\nB = $SELFAUTOLOC/share\n";
+        let names = selfauto(Path::new("/usr/local/texlive/2025/bin/universal-darwin"));
+        let out = in_sandbox(text, Path::new("/"), &names);
+        assert!(out.contains("A = /usr/local/texlive/2025;!!/etc/texmf"), "{out}");
+        assert!(out.contains("B = /usr/local/texlive/2025/bin/universal-darwin/share"), "{out}");
+        assert!(!out.contains("//usr") && !out.contains("//etc"), "{out}");
     }
 
     #[test]
