@@ -1,0 +1,1 @@
+- 2026-12-22: **MacTeX's TeX Live is found on macOS without PATH or a Flatpak (#236).** Host TeX Live detection runs on the host for macOS, checks `/usr/local/texlive/YEARbasic` as well as full installs, uses `/` as the host root, and prefers `bin/universal-darwin`.
