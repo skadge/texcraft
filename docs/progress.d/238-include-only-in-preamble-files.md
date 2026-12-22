@@ -1,0 +1,1 @@
+- 2026-12-22: **An `\includeonly` in a file of the preamble makes a partial build too (#238).** The files the main file's preamble reads (`\input{…}`, `\input name`, packages, the class) are followed, so the page count of such a build no longer becomes the usual one either; a mention of `\includeonly` in the text does not count. The choice of the engine follows `\input name` too.
