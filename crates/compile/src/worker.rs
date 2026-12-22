@@ -49,11 +49,7 @@ impl Worker {
                 // `\includeonly` makes a partial build (issue #238): its smaller page count must
                 // not become the usual one, or the full document that follows is stopped as if it
                 // ran away.
-                let partial = job
-                    .files
-                    .iter()
-                    .find(|(p, _)| p == &job.main)
-                    .is_some_and(|(_, b)| crate::engine_choice::include_only(&String::from_utf8_lossy(b.as_ref())));
+                let partial = crate::engine_choice::include_only(&job.files, &job.main);
                 let mut stopped: Option<(u32, u32)> = None;
                 let mut report = |e: Event| {
                     if let Event::Pages { shipped, expected } = &e

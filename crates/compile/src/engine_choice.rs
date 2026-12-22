@@ -284,16 +284,37 @@ struct Found {
     primitive: Option<(String, u32)>,
     /// It loads a package for LuaTeX, or calls Lua.
     lua: bool,
-    /// It has `\includeonly`, so a build typesets only some of the document's files.
+    /// It has `\includeonly` in its preamble (LaTeX takes it nowhere else), so a build typesets
+    /// only some of the document's files.
     include_only: bool,
     /// The files it reads (`\input`, `\include`, `\usepackage`, `\documentclass`), as written.
     reads: Vec<String>,
+    /// How many of `reads` come before its `\begin{document}`; none when it has none.
+    preamble_reads: Option<usize>,
 }
 
-/// Whether `text` uses `\includeonly` outside comments and verbatim text, so a build of it is
-/// a partial one.
-pub(crate) fn include_only(text: &str) -> bool {
-    scan(text).include_only
+/// Whether a build of `main` typesets only some of its files: `\includeonly`, outside comments
+/// and verbatim text, in its preamble or in a file of the project the preamble reads.
+pub(crate) fn include_only<B: AsRef<[u8]>>(files: &[(ProjectPath, B)], main: &ProjectPath) -> bool {
+    let text = |path: &ProjectPath| files.iter().find(|(p, _)| p == path).map(|(_, b)| String::from_utf8_lossy(b.as_ref()));
+    let mut seen: BTreeSet<ProjectPath> = BTreeSet::new();
+    let mut queue = vec![main.clone()];
+    while let Some(path) = queue.pop() {
+        if seen.len() >= MAX_FILES {
+            break;
+        }
+        let Some(source) = text(&path) else { continue };
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let found = scan(&source);
+        if found.include_only {
+            return true;
+        }
+        let preamble = found.reads.iter().take(found.preamble_reads.unwrap_or(found.reads.len()));
+        queue.extend(preamble.filter_map(|name| candidates(&path, name).into_iter().find(|c| text(c).is_some())));
+    }
+    false
 }
 
 /// The text of a line before its comment (an unescaped `%`).
@@ -348,6 +369,17 @@ fn arguments(code: &str, command: &str) -> Vec<String> {
     out
 }
 
+/// The files `code` reads with TeX's own `\input name`, without braces.
+fn bare_inputs(code: &str) -> Vec<String> {
+    code.split("\\input")
+        .skip(1)
+        .filter(|rest| rest.starts_with([' ', '\t']))
+        .filter_map(|rest| rest.trim_start().split(|c: char| c.is_whitespace() || matches!(c, '\\' | '{' | '}')).next())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 fn scan(text: &str) -> Found {
     let mut found = Found::default();
     // The conditionals open, each whether it tests for the engine or a command.
@@ -368,6 +400,9 @@ fn scan(text: &str) -> Found {
             }
             continue;
         }
+        if found.preamble_reads.is_none() && arguments(c, "\\begin").iter().any(|n| n == "document") {
+            found.preamble_reads = Some(found.reads.len());
+        }
         let packages = arguments(c, "\\usepackage").into_iter().chain(arguments(c, "\\RequirePackage"));
         for p in packages {
             if LUATEX_PACKAGES.contains(&p.as_str()) {
@@ -381,9 +416,10 @@ fn scan(text: &str) -> Found {
         for command in ["\\input", "\\include", "\\subfile"] {
             found.reads.extend(arguments(c, command));
         }
+        found.reads.extend(bare_inputs(c));
         // A test on the line itself (`\ifx\pdfmapfile\undefined … \fi`) covers it all.
         let sequences = control_sequences(c);
-        if sequences.contains(&"includeonly") {
+        if found.preamble_reads.is_none() && sequences.contains(&"includeonly") {
             found.include_only = true;
         }
         let guarded_line = sequences.iter().any(|cs| GUARDS.contains(cs));
@@ -490,11 +526,24 @@ mod tests {
     }
 
     #[test]
-    fn include_only_is_seen_outside_comments_and_verbatim_text() {
-        assert!(include_only("\\documentclass{article}\n\\includeonly{one,two}\n"));
-        assert!(include_only("\\includeonly{}\n"), "an empty list still makes a partial build");
-        assert!(!include_only("% \\includeonly{one}\n"));
-        assert!(!include_only("\\begin{verbatim}\n\\includeonly{one}\n\\end{verbatim}\n"));
+    fn include_only_is_seen_in_the_preamble_and_the_files_it_reads() {
+        let partial = |list: &[(&str, &str)]| include_only(&files(list), &ProjectPath::new("main.tex").unwrap());
+        assert!(partial(&[("main.tex", "\\documentclass{book}\n\\includeonly{one,two}\n")]));
+        assert!(partial(&[("main.tex", "\\includeonly{}\n")]), "an empty list still makes a partial build");
+        assert!(!partial(&[("main.tex", "% \\includeonly{one}\n")]));
+        assert!(!partial(&[("main.tex", "\\begin{verbatim}\n\\includeonly{one}\n\\end{verbatim}\n")]));
+
+        let only = "\\includeonly{one}\n";
+        for read in ["\\input{setup/preamble}", "\\input setup/preamble", "\\usepackage{setup/preamble}"] {
+            let main = format!("\\documentclass{{book}}\n{read}\n\\begin{{document}}\n\\include{{one}}\n\\end{{document}}\n");
+            let file = if read.contains("usepackage") { "setup/preamble.sty" } else { "setup/preamble.tex" };
+            assert!(partial(&[("main.tex", &main), (file, only)]), "{read}");
+            assert!(partial(&[("main.tex", &main), (file, "\\input{chosen}\n"), ("setup/chosen.tex", only)]), "{read}, through another file");
+            assert!(!partial(&[("main.tex", &main), (file, "\\input{preamble}\n"), ("other.tex", only)]), "{read}: a file it does not read");
+        }
+        // LaTeX refuses it after the preamble: a chapter that writes about it is no partial build.
+        let main = "\\documentclass{book}\n\\begin{document}\n\\include{one}\n\\end{document}\n";
+        assert!(!partial(&[("main.tex", main), ("one.tex", "Use \\verb|\\includeonly|.\n")]));
     }
 
     #[test]
