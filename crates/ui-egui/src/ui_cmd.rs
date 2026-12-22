@@ -57,6 +57,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.find_in_project", "Find in Project", "Edit", Some("Cmd+Shift+F")),
     // The side panel's Search with its Replace row shown (#88).
     ui("view.replace_in_project", "Replace in Project", "Edit", Some("Cmd+Shift+H")),
+    // The caret's line, or `{"path": "chapters/one.tex", "line": 3}`: that place, its file not opened.
     ui("view.show_in_pdf", "Show in PDF", "Edit", Some("Cmd+Alt+J")),
     // From the formatted view: the source, with the caret and selection where they were.
     ui("view.show_in_source", "Show in Source", "Edit", None),
@@ -1022,6 +1023,17 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs_changed = true;
         }
         // The formatted view shares the source's caret: its line is the place to show.
+        "view.show_in_pdf" if params.get("line").is_some() => {
+            let line = params["line"].as_u64().and_then(|l| u32::try_from(l).ok()).filter(|l| *l > 0);
+            let path = match params["path"].as_str() {
+                Some(path) => texcraft_engine::project::ProjectPath::new(path).ok(),
+                None => app.session.current().cloned(),
+            };
+            match (path, line) {
+                (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
+                _ => app.view.status = Some((tl!("Show in PDF needs a file of the project and a line from 1.").to_owned(), true)),
+            }
+        }
         "view.show_in_pdf" => match (app.session.current().cloned(), app.view.cursor.map(|(line, _)| line).or_else(|| formatted_caret_line(app))) {
             (Some(path), Some(line)) => crate::preview::show_in_pdf(app, &path, line),
             _ => app.view.status = Some((tl!("Open a source file to show its place in the PDF.").to_owned(), false)),
