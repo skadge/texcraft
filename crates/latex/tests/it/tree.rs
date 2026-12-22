@@ -177,3 +177,37 @@ fn the_heading_path_and_siblings_follow_the_levels() {
     assert_eq!(titles(texcraft_latex::heading_siblings(&h, a2)), ["A1", "A2"], "B1 is not beside A2");
     assert_eq!(titles(texcraft_latex::heading_siblings(&h, 0)), ["A", "B"]);
 }
+
+/// Issue #217: a heading's title is what it shows, not the LaTeX commands and keys in it.
+#[test]
+fn a_headings_title_drops_the_commands_and_keys_that_do_not_show() {
+    let text = "\\section{Security\\index{security|textbf} in Robotics}\n\
+                \\subsection{Privacy \\emph{violations} and \\textcolor{red}{data}}\n\
+                \\subsubsection{Caf\\'e \\ref{sec:x} $x^2$}\n";
+    let titles: Vec<String> = texcraft_latex::outline(text).into_iter().map(|h| h.title).collect();
+    assert_eq!(titles, ["Security in Robotics", "Privacy violations and data", "Café x^2"]);
+}
+
+/// A command whose text is not known stays in the title, and no heading is left without a name.
+#[test]
+fn a_headings_title_keeps_what_it_cannot_read() {
+    let title = |t: &str| texcraft_latex::outline(&format!("\\section{{{t}}}\n")).into_iter().map(|h| h.title).collect::<String>();
+    for (source, shown) in [
+        ("\\projectname", "\\projectname"),
+        ("\\SI{5}{\\metre} rule", "\\SI{5}{\\metre} rule"),
+        ("\\label{sec:x}", "\\label{sec:x}"),
+        ("\\gls{cpu} design", "cpu design"),
+        ("\\texorpdfstring{$\\alpha$}{alpha} decay", "alpha decay"),
+        ("\\texorpdfstring{x}{a \\texorpdfstring{y}{\\emph{b}}} c", "a b c"),
+        ("\\protect\\foo{kept} and \\Large big", "kept and big"),
+    ] {
+        assert_eq!(title(source), shown, "{source}");
+    }
+    assert!(title("Using \\projectname{} here").contains("\\projectname"), "a command in the middle vanished");
+}
+
+#[test]
+fn a_title_nested_without_end_is_read() {
+    let title = format!("{}x{}", "\\texorpdfstring{a}{".repeat(20_000), "}".repeat(20_000));
+    assert_eq!(texcraft_latex::outline(&format!("\\section{{{title}}}\n")).len(), 1);
+}

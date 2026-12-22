@@ -121,7 +121,12 @@ impl Walk<'_> {
                         .find(|(l, level, _)| *l == line && *level == p.level)
                         .and_then(|(_, _, at)| self.numbers.and_then(|n| n.one(path, *at)))
                         .map(str::to_owned);
-                    self.out.push(Entry { file: path.to_owned(), line, depth, kind: EntryKind::Heading { level: p.level, title: p.name, number } });
+                    self.out.push(Entry {
+                        file: path.to_owned(),
+                        line,
+                        depth,
+                        kind: EntryKind::Heading { level: p.level, title: crate::plain_title(&p.name), number },
+                    });
                 }
                 retex_lsp::scan::Kind::Input if INCLUDES.contains(&p.command.as_str()) => {
                     let name = p.name;
@@ -197,6 +202,13 @@ mod tests {
         assert_eq!(number("Two").as_deref(), Some("2.2"));
         let line = entries.iter().find(|e| matches!(&e.kind, EntryKind::Heading { title, .. } if title == "Deeper")).map(|e| e.line);
         assert_eq!(line, Some(1), "an entry has its line in its own file");
+    }
+
+    #[test]
+    fn a_document_s_heading_titles_drop_the_commands_and_keys() {
+        let main = "\\documentclass{article}\n\\begin{document}\n\\section{Security\\index{security|textbf}}\n\\end{document}\n";
+        let entries = document(&[("main.tex", main)]);
+        assert!(headings(&entries).iter().any(|(title, _)| title == "Security"), "{entries:?}");
     }
 
     #[test]
