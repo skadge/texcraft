@@ -46,6 +46,14 @@ impl Worker {
                 let id = job.id;
                 let document = (job.project.clone(), job.main.clone());
                 let last = known.get(&document).copied().unwrap_or(0);
+                // `\includeonly` makes a partial build (issue #238): its smaller page count must
+                // not become the usual one, or the full document that follows is stopped as if it
+                // ran away.
+                let partial = job
+                    .files
+                    .iter()
+                    .find(|(p, _)| p == &job.main)
+                    .is_some_and(|(_, b)| crate::engine_choice::include_only(&String::from_utf8_lossy(b.as_ref())));
                 let mut stopped: Option<(u32, u32)> = None;
                 let mut report = |e: Event| {
                     if let Event::Pages { shipped, expected } = &e
@@ -66,7 +74,7 @@ impl Worker {
                     Some((at, usual)) => stopped_runaway(outcome, at, usual),
                     None => outcome,
                 };
-                if outcome.status == Status::Built && outcome.pages > 0 {
+                if outcome.status == Status::Built && outcome.pages > 0 && !partial {
                     known.insert(document, outcome.pages);
                 }
                 if out_tx.send(outcome).is_err() {

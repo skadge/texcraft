@@ -98,6 +98,7 @@ mod review;
 mod runtime;
 mod search;
 mod search_folders;
+mod selection;
 mod settings;
 mod shortcuts;
 mod slide_insert;

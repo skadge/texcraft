@@ -123,3 +123,30 @@ fn a_pane_too_narrow_for_the_map_shows_none() {
     assert!(h.query_by_label(SOURCE).is_some());
     assert!(h.query_by_label(MAP).is_none(), "a file map squeezing the text of a narrow pane");
 }
+
+/// Issue #218: typing a long heading grows its breadcrumb, which must not widen the editor and
+/// push the file map out of the window.
+#[test]
+fn a_long_heading_does_not_push_the_map_away() {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let start = format!("\\section{{{}", "x".repeat(40));
+    assert!(s.execute("file.write", &json!({"path": "main.tex", "text": start})).is_ok());
+    let prefs = Prefs { auto_compile: false, layout: "editor".to_owned(), side: "".to_owned(), file_map: true, ..Prefs::default() };
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), App::with_prefs(s, prefs));
+    h.run();
+    h.get_by_label(SOURCE).focus();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::End);
+    h.run_steps(2);
+    let before = h.get_by_label(MAP).rect();
+    // Enough to run well past the editor's width, as a long section title does; each key updates
+    // the outline and so the breadcrumb.
+    for _ in 0..250 {
+        h.get_by_label(SOURCE).type_text("y");
+        h.run_steps(2);
+    }
+    let after = h.get_by_label(MAP).rect();
+    assert!((after.right() - before.right()).abs() < 1.0, "the map moved from {before:?} to {after:?} when the heading grew");
+}

@@ -284,8 +284,16 @@ struct Found {
     primitive: Option<(String, u32)>,
     /// It loads a package for LuaTeX, or calls Lua.
     lua: bool,
+    /// It has `\includeonly`, so a build typesets only some of the document's files.
+    include_only: bool,
     /// The files it reads (`\input`, `\include`, `\usepackage`, `\documentclass`), as written.
     reads: Vec<String>,
+}
+
+/// Whether `text` uses `\includeonly` outside comments and verbatim text, so a build of it is
+/// a partial one.
+pub(crate) fn include_only(text: &str) -> bool {
+    scan(text).include_only
 }
 
 /// The text of a line before its comment (an unescaped `%`).
@@ -375,6 +383,9 @@ fn scan(text: &str) -> Found {
         }
         // A test on the line itself (`\ifx\pdfmapfile\undefined … \fi`) covers it all.
         let sequences = control_sequences(c);
+        if sequences.contains(&"includeonly") {
+            found.include_only = true;
+        }
         let guarded_line = sequences.iter().any(|cs| GUARDS.contains(cs));
         for (i, &cs) in sequences.iter().enumerate() {
             // `\newif\ifpdf`, `\ifx\ifpdf\undefined`: a conditional named, not opened.
@@ -476,6 +487,14 @@ mod tests {
         assert_eq!(engine("% \\pdfmapfile{+a.map}\nText 50\\% \\pdfmapfile is a command.\n"), Some(Engine::PdfLatex));
         assert_eq!(engine("Text % \\pdfmapfile{+a.map}\n"), None);
         assert_eq!(engine("\\begin{verbatim}\n\\pdfmapfile{+a.map}\n\\end{verbatim}\n"), None);
+    }
+
+    #[test]
+    fn include_only_is_seen_outside_comments_and_verbatim_text() {
+        assert!(include_only("\\documentclass{article}\n\\includeonly{one,two}\n"));
+        assert!(include_only("\\includeonly{}\n"), "an empty list still makes a partial build");
+        assert!(!include_only("% \\includeonly{one}\n"));
+        assert!(!include_only("\\begin{verbatim}\n\\includeonly{one}\n\\end{verbatim}\n"));
     }
 
     #[test]
