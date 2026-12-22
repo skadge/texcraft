@@ -1,0 +1,1 @@
+- 2026-12-22: **A mouse selection starts where the button went down (#223).** The drag anchor comes from the press origin rather than the pointer after egui's drag threshold, so character-level selections start at the intended character.
