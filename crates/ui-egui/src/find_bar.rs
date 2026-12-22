@@ -396,27 +396,24 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             if !narrow {
                 toggles(ui, &t, &mut bar, source);
             }
+            // Beside the field, however wide the bar is, and before the count, whose width changes
+            // as one types (#225).
+            let any = !bar.matches.is_empty();
+            for (icon, name, forward) in [("chevron-up", tl!("Previous Match"), false), ("chevron-down", tl!("Next Match"), true)] {
+                if widgets::icon_button(ui, &t, icon, name, any).clicked()
+                    && let Some(i) = bar.step(source, forward)
+                {
+                    show_match(source, bar.matches[i]);
+                }
+            }
+            if widgets::icon_button(ui, &t, "x", tl!("Close Find"), true).clicked() {
+                close = true;
+            }
             let count = bar.count_text();
             let color = if bar.error.is_some() { t.error } else { t.text_muted };
             let shown = bar.error.as_deref().map_or(count, crate::i18n::msg);
             let label = ui.add(egui::Label::new(RichText::new(&shown).font(t.small()).color(color)).truncate());
             crate::status::announce(ui, &label, &shown);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::icon_button(ui, &t, "x", tl!("Close Find"), true).clicked() {
-                    close = true;
-                }
-                let any = !bar.matches.is_empty();
-                if widgets::icon_button(ui, &t, "chevron-down", tl!("Next Match"), any).clicked()
-                    && let Some(i) = bar.step(source, true)
-                {
-                    show_match(source, bar.matches[i]);
-                }
-                if widgets::icon_button(ui, &t, "chevron-up", tl!("Previous Match"), any).clicked()
-                    && let Some(i) = bar.step(source, false)
-                {
-                    show_match(source, bar.matches[i]);
-                }
-            });
         });
         if narrow {
             ui.horizontal(|ui| {
