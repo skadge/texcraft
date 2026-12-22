@@ -1170,11 +1170,19 @@ impl App {
     /// Makes the text `size` points (within the bounds), kept with the preferences: Ctrl with the
     /// mouse wheel over the text, and the text size commands (issue #33).
     pub(crate) fn set_text_size(&mut self, size: f32) {
+        self.set_text_size_at(size, None);
+    }
+
+    /// [`Self::set_text_size`], the source's text at height `y` of the window staying there; else
+    /// the caret's line, when it shows, or the first line.
+    pub(crate) fn set_text_size_at(&mut self, size: f32, y: Option<f32>) {
         let size = size.clamp(prefs::TEXT_SIZE_MIN, prefs::TEXT_SIZE_MAX);
         if (size - self.prefs.editor_font_size).abs() > f32::EPSILON {
             self.prefs.editor_font_size = size;
             self.prefs_changed = true;
+            let before = self.tokens.code_line_height;
             self.apply_editor_font();
+            self.editor.source.hold_while_resized(y, self.tokens.code_line_height / before);
             self.ctx.request_repaint();
         }
     }

@@ -333,14 +333,24 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// Ctrl with the mouse wheel (Cmd on a Mac), or a pinch, over the text in `area` makes it larger
-/// or smaller (issue #33), as over the PDF it zooms the pages.
+/// or smaller (issue #33), as over the PDF it zooms the pages. The text under the pointer stays
+/// there (#233).
 fn text_zoom(app: &mut App, ui: &egui::Ui, area: egui::Rect) {
-    let over = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| area.contains(p) && ui.ctx().layer_id_at(p) == Some(ui.layer_id()));
-    let zoom = ui.input(|i| i.zoom_delta());
-    if over && (zoom - 1.0).abs() > 1e-4 {
-        app.set_text_size(app.prefs.editor_font_size * zoom);
+    let Some(at) = ui.input(|i| i.pointer.hover_pos()).filter(|p| area.contains(*p) && ui.ctx().layer_id_at(*p) == Some(ui.layer_id())) else {
+        return;
+    };
+    let (zoom, pinch) = ui.input(|i| (i.zoom_delta(), i.multi_touch().is_some() || i.events.iter().any(|e| matches!(e, egui::Event::Zoom(_)))));
+    // A pinch is followed as it is; a notch of the wheel, a fifth of the size in egui, is too
+    // much for text.
+    let zoom = if pinch { zoom } else { zoom.powf(WHEEL_ZOOM) };
+    if (zoom - 1.0).abs() > 1e-5 {
+        app.set_text_size_at(app.prefs.editor_font_size * zoom, Some(at.y));
     }
 }
+
+/// How much of egui's wheel zoom the text's size takes: a notch changes it by some 7 %, about a
+/// point at the usual size.
+const WHEEL_ZOOM: f32 = 0.35;
 
 fn empty(ui: &mut egui::Ui, t: &Tokens, icon: &str, title: &str, detail: &str) {
     widgets::pane_empty(ui, t, icon, title, detail);
