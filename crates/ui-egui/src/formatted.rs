@@ -110,11 +110,13 @@ type Picture = Result<(egui::TextureHandle, Vec2), String>;
 
 /// A line of the view and where it stood in the window, at a scroll offset, with so many formulas
 /// typeset: when more are, the lines after them move, and the view scrolls by as much, so that the
-/// text being read or written does not jump (a long document's formulas come over seconds).
+/// text being read or written does not jump (a long document's formulas come over seconds). The
+/// same when the text's size changes (#233).
 #[derive(Clone, Debug)]
 struct ScrollAnchor {
     path: ProjectPath,
     typeset: usize,
+    size: f32,
     offset: f32,
     /// The line's first byte and its top below the window's.
     line: usize,
@@ -750,7 +752,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let (painter, doc_r) = scrolled.inner;
     cx.ink.end();
     let (jump, toggle, first, lines) = (cx.jump.take(), cx.toggle_preamble, cx.first, std::mem::take(&mut cx.lines));
-    let now = (path, typeset_done, caret);
+    let now = (path, typeset_done, t.reading_size, caret);
     app.editor.formatted.scroll_set =
         keep_in_place(ui, &mut app.editor.formatted.anchor, (scrolled.state.clamped_offset().y, scrolled.inner_rect), &lines, now);
     let (table_action, edit_figure, toolbar_focused) = (cx.table_action.take(), cx.edit_figure, cx.toolbar_focused);
@@ -2983,27 +2985,28 @@ fn keep_in_place(
     anchor: &mut Option<ScrollAnchor>,
     (offset, window): (f32, Rect),
     lines: &[DrawnLine],
-    (path, typeset, caret): (&ProjectPath, usize, usize),
+    (path, typeset, size, caret): (&ProjectPath, usize, f32, usize),
 ) -> Option<f32> {
     let shown = |d: &&DrawnLine| d.response.rect.top() >= window.top() && d.response.rect.bottom() <= window.bottom();
     let holds_caret = |d: &&DrawnLine| d.line.span().is_some_and(|s| s.start <= caret && caret <= s.end);
     let line = lines.iter().filter(shown).find(holds_caret).or_else(|| lines.iter().find(shown));
-    // Formulas typeset since, the scroll the same: the line moved by what they changed above it (an
+    // Formulas typeset or the text resized since, the scroll the same: the line moved by what that changed above it (an
     // edit before the line moves its first byte, and it is not found).
-    if let Some(p) = anchor.take().filter(|p| &p.path == path && p.typeset != typeset && (p.offset - offset).abs() < 0.5)
+    if let Some(p) =
+        anchor.take().filter(|p| &p.path == path && (p.typeset != typeset || (p.size - size).abs() > f32::EPSILON) && (p.offset - offset).abs() < 0.5)
         && let Some(now) = lines.iter().find(|d| d.line.span().is_some_and(|s| s.start == p.line))
     {
         let moved = now.response.rect.top() - window.top() - p.top;
         if moved.abs() >= 0.5 {
             let offset = (offset + moved).max(0.0);
             ui.ctx().request_repaint();
-            *anchor = Some(ScrollAnchor { offset, typeset, ..p });
+            *anchor = Some(ScrollAnchor { offset, typeset, size, ..p });
             return Some(offset);
         }
     }
     *anchor = line.and_then(|d| {
         let start = d.line.span()?.start;
-        Some(ScrollAnchor { path: path.clone(), typeset, offset, line: start, top: d.response.rect.top() - window.top() })
+        Some(ScrollAnchor { path: path.clone(), typeset, size, offset, line: start, top: d.response.rect.top() - window.top() })
     });
     None
 }
