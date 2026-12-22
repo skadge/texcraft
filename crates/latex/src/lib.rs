@@ -329,7 +329,7 @@ fn flatten_inlines(inlines: &[view::Inline], text: &str, depth: usize, out: &mut
             InlineKind::Chip { .. } => out.push_str(source),
             // A control symbol the view has no text for (`\/`, `\-`) shows nothing.
             InlineKind::Source => {
-                if !source.strip_prefix('\\').is_some_and(|s| !s.starts_with(|c: char| c.is_alphabetic())) {
+                if source.strip_prefix('\\').is_none_or(|s| s.starts_with(|c: char| c.is_alphabetic())) {
                     out.push_str(source);
                 }
             }
