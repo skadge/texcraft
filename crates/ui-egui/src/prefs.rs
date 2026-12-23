@@ -45,7 +45,7 @@ pub enum ThemePref {
 /// The source text's size by default, and its bounds, in points.
 pub const TEXT_SIZE_DEFAULT: f32 = 13.5;
 pub const TEXT_SIZE_MIN: f32 = 10.0;
-pub const TEXT_SIZE_MAX: f32 = 22.0;
+pub const TEXT_SIZE_MAX: f32 = 72.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

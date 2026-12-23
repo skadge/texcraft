@@ -201,3 +201,51 @@ fn a_long_main_file_built_after_a_short_one_is_not_stopped() {
     let outcome = worker.wait().unwrap();
     assert_eq!(outcome.status, texcraft_compile::Status::Built, "{:?}", outcome.diagnostics);
 }
+
+/// Builds 13 pages for a main file with `\includeonly` (a partial build), else 214.
+struct Partial;
+
+impl Backend for Partial {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        Outcome::unavailable(job.id, "test")
+    }
+    fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
+        let partial = job.files.iter().any(|(p, b)| p == &job.main && String::from_utf8_lossy(b).contains("\\includeonly"));
+        let last = if partial { 13 } else { 214 };
+        for shipped in 1..=last {
+            report(Event::Pages { shipped, expected: None });
+        }
+        Outcome { status: texcraft_compile::Status::Built, pages: last, ..Outcome::unavailable(job.id, "") }
+    }
+    fn can_cancel(&self) -> bool {
+        true
+    }
+    fn canceller(&self) -> Option<texcraft_compile::Canceller> {
+        Some(Arc::new(|| {}))
+    }
+}
+
+/// Issue #238: a partial build with `\includeonly` must not make the full document's page count
+/// the baseline that stops the next full build as if it ran away.
+#[test]
+fn a_partial_build_with_include_only_does_not_stop_the_full_document() {
+    let mut worker = Worker::new(Box::new(Partial));
+    let job = |id, text: &str| Job {
+        files: vec![(ProjectPath::new("main.tex").unwrap(), Arc::<[u8]>::from(text.as_bytes()))],
+        main: ProjectPath::new("main.tex").unwrap(),
+        id,
+        options: Default::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+    };
+    worker.submit(job(1, "\\includeonly{one}\n"));
+    assert_eq!(worker.wait().map(|o| (o.status, o.pages)), Some((texcraft_compile::Status::Built, 13)));
+    worker.submit(job(2, "\\input{one}\n\\input{two}\n"));
+    let outcome = worker.wait().unwrap();
+    assert_eq!(outcome.status, texcraft_compile::Status::Built, "{:?}", outcome.diagnostics);
+    assert_eq!(outcome.pages, 214);
+}

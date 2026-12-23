@@ -130,6 +130,48 @@ fn a_gitlab_server_is_checked_registered_added_and_signed_in_to_from_settings() 
     assert!(kept.contains("server-app") && !kept.contains(ACCESS), "{kept}");
 }
 
+/// The window in the browser, with `server` already added: GitHub Enterprise Server's sign-in
+/// does not answer web pages, so its row offers a token.
+fn browser_server_harness(script: &Script, server: texcraft_engine::forge::servers::Server) -> Harness<'static, App> {
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    s.use_library(texcraft_engine::library::Library::default());
+    s.set_forge_redirect("https://texcraft.example/");
+    let script = script.clone();
+    s.set_forge_transport(move || script.transport());
+    let app = App::with_prefs(s, Prefs { auto_compile: false, forge_servers: vec![server], ..Prefs::default() });
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(60)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h
+}
+
+#[test]
+fn use_a_token_on_an_added_server_asks_for_that_server_s_token() {
+    let script = Script::default();
+    script.answer(200, json!({"login": "octo", "name": "Octo Cat"}));
+    let server = texcraft_engine::forge::servers::Server::new(SERVER, texcraft_engine::forge::Service::GitHub, "ghes-app").unwrap();
+    let mut h = browser_server_harness(&script, server);
+    ui_cmd::run(h.state_mut(), "app.settings");
+    h.run();
+    h.get_by_label("Accounts").click();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Use a Token…: git.example.org").click();
+    h.run();
+    assert!(h.query_by_label("Connect to a GitHub Enterprise Server").is_none(), "Use a Token… opened the Add a Server flow");
+    assert!(h.query_by_label("Connect to git.example.org").is_some(), "the token page did not open for the server");
+    type_into(&mut h, "Personal access token", "ghes-fake-token");
+    h.get_by_role_and_label(Role::Button, "Connect").click();
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Connected to git.example.org as @octo").is_some(), "the token was not connected to the server");
+    let requested: Vec<String> = script.requests().into_iter().map(|r| r.url).collect();
+    assert!(requested.iter().any(|u| u == "https://git.example.org/api/v3/user"), "the token was not checked with the server: {requested:?}");
+    assert!(h.query_by_label("Octo Cat (@octo)").is_some(), "the row does not say who the token is for");
+}
+
 #[test]
 fn a_server_that_does_not_answer_as_gitlab_is_said_and_the_address_kept() {
     let script = Script::default();

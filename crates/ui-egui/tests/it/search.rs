@@ -144,3 +144,71 @@ fn only_open_files_searches_the_tabs_and_follows_them() {
     h.run();
     assert!(h.query_by_label_contains("in 2 files").is_some(), "the newly opened tab is not searched");
 }
+
+/// Issue #226: one button folds and unfolds the matches of every file found, as do its commands.
+#[test]
+fn collapse_all_and_expand_all_fold_the_matches_of_every_file() {
+    use egui::accesskit::Role;
+    let mut h = harness(project().unwrap());
+    ui_cmd::run(h.state_mut(), "view.find_in_project");
+    h.run();
+    assert!(h.query_by_label("Collapse All Results").is_none(), "offered with nothing found");
+    h.get_by_label("Search in the project").type_text("in");
+    h.run();
+    let open = |h: &Harness<'_, App>| {
+        let rows = h.query_all_by_role(Role::TreeItem).filter_map(|n| n.accesskit_node().data().is_expanded());
+        rows.collect::<Vec<_>>()
+    };
+    let folded = |h: &Harness<'_, App>| open(h).iter().filter(|o| !**o).count();
+    assert!(folded(&h) == 0 && open(&h).len() >= 2, "{:?}", open(&h));
+    h.get_by_label("Collapse All Results").click();
+    h.run();
+    assert!(folded(&h) >= 2, "a file's matches still show: {:?}", open(&h));
+    h.get_by_label("Expand All Results").click();
+    h.run();
+    assert_eq!(folded(&h), 0, "a file's matches are still folded");
+    ui_cmd::run(h.state_mut(), "search.collapse_all");
+    h.run();
+    assert!(folded(&h) >= 2, "the command did not fold the files");
+}
+
+/// Issue #227: in an unticked file one match can be ticked alone; the file's box says whether all,
+/// some or none of its matches are, and ticks them all again.
+#[test]
+fn a_match_of_an_unticked_file_is_ticked_alone_and_the_file_s_box_is_mixed() {
+    use egui::accesskit::Toggled;
+    let mut h = harness(project().unwrap());
+    ui_cmd::run(h.state_mut(), "view.replace_in_project");
+    h.run();
+    h.get_by_label("Search in the project").type_text("needle");
+    h.run();
+    h.get_by_label("Replace with").click();
+    h.run();
+    h.get_by_label("Replace with").type_text("pin");
+    h.run();
+    let (file, second, third) = ("Replace in chapters/intro.tex", "Replace the match at line 2", "Replace the match at line 3");
+    let click = |h: &mut Harness<'_, App>, name: &str| {
+        h.get_by_label(name).click();
+        h.run();
+    };
+    let states = |h: &Harness<'_, App>| [file, second, third].map(|n| h.get_by_label(n).accesskit_node().toggled());
+    let (on, off, mixed) = (Some(Toggled::True), Some(Toggled::False), Some(Toggled::Mixed));
+    assert_eq!(states(&h), [on, on, on]);
+    click(&mut h, file);
+    assert_eq!(states(&h), [off, off, off], "the file's box did not untick its matches");
+    click(&mut h, third);
+    assert_eq!(states(&h), [mixed, off, on], "the match was not ticked alone");
+    click(&mut h, file);
+    assert_eq!(states(&h), [on, on, on], "the mixed box did not tick every match");
+    click(&mut h, second);
+    click(&mut h, third);
+    assert_eq!(states(&h), [off, off, off], "the last match unticked does not untick the file");
+    click(&mut h, third);
+    click(&mut h, "Replace All");
+    assert!(h.query_all_by_label_contains("Replace 1 match in 1 file?").next().is_some(), "the confirmation counts other matches");
+    h.get_all_by_label("Replace All").last().unwrap().click();
+    h.run();
+    let intro = ProjectPath::new("chapters/intro.tex").unwrap();
+    let text = h.state().session().project().text(&intro).map(str::to_owned).unwrap_or_default();
+    assert_eq!(text, "First line\nThe needle is here.\nA pin again.");
+}

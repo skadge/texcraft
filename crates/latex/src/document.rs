@@ -121,7 +121,12 @@ impl Walk<'_> {
                         .find(|(l, level, _)| *l == line && *level == p.level)
                         .and_then(|(_, _, at)| self.numbers.and_then(|n| n.one(path, *at)))
                         .map(str::to_owned);
-                    self.out.push(Entry { file: path.to_owned(), line, depth, kind: EntryKind::Heading { level: p.level, title: p.name, number } });
+                    self.out.push(Entry {
+                        file: path.to_owned(),
+                        line,
+                        depth,
+                        kind: EntryKind::Heading { level: p.level, title: crate::plain_title(&p.name), number },
+                    });
                 }
                 retex_lsp::scan::Kind::Input if INCLUDES.contains(&p.command.as_str()) => {
                     let name = p.name;
@@ -197,6 +202,32 @@ mod tests {
         assert_eq!(number("Two").as_deref(), Some("2.2"));
         let line = entries.iter().find(|e| matches!(&e.kind, EntryKind::Heading { title, .. } if title == "Deeper")).map(|e| e.line);
         assert_eq!(line, Some(1), "an entry has its line in its own file");
+    }
+
+    #[test]
+    fn sections_restart_in_each_chapter_whatever_the_class() {
+        let numbers = |class: &str| -> Vec<Option<String>> {
+            let main = format!("\\documentclass{{{class}}}\n\\begin{{document}}\n\\input{{one}}\n\\input{{two}}\n\\end{{document}}\n");
+            let one = "\\chapter{One}\n\\section{A}\n\\section{B}\n\\subsection{C}\n";
+            let two = "\\chapter{Two}\n\\section{D}\n\\subsection{E}\n\\subsubsection{F}\n";
+            document(&[("main.tex", &main), ("one.tex", one), ("two.tex", two)])
+                .into_iter()
+                .filter_map(|e| match e.kind {
+                    EntryKind::Heading { number, .. } => Some(number),
+                    EntryKind::Include { .. } => None,
+                })
+                .collect()
+        };
+        let book = numbers("book");
+        assert_eq!(book[5].as_deref(), Some("2.1"), "the second chapter's first section");
+        assert_eq!(numbers("a-publisher-s-class"), book, "a class TeXCraft does not know (issue #241)");
+    }
+
+    #[test]
+    fn a_document_s_heading_titles_drop_the_commands_and_keys() {
+        let main = "\\documentclass{article}\n\\begin{document}\n\\section{Security\\index{security|textbf}}\n\\end{document}\n";
+        let entries = document(&[("main.tex", main)]);
+        assert!(headings(&entries).iter().any(|(title, _)| title == "Security"), "{entries:?}");
     }
 
     #[test]

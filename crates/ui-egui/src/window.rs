@@ -6,7 +6,8 @@
 //!
 //! The browser has no window to control: there the shell leaves the frame off.
 
-use egui::{Align, Layout, ResizeDirection, Sense, ViewportCommand, vec2};
+use craft_ui::runtime::windows::{ResizeEdge, WindowAction, act};
+use egui::{Align, Layout, Sense, ViewportCommand, vec2};
 
 use crate::App;
 use crate::theme::Tokens;
@@ -145,7 +146,9 @@ fn button(ui: &mut egui::Ui, t: &Tokens, icon: &str, label: &str, danger: bool) 
 }
 
 /// Resizing from the window's edges and corners, when it is not maximized: the pointer shows the
-/// direction, and a press there hands the resize to the system.
+/// direction, and a press there hands the resize to the system. The system keeps that press's release
+/// too, so the craft-ui runtime ends the press ([`act`]): else the button would count as held, and
+/// no edge would resize, until the next click (#240).
 pub(crate) fn edges(app: &App, ctx: &egui::Context) {
     if !app.own_frame() || maximized(ctx) || ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
         return;
@@ -154,26 +157,28 @@ pub(crate) fn edges(app: &App, ctx: &egui::Context) {
     let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) else {
         return;
     };
-    let Some(direction) = direction(screen, pos) else {
+    let Some(edge) = edge_at(screen, pos) else {
         return;
     };
     // Not while a drag that started elsewhere (a selection, a splitter) passes the edge.
     if ctx.input(|i| i.pointer.any_down() && !i.pointer.any_pressed()) {
         return;
     }
-    ctx.set_cursor_icon(match direction {
-        ResizeDirection::North | ResizeDirection::South => egui::CursorIcon::ResizeVertical,
-        ResizeDirection::East | ResizeDirection::West => egui::CursorIcon::ResizeHorizontal,
-        ResizeDirection::NorthWest | ResizeDirection::SouthEast => egui::CursorIcon::ResizeNwSe,
-        ResizeDirection::NorthEast | ResizeDirection::SouthWest => egui::CursorIcon::ResizeNeSw,
+    ctx.set_cursor_icon(match edge {
+        ResizeEdge::Top | ResizeEdge::Bottom => egui::CursorIcon::ResizeVertical,
+        ResizeEdge::Right | ResizeEdge::Left => egui::CursorIcon::ResizeHorizontal,
+        ResizeEdge::TopLeft | ResizeEdge::BottomRight => egui::CursorIcon::ResizeNwSe,
+        ResizeEdge::TopRight | ResizeEdge::BottomLeft => egui::CursorIcon::ResizeNeSw,
+        // `edge_at` finds only the eight above.
+        _ => return,
     });
     if ctx.input(|i| i.pointer.primary_pressed()) {
-        ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
+        act(ctx, ctx.viewport_id(), WindowAction::StartResize(edge));
     }
 }
 
-/// The resize direction at `pos` near the edges of `screen`, if any.
-pub(crate) fn direction(screen: egui::Rect, pos: egui::Pos2) -> Option<ResizeDirection> {
+/// The edge or corner of `screen` that `pos` is near enough to resize from, if any.
+fn edge_at(screen: egui::Rect, pos: egui::Pos2) -> Option<ResizeEdge> {
     if !screen.contains(pos) {
         return None;
     }
@@ -188,14 +193,14 @@ pub(crate) fn direction(screen: egui::Rect, pos: egui::Pos2) -> Option<ResizeDir
     let north = near(top, if near(left, CORNER) || near(right, CORNER) { CORNER } else { EDGE });
     let south = near(bottom, if near(left, CORNER) || near(right, CORNER) { CORNER } else { EDGE });
     Some(match (north, south, west, east) {
-        (true, _, true, _) => ResizeDirection::NorthWest,
-        (true, _, _, true) => ResizeDirection::NorthEast,
-        (_, true, true, _) => ResizeDirection::SouthWest,
-        (_, true, _, true) => ResizeDirection::SouthEast,
-        (true, _, _, _) => ResizeDirection::North,
-        (_, true, _, _) => ResizeDirection::South,
-        (_, _, true, _) => ResizeDirection::West,
-        (_, _, _, true) => ResizeDirection::East,
+        (true, _, true, _) => ResizeEdge::TopLeft,
+        (true, _, _, true) => ResizeEdge::TopRight,
+        (_, true, true, _) => ResizeEdge::BottomLeft,
+        (_, true, _, true) => ResizeEdge::BottomRight,
+        (true, _, _, _) => ResizeEdge::Top,
+        (_, true, _, _) => ResizeEdge::Bottom,
+        (_, _, true, _) => ResizeEdge::Left,
+        (_, _, _, true) => ResizeEdge::Right,
         _ => return None,
     })
 }

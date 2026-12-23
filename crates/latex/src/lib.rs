@@ -259,11 +259,179 @@ pub fn heading_siblings(headings: &[Heading], i: usize) -> Vec<usize> {
     (start..end).filter(|&k| headings[k].level == level).collect()
 }
 
-/// The sectioning commands of `text`, in order, from retex's language-server scanner.
+/// The sectioning commands of `text`, in order, from retex's language-server scanner. Each
+/// title is the text the heading shows, without LaTeX's commands and their keys (`\index{…}`,
+/// `\label{…}`, `\emph{…}`'s command, and the like).
 pub fn outline(text: &str) -> Vec<Heading> {
     retex_lsp::scan::places(text)
         .into_iter()
         .filter(|p| p.kind == retex_lsp::scan::Kind::Section)
-        .map(|p| Heading { level: p.level, title: p.name, line: p.line })
+        .map(|p| Heading { level: p.level, title: plain_title(&p.name), line: p.line })
         .collect()
+}
+
+/// The title as the heading reads: the formatted view's inlines, commands that show nothing
+/// (`\index`, `\label`) or only a number the source does not have (`\ref`, `\cite`) and notes
+/// dropped, and white space collapsed. A command this does not know stays as its source, and a
+/// title with nothing left is its source: no heading goes without a name.
+pub(crate) fn plain_title(title: &str) -> String {
+    plain_title_in(title, 0)
+}
+
+/// How many `\texorpdfstring`s one inside the other are read; no title has more.
+const MAX_NESTED_TITLES: usize = 4;
+
+/// [`plain_title`], `depth` titles deep.
+fn plain_title_in(title: &str, depth: usize) -> String {
+    if depth > MAX_NESTED_TITLES {
+        return collapse_whitespace(title);
+    }
+    let wrapped = format!("\\section{{{title}}}");
+    let blocks = view::view(&wrapped);
+    let mut out = String::new();
+    for b in &blocks {
+        if let view::BlockKind::Heading { content, .. } = &b.kind {
+            flatten_inlines(content, &wrapped, depth, &mut out);
+            break;
+        }
+    }
+    let shown = collapse_whitespace(&out);
+    if shown.is_empty() { collapse_whitespace(title) } else { shown }
+}
+
+/// The text a heading's inlines show, for [`plain_title`].
+fn flatten_inlines(inlines: &[view::Inline], text: &str, depth: usize, out: &mut String) {
+    use view::{ChipKind, CommandKind, InlineKind};
+    for i in inlines {
+        let source = text.get(i.range.clone()).unwrap_or_default();
+        match &i.kind {
+            InlineKind::Text { text: t, .. } => out.push_str(t),
+            InlineKind::LineBreak => out.push(' '),
+            InlineKind::Formula { source, .. } => out.push_str(text.get(source.clone()).unwrap_or_default()),
+            InlineKind::Link { text: inner, .. } => flatten_inlines(inner, text, depth, out),
+            InlineKind::Command { name, text: inner, kind: CommandKind::Unknown } => match name.as_str() {
+                // The version for the PDF's bookmarks is the plain one.
+                "texorpdfstring" => match last_group(source) {
+                    Some(plain) => out.push_str(&plain_title_in(plain, depth + 1)),
+                    None => out.push_str(source),
+                },
+                // A glossary's entry or an acronym: its key, the word the source has for it.
+                "gls" | "Gls" | "glspl" | "Glspl" | "acrshort" | "acrlong" | "acrfull" | "ac" | "acp" | "acs" | "acl" => {
+                    out.push_str(last_group(source).unwrap_or(source));
+                }
+                name if shows_nothing(name) => {}
+                _ if inner.is_empty() => out.push_str(source),
+                _ => flatten_inlines(inner, text, depth, out),
+            },
+            InlineKind::Command { text: inner, .. } => flatten_inlines(inner, text, depth, out),
+            InlineKind::Chip { kind: ChipKind::Label | ChipKind::Reference | ChipKind::Citation | ChipKind::Overlay, .. }
+            | InlineKind::Note { .. } => {}
+            InlineKind::Chip { .. } => out.push_str(source),
+            // A control symbol the view has no text for (`\/`, `\-`) shows nothing.
+            InlineKind::Source => {
+                if source.strip_prefix('\\').is_none_or(|s| s.starts_with(|c: char| c.is_alphabetic())) {
+                    out.push_str(source);
+                }
+            }
+        }
+    }
+}
+
+/// Commands that put nothing in a heading's text: index entries, spacing, and settings of the
+/// type or the colour.
+fn shows_nothing(name: &str) -> bool {
+    matches!(
+        name,
+        "index"
+            | "sindex"
+            | "glsadd"
+            | "protect"
+            | "phantom"
+            | "hphantom"
+            | "vphantom"
+            | "phantomsection"
+            | "addcontentsline"
+            | "markboth"
+            | "markright"
+            | "color"
+            | "selectfont"
+            | "fontsize"
+            | "fontfamily"
+            | "fontseries"
+            | "fontshape"
+            | "usefont"
+            | "fontspec"
+            | "selectlanguage"
+            | "setlength"
+            | "addtolength"
+            | "boldmath"
+            | "unboldmath"
+            | "nobreak"
+            | "nolinebreak"
+            | "allowbreak"
+            | "pagebreak"
+            | "nopagebreak"
+            | "ignorespaces"
+            | "unskip"
+            | "relax"
+            | "strut"
+            | "hfill"
+            | "hfil"
+            | "leavevmode"
+            | "sloppy"
+            | "tiny"
+            | "scriptsize"
+            | "footnotesize"
+            | "small"
+            | "normalsize"
+            | "large"
+            | "Large"
+            | "LARGE"
+            | "huge"
+            | "Huge"
+    )
+}
+
+/// The inside of the last brace group of `call`, a command with its arguments; `None` when it
+/// does not end with one.
+fn last_group(call: &str) -> Option<&str> {
+    let mut depth = 0usize;
+    let mut open = 0;
+    let mut last = None;
+    let mut escaped = false;
+    for (i, c) in call.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '{' => {
+                if depth == 0 {
+                    open = i + 1;
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    last = call.get(open..i);
+                }
+            }
+            _ => {}
+        }
+    }
+    last.filter(|_| depth == 0)
+}
+
+/// `text` with every run of white space as one space, trimmed.
+fn collapse_whitespace(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_whitespace() {
+            if !out.is_empty() && !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.trim_end().to_owned()
 }

@@ -763,14 +763,14 @@ impl PdfView {
                 *on &= all.places.get(i).map(|r| r.top()) == row;
             }
         }
-        let Placed { places, size: total, folds } =
-            if self.page_at_a_time { layout(&self.sizes, &shown, zoom, pages_layout, self.columns, rect.width()) } else { all.clone() };
+        // The row shown alone keeps the sides its pages have among them all (#239).
+        let Placed { places, size: total, folds } = all.only(&shown);
         let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
         if let Some(p) = anchor
             && (zoom - before.0).abs() > f32::EPSILON
         {
             let at = p - rect.min;
-            let old = layout(&self.sizes, &shown, before.0, pages_layout, before.1, rect.width()).places;
+            let old = layout(&self.sizes, &all_shown, before.0, pages_layout, before.1, rect.width()).only(&shown).places;
             let content = (self.offset + at).to_pos2();
             // The point under the pointer, in the page's points, stays under it.
             let page = old.iter().position(|r| r.contains(content)).or_else(|| old.iter().rposition(|r| r.top() <= content.y)).unwrap_or(0);
@@ -782,7 +782,7 @@ impl PdfView {
         } else if before.0 > 0.0 && ((zoom - before.0).abs() > f32::EPSILON || before.1 != self.columns) {
             // The pages grew or shrank without a point to keep (the pane resized, a fit chosen):
             // the page at the top of the view stays there, as far down it as it was (#176).
-            let old = layout(&self.sizes, &shown, before.0, pages_layout, before.1, rect.width()).places;
+            let old = layout(&self.sizes, &all_shown, before.0, pages_layout, before.1, rect.width()).only(&shown).places;
             let top = self.offset.y;
             if let Some(page) = old.iter().rposition(|r| r.top() - PAGE_GAP <= top)
                 && let (Some(o), Some(n)) = (old.get(page), places.get(page))
@@ -1530,6 +1530,23 @@ struct Placed {
     folds: Vec<egui::Rect>,
 }
 
+impl Placed {
+    /// The rows of the pages `shown` alone, moved up to the top, each page on the side it has
+    /// among them all: laying out a row's pages by themselves would pair them anew. The others
+    /// have no place. `shown` holds whole rows, one after the other.
+    fn only(&self, shown: &[bool]) -> Placed {
+        let kept = |i: usize| shown.get(i).copied().unwrap_or(true) && self.places[i] != egui::Rect::NOTHING;
+        let rows = (0..self.places.len()).filter(|i| kept(*i)).map(|i| self.places[i]).reduce(|a, b| a.union(b));
+        let Some(rows) = rows else {
+            return Placed { places: vec![egui::Rect::NOTHING; self.places.len()], size: egui::vec2(self.size.x, PAGE_GAP), folds: Vec::new() };
+        };
+        let up = egui::vec2(0.0, PAGE_GAP - rows.top());
+        let places = self.places.iter().enumerate().map(|(i, r)| if kept(i) { r.translate(up) } else { egui::Rect::NOTHING }).collect();
+        let folds = self.folds.iter().filter(|f| rows.y_range().contains(f.top())).map(|f| f.translate(up)).collect();
+        Placed { places, size: egui::vec2(self.size.x, rows.height() + 2.0 * PAGE_GAP), folds }
+    }
+}
+
 /// Where each page is at `zoom`, from the top left of the pages, in a pane `width` wide. The rows
 /// are centred in the pane, and a row is as tall as its tallest page. Facing pages go in pairs
 /// that touch at the fold, top-aligned, each against it whatever its width; the others go
@@ -1668,5 +1685,27 @@ mod tests {
         assert!((fold.left() - three.left()).abs() < 0.01 && fold.bottom() <= two.bottom() + 0.01, "the fold is not where they touch: {fold:?}");
         // The overview and Single Page have no fold.
         assert!(layout(&sizes, &[true; 4], 1.0, Pages::Overview, 3, 1000.0).folds.is_empty());
+    }
+
+    /// Issue #239: a spread shown alone keeps its pages' sides, and slides whose steps are folded
+    /// still pair with the next slide shown, whatever their page numbers.
+    #[test]
+    fn a_spread_shown_alone_keeps_its_sides_with_and_without_folded_steps() {
+        let sizes = [[400.0, 600.0]; 8];
+        let folded = [true, false, false, true, false, true, false, true];
+        for (all_shown, pages, pair) in [
+            ([true; 8], Pages::Facing, [1, 2]),
+            ([true; 8], Pages::FacingEvenRight, [2, 3]),
+            (folded, Pages::Facing, [3, 5]),
+            (folded, Pages::FacingEvenRight, [5, 7]),
+        ] {
+            let all = layout(&sizes, &all_shown, 1.0, pages, 2, 1000.0);
+            let alone = all.only(&std::array::from_fn::<_, 8, _>(|i| pair.contains(&i)));
+            let [left, right] = pair.map(|i| alone.places[i]);
+            assert!((left.top() - right.top()).abs() < 0.01 && (left.right() - right.left()).abs() < 0.01, "{pages:?}: {left:?} {right:?}");
+            assert_eq!(alone.folds.len(), 1, "{pages:?}: no fold between the two pages, or another row's");
+            assert!(left.top() < all.places[pair[0]].top() && alone.size.y < all.size.y, "{pages:?}: the spread is not at the top");
+            assert_eq!(alone.places.iter().filter(|r| r.is_positive()).count(), 2, "{pages:?}: another page has a place");
+        }
     }
 }

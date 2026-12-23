@@ -122,9 +122,21 @@ pub(crate) fn empty_area(ui: &mut egui::Ui, rect: egui::Rect) -> egui::Response 
         // Once per press: AppKit's drag loop takes the mouse-up, so egui may still see the button
         // down afterwards.
         ui.data_mut(|d| d.remove::<Option<f64>>(armed));
-        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        start_move(ui.ctx());
     }
     resp
+}
+
+/// Hands the window's move to the system. Elsewhere than on macOS (whose drag loop is AppKit's) it
+/// goes through the craft-ui runtime, which ends the press: the system keeps its release, and the
+/// button would otherwise count as held, so no edge would resize the window, until the next click
+/// (#240). TeXCraft's own change to the copy.
+fn start_move(ctx: &egui::Context) {
+    if cfg!(target_os = "macos") {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    } else {
+        craft_ui::runtime::windows::act(ctx, ctx.viewport_id(), craft_ui::runtime::windows::WindowAction::StartMove);
+    }
 }
 
 /// Whether `top`, the topmost layer under the pointer, keeps a drag there from moving the window.

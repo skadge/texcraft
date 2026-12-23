@@ -111,6 +111,22 @@ fn facing_pages_put_the_first_page_alone_on_the_right_then_even_left_and_odd_rig
     assert!((pair - single).abs() < 2.0, "the pair is {pair} wide, a single page {single}");
 }
 
+/// Issue #239: with Continuous Pages off (one spread at a time), the pages of the spread keep
+/// their sides: the even page on the left, the odd one on the right, side by side.
+#[test]
+fn one_spread_at_a_time_keeps_the_even_page_left_and_the_odd_right() {
+    use texcraft_ui_egui::prefs::{Pages, PdfLayout};
+    let pdf_pane = PdfLayout { pages: Pages::Facing, continuous: false, ..PdfLayout::default() };
+    let mut h = built(Prefs { advanced: true, pdf_pane, ..Prefs::default() });
+    h.get_by_label("Next Page").click();
+    settle(&mut h);
+    let two = page(&h, 2).unwrap_or_else(|| panic!("page 2 is not shown"));
+    let three = page(&h, 3).unwrap_or_else(|| panic!("page 3 is not shown"));
+    assert!(touching(two, three), "pages 2 and 3 do not face each other: {two:?} {three:?}");
+    assert!(two.left() < three.left(), "page 2 is not on the left of page 3: {two:?} {three:?}");
+    assert!(page(&h, 1).is_none(), "page 1 stayed in view with the spread");
+}
+
 #[test]
 fn facing_pages_even_on_the_right_pair_page_1_with_page_2() {
     let mut h = built(Prefs::default());

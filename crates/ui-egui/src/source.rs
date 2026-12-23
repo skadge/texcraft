@@ -640,6 +640,29 @@ impl SourceEditor {
         self.reveal = false;
     }
 
+    /// The text's lines are about to be `ratio` times as tall: next frame, what is at height `y`
+    /// of the window (else the caret's line, when it shows, or the first line) is still there.
+    pub fn hold_while_resized(&mut self, y: Option<f32>, ratio: f32) {
+        let Some((origin, clip)) = self.shown.filter(|_| !self.layout.tops.is_empty()) else { return };
+        // Two changes before the text is drawn: the first one's line is held.
+        if self.anchor.is_some() {
+            return;
+        }
+        let b = &self.doc.buffer;
+        let line = match y.filter(|y| clip.y_range().contains(*y)) {
+            Some(y) => self.line_at_y(y - origin.y),
+            None => self.reading_line().unwrap_or(0),
+        }
+        .min(b.len_lines().saturating_sub(1));
+        let top = origin.y + self.layout.tops.get(line).copied().unwrap_or(0.0);
+        // How far into the line the held height is: as far, in proportion, once it is resized.
+        let y = y.filter(|y| clip.y_range().contains(*y)).unwrap_or(top);
+        let into = (y - top) * ratio - (y - clip.top());
+        let start = b.line_to_char(line);
+        let mark = self.doc.buffer.add_mark(start, Bias::Right);
+        self.anchor = Some((mark, into));
+    }
+
     /// Takes the shown document away, to put it aside while another is shown ([`Self::set_doc`]).
     /// Vim's insert in progress ends in it first: it is one undo step there.
     /// Its caret and selection stay in it, and where its view was, to come back to.
@@ -2902,9 +2925,16 @@ impl SourceEditor {
             self.drag = None;
             return;
         };
-        let pos = self.pos_at(p - origin);
         let shift = ctx.input(|i| i.modifiers.shift);
-        if response.drag_started_by(egui::PointerButton::Primary) || response.clicked() {
+        let started = response.drag_started_by(egui::PointerButton::Primary);
+        // The anchor is where the button went down, not where egui noticed the drag past its
+        // threshold: pressing inside a character starts the selection on it.
+        let pos = if started {
+            ctx.input(|i| i.pointer.press_origin()).map_or_else(|| self.pos_at(p - origin), |press| self.pos_at(press - origin))
+        } else {
+            self.pos_at(p - origin)
+        };
+        if started || response.clicked() {
             let now = ctx.input(|i| i.time);
             let (last_time, last_pos, count) = self.clicks;
             let count = if now - last_time < 0.4 && last_pos == pos { count % 3 + 1 } else { 1 };

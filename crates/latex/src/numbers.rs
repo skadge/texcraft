@@ -7,7 +7,8 @@
 //! What it counts: the sectioning commands (to `secnumdepth`, letters after `\appendix`), the
 //! numbered math environments row by row (`\nonumber`, `\notag` and `\tag` heeded), the theorem-like
 //! environments as `\newtheorem` declares them, and the captions of figures and tables. Counters
-//! reset by the chapter in a class with chapters, or as `\numberwithin` says.
+//! reset by the chapter in a class with chapters (a known one, or one whose document has a
+//! numbered `\chapter`), or as `\numberwithin` says.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -67,7 +68,8 @@ pub fn resolve(main: &str, name: &str, exists: &dyn Fn(&str) -> bool) -> Option<
 /// How the document numbers: from its main file's class and preamble.
 struct Scheme {
     chapters: bool,
-    secnumdepth: u8,
+    /// As the main file sets it; else what the class has.
+    secnumdepth: Option<u8>,
     /// Counter → the counter that resets it and prefixes its number.
     within: HashMap<String, String>,
     theorems: Vec<TheoremKind>,
@@ -87,20 +89,12 @@ impl Scheme {
             .to_owned();
         let chapters = matches!(class.as_str(), "book" | "report" | "memoir" | "scrbook" | "scrreprt" | "thesis");
         let mut within: HashMap<String, String> = HashMap::new();
-        let levels = ["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"];
-        for pair in levels.windows(2).skip(1) {
-            if let [parent, child] = pair
-                && (chapters || *parent != "chapter")
-            {
+        for pair in HEADINGS.windows(2).skip(2) {
+            if let [parent, child] = pair {
                 within.insert((*child).to_owned(), (*parent).to_owned());
             }
         }
-        if chapters {
-            for c in ["equation", "figure", "table"] {
-                within.insert(c.to_owned(), "chapter".to_owned());
-            }
-        }
-        let mut secnumdepth = if chapters { 2 } else { 3 };
+        let mut secnumdepth = None;
         for (command, rest) in commands(main) {
             let args: Vec<String> = braced(rest, 2);
             match (command, args.as_slice()) {
@@ -108,7 +102,7 @@ impl Scheme {
                     within.insert(counter.clone(), parent.clone());
                 }
                 ("setcounter", [counter, value]) if counter == "secnumdepth" => {
-                    secnumdepth = value.trim().parse::<i32>().map_or(secnumdepth, |v| v.clamp(-1, 6) as u8);
+                    secnumdepth = value.trim().parse::<i32>().map_or(secnumdepth, |v| Some(v.clamp(-1, 6) as u8));
                 }
                 _ => {}
             }
@@ -119,7 +113,24 @@ impl Scheme {
                 within.insert(t.counter.clone(), w.clone());
             }
         }
-        Scheme { chapters, secnumdepth, within, theorems }
+        let mut scheme = Scheme { chapters: false, secnumdepth, within, theorems };
+        if chapters {
+            scheme.by_chapter();
+        }
+        scheme
+    }
+
+    /// Numbers by the chapter, except the counters the main file puts within another.
+    fn by_chapter(&mut self) {
+        self.chapters = true;
+        for c in ["section", "equation", "figure", "table"] {
+            self.within.entry(c.to_owned()).or_insert_with(|| "chapter".to_owned());
+        }
+    }
+
+    /// The deepest level numbered.
+    fn depth(&self) -> i32 {
+        self.secnumdepth.map_or(if self.chapters { 2 } else { 3 }, i32::from)
     }
 }
 
@@ -275,8 +286,12 @@ impl Counting<'_> {
         }
     }
 
-    /// Steps `counter` and resets those within it.
+    /// Steps `counter` and resets those within it. A numbered `\chapter` shows that the class has
+    /// chapters, whatever its name (issue #241: a publisher's class numbered as `article` does).
     fn step(&mut self, counter: &str) {
+        if counter == "chapter" && !self.scheme.chapters {
+            self.scheme.by_chapter();
+        }
         *self.counters.entry(counter.to_owned()).or_insert(0) += 1;
         let reset: Vec<String> = self.scheme.within.iter().filter(|(_, p)| p.as_str() == counter).map(|(c, _)| c.clone()).collect();
         for c in reset {
@@ -337,14 +352,14 @@ impl Counting<'_> {
         };
         match &b.kind {
             BlockKind::Heading { level, star, label, .. } => {
-                let name = ["part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph"][usize::from((*level).min(6))];
+                let name = HEADINGS[usize::from((*level).min(6))];
                 if *star {
                     return;
                 }
                 // secnumdepth's levels: part -1, chapter 0, section 1…
                 let depth = i32::from(*level) - 1;
                 let label = key(label);
-                if depth > i32::from(self.scheme.secnumdepth) {
+                if depth > self.scheme.depth() {
                     self.step(name);
                     return;
                 }

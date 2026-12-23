@@ -165,6 +165,11 @@ enum Act {
     SetDefault(String),
     SignIn(Service, String),
     UseToken(Service),
+    /// A token for a server already added, reached from its row's Use a Token….
+    UseServerToken {
+        service: Service,
+        host: String,
+    },
     Replace(String),
     Disconnect(String, String),
     RemoveServer(String, String),
@@ -520,6 +525,7 @@ fn actions(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, acts: &mut V
             // The one way forward the row's state offers, if any: its label, icon, accent and act.
             let next = match row.state.as_str() {
                 "signed_out" if row.no_sign_in.is_none() => Some((sign_in, None, true, Act::SignIn(service, row.instance.clone()))),
+                "signed_out" if row.server => Some((tl!("Use a Token…"), None, true, Act::UseServerToken { service, host: row.host.clone() })),
                 "signed_out" => Some((tl!("Use a Token…"), None, true, Act::UseToken(service))),
                 "expired" if row.no_sign_in.is_none() => {
                     Some((tl!("Sign In Again"), Some("refresh-cw"), true, Act::SignIn(service, row.instance.clone())))
@@ -579,6 +585,7 @@ fn perform(app: &mut App, act: Act) {
         }
         Act::SignIn(service, instance) => crate::forge::sign_in(app, service, &instance),
         Act::UseToken(service) => open_add(app, Some(Kind::of(service))),
+        Act::UseServerToken { service, host } => open_server_token(app, service, host),
         Act::Replace(host) => app.token_replace = Some(crate::TokenReplace { host, token: String::new(), focus: true }),
         Act::CancelReplace => app.token_replace = None,
         Act::Keep(host, token) => {
@@ -617,6 +624,15 @@ impl Kind {
         match service {
             Service::GitLab => Kind::GitLab,
             Service::GitHub => Kind::GitHub,
+            Service::Gitea => Kind::GiteaServer,
+        }
+    }
+
+    /// The card for adding a server of `service`.
+    fn server_of(service: Service) -> Kind {
+        match service {
+            Service::GitLab => Kind::GitLabServer,
+            Service::GitHub => Kind::GitHubServer,
             Service::Gitea => Kind::GiteaServer,
         }
     }
@@ -687,6 +703,11 @@ enum Page {
     Grid,
     /// GitLab or GitHub: the sign-in, or a token.
     Forge(Service),
+    /// A server already added: its personal access token.
+    ServerToken {
+        service: Service,
+        host: String,
+    },
     /// Overleaf or another git server: the host and the token.
     Token(Kind),
     /// What the browser cannot reach, and why.
@@ -725,6 +746,11 @@ pub(crate) fn open_add(app: &mut App, kind: Option<Kind>) {
         Some(k) => choose(app, form, k),
         None => app.view.dialog = Some(Dialog::Connection(Box::new(form))),
     }
+}
+
+/// Use a Token… on a server already added: its token page, for `host`.
+fn open_server_token(app: &mut App, service: Service, host: String) {
+    app.view.dialog = Some(Dialog::Connection(Box::new(Form::new(Page::ServerToken { service, host }))));
 }
 
 /// `app.add_connection {kind?}`: the dialog, from a command (All Commands, agents' UI control).
@@ -914,11 +940,19 @@ fn draw(
     let title = match &form.page {
         Page::Grid => tl!("Add a Connection").to_owned(),
         Page::Forge(service) => Kind::of(*service).page_title().to_owned(),
+        Page::ServerToken { host, .. } => tl!("Connect to {host}").replace("{host}", host),
         Page::Token(k) | Page::Unavailable(k) => k.page_title().to_owned(),
         Page::Confirm { what: Confirm::Disconnect, host, .. } => tl!("Disconnect from {host}?").replace("{host}", host),
         Page::Confirm { what: Confirm::Remove, host, .. } => tl!("Remove {host}?").replace("{host}", host),
     };
-    header(ui, t, &title, matches!(form.page, Page::Forge(_) | Page::Token(_) | Page::Unavailable(_)), form.running, &mut did);
+    header(
+        ui,
+        t,
+        &title,
+        matches!(form.page, Page::Forge(_) | Page::ServerToken { .. } | Page::Token(_) | Page::Unavailable(_)),
+        form.running,
+        &mut did,
+    );
     match &mut form.page {
         Page::Grid => {
             if let Some(k) = grid(ui, t, lines, form.focus_card.take(), narrow) {
@@ -926,6 +960,10 @@ fn draw(
             }
         }
         Page::Forge(service) => forge_page(ui, t, *service, form, view, kept, &mut did),
+        Page::ServerToken { service, host } => {
+            let (service, host) = (*service, host.clone());
+            server_token_page(ui, t, service, &host, form, kept, &mut did);
+        }
         Page::Token(kind) => {
             let kind = *kind;
             token_page(ui, t, kind, form, kept, &mut did);
@@ -1043,6 +1081,24 @@ fn forge_page(
     if form.use_token {
         footer(ui, t, tl!("Connect"), ready, enter, did);
     }
+}
+
+/// A server already added: its personal access token, checked then kept.
+fn server_token_page(ui: &mut egui::Ui, t: &Tokens, service: Service, host: &str, form: &mut Form, kept: &str, did: &mut Vec<Did>) {
+    ui.label(RichText::new(tl!("Paste a personal access token for {host}.").replace("{host}", host)).color(t.text_muted));
+    ui.add_space(t.unit * 2.0);
+    let field = crate::forge::field(ui, t, tl!("Personal access token"), &mut form.token, crate::forge::token_hint(service), true);
+    if std::mem::take(&mut form.focus_field) {
+        field.request_focus();
+    }
+    if field.changed() {
+        form.error = None;
+    }
+    let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    crate::forge::token_note(ui, t, kept_words(kept), service);
+    status(ui, t, form);
+    let ready = !form.token.trim().is_empty() && !form.running;
+    footer(ui, t, tl!("Connect"), ready, enter, did);
 }
 
 /// Where a token connected here is kept, in words.
@@ -1163,6 +1219,7 @@ fn act(app: &mut App, did: Did) {
                 }
                 form.focus_card = match form.page {
                     Page::Forge(service) => Some(Kind::of(service)),
+                    Page::ServerToken { service, .. } => Some(Kind::server_of(service)),
                     Page::Token(k) | Page::Unavailable(k) => Some(k),
                     _ => form.focus_card,
                 };
@@ -1185,8 +1242,9 @@ fn act(app: &mut App, did: Did) {
 /// Connect: the token, for the page's service or host.
 fn connect(app: &mut App) {
     let Some(Dialog::Connection(form)) = app.view.dialog.as_ref() else { return };
-    let params = match form.page {
+    let params = match &form.page {
         Page::Forge(service) => json!({"kind": service.id(), "token": form.token.trim(), "background": true}),
+        Page::ServerToken { host, .. } => json!({"kind": "server", "host": host, "token": form.token.trim(), "background": true}),
         Page::Token(Kind::Overleaf) => json!({"kind": "overleaf", "token": form.token.trim()}),
         Page::Token(_) => json!({"kind": "git", "host": form.host.trim(), "token": form.token.trim()}),
         _ => return,

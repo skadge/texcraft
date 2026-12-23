@@ -127,6 +127,20 @@ impl Search {
         }
     }
 
+    /// `search.collapse_all` and `search.expand_all`: every file's matches folded away, or shown.
+    pub(crate) fn fold_all(&mut self, folded: bool) {
+        self.collapsed.clear();
+        if folded {
+            self.collapsed.extend(self.found.iter().flat_map(|f| &f.files).map(|f| f.path.clone()));
+        }
+    }
+
+    /// Whether some file's matches show; `None` with no files found.
+    fn any_open(&self) -> Option<bool> {
+        let files = &self.found.as_ref()?.files;
+        (!files.is_empty()).then(|| files.iter().any(|f| !self.collapsed.contains(&f.path)))
+    }
+
     fn params(&self) -> Value {
         let q = &self.query;
         let mut params = json!({"pattern": q.pattern, "regex": q.regex, "case": q.case, "word": q.word});
@@ -168,10 +182,53 @@ enum Action {
     ReplaceAll,
 }
 
+/// How many of a file's matches are ticked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ticks {
+    None,
+    Some,
+    All,
+}
+
 impl Search {
     /// Whether Replace All replaces this match.
     fn ticked(&self, path: &str, m: &Match) -> bool {
         !self.left_out_files.contains(path) && !self.left_out.contains(&(path.to_owned(), m.line, m.column))
+    }
+
+    /// How many of a file's matches Replace All replaces: what its tick box says.
+    fn file_state(&self, f: &FileMatches) -> Ticks {
+        match f.matches.iter().filter(|m| self.ticked(&f.path, m)).count() {
+            0 => Ticks::None,
+            n if n == f.matches.len() => Ticks::All,
+            _ => Ticks::Some,
+        }
+    }
+
+    /// A file's box clicked: every match of it left out when all were ticked, else all ticked.
+    fn tick_file(&mut self, f: &FileMatches) {
+        let all = self.file_state(f) == Ticks::All;
+        self.left_out.retain(|(path, ..)| *path != f.path);
+        self.left_out_files.remove(&f.path);
+        if all {
+            self.left_out_files.insert(f.path.clone());
+        }
+    }
+
+    /// The box of the match of `f` at `at` (line and column) clicked. In a file left out, that
+    /// match alone is ticked again (#227); the last one unticked leaves out the file.
+    fn tick_match(&mut self, f: &FileMatches, at: (u32, u32)) {
+        let key = |m: &Match| (f.path.clone(), m.line, m.column);
+        if self.left_out_files.remove(&f.path) {
+            self.left_out.extend(f.matches.iter().map(key));
+        }
+        let clicked = (f.path.clone(), at.0, at.1);
+        if !self.left_out.remove(&clicked) {
+            self.left_out.insert(clicked);
+        }
+        if self.file_state(f) == Ticks::None {
+            self.left_out_files.insert(f.path.clone());
+        }
     }
 
     /// The matches Replace All replaces, and their files.
@@ -188,6 +245,14 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     ui.allocate_ui_with_layout(vec2(ui.available_width(), t.toolbar_height), Layout::left_to_right(Align::Center), |ui| {
         ui.add_space(t.unit * 2.0);
         widgets::section_title(ui, &t, tl!("Search"));
+        // One button that folds or unfolds every file, as the files' and the outline's have (#95).
+        if let Some(any_open) = search.any_open() {
+            let (icon, id) = if any_open { ("chevrons-down-up", "search.collapse_all") } else { ("chevrons-up-down", "search.expand_all") };
+            let (label, _) = crate::ui_cmd::menu_entry(app, id);
+            if widgets::right_aligned(ui, "search-actions", |ui| widgets::icon_button(ui, &t, icon, label, true).clicked()) {
+                search.fold_all(any_open);
+            }
+        }
     });
     let mut action = None;
     let mut to_results = false;
@@ -302,14 +367,15 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         Some(Action::Toggle(path)) if !search.collapsed.remove(&path) => {
             search.collapsed.insert(path);
         }
-        Some(Action::Tick(path, None)) if !search.left_out_files.remove(&path) => {
-            search.left_out_files.insert(path);
-        }
-        Some(Action::Tick(path, Some((line, column)))) => {
-            let key = (path, line, column);
-            if !search.left_out.remove(&key) {
-                search.left_out.insert(key);
+        Some(Action::Tick(path, at)) => {
+            let found = search.found.take();
+            if let Some(f) = found.iter().flat_map(|f| &f.files).find(|f| f.path == path) {
+                match at {
+                    Some(at) => search.tick_match(f, at),
+                    None => search.tick_file(f),
+                }
             }
+            search.found = found;
         }
         Some(Action::ReplaceAll) => {
             if let Some(found) = &search.found {
@@ -338,7 +404,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
                 }));
             }
         }
-        Some(Action::Toggle(_) | Action::Tick(..)) | None => {}
+        Some(Action::Toggle(_)) | None => {}
     }
     app.search = search;
 }
@@ -381,11 +447,8 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, search: &Search, focus_
                     };
                     let r = ui
                         .horizontal(|ui| {
-                            if ticks {
-                                let on = !search.left_out_files.contains(&f.path);
-                                if tick(ui, t, on, &tl!("Replace in {file}").replace("{file}", &f.path)) {
-                                    *action = Some(Action::Tick(f.path.clone(), None));
-                                }
+                            if ticks && tick(ui, t, search.file_state(f), &tl!("Replace in {file}").replace("{file}", &f.path)) {
+                                *action = Some(Action::Tick(f.path.clone(), None));
                             }
                             widgets::row(ui, t, &row)
                         })
@@ -405,7 +468,8 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, search: &Search, focus_
                         .horizontal(|ui| {
                             if ticks {
                                 let name = tl!("Replace the match at line {line}").replace("{line}", &m.line.to_string());
-                                if tick(ui, t, search.ticked(path, m), &name) {
+                                let state = if search.ticked(path, m) { Ticks::All } else { Ticks::None };
+                                if tick(ui, t, state, &name) {
                                     *action = Some(Action::Tick((*path).to_owned(), Some((m.line, m.column))));
                                 }
                             }
@@ -426,11 +490,17 @@ fn results(ui: &mut egui::Ui, t: &Tokens, found: &Found, search: &Search, focus_
     });
 }
 
-/// A row's tick box, named `name`; whether it was clicked.
-fn tick(ui: &mut egui::Ui, t: &Tokens, on: bool, name: &str) -> bool {
+/// A row's tick box, named `name`: a dash when some of what it stands for is ticked, which it also
+/// says to assistive technology. Whether it was clicked.
+fn tick(ui: &mut egui::Ui, t: &Tokens, state: Ticks, name: &str) -> bool {
+    let on = state == Ticks::All;
     let mut value = on;
-    let r = ui.add_sized(vec2(t.row_height, t.row_height), egui::Checkbox::without_text(&mut value));
+    let mixed = state == Ticks::Some;
+    let r = ui.add_sized(vec2(t.row_height, t.row_height), egui::Checkbox::without_text(&mut value).indeterminate(mixed));
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, name));
+    if mixed {
+        ui.ctx().accesskit_node_builder(r.id, |node| node.set_toggled(egui::accesskit::Toggled::Mixed));
+    }
     r.clicked()
 }
 
