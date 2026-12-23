@@ -646,6 +646,8 @@ fn result(s: &mut Session, _: &Value) -> Result<Value> {
         "engine": engine_of(s),
         "accessibility": o.accessibility().collect::<Vec<_>>(),
         "missingPackages": missing_of(s, o),
+        // The document asked for programs it may not run (#195): `project.programs`.
+        "lackedPrograms": s.programs_lacked(),
         "silentFailure": silent_failure_of(o),
         "searchFolderFixes": s.search_folder_offers(),
         // Errors in the build's own files (a stale `.aux`): `build.clean` recovers (#115).

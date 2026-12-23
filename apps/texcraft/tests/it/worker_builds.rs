@@ -1,6 +1,7 @@
 //! Builds through the worker, as the window runs them: a document that chooses pdfLaTeX itself,
 //! and TeX errors under an engine named for the build (#112); a package in one of the project's
-//! search folders (#111); an `.aux` an earlier build left that stops every later one (#115).
+//! search folders (#111); an `.aux` an earlier build left that stops every later one (#115); a document
+//! that runs programs, allowed and not (#195).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -44,6 +45,7 @@ fn build_with(name: &str, text: &str, files: &[(&str, &str)], engine: Engine) ->
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     };
     job.choose_engine();
     let (tx, rx) = mpsc::channel();
@@ -122,6 +124,7 @@ fn citing_job(id: u64, biblatex: bool) -> Option<Job> {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     };
     job.choose_engine();
     Some(job)
@@ -170,4 +173,43 @@ fn a_stale_aux_is_reported_as_the_builds_own_and_deleting_the_build_files_recove
     }
     assert_eq!(cleaned.status, Status::Built, "after deleting the build files: {:?}", cleaned.diagnostics.first());
     assert!(!cleaned.diagnostics.iter().any(|d| d.severity == Severity::Error), "after deleting the build files: {:?}", cleaned.diagnostics.first());
+}
+
+/// Through the worker, whose preamble snapshot stays between builds: a job that may run programs
+/// and one that may not never share one.
+#[test]
+fn a_document_runs_programs_only_in_the_builds_that_allow_it() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("texcraft-worker-programs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let made = dir.join("made.txt");
+    let path = made.display().to_string().replace('\\', "/");
+    let run = format!("\\directlua{{os.execute([[echo made > \"{path}\"]])}}\n");
+    // In the preamble, which the snapshot holds, and in the body.
+    let text = format!("\\documentclass{{article}}\n{run}\\begin{{document}}\n{run}Hello.\n\\end{{document}}\n");
+    let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
+    let mut backend = texcraft_compile::retex_backend::Retex::new(Some(dir.join("build"))).with_worker(PathBuf::from(env!("CARGO_BIN_EXE_texcraft")));
+    let mut results = Vec::new();
+    for (id, programs) in [(1, false), (2, true), (3, false), (4, false)] {
+        let job = Job {
+            files: vec![(main.clone(), Arc::from(text.as_bytes()))],
+            main: main.clone(),
+            id,
+            options: Options::default(),
+            project: None,
+            packages: Default::default(),
+            missing_packages: Default::default(),
+            programs,
+        };
+        let built = backend.compile(&job).status == Status::Built;
+        results.push((programs, built, made.exists()));
+        let _ = std::fs::remove_file(&made);
+    }
+    drop(backend);
+    let _ = std::fs::remove_dir_all(&dir);
+    for (programs, built, ran) in &results {
+        assert!(built, "{results:?}");
+        assert_eq!(ran, programs, "a program ran without the permission, or not with it: {results:?}");
+    }
+    Ok(())
 }

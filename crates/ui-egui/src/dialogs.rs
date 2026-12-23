@@ -307,6 +307,7 @@ fn after(app: &mut App, outcome: Outcome, commit: bool) {
                     }
                 }
             }
+            Some(Dialog::Confirm(c)) if c.command == crate::programs::ALLOW => crate::programs::agreed(app, &c.params),
             Some(Dialog::Confirm(c)) => match confirmed(app, &c) {
                 Some(_) if c.command == "project.delete" => {
                     if let Some(name) = c.params["name"].as_str() {
@@ -474,7 +475,10 @@ fn question(ctx: &egui::Context, dialog: &mut Dialog, project: &str, keeping: Ke
     let picked = {
         let prompt = match dialog {
             Dialog::Confirm(c) => {
-                answers.push((FooterButton::new(c.action, DialogRole::Destructive), Outcome::Run, false));
+                // Enter answers a question with its action, but not this one: it may open while the
+                // person types, and an agent can open it.
+                let role = if c.command == crate::programs::ALLOW { DialogRole::Other } else { DialogRole::Destructive };
+                answers.push((FooterButton::new(c.action, role), Outcome::Run, false));
                 answers.push((FooterButton::new(tl!("Cancel"), DialogRole::Cancel), Outcome::Cancel, false));
                 Prompt::new(c.title.clone(), c.message.clone())
             }

@@ -42,6 +42,8 @@ pub struct Retex {
     /// What the last build lacked: a build that may download them says so while it runs, and
     /// after it, which it got.
     lacked: Vec<Lack>,
+    /// Whether the last build could run programs ([`Job::programs`]).
+    programs: bool,
 }
 
 /// What Stop reaches: the running build's canceller, or, before the build has one (while the
@@ -77,7 +79,7 @@ impl Retex {
     /// Builds in `cache_dir`, or in a folder of the system's temporary directory.
     pub fn new(cache_dir: Option<PathBuf>) -> Self {
         let dir = cache_dir.unwrap_or_else(|| std::env::temp_dir().join(format!("texcraft-build-{}", std::process::id())));
-        Self { dir, running: Arc::default(), worker: None, written: Default::default(), lacked: Vec::new() }
+        Self { dir, running: Arc::default(), worker: None, written: Default::default(), lacked: Vec::new(), programs: false }
     }
 
     /// Builds through a worker process running `program` (this program, which called
@@ -111,6 +113,27 @@ impl Retex {
         Ok(src.join(job.main.as_str()))
     }
 
+    /// When whether documents may run programs changed since the last build, deletes what the
+    /// earlier builds left (their copy of the project, their build files, the worker and its
+    /// snapshots), so nothing made the other way is read again.
+    fn follow_programs(&mut self, programs: bool) {
+        if programs == self.programs {
+            return;
+        }
+        self.programs = programs;
+        if let Some(mut process) = self.worker.as_ref().and_then(|w| w.process.lock().ok()) {
+            drop(process.take());
+        }
+        for name in ["src", "out"] {
+            let dir = self.dir.join(name);
+            if let Err(e) = std::fs::remove_dir_all(&dir)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                log::warn!("deleting {}: {e}", dir.display());
+            }
+        }
+    }
+
     /// Waits for `build`, reporting its progress, while Stop can cancel it through its canceller.
     fn wait(&self, build: retex::BuildHandle, report: &mut dyn FnMut(Event)) -> retex::Outcome {
         let canceller = build.canceller();
@@ -132,24 +155,18 @@ impl Retex {
     }
 
     /// Builds in process, on retex's own thread (`Retex::spawn_file`).
-    fn in_process(&self, main: &Path, options: Options, report: &mut dyn FnMut(Event)) -> retex::Outcome {
-        let build = engine_options(crate::in_process_retex(), options).keep_files(self.dir.join("out")).spawn_file(main);
+    fn in_process(&self, main: &Path, options: Options, programs: bool, report: &mut dyn FnMut(Event)) -> retex::Outcome {
+        let build = engine_options(crate::in_process_retex(), options, programs).keep_files(self.dir.join("out")).spawn_file(main);
         self.wait(build, report)
     }
 
     /// Builds through the worker; `None` when it cannot start or build (the caller builds in
     /// process instead).
-    fn through_worker(
-        &self,
-        slot: &WorkerSlot,
-        main: &Path,
-        options: Options,
-        missing: MissingPackages,
-        report: &mut dyn FnMut(Event),
-    ) -> Option<retex::Outcome> {
+    fn through_worker(&self, slot: &WorkerSlot, main: &Path, job: &Job, report: &mut dyn FnMut(Event)) -> Option<retex::Outcome> {
         // From the main document's folder, as the in-process build runs.
         let dir = main.parent()?.to_path_buf();
         let name = main.file_name()?.to_string_lossy().into_owned();
+        let missing = job.missing_packages;
         let downloads = missing.downloads();
         let build = {
             let mut process = slot.process.lock().ok()?;
@@ -167,7 +184,7 @@ impl Retex {
                 }
             }
             let mut request = retex::BuildRequest::new(dir, name);
-            request.options = engine_options(retex::Retex::new(), options);
+            request.options = engine_options(retex::Retex::new(), job.options, job.programs);
             match process.as_ref()?.0.build(request) {
                 Ok(handle) => handle,
                 Err(e) => {
@@ -234,6 +251,7 @@ impl Backend for Retex {
         if let Ok(mut running) = self.running.lock() {
             running.stop = false;
         }
+        self.follow_programs(job.programs);
         let main = match self.write_sources(job) {
             Ok(m) => m,
             Err(e) => return Outcome { log: e.clone(), ..Outcome::unavailable(job.id, e) },
@@ -268,11 +286,11 @@ impl Backend for Retex {
                 report(Event::Step { what: format!("downloading {name} if TeX Live has it") });
             }
         };
-        let via_worker = worker.and_then(|slot| self.through_worker(slot, &main, job.options, job.missing_packages, &mut reporting));
+        let via_worker = worker.and_then(|slot| self.through_worker(slot, &main, job, &mut reporting));
         let in_process = via_worker.is_none();
         let outcome = match via_worker {
             Some(o) => o,
-            None => self.in_process(&main, job.options, &mut reporting),
+            None => self.in_process(&main, job.options, job.programs, &mut reporting),
         };
         let seconds = started.elapsed().as_secs_f64();
         let symbols = outcome.outputs.symbols().cloned();
@@ -400,7 +418,9 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
     let doc = crate::in_process_retex()
         .identity(identity)
         .draft_images(options.draft_images)
-        .keep_files(dir.join("out"))
+        .shell(shell(job.programs))
+        // Apart from the exports made the other way: nothing of theirs is read again.
+        .keep_files(dir.join(if job.programs { "out-programs" } else { "out" }))
         .compile_file(&main)
         .map_err(|e| reason(&e))?;
     let bytes = |r: Result<Vec<u8>, retex::Error>| r.map(|data| crate::Exported { data, media: Vec::new() }).map_err(|e| reason(&e));
@@ -576,23 +596,28 @@ fn event(p: retex::Progress) -> Option<Event> {
     })
 }
 
+/// The shell escape of a build. Unless the person allowed the project to run programs, only what
+/// retex answers itself runs (minted's `latexminted`, makeindex), never a program: a project from
+/// anywhere (a clone, a template) is built as it opens.
+fn shell(programs: bool) -> retex::ShellEscape {
+    if programs { retex::ShellEscape::On } else { retex::ShellEscape::InProcess }
+}
+
 /// retex's options for a build, from `base`: always the language server's symbols and SyncTeX
-/// data.
-fn engine_options(base: retex::Retex, options: Options) -> retex::Retex {
+/// data. `programs`: the document may run any program ([`Job::programs`]).
+fn engine_options(base: retex::Retex, options: Options, programs: bool) -> retex::Retex {
     let identity = match options.engine {
         Engine::Auto => retex::Identity::Auto,
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    // The shell escape runs only what retex answers itself (minted's `latexminted`, makeindex),
-    // never a program: a project from anywhere (a clone, a template) is built as it opens.
     let retex = base
         .symbols(true)
         .synctex(true)
         .identity(identity)
         .halt_on_error(options.halt_on_error)
         .draft_images(options.draft_images)
-        .shell(retex::ShellEscape::InProcess);
+        .shell(shell(programs));
     match options.output {
         Output::Screen => retex,
         Output::Accessible => retex.accessible(true),

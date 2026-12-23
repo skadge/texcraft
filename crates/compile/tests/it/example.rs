@@ -27,6 +27,7 @@ fn the_example_project_builds_cleanly_with_its_references_resolved() -> Result<(
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     });
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(outcome.status, Status::Built, "{:?}", outcome.diagnostics);
@@ -61,6 +62,7 @@ fn a_reference_added_to_the_bib_file_alone_resolves_at_the_next_build() -> Resul
             project: None,
             packages: Default::default(),
             missing_packages: Default::default(),
+            programs: false,
         });
         assert_eq!(outcome.status, Status::Built, "{:?}", outcome.diagnostics);
         Ok(outcome.diagnostics.iter().map(|d| d.message.to_lowercase()).filter(|m| m.contains("undefined")).collect())

@@ -2,7 +2,7 @@
 
 > **Last updated:** 2026-11-22 · **Change:** `ui.screenshot`
 
-Agents, scripts and tests drive a running TeXCraft window through a loopback connection. It reaches the same commands the menus run (AGENTS.md rule 14). For agents without a window, `texcraft-cli mcp` offers the same commands over MCP, confined to its automation roots.
+Agents, scripts and tests drive a running TeXCraft window through a loopback connection. It reaches the same commands the menus run (AGENTS.md rule 14). For agents without a window, `texcraft-cli mcp` offers the same commands over MCP, confined to its automation roots. One thing no command does: letting a project's documents run programs (#195). `view.allow_programs` opens the question, `project.programs` reads the answer and takes it back, and only the person at the window gives it.
 
 ## Starting it
 

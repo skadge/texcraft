@@ -79,6 +79,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
                 crate::spell::status(app, ui);
                 crate::review::status(app, ui);
             }
+            if !app.start {
+                crate::programs::status(app, ui);
+            }
             if !app.view.narrow {
                 ui.label(small(app.session.backend_name()));
             }
