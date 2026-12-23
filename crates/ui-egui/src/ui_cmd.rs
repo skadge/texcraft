@@ -298,7 +298,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Settings › Appearance's Syntax colours (#222): `{"kind": "command", "color": "#2050c0",
     // "theme": "light" | "dark"}` (a key of `syntax_colors::COLORS`; the theme in use without
     // `theme`); without any it opens that page. Reset puts back the theme's own colour, of `{kind}`
-    // or all, in `{theme}` or both.
+    // or all, in `{theme}` or both. The scheme they start from: `{"scheme": "warm"}` (an id of
+    // `syntax_schemes::SCHEMES`, or `texcraft`).
+    ui("view.syntax_scheme", "Syntax Colour Scheme", "View", None),
     ui("view.syntax_color", "Syntax Colours", "View", None),
     ui("view.syntax_color.reset", "Reset Syntax Colours", "View", None),
     ui("app.start", "Start Page", "View", None),
@@ -1049,6 +1051,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs_changed = true;
         }
         "view.accent" => accent(app, params),
+        "view.syntax_scheme" => crate::syntax_colors::set_scheme(app, params),
         "view.syntax_color" => crate::syntax_colors::set(app, params),
         "view.syntax_color.reset" => crate::syntax_colors::reset(app, params),
         "project.clear_recent" => {

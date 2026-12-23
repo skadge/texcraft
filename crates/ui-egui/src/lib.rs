@@ -11,6 +11,7 @@
 pub mod i18n;
 pub mod accent;
 pub mod syntax_colors;
+pub mod syntax_schemes;
 pub mod theme;
 
 mod accounts;

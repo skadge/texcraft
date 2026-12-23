@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use texcraft_engine::Session;
 use texcraft_ui_egui::prefs::{Prefs, ThemePref};
 use texcraft_ui_egui::syntax_colors::{COLORS, CONTRAST_MIN};
+use texcraft_ui_egui::syntax_schemes::SCHEMES;
 use texcraft_ui_egui::theme::Tokens;
 use texcraft_ui_egui::{App, ui_cmd};
 
@@ -206,4 +207,57 @@ fn the_picker_opens_from_its_well_and_escape_closes_it_before_settings() {
     frames(&mut h);
     assert_eq!(boxes(&h), before, "Escape does not close the picker");
     assert!(h.query_by_role_and_label(Role::ColorWell, "Commands").is_some(), "Escape closed Settings with the picker");
+}
+
+/// Every scheme reads well, in both themes, and is a set of colours of its own.
+#[test]
+fn every_scheme_is_readable_in_both_themes_and_unlike_the_others() {
+    let mut h = light();
+    let mut seen = vec![colors(&mut h)];
+    for s in &SCHEMES {
+        let answer = run(&mut h, "view.syntax_scheme", &json!({"scheme": s.id}));
+        assert_eq!(answer["ok"], json!(true), "{answer}");
+        let now = colors(&mut h);
+        for theme in ["light", "dark"] {
+            for c in &COLORS {
+                assert_eq!(now[theme][c.key]["low_contrast"], json!(false), "{}: {} in the {theme} theme", s.id, c.key);
+                assert_eq!(now[theme][c.key]["changed"], json!(false), "the scheme's own colour counts as changed");
+            }
+            assert!(seen.iter().all(|other| other[theme] != now[theme]), "{} is another scheme again", s.id);
+        }
+        seen.push(now);
+    }
+}
+
+#[test]
+fn a_scheme_chosen_is_used_at_once_kept_and_has_its_own_changes() {
+    let mut h = light();
+    let own = painted(&h, "\\documentclass");
+    ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "appearance"}));
+    frames(&mut h);
+    let field = |h: &Harness<'_, App>| h.get_by_role_and_label(Role::ComboBox, "Colour scheme").accesskit_node().value();
+    assert_eq!(field(&h).as_deref(), Some("TeXCraft"));
+    h.get_by_role_and_label(Role::ComboBox, "Colour scheme").focus();
+    frames(&mut h);
+    h.key_press(egui::Key::ArrowDown);
+    frames(&mut h);
+    let warm = painted(&h, "\\documentclass");
+    assert_ne!(warm, own, "the arrow does not choose the next scheme, or the open source keeps the old one");
+
+    // A colour changed over a scheme stays with it.
+    run(&mut h, "view.syntax_color", &json!({"kind": "command", "color": "#a01010"}));
+    run(&mut h, "view.syntax_scheme", &json!({"scheme": "texcraft"}));
+    assert_eq!(painted(&h, "\\documentclass"), own, "a change made over another scheme shows");
+    run(&mut h, "view.syntax_scheme", &json!({"scheme": SCHEMES[0].id}));
+    assert_eq!(h.state().tokens().syntax_command, Color32::from_rgb(0xA0, 0x10, 0x10), "the change is lost with its scheme");
+
+    let kept = h.state_mut().take_changed_prefs().expect("the preferences changed");
+    let read: Prefs = serde_json::from_value(serde_json::to_value(&kept).expect("written")).expect("read");
+    let mut again = harness(read);
+    assert_eq!(colors(&mut again), colors(&mut h), "the scheme is lost at the next start");
+    run(&mut again, "view.syntax_color.reset", &json!({}));
+    assert_eq!(painted(&again, "\\documentclass"), warm, "Reset leaves the scheme");
+
+    let answer = run(&mut again, "view.syntax_scheme", &json!({"scheme": "sepia"}));
+    assert_eq!(answer["ok"], json!(false), "an unknown scheme is taken: {answer}");
 }

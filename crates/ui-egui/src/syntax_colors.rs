@@ -1,6 +1,6 @@
 //! The source's syntax colours (Settings › Appearance › Syntax colours, #222): each kind of text
-//! in the source can have a colour of the user's, in the light theme and in the dark one, over the
-//! theme's own. What was chosen is kept in the preferences as `#rrggbb`, by theme and kind; a
+//! in the source can have a colour of the user's, in the light theme and in the dark one, over
+//! those of the colour scheme (`syntax_schemes`). What was chosen is kept in the preferences as `#rrggbb`, by theme and kind; a
 //! value that cannot be read counts as none. [`COLORS`] is the one list of what can be changed.
 
 use std::collections::BTreeMap;
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::control::hex;
+use crate::syntax_schemes::{OWN, SCHEMES, SyntaxScheme};
 use crate::theme::{Scheme, Tokens, contrast};
 use crate::{App, settings, widgets};
 
@@ -105,17 +106,18 @@ pub(crate) fn in_use(t: &Tokens) -> [Color32; COLORS.len()] {
     COLORS.each_ref().map(|c| (c.get)(t))
 }
 
-/// The colours chosen, by theme then [`SyntaxColor::key`]. Text that is no colour is kept but not
-/// used; anything else that cannot be read is dropped, and never costs the other preferences.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(from = "Value")]
-pub struct SyntaxColors {
-    light: BTreeMap<String, String>,
-    dark: BTreeMap<String, String>,
+/// Colours chosen, by [`SyntaxColor::key`].
+type Chosen = BTreeMap<String, String>;
+
+/// The colours chosen over a scheme's, by theme.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+struct Changes {
+    light: Chosen,
+    dark: Chosen,
 }
 
-impl From<Value> for SyntaxColors {
-    fn from(saved: Value) -> Self {
+impl Changes {
+    fn read(saved: &Value) -> Self {
         let read = |scheme| {
             let colors = saved.get(scheme_key(scheme)).and_then(Value::as_object);
             colors.into_iter().flatten().filter_map(|(key, color)| Some((key.clone(), color.as_str()?.to_owned()))).collect()
@@ -124,23 +126,85 @@ impl From<Value> for SyntaxColors {
     }
 }
 
+/// The colour scheme (`syntax_schemes`) and the colours chosen over it. Text that is no colour is
+/// kept but not used; anything else that cannot be read is dropped, and never costs the other
+/// preferences.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "Value")]
+pub struct SyntaxColors {
+    /// [`SyntaxScheme::id`]; the theme's own colours when no scheme has it.
+    scheme: String,
+    #[serde(flatten)]
+    now: Changes,
+    /// What was chosen over the schemes not in use, for when they are again.
+    aside: BTreeMap<String, Changes>,
+}
+
+impl From<Value> for SyntaxColors {
+    fn from(saved: Value) -> Self {
+        let aside = saved.get("aside").and_then(Value::as_object);
+        Self {
+            scheme: saved.get("scheme").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            now: Changes::read(&saved),
+            aside: aside.into_iter().flatten().map(|(id, changes)| (id.clone(), Changes::read(changes))).collect(),
+        }
+    }
+}
+
 impl SyntaxColors {
-    fn of(&self, scheme: Scheme) -> &BTreeMap<String, String> {
+    fn of(&self, scheme: Scheme) -> &Chosen {
         match scheme {
-            Scheme::Light => &self.light,
-            Scheme::Dark => &self.dark,
+            Scheme::Light => &self.now.light,
+            Scheme::Dark => &self.now.dark,
         }
     }
 
-    fn of_mut(&mut self, scheme: Scheme) -> &mut BTreeMap<String, String> {
+    fn of_mut(&mut self, scheme: Scheme) -> &mut Chosen {
         match scheme {
-            Scheme::Light => &mut self.light,
-            Scheme::Dark => &mut self.dark,
+            Scheme::Light => &mut self.now.light,
+            Scheme::Dark => &mut self.now.dark,
         }
     }
 
-    /// `tokens` with the colours chosen for their theme.
-    pub fn apply(&self, mut tokens: Tokens) -> Tokens {
+    /// The scheme in use beside the theme's own.
+    fn scheme(&self) -> Option<&'static SyntaxScheme> {
+        SCHEMES.iter().find(|s| s.id == self.scheme)
+    }
+
+    fn scheme_id(&self) -> &'static str {
+        self.scheme().map_or(OWN, |s| s.id)
+    }
+
+    /// Uses the scheme `id`, with the colours chosen over it before.
+    fn use_scheme(&mut self, id: &'static str) {
+        let was = self.scheme_id();
+        if was != id {
+            let changes = std::mem::replace(&mut self.now, self.aside.remove(id).unwrap_or_default());
+            if changes != Changes::default() {
+                self.aside.insert(was.to_owned(), changes);
+            }
+            id.clone_into(&mut self.scheme);
+        }
+    }
+
+    /// `tokens` with the scheme's colours for their theme.
+    fn plain(&self, mut tokens: Tokens) -> Tokens {
+        if let Some(scheme) = self.scheme() {
+            let colors = match tokens.scheme {
+                Scheme::Light => scheme.light,
+                Scheme::Dark => scheme.dark,
+            };
+            for (c, color) in COLORS.iter().zip(colors) {
+                let [_, r, g, b] = color.to_be_bytes();
+                (c.set)(&mut tokens, Color32::from_rgb(r, g, b));
+            }
+        }
+        tokens
+    }
+
+    /// `tokens` with the scheme's colours for their theme and those chosen over them.
+    pub fn apply(&self, tokens: Tokens) -> Tokens {
+        let mut tokens = self.plain(tokens);
         let chosen = self.of(tokens.scheme);
         for c in &COLORS {
             if let Some(color) = chosen.get(c.key).and_then(|text| parse(text)) {
@@ -150,9 +214,9 @@ impl SyntaxColors {
         tokens
     }
 
-    /// Keeps `color` for `c` in the theme `scheme`: nothing when it is the theme's own.
+    /// Keeps `color` for `c` in the theme `scheme`: nothing when it is the colour scheme's own.
     fn choose(&mut self, scheme: Scheme, c: &SyntaxColor, color: Color32) {
-        if color == (c.get)(&Tokens::for_scheme(scheme)) {
+        if color == (c.get)(&self.plain(Tokens::for_scheme(scheme))) {
             self.of_mut(scheme).remove(c.key);
         } else {
             self.of_mut(scheme).insert(c.key.to_owned(), hex(color));
@@ -213,7 +277,7 @@ pub(crate) fn set(app: &mut App, params: &Value) {
     }
 }
 
-/// `view.syntax_color.reset {kind?, theme?}`: the theme's own colour again, for every kind
+/// `view.syntax_color.reset {kind?, theme?}`: the colour scheme's own colour again, for every kind
 /// without one, in both themes without one.
 pub(crate) fn reset(app: &mut App, params: &Value) {
     let (kind, theme) = match (kind_of(params), theme_of(params)) {
@@ -235,10 +299,30 @@ pub(crate) fn reset(app: &mut App, params: &Value) {
     changed(app);
 }
 
-/// The colours of both themes for `ui.inspect`: each with its contrast, and whether it was changed.
+/// `view.syntax_scheme {scheme}`: the colours to start from, in both themes. What was chosen over
+/// the scheme left is kept for when it is used again. With no parameters, Settings › Appearance.
+pub(crate) fn set_scheme(app: &mut App, params: &Value) {
+    if params.as_object().is_none_or(serde_json::Map::is_empty) {
+        settings::open(app, &json!({"tab": "appearance"}));
+        return;
+    }
+    let ids = || std::iter::once(OWN).chain(SCHEMES.iter().map(|s| s.id));
+    match ids().find(|id| params.get("scheme").and_then(Value::as_str) == Some(id)) {
+        Some(id) => {
+            app.prefs.syntax_colors.use_scheme(id);
+            changed(app);
+        }
+        None => {
+            let schemes = ids().collect::<Vec<_>>().join(", ");
+            app.view.status = Some((tf!("Give the scheme as one of these: {schemes}.", schemes = schemes), true));
+        }
+    }
+}
+
+/// The scheme and the colours of both themes for `ui.inspect`: each with its contrast, and whether it was changed.
 pub(crate) fn inspect(app: &App) -> Value {
     let of = |scheme| {
-        let own = Tokens::for_scheme(scheme);
+        let own = app.prefs.syntax_colors.plain(Tokens::for_scheme(scheme));
         let t = app.prefs.syntax_colors.apply(own);
         let colors = COLORS.iter().map(|c| {
             let color = (c.get)(&t);
@@ -248,7 +332,7 @@ pub(crate) fn inspect(app: &App) -> Value {
         });
         Value::Object(colors.collect())
     };
-    json!({"light": of(Scheme::Light), "dark": of(Scheme::Dark)})
+    json!({"scheme": app.prefs.syntax_colors.scheme_id(), "light": of(Scheme::Light), "dark": of(Scheme::Dark)})
 }
 
 /// The part of [`SAMPLE`] shown as between matching brackets.
@@ -271,6 +355,17 @@ fn shown_key() -> egui::Id {
 /// The section's settings: the theme, a row for each colour, what they give, and Reset All.
 pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, searching: bool) {
     let mut scheme = shown_scheme(ui, t.scheme);
+    let help = tl!("The colours to start from, in both themes. A colour changed below stays with the scheme it was changed in.");
+    settings::setting(ui, t, tl!("Colour scheme"), help, |ui| {
+        let mut choices = vec![(OWN, "TeXCraft".to_owned())];
+        choices.extend(SCHEMES.iter().map(|s| (s.id, crate::i18n::t(s.name).to_owned())));
+        let now = app.prefs.syntax_colors.scheme_id();
+        let (response, chosen) = widgets::select(ui, "settings-syntax-scheme", tl!("Colour scheme"), t.settings_field_width, &now, None, &choices);
+        if let Some(id) = chosen {
+            crate::ui_cmd::run_with(app, "view.syntax_scheme", &json!({"scheme": id}));
+        }
+        Some(response)
+    });
     let help = tl!("The light and the dark theme each have their own colours for the source.");
     settings::setting(ui, t, tl!("Syntax colours of"), help, |ui| {
         let schemes = [Scheme::Light, Scheme::Dark];
@@ -290,8 +385,8 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, searching: b
         sample(ui, &theirs);
     }
     let help = match scheme {
-        Scheme::Light => tl!("Every syntax colour of the light theme as TeXCraft has it."),
-        Scheme::Dark => tl!("Every syntax colour of the dark theme as TeXCraft has it."),
+        Scheme::Light => tl!("Every syntax colour of the light theme as the colour scheme has it."),
+        Scheme::Dark => tl!("Every syntax colour of the dark theme as the colour scheme has it."),
     };
     let any = !app.prefs.syntax_colors.of(scheme).is_empty();
     settings::setting_below(ui, t, tl!("Reset syntax colours"), help, |ui| {
