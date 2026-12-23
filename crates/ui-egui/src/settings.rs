@@ -692,6 +692,11 @@ pub(crate) fn toggle(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, on: 
     changed.then_some(on)
 }
 
+/// Something shown under the controls, in their column, that is not a setting (a sample).
+pub(crate) fn note(ui: &mut egui::Ui, t: &Tokens, add: impl FnOnce(&mut egui::Ui)) {
+    form_row(ui, t, None, "", add);
+}
+
 /// A row of the form: `name` in the first column (none for a note of the page's, under the controls),
 /// `control` in the second with `help` under it.
 fn form_row(ui: &mut egui::Ui, t: &Tokens, name: Option<&str>, help: &str, control: impl FnOnce(&mut egui::Ui)) {
@@ -841,6 +846,9 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             crate::tips::set_shown(app, on);
         }
     });
+    // The longest, so last.
+    let results = searching(ui);
+    section(app, ui, t, tl!("Syntax colours"), |app, ui| crate::syntax_colors::section(app, ui, t, results));
 }
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {

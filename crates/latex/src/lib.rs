@@ -1,6 +1,6 @@
 //! LaTeX source analysis the editor needs on every keystroke: highlighting tokens ([`lex`]), the
 //! outline of sections ([`outline`]), the tolerant syntax tree of the formatted view ([`tree`])
-//! and what that view shows of it ([`view`]). All are pure functions of the text, with no I/O, so
+//! and what that view shows of it ([`view`]), the brackets' matches ([`brackets`]). All are pure functions of the text, with no I/O, so
 //! they run the same natively and in the browser.
 //!
 //! The lexer follows TeX's reading rules for the default category codes (The TeXbook, chapters 7
@@ -19,6 +19,7 @@ pub mod bib;
 pub mod bib_edit;
 pub mod bib_keys;
 mod bib_lex;
+pub mod brackets;
 pub mod case;
 pub mod document;
 pub mod edit;

@@ -10,6 +10,8 @@
 #[macro_use]
 pub mod i18n;
 pub mod accent;
+pub mod syntax_colors;
+pub mod syntax_schemes;
 pub mod theme;
 
 mod accounts;
@@ -1076,10 +1078,11 @@ impl App {
         self.rebuild_tokens();
     }
 
-    /// Makes the tokens again for the theme in use and the accent chosen (`accent.rs`).
+    /// Makes the tokens again for the theme in use, the accent chosen (`accent.rs`) and the syntax
+    /// colours changed (`syntax_colors.rs`).
     pub(crate) fn rebuild_tokens(&mut self) {
         let own = Tokens::for_scheme(self.tokens.scheme);
-        self.tokens = accent::apply(own, &self.prefs.accent, self.desktop_accent);
+        self.tokens = self.prefs.syntax_colors.apply(accent::apply(own, &self.prefs.accent, self.desktop_accent));
         self.apply_editor_font();
     }
 

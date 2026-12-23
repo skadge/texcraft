@@ -38,7 +38,7 @@ pub const MATH_ENVIRONMENTS: &[&str] = &[
 ];
 
 /// Environments whose body is read as it is.
-const VERBATIM_ENVIRONMENTS: &[&str] = &["verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment"];
+pub(crate) const VERBATIM_ENVIRONMENTS: &[&str] = &["verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {

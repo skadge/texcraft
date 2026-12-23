@@ -1,0 +1,1 @@
+- 2026-12-23: **The shade between matching brackets can be changed too (#222, #224).** It is the last of Settings › Appearance › Syntax colours, flagged when the text over it falls under 4.5:1, and shown in the sample.
