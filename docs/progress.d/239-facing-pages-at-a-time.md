@@ -1,1 +1,0 @@
-- 2026-12-22: **Facing pages keep their place when shown one spread at a time (#239).** The spread shown is the current row of the whole layout moved to the top, so each page stays on its side; its pages were laid out by themselves before, which paired them anew. Slides with folded steps pair with the next slide shown, as with continuous pages.

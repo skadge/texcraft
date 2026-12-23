@@ -1,1 +1,0 @@
-- 2026-12-22: **A long heading no longer pushes the file map out of the window (#218).** The breadcrumb bar clips its crumbs to the editor's width, so a growing section title does not widen the source pane.

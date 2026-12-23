@@ -5,6 +5,41 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.39.0 (2026-12-23)
+
+The resize cursor shows again at the window's edges on Linux; a gentler text zoom, up to 72 points; the breadcrumbs and the outline read headings as the document does; the outline can move the PDF alone; matches ticked one by one in Replace; facing pages keep their side; MacTeX found on macOS. Live collaboration stays in the beta, which moves to 0.40.
+
+### Editing
+
+- **A gentler text zoom** (#233): `Ctrl` with the mouse wheel changes the text's size by about 7 % a notch instead of 22 %, and the line under the pointer stays there. The largest size is now 72 points instead of 22.
+- **A mouse selection starts where the button went down** (#223), no longer a character or two further.
+- **Breadcrumbs and the outline read headings as the document does** (#217): `\index`, `\label` and references are left out, the text other commands show is kept, and no heading goes blank. Breadcrumbs use the body text size; long ones end in `…`, with the full title on hover.
+- **Sections restart in each chapter** (#241) in the outline and the formatted view, whatever the document's class; formulas, figures and tables too.
+- **A long heading no longer pushes the file map out of the window** (#218).
+
+### Find and search
+
+- **The find bar's buttons are beside its field** (#225): Previous Match, Next Match and Close, no longer at the far end of a wide editor.
+- **One button folds or unfolds every file of the search results** (#226).
+- **Matches of an unticked file can be ticked one by one** (#227) before Replace; a file's box shows a dash when only some are ticked.
+
+### PDF and builds
+
+- **The outline can move the PDF alone** (#221): Ctrl+click a heading (Cmd on a Mac), or Shift+Enter, without opening its file.
+- **Facing pages keep their side** when shown one spread at a time (#239).
+- **An `\includeonly` build no longer sets the usual page count** (#238), also when the `\includeonly` is in a file the preamble reads.
+- **retex 2.11.1**: Lua callbacks that were accepted but never called now are; fonts give Lua their math data; the PDF shown while a rebuild goes on no longer lacks its last pages.
+
+### Window, accounts and platforms
+
+- **The resize cursor shows again at the window's edges on Linux** (#240) after the window was moved by its title bar or resized once.
+- **MacTeX is found on macOS** (#236), BasicTeX too, without `PATH`.
+- **Use a Token… on a server already added** (#167) asks for that server's token, instead of opening another service's page.
+
+### Known limits
+
+- The MacTeX detection has not been tried on a Mac yet.
+
 ## 0.38.0 (2026-12-19)
 
 Settings of a project's own; Vim mode fixes (Ctrl+W, Ctrl+Z, history, search as you type); build messages in groups; files copied and pasted in the file tree; your email in versions; the Flatpak with the host's TeX Live and the keychain; a long document no longer fills the memory; and TeXCraft now runs on the Craft suite's shared interface. Live collaboration stays in the beta, which moves to 0.39.

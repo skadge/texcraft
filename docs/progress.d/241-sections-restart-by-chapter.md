@@ -1,1 +1,0 @@
-- 2026-12-23: **Sections restart in each chapter whatever the class (#241).** A document with a numbered `\chapter` numbers its sections, formulas, figures and tables by the chapter, as the PDF does, in the outline and the formatted view; only the classes TeXCraft knew by name (`book`, `report`, `memoir`…) did, and any other counted on from one chapter to the next.

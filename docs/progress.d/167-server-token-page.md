@@ -1,1 +1,0 @@
-- 2026-12-22: **A token page for a server already added (#167).** Use a Token… on an added GitLab, GitHub Enterprise or Gitea/Forgejo server row now opens a page asking for that server's personal access token, and sends it to `accounts.add` for that server host (`kind: "server"`), instead of opening the public forge page or Add a Server flow.

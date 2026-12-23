@@ -1,1 +1,0 @@
-- 2026-12-22: **A gentler text zoom, up to 72 points (#233).** `Ctrl` with the mouse wheel over the text changes its size by some 7 % a notch instead of 22 %, and the line under the pointer stays there; Larger Text, Smaller Text and the setting keep the caret's line in place when it shows. The largest text size is 72 points instead of 22.

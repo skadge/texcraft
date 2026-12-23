@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.39.0" date="2026-12-23" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.39.0</url>
+      <description>
+        <p>The resize cursor shows again at the window's edges on Linux; a gentler text zoom, up to 72 points; the breadcrumbs and the outline read headings as the document does; the outline can move the PDF alone; matches ticked one by one in Replace; facing pages keep their side; MacTeX found on macOS.</p>
+      </description>
+    </release>
     <release version="0.38.0" date="2026-12-19" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.38.0</url>
       <description>
