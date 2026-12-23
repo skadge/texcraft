@@ -153,6 +153,9 @@ pub struct Prefs {
     pub package_server: texcraft_engine::packages::PackageServer,
     /// What the desktop build does about missing TeX Live packages (Settings › Building).
     pub missing_packages: texcraft_engine::missing::MissingPackages,
+    /// The folders of the projects whose documents may run programs, as the person allowed in the
+    /// window (#195); kept here, never in a project.
+    pub program_folders: Vec<texcraft_engine::programs::Allowed>,
     /// The folder Import a Project makes its clones and unzipped projects in, once one was
     /// chosen with Change… (the system's documents folder until then).
     pub clone_folder: Option<String>,
@@ -385,6 +388,7 @@ impl Default for Prefs {
             hidden_messages: Vec::new(),
             package_server: Default::default(),
             missing_packages: Default::default(),
+            program_folders: Vec::new(),
             words: Vec::new(),
             recent_symbols: Vec::new(),
             ai_complete: false,

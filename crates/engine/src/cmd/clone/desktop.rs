@@ -467,6 +467,8 @@ fn cloned(s: &mut Session, done: std::result::Result<Cloned, Failed>, target: Ta
         }
         s.keep_key(&instance, key);
     }
+    // A permission kept for an empty folder there was not for what was cloned into it.
+    s.forget_programs_of(&folder);
     result["folder"] = json!(folder.display().to_string());
     result["name"] = json!(folder.file_name().map(|n| n.to_string_lossy().into_owned()));
     if !open {

@@ -112,6 +112,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("app.settings", "Settings…", "Edit", Some("Cmd+,")),
     // The open project's own settings, kept with this copy in .retex/texcraft-project.toml (#206).
     ui("view.project_settings", "Project Settings…", "File", None),
+    // Asks whether the project's documents may run programs (#195); only its answer allows it.
+    ui("view.allow_programs", "Allow Programs…", "File", None),
     // Settings › Accounts' Add a Connection… (`{"kind": "gitlab"}` at that card's page).
     ui("app.add_connection", "Add a Connection…", "Edit", None),
     // Every command in a searchable list (`commands.rs`): what the menus leave out is there.
@@ -754,6 +756,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
+        "view.allow_programs" => crate::programs::enabled(app),
         "snippet.new_from_selection" => crate::snippets::from_selection_enabled(app),
         "view.word_count" if app.session.project().main().is_none() => Err(tl!("The project has no main document to count.").to_owned()),
         // The browser gives a page the clipboard's text only with the paste keys.
@@ -1123,6 +1126,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "app.restart_to_update" => crate::updates::restart(app),
         "app.settings" => crate::settings::open(app, params),
         "view.project_settings" => crate::project_settings::open(app),
+        "view.allow_programs" => crate::programs::ask(app),
         "help.example" => app.open_example(),
         "help.first_steps" => app.ctx.open_url(egui::OpenUrl::new_tab(guide_page("getting-started.html"))),
         "app.start" => app.start = true,

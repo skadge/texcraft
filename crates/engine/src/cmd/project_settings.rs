@@ -29,6 +29,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             run: reset,
             changes: true,
         },
+        CommandSpec {
+            id: "project.programs",
+            label: "Programs Documents Run",
+            menu: &[],
+            shortcut: None,
+            params: programs_schema,
+            enabled: always,
+            run: programs,
+            changes: true,
+        },
     ]
 }
 
@@ -55,4 +65,23 @@ fn has_some(s: &Session) -> Result<()> {
 fn reset(s: &mut Session, _: &Value) -> Result<Value> {
     s.reset_project_settings()?;
     Ok(s.project_settings_info())
+}
+
+fn programs_schema() -> Value {
+    json!({"type": "object", "description": "Whether the open project's documents may run programs on this computer while they are built (LaTeX's shell escape, which packages such as pyluatex need), and taking that back. Gives `allowed`; `possible`, and `why` not: in the browser, in a Flatpak, for a project not saved in a folder; and `lacked`, whether the last build needed it. Only a person can allow it, in the window's question, which `view.allow_programs` opens.",
+        "properties": {"allowed": {"const": false, "description": "`false` takes the permission back, and stops a build that has it. `true` is refused."}}, "additionalProperties": false})
+}
+
+/// Reads the permission to run programs, or takes it back: no command gives it ([`crate::programs`]).
+fn programs(s: &mut Session, p: &Value) -> Result<Value> {
+    match p.get("allowed") {
+        None => {}
+        Some(Value::Bool(false)) => {
+            s.revoke_programs();
+        }
+        Some(_) => {
+            return Err("Only a person can let a project's documents run programs, in TeXCraft's window: File › Project Settings…, Running programs (view.allow_programs opens the question).".to_owned());
+        }
+    }
+    Ok(s.programs_info())
 }

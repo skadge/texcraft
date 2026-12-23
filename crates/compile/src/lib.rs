@@ -32,6 +32,7 @@ pub mod packages;
 pub mod pdf_fonts;
 pub mod places;
 pub mod prefetch;
+pub mod programs;
 pub mod records;
 pub mod repeats;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
@@ -67,6 +68,10 @@ pub struct Job {
     /// Whether the desktop's retex downloads the TeX Live packages the installed tree lacks
     /// ([`missing`]); the browser's engine follows `packages`.
     pub missing_packages: missing::MissingPackages,
+    /// The document may run any program (the shell escape, `\write18`): only when the person
+    /// allowed it for the project ([`programs`]). Not one of [`Options`], which preferences,
+    /// project files and commands set. The browser's engine ignores it.
+    pub programs: bool,
 }
 
 impl Job {
@@ -82,6 +87,7 @@ impl Job {
             project: None,
             packages: packages::PackageServer::Default,
             missing_packages: missing::MissingPackages::default(),
+            programs: false,
         })
     }
 }

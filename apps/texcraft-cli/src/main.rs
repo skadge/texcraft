@@ -1,6 +1,6 @@
 //! TeXCraft without a window.
 //!
-//! - `texcraft-cli compile FOLDER|FILE.tex [--output FILE.pdf] [--missing-packages auto|manual|off]`:
+//! - `texcraft-cli compile FOLDER|FILE.tex [--output FILE.pdf] [--missing-packages auto|manual|off] [--shell-escape]`:
 //!   builds the project in FOLDER, or FILE.tex as the main document of the folder it is in.
 //! - `texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR`: the agent tools
 //!   over stdio; it refuses to start without both roots (AGENTS.md rule 18).
@@ -13,14 +13,16 @@ use texcraft_engine::Session;
 use texcraft_engine::file_access::AutomationRoots;
 
 const USAGE: &str = "usage:
-  texcraft-cli compile FOLDER|FILE.tex [--output FILE.pdf] [--missing-packages auto|manual|off]
+  texcraft-cli compile FOLDER|FILE.tex [--output FILE.pdf] [--missing-packages auto|manual|off] [--shell-escape]
   texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR
   texcraft-cli --version
 
 compile builds a project: FOLDER is the project's folder, built from its main document (the PDF
 goes to FOLDER/output.pdf); FILE.tex is built as the main document of the folder it is in (the
 PDF goes beside it, FILE.pdf). TeX Live packages that are not installed are not downloaded unless
---missing-packages auto says so; they come from TeX Live's repository.";
+--missing-packages auto says so; they come from TeX Live's repository.
+--shell-escape lets the document run any program on this computer, as you, during this build:
+only for documents you trust. Without it none is run, whatever was allowed in the window.";
 
 fn main() -> ExitCode {
     // In a Flatpak, the host's TeX Live (#197): first, since it may start this program again
@@ -117,6 +119,10 @@ fn compile(args: &[String]) -> Result<(), String> {
         }
         session.execute("build.missing_packages", &json!({"value": missing}))?;
     }
+    // Typed for this build: what the window allowed for a project is not used here.
+    if args.iter().any(|a| a == "--shell-escape") {
+        session.allow_programs_this_run()?;
+    }
     session.execute("project.open", &json!({"path": folder.display().to_string()}))?;
     if let Some(main) = main {
         // Also the file shown, since a build follows the document shown when it is one.
@@ -143,6 +149,9 @@ fn compile(args: &[String]) -> Result<(), String> {
         } else {
             eprintln!("Nothing was downloaded: --missing-packages auto downloads them from TeX Live's repository.");
         }
+    }
+    if result["lackedPrograms"].as_bool() == Some(true) {
+        eprintln!("The document asked to run programs, and none was run: --shell-escape lets it. Only for documents you trust.");
     }
     let status = result["result"]["status"].as_str().unwrap_or("none");
     if status == "unavailable" {

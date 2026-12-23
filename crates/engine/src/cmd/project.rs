@@ -340,6 +340,10 @@ pub(super) fn write_to(s: &mut Session, dir: &Path) -> Result<Value> {
     let mut result = json!({"path": dir.display().to_string()});
     let moved = s.dir.as_deref() != Some(dir);
     let settings = s.project_settings_text();
+    if moved && s.library.is_none() {
+        // A permission kept for that folder was for what was in it.
+        s.forget_programs_of(dir);
+    }
     match &mut s.library {
         Some(library) => {
             let review = s.review.files(&s.project).map_err(|e| format!("The review could not be saved: {e}"))?;
@@ -379,6 +383,7 @@ fn rename(s: &mut Session, params: &Value) -> Result<Value> {
         None => {
             let new = old.parent().map_or_else(|| PathBuf::from(&name), |p| p.join(&name));
             if new != old {
+                s.forget_programs_of(&old);
                 rename_dir(s, &old, &new)?;
             }
             new

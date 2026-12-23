@@ -40,6 +40,7 @@ mod new_project;
 mod numbers;
 mod outside;
 mod preflight;
+mod programs;
 mod project_settings;
 mod rename;
 mod review;

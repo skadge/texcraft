@@ -73,6 +73,7 @@ mod panes;
 mod picks;
 mod preflight;
 mod preview;
+mod programs;
 mod project_settings;
 mod rail;
 mod review;
@@ -440,6 +441,7 @@ impl App {
         session.settings.updates = prefs.updates.clone();
         session.settings.package_server = prefs.package_server.clone();
         session.settings.missing_packages = prefs.missing_packages;
+        session.restore_program_folders(prefs.program_folders.clone());
         // On the desktop the window asks the first time a package is missing (the browser's
         // engine has its own setting, Package server).
         session.set_asks_about_packages(cfg!(not(target_arch = "wasm32")));
@@ -751,6 +753,7 @@ impl App {
         current.updates = self.session.settings.updates.clone();
         current.package_server = self.session.settings.package_server.clone();
         current.missing_packages = self.session.settings.missing_packages;
+        current.program_folders = self.session.program_folders().to_vec();
         current.git_identity = self.session.settings.git_identity.clone();
         current.words = self.session.user_words();
         if current != self.prefs {

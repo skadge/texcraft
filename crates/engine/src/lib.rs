@@ -23,6 +23,7 @@ pub mod message_groups;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+pub mod programs;
 pub mod project_settings;
 mod search_folders;
 pub mod snippets;
@@ -329,6 +330,8 @@ pub struct Session {
     own_settings: project_settings::Local,
     /// The project's search folders in its builds (`build.search_folders`).
     search: search_folders::State,
+    /// The projects whose documents may run programs ([`programs`]).
+    programs: programs::State,
     grammar: grammar::State,
     /// Where each kind of build output was last saved (`build.save_output`).
     saved_outputs: std::collections::BTreeMap<&'static str, PathBuf>,
@@ -440,6 +443,7 @@ impl Session {
             hidden: hidden::State::default(),
             own_settings: project_settings::Local::default(),
             search: search_folders::State::default(),
+            programs: programs::State::default(),
             grammar: grammar::State::default(),
             saved_outputs: std::collections::BTreeMap::new(),
             update: cmd::update::State::default(),
@@ -1051,6 +1055,7 @@ impl Session {
         job.project = self.project_key();
         job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
+        job.programs = self.programs_allowed();
         Ok(job)
     }
 
@@ -1309,6 +1314,8 @@ impl Session {
         job.project = self.project_key();
         job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
+        job.programs = self.programs_allowed();
+        self.programs.building = job.programs;
         self.built_revision = Some(self.revision);
         self.built_review = self.review.revision;
         match &mut self.builder {
@@ -1430,6 +1437,7 @@ impl Session {
 
     fn accept(&mut self, mut outcome: Outcome) -> &Outcome {
         self.search_folder_messages(&mut outcome);
+        self.program_messages(&mut outcome);
         texcraft_compile::repeats::drop_repeated(&mut outcome.diagnostics);
         // Text the PDF left blank for want of a font, which the log alone says (#193).
         texcraft_compile::pdf_fonts::add_from_log(&outcome.log, &mut outcome.diagnostics);
