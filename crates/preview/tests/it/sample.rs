@@ -30,6 +30,29 @@ pub fn links_pdf() -> Vec<u8> {
         "<< /Type /Annot /Subtype /Link /Rect [72 400 200 420] /Border [0 0 0] /Dest (sec.2) >>".to_owned(),
         "<< /Type /Annot /Subtype /Link /Rect [72 300 200 320] /Border [0 0 0] /A << /S /URI /URI (javascript:alert\\(1\\)) >> >>".to_owned(),
     ];
+    pdf(&objects)
+}
+
+/// A PDF of US Letter pages turned by `rotate` degrees, with these content streams. Its font `F1`
+/// is Helvetica with the ligature `ffi` at `\001`, an acute accent at `\002` and a dotless i at
+/// `\003`, as TeX's fonts have them.
+pub fn text_pdf(contents: &[&str], rotate: u32) -> Vec<u8> {
+    let kids: Vec<String> = (0..contents.len()).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!("<< /Type /Pages /Kids [{}] /Count {} /MediaBox [0 0 612 792] /Rotate {rotate} >>", kids.join(" "), kids.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /ffi /acute /dotlessi] >> >>"
+            .to_owned(),
+    ];
+    for (i, content) in contents.iter().enumerate() {
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> >>", 5 + 2 * i));
+        objects.push(format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len() + 1));
+    }
+    pdf(&objects)
+}
+
+/// The file with these objects, the first its catalog.
+fn pdf(objects: &[String]) -> Vec<u8> {
     let mut pdf = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {

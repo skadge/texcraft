@@ -23,6 +23,7 @@ pub mod message_groups;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
+pub mod pdf_find;
 pub mod programs;
 pub mod project_settings;
 mod search_folders;

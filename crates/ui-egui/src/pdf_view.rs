@@ -354,6 +354,12 @@ pub(crate) struct PdfView {
     steps: Vec<std::ops::Range<usize>>,
     /// The first pages of the slides whose steps are unfolded.
     unfolded: std::collections::HashSet<usize>,
+    /// The find bar over the pages, while it is open (issue #231).
+    pub find: Option<crate::pdf_find::PdfFind>,
+    /// A match to bring into view: its page and its first box there, in PDF points.
+    match_to_show: Option<(usize, [f32; 4])>,
+    /// Give the keyboard to the current page: the find bar closed.
+    take_keyboard: bool,
 }
 
 /// A link to outside the document, clicked.
@@ -409,6 +415,9 @@ impl Default for PdfView {
             menu_at: None,
             area: None,
             unfolded: std::collections::HashSet::new(),
+            find: None,
+            match_to_show: None,
+            take_keyboard: false,
             offset: egui::Vec2::ZERO,
             top: 0.0,
             origin: 0.0,
@@ -680,6 +689,43 @@ impl PdfView {
         self.chosen = true;
     }
 
+    /// The PDF shown and its generation, which goes up with each new one.
+    pub fn document(&self) -> Option<(&Arc<Document>, u64)> {
+        self.doc.as_ref().map(|d| (d, self.generation))
+    }
+
+    /// The text selected on a page, when some is.
+    pub fn selected_text(&self) -> Option<String> {
+        let (page, from, to) = self.selection?;
+        Some(texcraft_preview::text_between(self.glyphs.get(&page)?, from, to))
+    }
+
+    /// Makes `page` the current one and scrolls to `place` on it (left, top, right, bottom, in PDF
+    /// points) when it is out of view; a step folded under its slide is unfolded.
+    pub fn go_to_match(&mut self, page: usize, place: [f32; 4]) {
+        if page >= self.sizes.len() {
+            return;
+        }
+        if !self.is_shown(page)
+            && let Some(start) = self.steps_of(page).map(|(r, _)| r.start)
+        {
+            self.unfolded.insert(start);
+        }
+        self.page = page;
+        self.chosen = true;
+        self.match_to_show = Some((page, place));
+    }
+
+    /// Gives the keyboard to the current page, once it is drawn.
+    pub fn take_keyboard(&mut self) {
+        self.take_keyboard = true;
+    }
+
+    /// Whether a page has the keyboard in the window `ctx` draws now.
+    pub fn holds_focus(&self, ctx: &egui::Context) -> bool {
+        self.keyboard && self.keyboard_page.is_some() && ctx.memory(egui::Memory::focused) == self.keyboard_page
+    }
+
     /// Whether a page has the keyboard: Comment then comments on the PDF.
     pub fn has_keyboard(&self) -> bool {
         self.keyboard
@@ -918,6 +964,9 @@ impl PdfView {
                     ui.painter().image(texture.id(), page, uv, self.paper);
                 }
                 self.tiles.paint(ui.painter(), i, page, zoom, self.paper);
+                if let Some(find) = &self.find {
+                    find.paint(ui, t, i, page, zoom);
+                }
                 // Double-click or Ctrl+click: the source of that point. A drag selects text.
                 let r = ui.interact(page, ui.scope_id().with(("pdf-page", i)), egui::Sense::click_and_drag());
                 // A click gives the pages the keyboard, for moving through them (#164).
@@ -1008,6 +1057,7 @@ impl PdfView {
             ui.memory_mut(|m| m.request_focus(id));
             keyboard = true;
         }
+        keyboard |= self.give_keyboard(ui, current_id);
         self.keyboard = keyboard;
         if let Some(start) = toggled
             && !self.unfolded.remove(&start)
@@ -1073,6 +1123,35 @@ impl PdfView {
         if let Some((page, y)) = self.jump.take().map(|(p, y)| (self.shown_page(p), y)) {
             go(goal, page, y * zoom - PAGE_GAP);
         }
+        self.bring_match(placed, zoom, view, goal);
+    }
+
+    /// Scrolls to the find bar's match to show, when it is out of view: a third of the way down the
+    /// pane, `view` large, and across it only when it must.
+    fn bring_match(&mut self, placed: &Placed, zoom: f32, view: egui::Vec2, goal: &mut Goal) {
+        let Some((page, [l, top, r, b])) = self.match_to_show.take() else { return };
+        let Some(place) = placed.spot(page) else { return };
+        // How far into the pane to put it: a third, less when it would not all show there.
+        let into = |pane: f32, size: f32| (pane / 3.0).min(pane - size * zoom - 2.0 * PAGE_GAP).max(PAGE_GAP);
+        // Where it is from the top left of the pane, as that is about to scroll.
+        let y = (place.top - goal.y.unwrap_or(self.top)) as f32;
+        let x = place.x - goal.x.unwrap_or(self.offset.x);
+        if y + top * zoom < PAGE_GAP || y + b * zoom > view.y - PAGE_GAP {
+            goal.y = Some(place.top + f64::from(top * zoom - into(view.y, b - top)));
+        }
+        if x + l * zoom < PAGE_GAP || x + r * zoom > view.x - PAGE_GAP {
+            let fits = place.x + r * zoom < view.x - PAGE_GAP;
+            goal.x = Some(if fits { 0.0 } else { place.x + l * zoom - into(view.x, r - l) });
+        }
+    }
+
+    /// Gives the keyboard to the current page, `id`, when it was asked for and the page is drawn;
+    /// whether it did.
+    fn give_keyboard(&mut self, ui: &egui::Ui, id: Option<egui::Id>) -> bool {
+        let Some(id) = id.filter(|_| self.take_keyboard) else { return false };
+        ui.memory_mut(|m| m.request_focus(id));
+        (self.take_keyboard, self.keyboard_page) = (false, Some(id));
+        true
     }
 
     /// With a page holding the keyboard (#164): Page Down and Page Up go to the next and previous

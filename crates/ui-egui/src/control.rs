@@ -124,6 +124,8 @@ impl App {
                 "columns": self.pdf.columns(),
                 "page_layout": self.pdf.pages_layout().name(),
                 "thumbnails": self.pdf.thumbnails(),
+                // The PDF's find bar (`view.find_in_pdf`), null when it is closed.
+                "find": self.pdf.find.as_ref().map(crate::pdf_find::PdfFind::inspect),
             },
             "building": self.session.is_building(),
             // The editor toolbars' buttons, in order (#128; `view.toolbar.set` changes them).
