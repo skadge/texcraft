@@ -246,7 +246,7 @@ Linux
 TeXCraft comes as an AppImage and a Flatpak bundle, for x86‑64. This is where TeXCraft is used every day.
 
 Windows, macOS  
-Experimental builds exist, not signed yet: a zip for Windows x86‑64 and an app for Apple silicon.
+Experimental builds exist, not signed yet: a zip for Windows x86‑64 and an app for macOS, for Apple silicon or Intel.
 
 Browser  
 It is the same editor, with the engine running in the page: no server builds
