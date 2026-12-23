@@ -245,6 +245,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The build log's output files: `{"output": "pdf"}` (`build.outputs` lists them). Desktop only,
     // once the file is saved: the build keeps its files in memory.
     ui("view.show_output", "Show Build Output in Folder", "View", None),
+    // The system's own terminal, a window for the person (#234): in the project's folder, or
+    // `{"path": "chapters"}` in that folder of it, or a file's. It takes no command to run there.
+    ui("view.open_terminal", "Open Terminal in Project Folder", "File", None),
     // Every check of the last print or accessible build (`pdf.checks`), by category; Run Checks
     // builds that PDF again.
     ui("view.checks", "Pre-flight Checks…", "File", None),
@@ -427,6 +430,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.checks"),
             C("view.word_count"),
             C("view.project_settings"),
+            C("view.open_terminal"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
             S,
@@ -759,6 +763,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.show_output" if !app.file_manager || app.session.library().is_some() => {
             Err(tl!("This window cannot open the system's file manager.").to_owned())
         }
+        "view.open_terminal" => terminal_enabled(app),
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
@@ -1039,6 +1044,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.checks" => crate::preflight::open(app),
         "view.word_count" => crate::word_count::open(app),
         "view.show_output" => show_output(app, params),
+        "view.open_terminal" => open_terminal(app, params),
         "build.save_output" => save_output(app, params),
         "project.download_zip" => download_zip(app, params),
         "view.theme" => {
@@ -1401,6 +1407,62 @@ fn show_output(app: &mut App, params: &serde_json::Value) {
             app.reveals.push(path);
         }
         None => app.view.status = Some((tl!("Save it first: the build keeps its files in memory.").to_owned(), true)),
+    }
+}
+
+/// Whether the system's terminal can be opened in the project's folder, or why not.
+fn terminal_enabled(app: &App) -> Result<(), String> {
+    let why = match app.terminal {
+        _ if app.session.library().is_some() => tl!("A web page cannot open a terminal, and the project is in the browser, not in a folder."),
+        crate::TerminalHost::Unavailable => tl!("This window cannot open the system's terminal."),
+        crate::TerminalHost::Sandboxed => {
+            tl!("TeXCraft's Flatpak cannot open a terminal: its sandbox lets it start no program outside it. The AppImage can.")
+        }
+        crate::TerminalHost::Available if app.session.dir().is_none() => tl!("Save the project first: the terminal opens in its folder."),
+        crate::TerminalHost::Available => return Ok(()),
+    };
+    Err(why.to_owned())
+}
+
+/// `view.open_terminal`: the system's terminal in the project's folder, or in the folder of it
+/// `path` names (a file's folder, for a file).
+fn open_terminal(app: &mut App, params: &serde_json::Value) {
+    let opened = terminal_enabled(app).and_then(|()| terminal_folder(app, params));
+    app.view.status = Some(match opened {
+        Ok(dir) => {
+            let said = tl!("Opening a terminal in {folder}.").replace("{folder}", &dir.display().to_string());
+            app.terminals.push(dir);
+            (said, false)
+        }
+        Err(reason) => (reason, true),
+    });
+}
+
+/// The folder on disk that `params` names in the project (`{"path": …}`), the project's without one.
+fn terminal_folder(app: &App, params: &serde_json::Value) -> Result<std::path::PathBuf, String> {
+    let mut dir = app.session.dir().cloned().unwrap_or_default();
+    let asked = match params.get("path") {
+        None => "",
+        Some(path) => path.as_str().ok_or_else(|| tl!("The path is the name of a file or a folder of the project.").to_owned())?,
+    };
+    if !asked.is_empty() {
+        let path = texcraft_engine::project::ProjectPath::new(asked).map_err(|e| e.to_string())?;
+        let project = app.session.project();
+        let inside = format!("{}/", path.as_str());
+        if project.get(&path).is_some() {
+            if let Some((folder, _)) = path.as_str().rsplit_once('/') {
+                dir.push(folder);
+            }
+        } else if project.paths().any(|p| p.as_str().starts_with(&inside)) || app.session.empty_folders().any(|f| *f == path) {
+            dir.push(path.as_str());
+        } else {
+            return Err(tl!("There is no file or folder {path} in the project.").replace("{path}", path.as_str()));
+        }
+    }
+    if dir.is_dir() {
+        Ok(dir)
+    } else {
+        Err(tl!("The folder {folder} is not on the disk: save the project first.").replace("{folder}", &dir.display().to_string()))
     }
 }
 
