@@ -52,7 +52,9 @@ impl App {
         let id = params.get("command").and_then(Value::as_str).ok_or("the parameter `command` (a string) is missing")?;
         let args = params.get("params").cloned().unwrap_or_else(|| json!({}));
         if cmd::find(id).is_some() {
-            return self.session.execute(id, &args);
+            let result = self.session.execute(id, &args)?;
+            crate::editor::say_tab_moved(self, id, &result);
+            return Ok(result);
         }
         if UI_COMMANDS.iter().any(|c| c.id == id) {
             self.view.status = None;

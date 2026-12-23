@@ -1242,6 +1242,7 @@ impl App {
                 {
                     goto_file::opened(&mut self.recent_files, path);
                 }
+                editor::say_tab_moved(self, id, &v);
                 if matches!(id, "project.save" | "project.save_as") {
                     self.saved(&v);
                 }

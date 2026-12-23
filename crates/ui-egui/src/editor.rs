@@ -35,6 +35,8 @@ pub(crate) struct Editor {
     pub find: Option<crate::find_bar::FindBar>,
     /// Give the editor the keyboard next frame.
     pub focus: bool,
+    /// The tab the pointer drags along the tab strip (#228).
+    tab_drag: Option<ProjectPath>,
     /// Vim's last message (an error when true) and when it came, for the Vim line.
     vim_message: Option<(String, bool, f64)>,
     /// Which files are shown formatted, and that view's state.
@@ -254,8 +256,12 @@ fn vim_line(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// Before the window's shortcuts: Vim's Ctrl keys go to the shown file's editor.
+/// Before the window's shortcuts: Escape cancels a tab's drag, and nothing else; Vim's Ctrl keys
+/// go to the shown file's editor.
 pub(crate) fn claim_keys(app: &mut App, ctx: &egui::Context) {
+    if app.editor.tab_drag.is_some() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        app.editor.tab_drag = None;
+    }
     if let Some(path) = app.editor.path.clone() {
         app.editor.source.claim_keys(ctx, editor_id(&path));
     }
@@ -357,12 +363,15 @@ fn empty(ui: &mut egui::Ui, t: &Tokens, icon: &str, title: &str, detail: &str) {
 }
 
 /// How the tab strip is scrolled when its tabs do not fit (#213): by how much, and the tab shown,
-/// the number of tabs and the control with the keyboard when it was last drawn, so that a tab
-/// newly shown or reached from the keyboard is scrolled into view.
+/// its place, the number of tabs and the control with the keyboard when it was last drawn, so that
+/// a tab newly shown, moved or reached from the keyboard is scrolled into view.
 #[derive(Clone, Default)]
 struct TabScroll {
     offset: f32,
     shown: Option<ProjectPath>,
+    shown_at: Option<usize>,
+    /// The tab moved from the strip itself, to bring into view rather than the one shown.
+    moved: Option<ProjectPath>,
     count: usize,
     focused: Option<egui::Id>,
 }
@@ -415,7 +424,9 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
     // Into view: a tab newly shown (chosen, opened, closed beside), or reached from the keyboard.
     let focused = ui.memory(|m| m.focused());
     let keyed = open.iter().position(|p| [("tab", p.as_str()), ("tab-close", p.as_str())].into_iter().any(|k| Some(scope.with(k)) == focused));
-    let reveal = if state.shown != current || state.count != count {
+    let reveal = if let Some(moved) = state.moved.take() {
+        open.iter().position(|p| *p == moved)
+    } else if state.shown != current || state.shown_at != shown_at || state.count != count {
         shown_at
     } else if focused != state.focused {
         keyed
@@ -430,25 +441,14 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
             state.offset = end - view.width();
         }
     }
-    (state.shown, state.count, state.focused) = (current.clone(), count, focused);
+    (state.shown, state.shown_at, state.count, state.focused) = (current.clone(), shown_at, count, focused);
+    // The tab dragged (#228) and where the pointer is, while it is along the strip.
+    let dragged = app.editor.tab_drag.as_ref().and_then(|d| open.iter().position(|p| p == d));
+    let along = ui.ctx().pointer_latest_pos().filter(|p| dragged.is_some() && strip.y_range().expand(t.tab_height).contains(p.y)).map(|p| p.x);
     if overflow {
-        state.offset += wheel_scroll(ui, &t, strip);
+        state.offset += wheel_scroll(ui, &t, strip) + along.map_or(0.0, |x| edge_scroll(ui, &t, view, x));
         state.offset = state.offset.clamp(0.0, max_offset);
-        let left = Rect::from_min_size(strip.min, vec2(arrow, t.tab_height));
-        let right = Rect::from_min_size(egui::pos2(strip.right() - arrow, strip.top()), vec2(arrow, t.tab_height));
-        // Each arrow brings the next tab hidden that way, or the hidden part of one, into view.
-        if state.offset > 0.5
-            && scroll_button(ui, &t, left, "chevron-left", tl!("Scroll tabs left"), scope.with("tab-scroll-left"))
-            && let Some(i) = (0..count).rev().find(|&i| starts[i] < state.offset - 0.5)
-        {
-            state.offset = starts[i];
-        }
-        if state.offset < max_offset - 0.5
-            && scroll_button(ui, &t, right, "chevron-right", tl!("Scroll tabs right"), scope.with("tab-scroll-right"))
-            && let Some(i) = (0..count).find(|&i| starts[i] + widths[i] > state.offset + view.width() + 0.5)
-        {
-            state.offset = starts[i] + widths[i] - view.width();
-        }
+        scroll_arrows(ui, &t, (strip, view), (&starts, &widths), &mut state.offset);
         state.offset = state.offset.clamp(0.0, max_offset);
         ui.painter().line_segment([view.left_top(), view.left_bottom()], t.hairline());
         ui.painter().line_segment([view.right_top(), view.right_bottom()], t.hairline());
@@ -457,6 +457,12 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
     }
     let offset = state.offset;
     ui.data_mut(|d| d.insert_temp(state_id, state));
+    if let Some(from) = dragged {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        crate::side::drag_label(ui, &t, "file-code", open[from].file_name());
+    }
+    let landing = dragged.zip(along).and_then(|(from, x)| landing(&starts, &widths, from, x.clamp(view.left(), view.right()) - view.left() + offset));
+    let dropped = dropped_tab(app, ui, landing);
     // The tabs, cut at the strip's view: one partly hidden is drawn and clicked only where it shows.
     let mut strip_ui = ui.new_child(egui::UiBuilder::new().max_rect(view));
     strip_ui.set_clip_rect(view.intersect(ui.clip_rect()));
@@ -468,7 +474,11 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         let is_main = main.as_ref() == Some(&path);
         let font = if selected { t.strong() } else { t.body() };
         let rect = Rect::from_min_size(egui::pos2(view.left() + starts[i] - offset, strip.top()), vec2(widths[i], t.tab_height));
-        let r = ui.interact(rect, scope.with(("tab", path.as_str())), Sense::click());
+        let r = ui.interact(rect, scope.with(("tab", path.as_str())), Sense::click_and_drag());
+        // A mouse's drag moves the tab (#228); a finger's does not, as in the file list.
+        if r.drag_started_by(egui::PointerButton::Primary) && !crate::touch::is_touch(ui.ctx()) {
+            app.editor.tab_drag = Some(path.clone());
+        }
         // The whole name, however short the tab shows it.
         crate::widgets::item_info(&r, egui::Role::Tab, true, selected, name);
         if is_main {
@@ -504,7 +514,8 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
             icons::paint(ui, star, "star", STAR, t.accent);
         }
         let close = Rect::from_center_size(egui::pos2(rect.right() - 2.0 * t.unit - 10.0, rect.center().y), vec2(20.0, 20.0));
-        let c = ui.interact(close, scope.with(("tab-close", path.as_str())), Sense::click());
+        // It senses drags too, so that one from it is not the tab's.
+        let c = ui.interact(close, scope.with(("tab-close", path.as_str())), Sense::click_and_drag());
         c.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {name}", tl!("Close"))));
         if selected || r.hovered() || c.hovered() || c.has_focus() {
             if c.hovered() || c.has_focus() {
@@ -518,26 +529,117 @@ fn tabs(app: &mut App, ui: &mut egui::Ui) {
         } else if r.clicked() {
             action = Some(("file.open", Some(path.clone())));
         }
-        tab_menu(app, ui, &r, &path, i + 1 < count, &mut action);
+        tab_menu(app, ui, &r, &path, (i, count), &mut action);
         let _ = r.on_hover_text(path.as_str());
+        if dragged == Some(i) {
+            ui.painter().rect_filled(rect, 0.0, t.frame.gamma_multiply(0.6));
+        }
     }
+    drop_marker(ui, &t, view, landing.map(|(_, edge)| view.left() + edge - offset));
     // The wheel goes from tab to tab when they all fit (#130); it scrolls them when they do not.
     if action.is_none() && !overflow {
         action = wheel_step(app, ui, strip).map(|path| ("file.open", Some(path)));
     }
+    if let Some((path, to)) = dropped {
+        app.run("file.move_tab", json!({"path": path.as_str(), "to": to}));
+        keep_moved_in_view(app, ui, state_id, path);
+    }
     match action {
-        Some((id, Some(path))) => {
-            // Choosing another tab shows the PDF again, when the build log was shown in its
-            // place (#209).
-            if id == "file.open" && current.as_ref() != Some(&path) {
-                app.view.logs = false;
-            }
-            app.run(id, json!({"path": path.as_str()}));
-        }
+        Some((id, Some(path))) => run_on_tab(app, ui, state_id, id, path),
         Some((id, None)) => {
             app.run(id, json!({}));
         }
         None => {}
+    }
+}
+
+/// Runs engine command `id` on `path`'s tab, from the strip (its scroll state is at `state_id`).
+fn run_on_tab(app: &mut App, ui: &egui::Ui, state_id: egui::Id, id: &str, path: ProjectPath) {
+    // Choosing another tab shows the PDF again, when the build log was shown in its place (#209).
+    if id == "file.open" && app.session.current() != Some(&path) {
+        app.view.logs = false;
+    }
+    app.run(id, json!({"path": path.as_str()}));
+    if id.starts_with("file.move_tab") {
+        keep_moved_in_view(app, ui, state_id, path);
+    }
+}
+
+/// Where the tab at `from`, dragged to `x`, would land: its new place and the boundary between two
+/// tabs it goes to, the nearest; none when it would stay where it is. `x`, `starts` and `widths`
+/// are from the first tab's left edge.
+fn landing(starts: &[f32], widths: &[f32], from: usize, x: f32) -> Option<(usize, f32)> {
+    let before = starts.iter().zip(widths).filter(|(start, width)| *start + *width / 2.0 < x).count();
+    let to = if before > from { before - 1 } else { before };
+    let edge = starts.get(before).copied().unwrap_or(widths.iter().sum());
+    (to != from).then_some((to, edge))
+}
+
+/// The line at `x` that shows where the dragged tab would land, kept within the strip's `view`.
+fn drop_marker(ui: &egui::Ui, t: &Tokens, view: Rect, x: Option<f32>) {
+    let Some(x) = x else { return };
+    let width = t.unit;
+    let x = x.clamp(view.left() + width / 2.0, view.right() - width / 2.0);
+    ui.painter().rect_filled(Rect::from_center_size(egui::pos2(x, view.center().y), vec2(width, t.tab_height)), 0.0, t.accent);
+}
+
+/// Ends the tab's drag when the button is up: the tab let go this frame and its new place.
+fn dropped_tab(app: &mut App, ui: &egui::Ui, landing: Option<(usize, f32)>) -> Option<(ProjectPath, usize)> {
+    let (down, released) = ui.input(|i| (i.pointer.primary_down(), i.pointer.primary_released()));
+    if down {
+        return None;
+    }
+    let path = app.editor.tab_drag.take()?;
+    landing.filter(|_| released).map(|(to, _)| (path, to))
+}
+
+/// After `path`'s tab was moved from the strip: the strip keeps it in view next frame, rather than
+/// the tab shown, whose place may have changed too.
+fn keep_moved_in_view(app: &App, ui: &egui::Ui, state_id: egui::Id, path: ProjectPath) {
+    let shown_at = app.session.current().and_then(|c| app.session.open_files().iter().position(|p| p == c));
+    ui.data_mut(|d| {
+        let state = d.get_temp_mut_or_default::<TabScroll>(state_id);
+        (state.moved, state.shown_at) = (Some(path), shown_at);
+    });
+    ui.ctx().request_repaint();
+}
+
+/// While a tab is dragged with the pointer at `x`: by how much the strip scrolls this frame, near
+/// an end of its `view` or past it, faster further out.
+fn edge_scroll(ui: &egui::Ui, t: &Tokens, view: Rect, x: f32) -> f32 {
+    let band = t.tab_height;
+    let depth = (x - (view.right() - band)).max(0.0) - (view.left() + band - x).max(0.0);
+    if depth == 0.0 {
+        return 0.0;
+    }
+    ui.ctx().request_repaint();
+    let bands_a_second = 10.0 * (depth / band).clamp(-2.0, 2.0);
+    bands_a_second * band * ui.input(|i| i.stable_dt.min(0.1))
+}
+
+/// Says where a tab went, in the status bar's live region, after a `file.move_tab…` command `id`
+/// that gave `result`.
+pub(crate) fn say_tab_moved(app: &mut App, id: &str, result: &serde_json::Value) {
+    if !id.starts_with("file.move_tab") {
+        return;
+    }
+    let (Some(path), Some(at)) = (result["path"].as_str(), result["at"].as_u64()) else { return };
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let said = tl!("{name} moved: tab {n} of {total}.")
+        .replace("{n}", &(at + 1).to_string())
+        .replace("{total}", &result["count"].to_string())
+        .replace("{name}", name);
+    app.view.status = Some((said, false));
+}
+
+/// Whether Move Tab Left or Move Tab Right (`id`) can move the tab at `at` of `count`, or why not.
+pub(crate) fn can_move_tab(id: &str, at: usize, count: usize) -> Result<(), String> {
+    if id == "file.move_tab_left" && at == 0 {
+        Err(tl!("This tab is already the first.").to_owned())
+    } else if id == "file.move_tab_right" && at + 1 >= count {
+        Err(tl!("This tab is already the last.").to_owned())
+    } else {
+        Ok(())
     }
 }
 
@@ -588,6 +690,28 @@ fn wheel_scroll(ui: &egui::Ui, t: &Tokens, strip: Rect) -> f32 {
     })
 }
 
+/// The arrow buttons at the ends of the `strip`, beside its `view`, while there are tabs that way.
+/// `starts` and `widths` are the tabs', from the first one's left edge.
+fn scroll_arrows(ui: &mut egui::Ui, t: &Tokens, (strip, view): (Rect, Rect), (starts, widths): (&[f32], &[f32]), offset: &mut f32) {
+    let (arrow, count) = (view.left() - strip.left(), starts.len());
+    let max_offset = (widths.iter().sum::<f32>() - view.width()).max(0.0);
+    let left = Rect::from_min_size(strip.min, vec2(arrow, t.tab_height));
+    let right = Rect::from_min_size(egui::pos2(strip.right() - arrow, strip.top()), vec2(arrow, t.tab_height));
+    // Each arrow brings the next tab hidden that way, or the hidden part of one, into view.
+    if *offset > 0.5
+        && scroll_button(ui, t, left, "chevron-left", tl!("Scroll tabs left"), ui.scope_id().with("tab-scroll-left"))
+        && let Some(i) = (0..count).rev().find(|&i| starts[i] < *offset - 0.5)
+    {
+        *offset = starts[i];
+    }
+    if *offset < max_offset - 0.5
+        && scroll_button(ui, t, right, "chevron-right", tl!("Scroll tabs right"), ui.scope_id().with("tab-scroll-right"))
+        && let Some(i) = (0..count).find(|&i| starts[i] + widths[i] > *offset + view.width() + 0.5)
+    {
+        *offset = starts[i] + widths[i] - view.width();
+    }
+}
+
 /// An arrow button at an end of the tab strip that scrolls its tabs (#213).
 fn scroll_button(ui: &mut egui::Ui, t: &Tokens, rect: Rect, icon: &str, name: &str, id: egui::Id) -> bool {
     let r = ui.interact(rect, id, Sense::click());
@@ -602,33 +726,37 @@ fn scroll_button(ui: &mut egui::Ui, t: &Tokens, rect: Rect, icon: &str, name: &s
     clicked
 }
 
-/// A tab's context menu (#120): closing it, the others, those to its right or all, and reopening
-/// closed ones. Each is an engine command, so a script or an agent can do the same.
+/// The context menu (#120) of the tab at `at` of `count`: closing it, the others, those to its
+/// right or all, reopening closed ones, and moving it (#228). Each is an engine command, so a
+/// script or an agent can do the same.
 fn tab_menu(
     app: &App,
     ui: &mut egui::Ui,
     r: &egui::Response,
     path: &ProjectPath,
-    right: bool,
+    (at, count): (usize, usize),
     action: &mut Option<(&'static str, Option<ProjectPath>)>,
 ) {
     let t = app.tokens;
     crate::side::context_menu(ui, r, |ui| {
-        let entries: [(&'static str, &str, Option<&str>, bool); 6] = [
+        let entries: [(&'static str, &str, Option<&str>, bool); 8] = [
             ("file.close", tl!("Close Tab"), Some("x"), true),
             ("file.close_others", tl!("Close Other Tabs"), None, true),
             ("file.close_to_right", tl!("Close Tabs to the Right"), None, true),
             ("file.close_all", tl!("Close All Tabs"), None, false),
             ("file.reopen_closed", tl!("Reopen Closed Tab"), None, false),
             ("file.reopen_all_closed", tl!("Reopen All Closed Tabs"), None, false),
+            ("file.move_tab_left", tl!("Move Tab Left"), None, true),
+            ("file.move_tab_right", tl!("Move Tab Right"), None, true),
         ];
         for (n, (id, label, icon, of_tab)) in entries.into_iter().enumerate() {
-            if n == 4 {
+            if matches!(n, 4 | 6) {
                 ui.separator();
             }
             let enabled = match id {
                 "file.close" => Ok(()),
-                "file.close_to_right" if !right => Err(tl!("No tab is to the right of this one.").to_owned()),
+                "file.move_tab_left" | "file.move_tab_right" => can_move_tab(id, at, count),
+                "file.close_to_right" if at + 1 >= count => Err(tl!("No tab is to the right of this one.").to_owned()),
                 _ => crate::ui_cmd::command_enabled(app, id),
             };
             if crate::top_bar::item(ui, &t, icon, label, app.keys.shortcut_text(id), enabled) {
