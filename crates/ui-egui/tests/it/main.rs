@@ -85,6 +85,7 @@ mod pdf_comments;
 mod pdf_memory;
 mod pdf_preview;
 mod pdf_window;
+mod pdf_zoom;
 mod phone_dialogs;
 mod preflight;
 mod progress;

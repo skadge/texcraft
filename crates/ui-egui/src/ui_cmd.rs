@@ -277,7 +277,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.pages.overview", "Page Overview", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
     ui("view.continuous", "Continuous Pages", "View", None),
-    // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
+    // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 10000 %.
     ui("view.zoom", "Zoom To", "View", None),
     ui("view.present", "Present the PDF", "View", Some("F5")),
     ui("view.present_start", "Present from the Start", "View", Some("Shift+F5")),
@@ -963,10 +963,15 @@ fn show_in_pdf(app: &mut App, params: &serde_json::Value) {
 }
 
 fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+    use crate::pdf_view::{MAX_ZOOM, MIN_ZOOM};
     match id {
         "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
-            Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
-            _ => app.view.status = Some((tl!("Give the zoom as a percentage from 25 to 400.").to_owned(), true)),
+            Some(p) if (MIN_ZOOM * 100.0..=MAX_ZOOM * 100.0).contains(&(p as f32)) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
+            _ => {
+                let why = tl!("Give the zoom as a percentage from {least} to {most}.");
+                let why = why.replace("{least}", &(MIN_ZOOM * 100.0).to_string()).replace("{most}", &(MAX_ZOOM * 100.0).to_string());
+                app.view.status = Some((why, true));
+            }
         },
         "view.layout.split" | "view.layout.editor" | "view.layout.preview" => {
             app.view.layout = match id {
