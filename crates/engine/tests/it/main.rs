@@ -39,6 +39,7 @@ mod missing_packages;
 mod new_project;
 mod numbers;
 mod outside;
+mod pdf_find;
 mod preflight;
 mod project_settings;
 mod rename;

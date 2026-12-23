@@ -2,5 +2,6 @@
 
 mod figure;
 mod links;
+mod reading;
 mod sample;
 mod text;

@@ -24,6 +24,7 @@ texcraft-project = { workspace = true }
 base64 = "0.22"
 texcraft-latex = { workspace = true }
 texcraft-compile = { workspace = true, default-features = false }
+texcraft-preview = { workspace = true }
 texcraft-templates = { workspace = true }
 texcraft-buffer = { workspace = true }
 texcraft-review = { workspace = true }

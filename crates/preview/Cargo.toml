@@ -16,6 +16,9 @@ kurbo = { workspace = true }
 retex-image = { workspace = true }
 resvg = { workspace = true }
 thiserror = { workspace = true }
+# Letters and accents a PDF draws as separate glyphs, read as one character (MIT OR Apache-2.0;
+# already texcraft-ui-egui's).
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 png = { workspace = true }

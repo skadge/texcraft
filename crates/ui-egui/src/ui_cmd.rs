@@ -96,6 +96,11 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // text selected on the current page, or its middle. Comment (Cmd+Alt+M) does it too while a
     // page has the keyboard, and the page's menu has Add Comment Here.
     ui("view.comment_on_pdf", "Comment on the PDF", "Edit", None),
+    // The PDF's find bar (#231), which Find opens too while the PDF has the keyboard; `{pattern,
+    // regex?, case?, word?}` says what to find. `pdf.find` lists the matches, without the window.
+    ui("view.find_in_pdf", "Find in the PDF", "Edit", None),
+    ui("view.find_in_pdf.next", "Next Match in the PDF", "Edit", None),
+    ui("view.find_in_pdf.previous", "Previous Match in the PDF", "Edit", None),
     ui("edit.suggest_mode", "Suggest Changes", "Edit", Some("Cmd+Shift+E")),
     ui("edit.accept_all", "Accept All Suggestions", "Edit", None),
     // Sends the section at the caret to the connected model; its remarks arrive as comments.
@@ -442,6 +447,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("edit.find"),
             C("edit.replace"),
+            C("view.find_in_pdf"),
             C("view.find_in_project"),
             C("view.replace_in_project"),
             Sub(tn!("Go To"), &[C("view.go_to_file"), C("edit.goto_line"), C("view.show_in_pdf"), C("view.show_in_source")]),
@@ -736,6 +742,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("There are no open suggestions in this file.").to_owned())
         }
         "view.comment_on_pdf" if !app.pdf.has_pdf() => Err(tl!("There is no PDF to comment on yet: compile the project first.").to_owned()),
+        "view.find_in_pdf" | "view.find_in_pdf.next" | "view.find_in_pdf.previous" => crate::pdf_find::enabled(app, id),
         "view.continuous" if app.pdf_layout().pages == crate::prefs::Pages::Overview => {
             Err(tl!("The page overview always shows the pages one after the other.").to_owned())
         }
@@ -884,6 +891,9 @@ pub fn run_with(app: &mut App, id: &str, params: &serde_json::Value) {
     } else if id == "edit.comment" && app.pdf.has_keyboard() {
         // Comment, while a page of the PDF has the keyboard: on the PDF.
         comment_on_pdf(app, &json!({}));
+    } else if id == "edit.find" && crate::pdf_find::has_keyboard(app) {
+        // Find, while the PDF or its find bar has the keyboard: in the PDF.
+        crate::pdf_find::command(app, "view.find_in_pdf", &json!({}));
     } else {
         run_view(app, id, params);
     }
@@ -988,6 +998,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
                 app.view.status = Some((said.to_owned(), false));
             }
         },
+        "view.find_in_pdf" | "view.find_in_pdf.next" | "view.find_in_pdf.previous" => crate::pdf_find::command(app, id, params),
         "view.side.files" => app.view.side = Some(Side::Files),
         "view.side.outline" => app.view.side = Some(Side::Outline),
         "view.side.review" => crate::review::toggle(app),

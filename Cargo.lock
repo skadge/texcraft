@@ -10496,6 +10496,7 @@ dependencies = [
  "texcraft-gitwire",
  "texcraft-history",
  "texcraft-latex",
+ "texcraft-preview",
  "texcraft-project",
  "texcraft-review",
  "texcraft-templates",
@@ -10575,6 +10576,7 @@ dependencies = [
  "resvg 0.48.1",
  "retex-image",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]

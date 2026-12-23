@@ -22,11 +22,13 @@ pub enum Error {
 
 pub mod figure;
 mod links;
+mod reading;
 mod text;
 
 /// Whether a link's URI may be opened: web and mail addresses only (craft-pdf's check).
 pub use craft_pdf::safe_url;
 pub use links::{Link, Target};
+pub use reading::{Found, PageText, plain};
 pub use text::{Glyph, glyph_at, text_between};
 
 /// A page drawn at some scale.
@@ -72,6 +74,11 @@ impl Document {
     /// The glyphs of page `index` (from 0), in the order drawn, for selecting its text.
     pub fn glyphs(&self, index: usize) -> Result<Vec<Glyph>, Error> {
         text::glyphs(&self.pdf, index).map_err(Error::Render)
+    }
+
+    /// The text of page `index` (from 0) as it reads, for finding in it.
+    pub fn page_text(&self, index: usize) -> Result<PageText, Error> {
+        self.glyphs(index).map(|g| PageText::new(&g))
     }
 
     /// Page `index` (from 0) at `scale` device pixels per point, on white.

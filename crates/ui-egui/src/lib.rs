@@ -54,6 +54,8 @@ mod breadcrumbs;
 mod file_map;
 mod missing_packages;
 mod outside;
+mod pdf_find;
+mod pdf_search;
 mod pdf_view;
 pub mod prefs;
 mod snippets;
