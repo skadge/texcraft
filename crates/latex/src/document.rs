@@ -205,6 +205,25 @@ mod tests {
     }
 
     #[test]
+    fn sections_restart_in_each_chapter_whatever_the_class() {
+        let numbers = |class: &str| -> Vec<Option<String>> {
+            let main = format!("\\documentclass{{{class}}}\n\\begin{{document}}\n\\input{{one}}\n\\input{{two}}\n\\end{{document}}\n");
+            let one = "\\chapter{One}\n\\section{A}\n\\section{B}\n\\subsection{C}\n";
+            let two = "\\chapter{Two}\n\\section{D}\n\\subsection{E}\n\\subsubsection{F}\n";
+            document(&[("main.tex", &main), ("one.tex", one), ("two.tex", two)])
+                .into_iter()
+                .filter_map(|e| match e.kind {
+                    EntryKind::Heading { number, .. } => Some(number),
+                    EntryKind::Include { .. } => None,
+                })
+                .collect()
+        };
+        let book = numbers("book");
+        assert_eq!(book[5].as_deref(), Some("2.1"), "the second chapter's first section");
+        assert_eq!(numbers("a-publisher-s-class"), book, "a class TeXCraft does not know (issue #241)");
+    }
+
+    #[test]
     fn a_document_s_heading_titles_drop_the_commands_and_keys() {
         let main = "\\documentclass{article}\n\\begin{document}\n\\section{Security\\index{security|textbf}}\n\\end{document}\n";
         let entries = document(&[("main.tex", main)]);
