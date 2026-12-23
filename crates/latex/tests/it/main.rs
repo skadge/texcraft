@@ -2,6 +2,7 @@
 
 mod auxfile;
 mod bib_lex;
+mod brackets;
 mod case;
 mod edit;
 mod figure;
