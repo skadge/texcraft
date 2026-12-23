@@ -154,6 +154,17 @@ pub enum Layout {
     PreviewOnly,
 }
 
+/// Whether the shell can open the system's terminal (`view.open_terminal`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TerminalHost {
+    /// It cannot: the browser.
+    #[default]
+    Unavailable,
+    /// It runs in a sandbox that keeps it from starting other programs.
+    Sandboxed,
+    Available,
+}
+
 /// Which of the editor and the PDF a narrow window shows (`view.pane.source`, `view.pane.pdf`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pane {
@@ -331,6 +342,10 @@ pub struct App {
     file_manager: bool,
     /// Files for the shell to show in the file manager.
     reveals: Vec<std::path::PathBuf>,
+    /// Whether the shell can open the system's terminal ([`App::take_terminals`]).
+    terminal: TerminalHost,
+    /// Folders for the shell to open a terminal in.
+    terminals: Vec<std::path::PathBuf>,
     /// What to do once a Save As for unsaved changes has finished.
     after_save: Option<dialogs::Next>,
     /// The user chose to quit; the shell closes the window.
@@ -534,6 +549,8 @@ impl App {
             browser_storage: None,
             file_manager: false,
             reveals: Vec::new(),
+            terminal: TerminalHost::default(),
+            terminals: Vec::new(),
             ctx: egui::Context::default(),
             prefs_changed: false,
             snippets_kept: 0,
@@ -982,6 +999,16 @@ impl App {
     /// Files to show in the system's file manager, oldest first.
     pub fn take_reveals(&mut self) -> Vec<std::path::PathBuf> {
         std::mem::take(&mut self.reveals)
+    }
+
+    /// Whether the shell opens the system's terminal for [`App::take_terminals`] (the desktop app).
+    pub fn set_terminal(&mut self, host: TerminalHost) {
+        self.terminal = host;
+    }
+
+    /// Folders to open the system's terminal in, oldest first.
+    pub fn take_terminals(&mut self) -> Vec<std::path::PathBuf> {
+        std::mem::take(&mut self.terminals)
     }
 
     /// The files an export made in the browser, for the shell to hand to the browser as downloads.

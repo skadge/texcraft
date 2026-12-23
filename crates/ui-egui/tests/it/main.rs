@@ -75,6 +75,7 @@ mod missing_packages;
 mod mode_switch;
 mod narrow;
 mod new_project;
+mod open_terminal;
 mod outline;
 mod output_log;
 mod outside;
