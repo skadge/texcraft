@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.40.0" date="2026-12-24" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.40.0</url>
+      <description>
+        <p>Colour schemes for the source, and colours of your own; the text between matching brackets shaded; tabs in the order you drag them to; find in the PDF, and zoom up to 10000 %; documents that run programs, such as pyluatex's, once you allow it; your terminal opened in the project's folder; an app for Intel Macs.</p>
+      </description>
+    </release>
     <release version="0.39.0" date="2026-12-23" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.39.0</url>
       <description>
