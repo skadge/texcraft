@@ -732,8 +732,8 @@ pub(crate) fn context_menu(ui: &mut egui::Ui, r: &egui::Response, items: impl Fn
     }
 }
 
-/// The name of the file being dragged, by the pointer.
-fn drag_label(ui: &egui::Ui, t: &Tokens, icon: &str, name: &str) {
+/// The name of the file or tab being dragged, by the pointer.
+pub(crate) fn drag_label(ui: &egui::Ui, t: &Tokens, icon: &str, name: &str) {
     let Some(p) = ui.ctx().pointer_interact_pos() else { return };
     egui::Area::new(egui::Id::unique("texcraft-file-drag"))
         .order(egui::Order::Tooltip)

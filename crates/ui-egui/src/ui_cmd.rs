@@ -1236,6 +1236,11 @@ pub(crate) fn command_enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("There is no PDF yet: compile the project first.").to_owned())
         };
     }
+    if matches!(id, "file.move_tab_left" | "file.move_tab_right")
+        && let Some(at) = app.session.current().and_then(|c| app.session.open_files().iter().position(|o| o == c))
+    {
+        return crate::editor::can_move_tab(id, at, app.session.open_files().len());
+    }
     texcraft_engine::cmd::find(id).map_or_else(|| enabled(app, id), |c| (c.enabled)(&app.session))
 }
 
