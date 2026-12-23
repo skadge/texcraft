@@ -55,6 +55,8 @@ pub struct Prefs {
     /// desktop's, or TeXCraft's while it has none), `texcraft`, or a colour of the palette by its
     /// name (`teal`), so that the palette can be retuned (`accent::PALETTE`).
     pub accent: String,
+    /// The source's syntax colours the user changed, in each theme (#222).
+    pub syntax_colors: crate::syntax_colors::SyntaxColors,
     /// An interface language code, or `auto` for the system's.
     pub language: String,
     /// The source text's size, in points, from [`TEXT_SIZE_MIN`] to [`TEXT_SIZE_MAX`]; the
@@ -348,6 +350,7 @@ impl Default for Prefs {
         Self {
             theme: ThemePref::System,
             accent: crate::accent::DESKTOP.to_owned(),
+            syntax_colors: Default::default(),
             language: "auto".to_owned(),
             editor_font_size: TEXT_SIZE_DEFAULT,
             auto_compile: true,

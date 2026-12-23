@@ -295,6 +295,12 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Settings › Appearance's Accent colour: `{"source": "desktop" | "texcraft" | "teal"}` (a
     // colour of `accent::PALETTE` by its name); without one it opens that section.
     ui("view.accent", "Accent Colour", "View", None),
+    // Settings › Appearance's Syntax colours (#222): `{"kind": "command", "color": "#2050c0",
+    // "theme": "light" | "dark"}` (a key of `syntax_colors::COLORS`; the theme in use without
+    // `theme`); without any it opens that page. Reset puts back the theme's own colour, of `{kind}`
+    // or all, in `{theme}` or both.
+    ui("view.syntax_color", "Syntax Colours", "View", None),
+    ui("view.syntax_color.reset", "Reset Syntax Colours", "View", None),
     ui("app.start", "Start Page", "View", None),
     // The start page's projects (issue #63): `{"view": "grid" | "list" | "auto"}` (switched without
     // it), `{"by": "recent" | "name"}` (switched without it), and `{"text": …}` to search (without
@@ -1043,6 +1049,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs_changed = true;
         }
         "view.accent" => accent(app, params),
+        "view.syntax_color" => crate::syntax_colors::set(app, params),
+        "view.syntax_color.reset" => crate::syntax_colors::reset(app, params),
         "project.clear_recent" => {
             app.prefs.recent.clear();
             app.prefs.recent_times.clear();

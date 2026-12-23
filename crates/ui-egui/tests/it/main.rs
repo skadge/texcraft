@@ -113,6 +113,7 @@ mod stale_build_files;
 mod start_page;
 mod suggest;
 mod support;
+mod syntax_colors;
 mod system_menu;
 mod tables;
 mod tabs;

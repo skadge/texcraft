@@ -39,6 +39,9 @@ use texcraft_vim::{Ctx, Effect, Fold, Key, Mode, Vim};
 use crate::icons;
 use crate::theme::Tokens;
 
+/// The theme's text colour, the source font and the syntax colours.
+type ThemeKey = (egui::Color32, egui::FontId, [egui::Color32; crate::syntax_colors::COLORS.len()]);
+
 /// One file's text, where its caret is, and what of it is folded.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Doc {
@@ -94,8 +97,8 @@ pub(crate) type Markers = std::collections::HashMap<u32, (Severity, String)>;
 struct Layout {
     version: u64,
     width: f32,
-    /// The theme's text colour and the source font, so a theme or size change rebuilds the jobs.
-    theme: (egui::Color32, egui::FontId),
+    /// What the jobs were made with, so a change of the theme, the size or a colour rebuilds them.
+    theme: ThemeKey,
     /// One per line, rebuilt when the text changes.
     jobs: Vec<LayoutJob>,
     /// Laid out every frame: egui keeps the galleys of unchanged jobs, and they follow its font
@@ -432,7 +435,7 @@ pub(crate) struct SourceEditor {
 
 /// What the file map's blocks were made from: the text's version, the layout's width (its bits)
 /// and theme, and the folds.
-type MapKey = (u64, u32, (egui::Color32, egui::FontId), Vec<(usize, usize)>);
+type MapKey = (u64, u32, ThemeKey, Vec<(usize, usize)>);
 
 /// The file map's state across frames.
 #[derive(Default)]
@@ -1005,7 +1008,7 @@ impl SourceEditor {
 
     fn lay_out(&mut self, ui: &egui::Ui, t: &Tokens, width: f32) {
         let version = self.doc.buffer.version();
-        let theme = (t.text, t.code_font());
+        let theme = (t.text, t.code_font(), crate::syntax_colors::in_use(t));
         let l = &self.layout;
         if l.version != version || (l.width - width).abs() >= 0.5 || l.theme != theme || l.jobs.is_empty() {
             let text = self.doc.buffer.text();

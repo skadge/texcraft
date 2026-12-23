@@ -49,7 +49,7 @@ Contrast is checked by a test:
 - `control_border` reaches 3:1.
 - `separator` is decorative and exempt.
 
-Syntax colours are tuned per theme and reach 4.5:1 on `surface`.
+Syntax colours are tuned per theme and reach 4.5:1 on `surface`. The user can change each, per theme (Settings › Appearance › Syntax colours, `syntax_colors::COLORS`); one that falls short is kept and flagged there in words.
 
 ### The accent from another colour
 
