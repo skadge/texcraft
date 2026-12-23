@@ -27,7 +27,7 @@ pub struct SyntaxColor {
 }
 
 /// Every colour that can be changed, in the order Settings shows them.
-pub const COLORS: [SyntaxColor; 6] = [
+pub const COLORS: [SyntaxColor; 7] = [
     SyntaxColor {
         key: "command",
         label: tn!("Commands"),
@@ -76,6 +76,14 @@ pub const COLORS: [SyntaxColor; 6] = [
         set: |t, c| t.syntax_comment = c,
         contrast: |t| on_editor(t, t.syntax_comment),
     },
+    SyntaxColor {
+        key: "bracket_span",
+        label: tn!("Between matching brackets"),
+        help: tn!("Background of the text between the bracket at the caret and its match."),
+        get: |t| t.bracket_span,
+        set: |t, c| t.bracket_span = c,
+        contrast: over_brackets,
+    },
 ];
 
 /// Text's contrast (standards/accessibility.md); a colour under it is flagged, not refused.
@@ -84,6 +92,12 @@ pub const CONTRAST_MIN: f32 = 4.5;
 /// The contrast of text in `color` on the editor's background.
 fn on_editor(t: &Tokens, color: Color32) -> f32 {
     contrast(color, t.surface)
+}
+
+/// The least contrast on the shade between matching brackets of the text it can be behind.
+fn over_brackets(t: &Tokens) -> f32 {
+    let text = [t.text, t.syntax_command, t.syntax_environment, t.syntax_math, t.syntax_group, t.syntax_special, t.syntax_comment];
+    text.into_iter().map(|color| contrast(color, t.bracket_span)).fold(f32::INFINITY, f32::min)
 }
 
 /// The colours of `t` that can be changed: what is laid out in them is made again when one does.
@@ -237,6 +251,9 @@ pub(crate) fn inspect(app: &App) -> Value {
     json!({"light": of(Scheme::Light), "dark": of(Scheme::Dark)})
 }
 
+/// The part of [`SAMPLE`] shown as between matching brackets.
+const SAMPLE_SPAN: &str = "{i\\pi}";
+
 /// A bit of LaTeX with every kind in it.
 const SAMPLE: &str = "\\begin{center} % a comment\n  Euler~: $e^{i\\pi} + 1 = 0$\n\\end{center}";
 
@@ -348,9 +365,14 @@ fn digits(ui: &mut egui::Ui, t: &Tokens, key: &str, name: &str, color: Color32) 
 /// [`SAMPLE`] as the source shows it in the theme of `theirs`.
 fn sample(ui: &mut egui::Ui, theirs: &Tokens) {
     let mut job = egui::text::LayoutJob::default();
+    let span = SAMPLE.find(SAMPLE_SPAN).map_or(0..0, |at| at..at + SAMPLE_SPAN.len());
     for token in texcraft_latex::lex(SAMPLE) {
         let piece = SAMPLE.get(token.range.clone()).unwrap_or_default();
-        job.append(piece, 0.0, egui::TextFormat::simple(theirs.code_font(), theirs.syntax(token.kind)));
+        let mut format = egui::TextFormat::simple(theirs.code_font(), theirs.syntax(token.kind));
+        if span.contains(&token.range.start) {
+            format.background = theirs.bracket_span;
+        }
+        job.append(piece, 0.0, format);
     }
     settings::note(ui, theirs, |ui| {
         let margin = egui::Margin::same((theirs.unit * 2.5) as i8);

@@ -133,11 +133,13 @@ fn every_kind_changes_and_is_flagged_only_when_hard_to_read() {
         for theme in ["light", "dark"] {
             assert_eq!(before[theme][c.key]["low_contrast"], json!(false), "{} in the {theme} theme", c.key);
         }
-        run(&mut h, "view.syntax_color", &json!({"kind": c.key, "color": "#fafafa"}));
+        // As pale as the light theme's background, or for the shade behind the text as dark as text.
+        let unreadable = if c.key == "bracket_span" { "#202020" } else { "#fafafa" };
+        run(&mut h, "view.syntax_color", &json!({"kind": c.key, "color": unreadable}));
         let after = colors(&mut h);
         assert_eq!(after["light"][c.key]["low_contrast"], json!(true), "{}", c.key);
         assert!(after["light"][c.key]["contrast"].as_f64().is_some_and(|r| r < f64::from(CONTRAST_MIN)));
-        let changed = COLORS.iter().filter(|o| after["light"][o.key] != before["light"][o.key]).count();
+        let changed = COLORS.iter().filter(|o| after["light"][o.key]["color"] != before["light"][o.key]["color"]).count();
         assert_eq!(changed, 1, "{} changed another kind", c.key);
         run(&mut h, "view.syntax_color.reset", &json!({"kind": c.key}));
     }

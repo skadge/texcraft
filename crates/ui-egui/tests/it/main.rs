@@ -11,6 +11,7 @@ mod all_commands;
 mod autosave;
 mod bib_source;
 mod bib_view;
+mod bracket_shade;
 mod breadcrumbs;
 mod carets;
 mod catalogs;
