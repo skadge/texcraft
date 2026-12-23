@@ -80,7 +80,7 @@ pub const COLORS: [SyntaxColor; 7] = [
     SyntaxColor {
         key: "bracket_span",
         label: tn!("Between matching brackets"),
-        help: tn!("Background of the text between the bracket at the caret and its match."),
+        help: tn!("Syntax colour behind the text between the bracket at the caret and its match."),
         get: |t| t.bracket_span,
         set: |t, c| t.bracket_span = c,
         contrast: over_brackets,
@@ -356,11 +356,12 @@ fn shown_key() -> egui::Id {
 pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, searching: bool) {
     let mut scheme = shown_scheme(ui, t.scheme);
     let help = tl!("The colours to start from, in both themes. A colour changed below stays with the scheme it was changed in.");
-    settings::setting(ui, t, tl!("Colour scheme"), help, |ui| {
+    settings::setting(ui, t, tl!("Syntax colour scheme"), help, |ui| {
         let mut choices = vec![(OWN, "TeXCraft".to_owned())];
         choices.extend(SCHEMES.iter().map(|s| (s.id, crate::i18n::t(s.name).to_owned())));
         let now = app.prefs.syntax_colors.scheme_id();
-        let (response, chosen) = widgets::select(ui, "settings-syntax-scheme", tl!("Colour scheme"), t.settings_field_width, &now, None, &choices);
+        let (response, chosen) =
+            widgets::select(ui, "settings-syntax-scheme", tl!("Syntax colour scheme"), t.settings_field_width, &now, None, &choices);
         if let Some(id) = chosen {
             crate::ui_cmd::run_with(app, "view.syntax_scheme", &json!({"scheme": id}));
         }

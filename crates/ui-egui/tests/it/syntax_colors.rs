@@ -196,6 +196,8 @@ fn the_picker_opens_from_its_well_and_escape_closes_it_before_settings() {
     ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"search": "syntax"}));
     frames(&mut h);
     assert!(h.query_by_role_and_label(Role::ColorWell, "Comments").is_some(), "the search does not find the syntax colours");
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Syntax colour scheme").is_some(), "the search does not find the scheme");
+    assert!(h.query_by_role_and_label(Role::ColorWell, "Between matching brackets").is_some(), "the search does not find the shade");
     let boxes = |h: &Harness<'_, App>| h.query_all_by_role(Role::SpinButton).count();
     let before = boxes(&h);
     h.get_by_role_and_label(Role::ColorWell, "Commands").focus();
@@ -235,9 +237,9 @@ fn a_scheme_chosen_is_used_at_once_kept_and_has_its_own_changes() {
     let own = painted(&h, "\\documentclass");
     ui_cmd::run_with(h.state_mut(), "app.settings", &json!({"tab": "appearance"}));
     frames(&mut h);
-    let field = |h: &Harness<'_, App>| h.get_by_role_and_label(Role::ComboBox, "Colour scheme").accesskit_node().value();
+    let field = |h: &Harness<'_, App>| h.get_by_role_and_label(Role::ComboBox, "Syntax colour scheme").accesskit_node().value();
     assert_eq!(field(&h).as_deref(), Some("TeXCraft"));
-    h.get_by_role_and_label(Role::ComboBox, "Colour scheme").focus();
+    h.get_by_role_and_label(Role::ComboBox, "Syntax colour scheme").focus();
     frames(&mut h);
     h.key_press(egui::Key::ArrowDown);
     frames(&mut h);
