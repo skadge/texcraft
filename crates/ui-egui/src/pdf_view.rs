@@ -3,6 +3,8 @@
 //! off the window's thread (a page or so a frame in the browser), those in view first, then those
 //! around them; until a page is drawn it shows as drawn before, or blank at its size. Each is drawn
 //! again only when the zoom changes or a new PDF arrives. The scroll position is kept across builds.
+//! Zoomed in far, only the parts of the pages in view are drawn at the screen's resolution
+//! ([`tiles`]), and the scroll area holds a part of the document at a time ([`span`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -12,8 +14,17 @@ use texcraft_preview::{Document, Glyph, Link, Target};
 use crate::prefs::Pages;
 use crate::theme::Tokens;
 
-const MIN_ZOOM: f32 = 0.25;
-const MAX_ZOOM: f32 = 4.0;
+mod span;
+mod tiles;
+
+use span::Goal;
+use tiles::Tiles;
+
+/// The zooms that can be chosen (1.0 is a page at its printed size).
+pub(crate) const MIN_ZOOM: f32 = 0.25;
+pub(crate) const MAX_ZOOM: f32 = 100.0;
+/// The largest zoom that fitting a page to the pane gives: a small figure is not blown up further.
+const MAX_FIT: f32 = 4.0;
 const PAGE_GAP: f32 = 16.0;
 /// Miniatures kept on either side of those in view; the others are let go.
 const THUMBNAILS_KEPT: usize = 24;
@@ -44,30 +55,45 @@ pub(crate) enum Fit {
     Zoom(f32),
 }
 
+/// What a renderer draws: a page (its index), or a part of one ([`tiles::Tile`]).
+trait Key: Copy + Eq + std::hash::Hash + std::fmt::Debug + Send + 'static {
+    fn page(self) -> usize;
+    fn draw(self, doc: &Document, scale: f32) -> Result<texcraft_preview::Image, texcraft_preview::Error>;
+}
+
+impl Key for usize {
+    fn page(self) -> usize {
+        self
+    }
+
+    fn draw(self, doc: &Document, scale: f32) -> Result<texcraft_preview::Image, texcraft_preview::Error> {
+        doc.render(self, scale)
+    }
+}
+
 /// A page to draw: the document's generation, the page, the scale, the document.
-struct Request {
+struct Request<K> {
     generation: u64,
-    index: usize,
+    index: K,
     scale: f32,
     doc: Arc<Document>,
 }
 
 /// A page drawn, or why not; `None` when it was no longer wanted (scrolled away, another zoom,
 /// a newer PDF) and was not drawn.
-struct Drawn {
+struct Drawn<K> {
     generation: u64,
-    index: usize,
+    index: K,
     scale: f32,
     image: Option<Result<texcraft_preview::Image, String>>,
 }
 
 /// What the view shows now. The renderer draws only these pages, at this scale, of this PDF, in
 /// this order (the pages in view first, then those around them); other requests are dropped.
-#[derive(Default)]
-struct Wanted {
+struct Wanted<K = usize> {
     generation: u64,
     scale: f32,
-    pages: Vec<usize>,
+    pages: Vec<K>,
 }
 
 /// A comment made on the PDF (issue #186), as the pages show it: a marker at its point, or at
@@ -85,18 +111,22 @@ pub(crate) struct PdfNote {
 }
 
 /// What a request is for: the PDF's generation, the page, the scale.
-trait Asked {
-    fn asked(&self) -> (u64, usize, f32);
+trait Asked<K = usize> {
+    fn asked(&self) -> (u64, K, f32);
 }
 
-impl Asked for Request {
-    fn asked(&self) -> (u64, usize, f32) {
+impl<K: Key> Asked<K> for Request<K> {
+    fn asked(&self) -> (u64, K, f32) {
         (self.generation, self.index, self.scale)
     }
 }
 
-impl Wanted {
-    fn rank(&self, r: &impl Asked) -> Option<usize> {
+impl<K: Key> Wanted<K> {
+    fn new() -> Self {
+        Self { generation: 0, scale: 0.0, pages: Vec::new() }
+    }
+
+    fn rank(&self, r: &impl Asked<K>) -> Option<usize> {
         let (generation, index, scale) = r.asked();
         if generation != self.generation || (scale - self.scale).abs() >= 0.01 {
             return None;
@@ -107,7 +137,7 @@ impl Wanted {
 
 /// Takes from `queue` the request to draw next: the newest of each page, the first of those
 /// `wanted` lists. The requests no longer wanted go to `dropped`.
-fn next_request<R: Asked>(queue: &mut Vec<R>, wanted: &Mutex<Wanted>, mut dropped: impl FnMut(R)) -> Option<R> {
+fn next_request<K: Key, R: Asked<K>>(queue: &mut Vec<R>, wanted: &Mutex<Wanted<K>>, mut dropped: impl FnMut(R)) -> Option<R> {
     let Ok(wanted) = wanted.lock() else {
         return queue.pop();
     };
@@ -126,12 +156,12 @@ fn next_request<R: Asked>(queue: &mut Vec<R>, wanted: &Mutex<Wanted>, mut droppe
     next
 }
 
-fn draw(r: &Request) -> Drawn {
-    let image = r.doc.render(r.index, r.scale).map_err(|e| e.to_string());
+fn draw<K: Key>(r: &Request<K>) -> Drawn<K> {
+    let image = r.index.draw(&r.doc, r.scale).map_err(|e| e.to_string());
     Drawn { generation: r.generation, index: r.index, scale: r.scale, image: Some(image) }
 }
 
-fn dropped(r: &Request) -> Drawn {
+fn dropped<K: Key>(r: &Request<K>) -> Drawn<K> {
     Drawn { generation: r.generation, index: r.index, scale: r.scale, image: None }
 }
 
@@ -145,21 +175,21 @@ const PAGES_PER_FRAME: usize = 1;
 /// and pages scrolled away, drawings at a zoom left behind and pages of an older PDF are dropped.
 /// The browser build has no threads: there the queue is drawn on the window's thread, a page or
 /// so a frame, when the view takes the pages.
-struct Renderer {
-    tx: std::sync::mpsc::Sender<Request>,
+struct Renderer<K> {
+    tx: std::sync::mpsc::Sender<Request<K>>,
     #[cfg(not(target_arch = "wasm32"))]
-    rx: std::sync::mpsc::Receiver<Drawn>,
-    wanted: Arc<Mutex<Wanted>>,
+    rx: std::sync::mpsc::Receiver<Drawn<K>>,
+    wanted: Arc<Mutex<Wanted<K>>>,
     #[cfg(target_arch = "wasm32")]
-    queue: (std::sync::mpsc::Receiver<Request>, Vec<Request>),
+    queue: (std::sync::mpsc::Receiver<Request<K>>, Vec<Request<K>>),
 }
 
-impl Renderer {
+impl<K: Key> Renderer<K> {
     #[cfg(not(target_arch = "wasm32"))]
     fn start(ctx: &egui::Context) -> Option<Self> {
-        let (tx, requests) = std::sync::mpsc::channel::<Request>();
+        let (tx, requests) = std::sync::mpsc::channel::<Request<K>>();
         let (done, rx) = std::sync::mpsc::channel();
-        let wanted = Arc::new(Mutex::new(Wanted::default()));
+        let wanted = Arc::new(Mutex::new(Wanted::new()));
         let ctx = ctx.clone();
         let shared = wanted.clone();
         std::thread::Builder::new()
@@ -187,19 +217,19 @@ impl Renderer {
 
     #[cfg(target_arch = "wasm32")]
     fn start(_: &egui::Context) -> Option<Self> {
-        let (tx, requests) = std::sync::mpsc::channel::<Request>();
-        Some(Self { tx, wanted: Arc::new(Mutex::new(Wanted::default())), queue: (requests, Vec::new()) })
+        let (tx, requests) = std::sync::mpsc::channel::<Request<K>>();
+        Some(Self { tx, wanted: Arc::new(Mutex::new(Wanted::new())), queue: (requests, Vec::new()) })
     }
 
     /// The pages drawn since last asked.
     #[cfg(not(target_arch = "wasm32"))]
-    fn drawn(&mut self, _: &egui::Context) -> Vec<Drawn> {
+    fn drawn(&mut self, _: &egui::Context) -> Vec<Drawn<K>> {
         self.rx.try_iter().collect()
     }
 
     /// The pages drawn since last asked: in the browser, drawn now, a few at most.
     #[cfg(target_arch = "wasm32")]
-    fn drawn(&mut self, ctx: &egui::Context) -> Vec<Drawn> {
+    fn drawn(&mut self, ctx: &egui::Context) -> Vec<Drawn<K>> {
         let (requests, queue) = &mut self.queue;
         queue.extend(requests.try_iter());
         let mut out = Vec::new();
@@ -214,7 +244,7 @@ impl Renderer {
     }
 
     /// Tells the renderer what the view shows now.
-    fn want(&self, generation: u64, scale: f32, pages: Vec<usize>) {
+    fn want(&self, generation: u64, scale: f32, pages: Vec<K>) {
         if let Ok(mut w) = self.wanted.lock() {
             *w = Wanted { generation, scale, pages };
         }
@@ -228,6 +258,8 @@ pub(crate) struct PdfView {
     generation: u64,
     /// The pages as the view shows them.
     pages: Drawings,
+    /// The parts of the pages in view, at the zooms their drawings are too coarse for.
+    tiles: Tiles,
     /// The pages as miniatures, for the thumbnails beside them.
     thumbs: Drawings,
     /// The pages as miniatures, for the formatted view's slide overview.
@@ -271,8 +303,8 @@ pub(crate) struct PdfView {
     in_view: Vec<usize>,
     /// Places marked on the pages (the caret's line, shown in the PDF) and when, to fade them.
     mark: Option<(Vec<texcraft_engine::PageRect>, f64)>,
-    /// Scroll to this page and height (PDF points) next frame.
-    reveal: Option<(usize, f32)>,
+    /// Scroll to this page and point (PDF points) next frame.
+    reveal: Option<(usize, egui::Pos2)>,
     /// A link followed: scroll so that this page and height (PDF points) is at the top.
     jump: Option<(usize, f32)>,
     /// The links of the pages shown, read once a PDF.
@@ -288,8 +320,13 @@ pub(crate) struct PdfView {
     pub copied: Option<String>,
     /// Presentation mode: the page shown, the whole window for it.
     presenting: Option<usize>,
-    /// The pages' scroll offset in the last frame.
+    /// The pages' scroll offset in the last frame, and the one from the top as it is exactly.
     offset: egui::Vec2,
+    top: f64,
+    /// The top of what the scroll area holds of the pages ([`span`]).
+    origin: f64,
+    /// Where the scroll bars of pages held in part were dragged to, for the next frame.
+    dragged_to: Goal,
     /// The middle button was pressed over the pages and is held: the pointer drags them.
     panning: bool,
     /// A page had the keyboard last frame: the keys move through the pages (#164), and the
@@ -336,6 +373,7 @@ impl Default for PdfView {
             doc: None,
             generation: 0,
             pages: Drawings::new("pdf-page"),
+            tiles: Tiles::new(),
             thumbs: Drawings::new("pdf-thumbnail"),
             overview: Drawings::new("slide-overview"),
             sizes: Vec::new(),
@@ -372,6 +410,9 @@ impl Default for PdfView {
             area: None,
             unfolded: std::collections::HashSet::new(),
             offset: egui::Vec2::ZERO,
+            top: 0.0,
+            origin: 0.0,
+            dragged_to: Goal::default(),
             panning: false,
             keyboard: false,
             keyboard_page: None,
@@ -395,6 +436,7 @@ impl PdfView {
         // The pages drawn stay on screen until the new PDF's are drawn.
         self.generation += 1;
         self.pages.pending.clear();
+        self.tiles.restart();
         self.thumbs.pending.clear();
         self.overview.pending.clear();
         self.links.clear();
@@ -667,7 +709,7 @@ impl PdfView {
     /// Marks `rects` (a source line's place) for a moment and scrolls to the first.
     pub fn show_place(&mut self, rects: Vec<texcraft_engine::PageRect>, now: f64) {
         if let Some(first) = rects.first() {
-            self.reveal = Some((first.page as usize, first.y));
+            self.reveal = Some((first.page as usize, egui::pos2(first.x, first.y)));
             self.mark = Some((rects, now));
         }
     }
@@ -738,11 +780,10 @@ impl PdfView {
             }
         };
         self.zoom = match self.fit {
-            Fit::Width => fit_width,
-            Fit::Page => ((rect.height() - 2.0 * PAGE_GAP) / tallest).min(fit_width),
+            Fit::Width => fit_width.clamp(MIN_ZOOM, MAX_FIT),
+            Fit::Page => ((rect.height() - 2.0 * PAGE_GAP) / tallest).min(fit_width).clamp(MIN_ZOOM, MAX_FIT),
             Fit::Zoom(z) => z,
-        }
-        .clamp(MIN_ZOOM, MAX_ZOOM);
+        };
         let zoom = self.zoom;
         self.columns = columns(rect.width(), widest * zoom, self.fit == Fit::Width, pages_layout, self.sizes.len());
         let pixels = ui.ctx().pixels_per_point() * zoom;
@@ -764,31 +805,23 @@ impl PdfView {
             }
         }
         // The row shown alone keeps the sides its pages have among them all (#239).
-        let Placed { places, size: total, folds } = all.only(&shown);
-        let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
-        if let Some(p) = anchor
-            && (zoom - before.0).abs() > f32::EPSILON
-        {
-            let at = p - rect.min;
-            let old = layout(&self.sizes, &all_shown, before.0, pages_layout, before.1, rect.width()).only(&shown).places;
-            let content = (self.offset + at).to_pos2();
-            // The point under the pointer, in the page's points, stays under it.
-            let page = old.iter().position(|r| r.contains(content)).or_else(|| old.iter().rposition(|r| r.top() <= content.y)).unwrap_or(0);
-            let moved = match (old.get(page), places.get(page)) {
-                (Some(o), Some(n)) => n.min + (content - o.min) / before.0 * zoom,
-                _ => content,
-            };
-            area = area.scroll_offset((moved - at).to_vec2().max(egui::Vec2::ZERO));
-        } else if before.0 > 0.0 && ((zoom - before.0).abs() > f32::EPSILON || before.1 != self.columns) {
-            // The pages grew or shrank without a point to keep (the pane resized, a fit chosen):
-            // the page at the top of the view stays there, as far down it as it was (#176).
-            let old = layout(&self.sizes, &all_shown, before.0, pages_layout, before.1, rect.width()).only(&shown).places;
-            let top = self.offset.y;
-            if let Some(page) = old.iter().rposition(|r| r.top() - PAGE_GAP <= top)
-                && let (Some(o), Some(n)) = (old.get(page), places.get(page))
-            {
-                let y = n.top() + (top - o.top()) / o.height().max(1.0) * n.height();
-                area = area.vertical_scroll_offset(y.max(0.0));
+        let placed = all.only(&shown);
+        let mut goal = std::mem::take(&mut self.dragged_to);
+        // The pages as they were laid out last frame, when their zoom or columns changed.
+        let zoomed = (zoom - before.0).abs() > f32::EPSILON;
+        let old = (before.0 > 0.0 && (zoomed || before.1 != self.columns)).then(|| {
+            let old = layout(&self.sizes, &all_shown, before.0, pages_layout, before.1, rect.width());
+            old.only(&shown).from(self.origin)
+        });
+        if let Some(old) = &old {
+            // A zoom chosen (a button, a key, the menu) from pages wider than the pane, or far in,
+            // keeps what is in its middle, as one under the pointer does what is there. The first
+            // steps in from a fit keep the top left.
+            let wide = old.size.x > rect.width() + 1.0 || zoom > MAX_FIT;
+            let middle = (wide && matches!(self.fit, Fit::Zoom(_))).then(|| rect.center());
+            let point = anchor.or(middle).filter(|_| zoomed);
+            if let Some(kept) = self.kept_place(old, &placed, zoom / before.0, point.map(|p| p - rect.min)) {
+                goal = kept;
             }
         }
         // The middle button held down drags the pages, when they are larger than the pane.
@@ -801,33 +834,31 @@ impl PdfView {
         if self.panning {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
             if moved != egui::Vec2::ZERO {
-                area = area.scroll_offset((self.offset - moved).max(egui::Vec2::ZERO));
+                goal = Goal { x: Some(self.offset.x - moved.x), y: Some(self.top - f64::from(moved.y)) };
             }
         }
-        // A page to show: its row at the top, and its column in view when the rows are wider
-        // than the pane.
-        let wide = total.x > rect.width() + 1.0;
-        let go = |area: egui::ScrollArea, page: usize, y: f32| -> egui::ScrollArea {
-            let Some(place) = places.get(page) else { return area };
-            let area = area.vertical_scroll_offset(y.max(0.0));
-            if wide { area.horizontal_scroll_offset((place.left() - PAGE_GAP).max(0.0)) } else { area }
-        };
-        if let Some(page) = self.scroll_to.take().map(|p| self.shown_page(p)) {
-            let top = places.get(page).map_or(0.0, |r| r.top());
-            area = go(area, page, top - PAGE_GAP);
-        }
-        // A place shown from the source: a third of the way down the pane.
-        if let Some((page, y)) = self.reveal.take().map(|(p, y)| (self.shown_page(p), y)) {
-            let top = places.get(page).map_or(0.0, |r| r.top());
-            area = go(area, page, top + y * zoom - rect.height() / 3.0);
-        }
-        if let Some((page, y)) = self.jump.take().map(|(p, y)| (self.shown_page(p), y)) {
-            let top = places.get(page).map_or(0.0, |r| r.top());
-            area = go(area, page, top + y * zoom - PAGE_GAP);
-        }
+        let wide = placed.size.x > rect.width() + 1.0;
+        self.asked_place(&placed, zoom, rect.size(), &mut goal);
         if self.keyboard {
-            area = self.keys(ui, t, area, &all.places, &all_shown, wide);
+            self.keys(ui, t, &mut goal, &all, &all_shown, wide);
         }
+        // What the scroll area holds of the pages, and where it starts.
+        let height = placed.height;
+        let view = f64::from(rect.height());
+        let top = goal.y.unwrap_or(self.top).min(height - view).max(0.0);
+        let origin = span::origin(self.origin, top, view, height);
+        let in_part = height > span::SPAN;
+        let mut area = egui::ScrollArea::both().auto_shrink([false, false]);
+        if goal.y.is_some() || origin != self.origin {
+            area = area.vertical_scroll_offset((top - origin) as f32);
+        }
+        if let Some(x) = goal.x {
+            area = area.horizontal_scroll_offset(x.max(0.0));
+        }
+        if in_part {
+            area = area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+        }
+        let Placed { places, size: total, folds, .. } = placed.from(origin);
         let now = ui.input(|i| i.time);
         const MARK_SECONDS: f64 = 1.8;
         if self.mark.as_ref().is_some_and(|(_, since)| now - since > MARK_SECONDS) {
@@ -847,14 +878,17 @@ impl PdfView {
         let had_keyboard = self.keyboard;
         let mut keyboard = false;
         let mut current_id = None;
-        area.show_viewport(ui, |ui, viewport| {
-            self.offset = viewport.min.to_vec2();
+        let shown = area.show_viewport(ui, |ui, viewport| {
             let (outer, _) = ui.allocate_exact_size(total, egui::Sense::hover());
             // The pages to draw: those in view, then those half a pane above and below it.
             let mut wanted: Vec<usize> = (0..places.len()).filter(|i| viewport.intersects(places[*i])).collect();
             let near = viewport.expand2(egui::vec2(0.0, viewport.height() / 2.0));
             wanted.extend((0..places.len()).filter(|i| near.intersects(places[*i]) && !viewport.intersects(places[*i])));
-            self.request(ui.ctx(), &wanted, pixels);
+            let whole = self.request(ui.ctx(), &wanted, tiles::whole_page_scale(&self.sizes, pixels));
+            if let Some(doc) = &self.doc {
+                let view = tiles::View { doc, generation: self.generation, scale: pixels, whole, viewport };
+                self.tiles.want(ui.ctx(), &view, wanted.iter().map(|i| (*i, self.sizes[*i], &places[*i])));
+            }
             // The current page: the one chosen while it is in view, else the first in view.
             let visible: Vec<usize> = (0..places.len()).filter(|i| viewport.intersects(places[*i])).collect();
             self.in_view.clone_from(&visible);
@@ -883,6 +917,7 @@ impl PdfView {
                     let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                     ui.painter().image(texture.id(), page, uv, self.paper);
                 }
+                self.tiles.paint(ui.painter(), i, page, zoom, self.paper);
                 // Double-click or Ctrl+click: the source of that point. A drag selects text.
                 let r = ui.interact(page, ui.scope_id().with(("pdf-page", i)), egui::Sense::click_and_drag());
                 // A click gives the pages the keyboard, for moving through them (#164).
@@ -955,6 +990,14 @@ impl PdfView {
             }
             current_id = visible.contains(&self.page).then(|| ui.scope_id().with(("pdf-page", self.page)));
         });
+        let offset = shown.state.clamped_offset();
+        self.origin = origin;
+        self.top = origin + f64::from(offset.y);
+        self.offset = egui::vec2(offset.x, self.top as f32);
+        if in_part && let Some(goal) = span::bars(ui, rect, total.x, height, offset.x, self.top) {
+            self.dragged_to = goal;
+            ui.ctx().request_repaint();
+        }
         // The page that had the keyboard left the view: the current one takes it, so the keys go
         // on moving through the pages.
         if had_keyboard
@@ -985,11 +1028,59 @@ impl PdfView {
         }
     }
 
+    /// Where to scroll to so that the pages, `by` times as large as they were at `old`, stay where
+    /// they are: at the point `at` of the pane, or without one, at its top.
+    fn kept_place(&self, old: &Placed, new: &Placed, by: f32, at: Option<egui::Vec2>) -> Option<Goal> {
+        let Some(at) = at else {
+            // The pane resized, a fit chosen: the page at the top of the view stays there, as far
+            // down it as it was (#176).
+            let top = self.top + f64::from(PAGE_GAP);
+            let page = (0..self.sizes.len()).rfind(|i| old.spot(*i).is_some_and(|o| o.top <= top))?;
+            let (o, n) = (old.spot(page)?, new.spot(page)?);
+            return Some(Goal { x: None, y: Some(n.top + (self.top - o.top) / f64::from(o.size.y.max(1.0)) * f64::from(n.size.y)) });
+        };
+        let content = egui::pos2(self.offset.x + at.x, (self.top - self.origin) as f32 + at.y);
+        let page = old.places.iter().position(|r| r.contains(content));
+        let page = page.or_else(|| old.places.iter().rposition(|r| r.is_positive() && r.top() <= content.y)).unwrap_or(0);
+        let (o, n) = (old.spot(page)?, new.spot(page)?);
+        let y = f64::from(at.y);
+        Some(Goal { x: Some(n.x + (content.x - o.x) * by - at.x), y: Some(n.top + (self.top + y - o.top) * f64::from(by) - y) })
+    }
+
+    /// Where to scroll to for the page or the place asked for since the last frame, if one was: its
+    /// row at the top, and its column in view when the rows are wider than the pane, `view` large.
+    fn asked_place(&mut self, placed: &Placed, zoom: f32, view: egui::Vec2, goal: &mut Goal) {
+        let wide = placed.size.x > view.x + 1.0;
+        let go = |goal: &mut Goal, page: usize, y: f32| {
+            let Some(place) = placed.spot(page) else { return };
+            goal.y = Some(place.top + f64::from(y));
+            if wide {
+                goal.x = Some(place.x - PAGE_GAP);
+            }
+        };
+        if let Some(page) = self.scroll_to.take().map(|p| self.shown_page(p)) {
+            go(goal, page, -PAGE_GAP);
+        }
+        // A place shown from the source: a third of the way down the pane, and across it when it
+        // is too far right to be in view with the page's left edge.
+        if let Some((page, at)) = self.reveal.take().map(|(p, at)| (self.shown_page(p), at)) {
+            go(goal, page, at.y * zoom - view.y / 3.0);
+            let (third, x) = (view.x / 3.0, at.x * zoom + PAGE_GAP);
+            if x > 2.0 * third {
+                goal.x = goal.x.map(|left| left + x - third);
+            }
+        }
+        if let Some((page, y)) = self.jump.take().map(|(p, y)| (self.shown_page(p), y)) {
+            go(goal, page, y * zoom - PAGE_GAP);
+        }
+    }
+
     /// With a page holding the keyboard (#164): Page Down and Page Up go to the next and previous
     /// page, or row of pages (a spread, a row of the overview); the arrows scroll, left and right
-    /// when the pages are wider than the pane. `places` are the pages laid out, `shown` those not
+    /// when the pages are wider than the pane. `all` are the pages laid out, `shown` those not
     /// folded away; `wide`, whether they are wider than the pane.
-    fn keys(&mut self, ui: &egui::Ui, t: &Tokens, mut area: egui::ScrollArea, places: &[egui::Rect], shown: &[bool], wide: bool) -> egui::ScrollArea {
+    fn keys(&mut self, ui: &egui::Ui, t: &Tokens, goal: &mut Goal, all: &Placed, shown: &[bool], wide: bool) {
+        let places = &all.places;
         let pressed = |key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         let row_of = |page: usize| places.get(page).map(|r| r.top());
         let step = |from: usize, down: bool| -> Option<usize> {
@@ -1005,14 +1096,14 @@ impl PdfView {
         for (key, down) in [(egui::Key::PageDown, true), (egui::Key::PageUp, false)] {
             if pressed(key)
                 && let Some(page) = step(self.page, down)
+                && let Some(place) = all.spot(page)
             {
                 self.page = page;
                 self.chosen = true;
                 // One row at a time: the next takes this one's place, from its top.
-                let top = if self.page_at_a_time { 0.0 } else { places[page].top() - PAGE_GAP };
-                area = area.vertical_scroll_offset(top.max(0.0));
+                goal.y = Some(if self.page_at_a_time { 0.0 } else { place.top - f64::from(PAGE_GAP) });
                 if wide {
-                    area = area.horizontal_scroll_offset((places[page].left() - PAGE_GAP).max(0.0));
+                    goal.x = Some(place.x - PAGE_GAP);
                 }
             }
         }
@@ -1031,9 +1122,8 @@ impl PdfView {
             }
         }
         if by != egui::Vec2::ZERO {
-            area = area.scroll_offset((self.offset + by).max(egui::Vec2::ZERO));
+            *goal = Goal { x: Some(self.offset.x + by.x), y: Some(self.top + f64::from(by.y)) };
         }
-        area
     }
 
     /// The badge of a slide with several steps, at the top right of page `i` (`page`, on screen):
@@ -1286,7 +1376,8 @@ impl PdfView {
         ui.painter().rect_stroke(shown, 0.0, egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
         if !r.dragged() {
             self.area = None;
-            if area.width() >= 2.0 && area.height() >= 2.0 {
+            // Two points at least, on the page or, zoomed in, on the screen.
+            if area.width().min(area.height()) * zoom.max(1.0) >= 2.0 {
                 let (x, y, width, height) = (area.left(), area.top(), area.width(), area.height());
                 self.comment_at = Some(texcraft_engine::PageRect { page: i as u32, x, y, width, height });
             }
@@ -1377,10 +1468,12 @@ impl PdfView {
     }
 
     /// Asks for `pages` (in that order) at `scale`, those not drawn at it yet; the renderer drops
-    /// what it was asked before and is no longer wanted.
-    fn request(&mut self, ctx: &egui::Context, pages: &[usize], scale: f32) {
+    /// what it was asked before and is no longer wanted. The scale they are drawn at, less than
+    /// `scale` when the GPU's textures cannot be that large.
+    fn request(&mut self, ctx: &egui::Context, pages: &[usize], scale: f32) -> f32 {
         // No side of a page's texture over what the GPU takes (2048 in some browsers and CI's
-        // software renderer): past that zoom the page is drawn at the largest scale that fits.
+        // software renderer): past that zoom the page is drawn at the largest scale that fits,
+        // under its tiles.
         let max_side = ctx.input(|i| i.max_texture_side) as f32;
         let largest = self.sizes.iter().map(|s| s[0].max(s[1])).fold(0.0, f32::max);
         let scale = if largest > 0.0 { scale.min(max_side / largest) } else { scale };
@@ -1388,50 +1481,52 @@ impl PdfView {
             self.pages.request(ctx, &doc, self.generation, pages, scale);
         }
         self.pages.keep_near(pages, PAGES_KEPT_BYTES);
+        scale
     }
 
     /// Takes the pages the renderers drew.
     fn receive(&mut self, ctx: &egui::Context) {
         self.pages.receive(ctx, self.generation);
+        self.tiles.receive(ctx, self.generation);
         self.thumbs.receive(ctx, self.generation);
     }
 }
 
 /// Pages drawn by a renderer of their own, at one scale at a time: the view's pages, or their
-/// miniatures beside them.
-struct Drawings {
+/// miniatures beside them; or parts of them ([`tiles`]).
+struct Drawings<K = usize> {
     /// What their textures are named after.
     name: &'static str,
-    renderer: Option<Renderer>,
+    renderer: Option<Renderer<K>>,
     /// Pages asked of the renderer, at their scale, for this generation.
-    pending: HashMap<usize, f32>,
+    pending: HashMap<K, f32>,
     /// Drawn pages: the pixel scale and generation each was drawn at, and its texture.
-    textures: HashMap<usize, (f32, u64, egui::TextureHandle)>,
+    textures: HashMap<K, (f32, u64, egui::TextureHandle)>,
 }
 
-impl Drawings {
+impl<K: Key> Drawings<K> {
     fn new(name: &'static str) -> Self {
         Self { name, renderer: None, pending: HashMap::new(), textures: HashMap::new() }
     }
 
     /// Page `i` as last drawn, at whatever scale or generation.
-    fn texture(&self, i: usize) -> Option<&egui::TextureHandle> {
+    fn texture(&self, i: K) -> Option<&egui::TextureHandle> {
         self.textures.get(&i).map(|(_, _, t)| t)
     }
 
     /// Asks for `pages` (in that order) of `doc` at `scale`, those not drawn at it yet; the
     /// renderer drops what it was asked before and is no longer wanted.
-    fn request(&mut self, ctx: &egui::Context, doc: &Arc<Document>, generation: u64, pages: &[usize], scale: f32) {
+    fn request(&mut self, ctx: &egui::Context, doc: &Arc<Document>, generation: u64, pages: &[K], scale: f32) {
         if self.renderer.is_none() {
             self.renderer = Renderer::start(ctx);
         }
-        let fresh = |textures: &HashMap<usize, (f32, u64, egui::TextureHandle)>, i: &usize| {
+        let fresh = |textures: &HashMap<K, (f32, u64, egui::TextureHandle)>, i: &K| {
             textures.get(i).is_some_and(|(drawn, g, _)| *g == generation && (drawn - scale).abs() < 0.01)
         };
         let Some(renderer) = &self.renderer else {
             // No thread to draw on: drawn here and now.
             for i in pages.iter().filter(|i| !fresh(&self.textures, i)).copied().collect::<Vec<_>>() {
-                let image = doc.render(i, scale).map_err(|e| e.to_string());
+                let image = i.draw(doc, scale).map_err(|e| e.to_string());
                 self.take(ctx, generation, Drawn { generation, index: i, scale, image: Some(image) });
             }
             return;
@@ -1451,6 +1546,35 @@ impl Drawings {
         }
     }
 
+    /// Takes the pages the renderer drew.
+    fn receive(&mut self, ctx: &egui::Context, generation: u64) {
+        let drawn: Vec<Drawn<K>> = self.renderer.as_mut().map(|r| r.drawn(ctx)).unwrap_or_default();
+        for d in drawn {
+            self.take(ctx, generation, d);
+        }
+    }
+
+    fn take(&mut self, ctx: &egui::Context, generation: u64, d: Drawn<K>) {
+        if d.generation != generation {
+            return;
+        }
+        if self.pending.get(&d.index).is_some_and(|s| (s - d.scale).abs() < 0.01) {
+            self.pending.remove(&d.index);
+        }
+        match d.image {
+            // Dropped: asked again when it is in view.
+            None => {}
+            Some(Ok(image)) => {
+                let color = egui::ColorImage::from_rgba_premultiplied([image.width as usize, image.height as usize], &image.rgba);
+                let handle = ctx.load_texture(format!("{}-{:?}", self.name, d.index), color, egui::TextureOptions::LINEAR);
+                self.textures.insert(d.index, (d.scale, d.generation, handle));
+            }
+            Some(Err(e)) => log::warn!("page {}: {e}", d.index.page() + 1),
+        }
+    }
+}
+
+impl Drawings {
     /// Lets go of the drawings farthest from `wanted` (the pages in view and around it) past
     /// `budget` bytes; those wanted are kept whatever they take. A page let go is drawn again when
     /// it comes back into view.
@@ -1474,33 +1598,6 @@ impl Drawings {
         }
         self.textures.retain(|i, _| distance(*i) <= kept);
     }
-
-    /// Takes the pages the renderer drew.
-    fn receive(&mut self, ctx: &egui::Context, generation: u64) {
-        let drawn: Vec<Drawn> = self.renderer.as_mut().map(|r| r.drawn(ctx)).unwrap_or_default();
-        for d in drawn {
-            self.take(ctx, generation, d);
-        }
-    }
-
-    fn take(&mut self, ctx: &egui::Context, generation: u64, d: Drawn) {
-        if d.generation != generation {
-            return;
-        }
-        if self.pending.get(&d.index).is_some_and(|s| (s - d.scale).abs() < 0.01) {
-            self.pending.remove(&d.index);
-        }
-        match d.image {
-            // Dropped: asked again when it is in view.
-            None => {}
-            Some(Ok(image)) => {
-                let color = egui::ColorImage::from_rgba_premultiplied([image.width as usize, image.height as usize], &image.rgba);
-                let handle = ctx.load_texture(format!("{}-{}", self.name, d.index), color, egui::TextureOptions::LINEAR);
-                self.textures.insert(d.index, (d.scale, d.generation, handle));
-            }
-            Some(Err(e)) => log::warn!("page {}: {e}", d.index + 1),
-        }
-    }
 }
 
 /// The pages across that the overview's fits make room for (issue #131).
@@ -1521,29 +1618,66 @@ fn columns(width: f32, page: f32, fit_width: bool, pages: Pages, count: usize) -
     }
 }
 
+/// Where a page is among them all: from the left, and from the top, exactly however far down.
+#[derive(Debug, Clone, Copy)]
+struct Spot {
+    x: f32,
+    top: f64,
+    size: egui::Vec2,
+}
+
+impl Spot {
+    fn from(&self, origin: f64) -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(self.x, (self.top - origin) as f32), self.size)
+    }
+}
+
 /// Where the pages go: each page's place, the size of them all, and the folds between facing
-/// pages (each a rectangle of no width, where the two touch).
+/// pages (each a rectangle of no width, where the two touch), from an origin: the top, or for
+/// pages too tall together the top of what the scroll area holds of them ([`span`]).
 #[derive(Clone)]
 struct Placed {
     places: Vec<egui::Rect>,
     size: egui::Vec2,
     folds: Vec<egui::Rect>,
+    /// The same from the top of the pages, and how tall they are.
+    spots: Vec<Option<Spot>>,
+    fold_spots: Vec<Spot>,
+    height: f64,
 }
 
 impl Placed {
+    fn new(spots: Vec<Option<Spot>>, fold_spots: Vec<Spot>, width: f32, height: f64) -> Self {
+        Placed { places: Vec::new(), size: egui::vec2(width, 0.0), folds: Vec::new(), spots, fold_spots, height }.from(0.0)
+    }
+
+    /// Page `i`'s place from the top of the pages; none when it is not shown.
+    fn spot(&self, i: usize) -> Option<Spot> {
+        self.spots.get(i).copied().flatten()
+    }
+
+    /// The same pages, their places counted from `origin`.
+    fn from(mut self, origin: f64) -> Self {
+        self.places = self.spots.iter().map(|s| s.map_or(egui::Rect::NOTHING, |s| s.from(origin))).collect();
+        self.folds = self.fold_spots.iter().map(|f| f.from(origin)).collect();
+        self.size.y = (self.height - origin).min(span::SPAN) as f32;
+        self
+    }
+
     /// The rows of the pages `shown` alone, moved up to the top, each page on the side it has
     /// among them all: laying out a row's pages by themselves would pair them anew. The others
     /// have no place. `shown` holds whole rows, one after the other.
     fn only(&self, shown: &[bool]) -> Placed {
-        let kept = |i: usize| shown.get(i).copied().unwrap_or(true) && self.places[i] != egui::Rect::NOTHING;
-        let rows = (0..self.places.len()).filter(|i| kept(*i)).map(|i| self.places[i]).reduce(|a, b| a.union(b));
-        let Some(rows) = rows else {
-            return Placed { places: vec![egui::Rect::NOTHING; self.places.len()], size: egui::vec2(self.size.x, PAGE_GAP), folds: Vec::new() };
-        };
-        let up = egui::vec2(0.0, PAGE_GAP - rows.top());
-        let places = self.places.iter().enumerate().map(|(i, r)| if kept(i) { r.translate(up) } else { egui::Rect::NOTHING }).collect();
-        let folds = self.folds.iter().filter(|f| rows.y_range().contains(f.top())).map(|f| f.translate(up)).collect();
-        Placed { places, size: egui::vec2(self.size.x, rows.height() + 2.0 * PAGE_GAP), folds }
+        let kept = |i: usize| self.spot(i).filter(|_| shown.get(i).copied().unwrap_or(true));
+        let rows = (0..self.spots.len()).filter_map(kept);
+        let (top, bottom) = rows.fold((f64::MAX, f64::MIN), |(t, b), s| (t.min(s.top), b.max(s.top + f64::from(s.size.y))));
+        if top > bottom {
+            return Placed::new(vec![None; self.spots.len()], Vec::new(), self.size.x, f64::from(PAGE_GAP));
+        }
+        let up = |s: Spot| Spot { top: s.top - top + f64::from(PAGE_GAP), ..s };
+        let spots = (0..self.spots.len()).map(|i| kept(i).map(up)).collect();
+        let folds = self.fold_spots.iter().filter(|f| (top..=bottom).contains(&f.top)).map(|f| up(*f)).collect();
+        Placed::new(spots, folds, self.size.x, bottom - top + 2.0 * f64::from(PAGE_GAP))
     }
 }
 
@@ -1563,18 +1697,18 @@ fn layout(sizes: &[[f32; 2]], shown: &[bool], zoom: f32, pages: Pages, columns: 
     let row_width = columns as f32 * column + (columns as f32 - 1.0) * PAGE_GAP;
     let total_width = (row_width + 2.0 * PAGE_GAP).max(width);
     let left = (total_width - row_width) / 2.0;
-    let mut places = vec![egui::Rect::NOTHING; sizes.len()];
-    let mut y = PAGE_GAP;
+    let mut places = vec![None; sizes.len()];
+    let mut y = f64::from(PAGE_GAP);
     for row in order.chunks(columns) {
         let height = row.iter().map(|i| sizes[*i][1]).fold(0.0_f32, f32::max) * zoom;
         for (c, i) in row.iter().enumerate() {
             let s = sizes[*i];
             let x = left + c as f32 * (column + PAGE_GAP) + (column - s[0] * zoom) / 2.0;
-            places[*i] = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(s[0] * zoom, s[1] * zoom));
+            places[*i] = Some(Spot { x, top: y, size: egui::vec2(s[0], s[1]) * zoom });
         }
-        y += height + PAGE_GAP;
+        y += f64::from(height + PAGE_GAP);
     }
-    Placed { places, size: egui::vec2(total_width, y), folds: Vec::new() }
+    Placed::new(places, Vec::new(), total_width, y)
 }
 
 /// [`layout`] for facing pages, `order` the pages shown: in pairs left and right of the fold,
@@ -1583,7 +1717,7 @@ fn facing(sizes: &[[f32; 2]], order: &[usize], zoom: f32, first_alone: bool, wid
     let column = sizes.iter().map(|s| s[0]).fold(0.0_f32, f32::max) * zoom;
     let total_width = (2.0 * column + 2.0 * PAGE_GAP).max(width);
     let fold = total_width / 2.0;
-    let mut places = vec![egui::Rect::NOTHING; sizes.len()];
+    let mut places = vec![None; sizes.len()];
     let mut folds = Vec::new();
     // Each row: its left page and its right one.
     let mut rows: Vec<(Option<usize>, Option<usize>)> = Vec::new();
@@ -1596,22 +1730,22 @@ fn facing(sizes: &[[f32; 2]], order: &[usize], zoom: f32, first_alone: bool, wid
     };
     rows.extend(rest.chunks(2).map(|pair| (pair.first().copied(), pair.get(1).copied())));
     let size = |i: usize| egui::vec2(sizes[i][0], sizes[i][1]) * zoom;
-    let mut y = PAGE_GAP;
+    let mut y = f64::from(PAGE_GAP);
     for (left, right) in rows {
         if let Some(i) = left {
-            places[i] = egui::Rect::from_min_size(egui::pos2(fold - size(i).x, y), size(i));
+            places[i] = Some(Spot { x: fold - size(i).x, top: y, size: size(i) });
         }
         if let Some(i) = right {
-            places[i] = egui::Rect::from_min_size(egui::pos2(fold, y), size(i));
+            places[i] = Some(Spot { x: fold, top: y, size: size(i) });
         }
         let height = |p: Option<usize>| p.map_or(0.0, |i| size(i).y);
         if let (Some(l), Some(r)) = (left, right) {
             // Where the two touch: the shorter page's height.
-            folds.push(egui::Rect::from_min_max(egui::pos2(fold, y), egui::pos2(fold, y + size(l).y.min(size(r).y))));
+            folds.push(Spot { x: fold, top: y, size: egui::vec2(0.0, size(l).y.min(size(r).y)) });
         }
-        y += height(left).max(height(right)) + PAGE_GAP;
+        y += f64::from(height(left).max(height(right)) + PAGE_GAP);
     }
-    Placed { places, size: egui::vec2(total_width, y), folds }
+    Placed::new(places, folds, total_width, y)
 }
 
 /// What a link says: where it goes.
