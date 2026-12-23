@@ -39,6 +39,9 @@ use texcraft_vim::{Ctx, Effect, Fold, Key, Mode, Vim};
 use crate::icons;
 use crate::theme::Tokens;
 
+/// The theme's text colour, the source font and the syntax colours.
+type ThemeKey = (egui::Color32, egui::FontId, [egui::Color32; crate::syntax_colors::COLORS.len()]);
+
 /// One file's text, where its caret is, and what of it is folded.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Doc {
@@ -94,8 +97,8 @@ pub(crate) type Markers = std::collections::HashMap<u32, (Severity, String)>;
 struct Layout {
     version: u64,
     width: f32,
-    /// The theme's text colour and the source font, so a theme or size change rebuilds the jobs.
-    theme: (egui::Color32, egui::FontId),
+    /// What the jobs were made with, so a change of the theme, the size or a colour rebuilds them.
+    theme: ThemeKey,
     /// One per line, rebuilt when the text changes.
     jobs: Vec<LayoutJob>,
     /// Laid out every frame: egui keeps the galleys of unchanged jobs, and they follow its font
@@ -113,6 +116,14 @@ struct Area {
     gutter: f32,
     lines: (usize, usize),
     focused: bool,
+    bracket: Option<AtCaret>,
+}
+
+/// The bracket the caret is next to, and its match when it has one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct AtCaret {
+    at: usize,
+    mate: Option<usize>,
 }
 
 /// What a frame of the editor did.
@@ -322,6 +333,10 @@ pub(crate) struct CompletionList {
 /// How long a line gone to stays highlighted, in seconds.
 const FLASH_SECONDS: f64 = 1.5;
 
+/// How long the caret rests next to a bracket without a match before that is said, in seconds: not
+/// at each one it passes.
+const UNMATCHED_SECONDS: f64 = 0.8;
+
 /// How long the window may take to answer Edit › Paste with the clipboard's text, in seconds.
 const PASTE_SECONDS: f64 = 2.0;
 
@@ -412,6 +427,13 @@ pub(crate) struct SourceEditor {
     paste_asked: Option<f64>,
     /// The text's foldable regions and the text version they are of.
     regions: (Option<u64>, Vec<FoldRegion>),
+    /// The text's brackets and the text version they are of, read when the caret is next to one.
+    brackets: (Option<u64>, Vec<texcraft_latex::brackets::Bracket>),
+    /// The bracket without a match the caret is next to, and since when; no time when an edit left
+    /// it so, which is not said: typing goes through it all the time.
+    unmatched: Option<(usize, Option<f64>)>,
+    /// The text's version in the last frame, to tell the caret's moves from edits.
+    seen_version: u64,
     /// The folded regions this frame, as lines (first, last), by their first line, with each
     /// one's mark.
     folded: Vec<(usize, usize, MarkId)>,
@@ -432,7 +454,7 @@ pub(crate) struct SourceEditor {
 
 /// What the file map's blocks were made from: the text's version, the layout's width (its bits)
 /// and theme, and the folds.
-type MapKey = (u64, u32, (egui::Color32, egui::FontId), Vec<(usize, usize)>);
+type MapKey = (u64, u32, ThemeKey, Vec<(usize, usize)>);
 
 /// The file map's state across frames.
 #[derive(Default)]
@@ -492,6 +514,9 @@ impl Default for SourceEditor {
             accept_drop: false,
             paste_asked: None,
             regions: (None, Vec::new()),
+            brackets: (None, Vec::new()),
+            unmatched: None,
+            seen_version: 0,
             folded: Vec::new(),
             hidden: Vec::new(),
             announce: None,
@@ -687,6 +712,8 @@ impl SourceEditor {
         self.doc = doc;
         self.layout = Layout::default();
         self.regions = (None, Vec::new());
+        self.brackets = (None, Vec::new());
+        self.unmatched = None;
         self.resolve_folds();
         self.drag = None;
         self.want_x = None;
@@ -1005,7 +1032,7 @@ impl SourceEditor {
 
     fn lay_out(&mut self, ui: &egui::Ui, t: &Tokens, width: f32) {
         let version = self.doc.buffer.version();
-        let theme = (t.text, t.code_font());
+        let theme = (t.text, t.code_font(), crate::syntax_colors::in_use(t));
         let l = &self.layout;
         if l.version != version || (l.width - width).abs() >= 0.5 || l.theme != theme || l.jobs.is_empty() {
             let text = self.doc.buffer.text();
@@ -1241,9 +1268,11 @@ impl SourceEditor {
                 let first = self.line_at_y(viewport.min.y - margin.y);
                 let last = self.line_at_y(viewport.max.y - margin.y);
                 self.view = (first, last.saturating_sub(first).max(1));
-                let area = Area { rect, origin, gutter, lines: (first, last), focused };
+                let bracket = if focused { self.bracket_at_caret() } else { None };
+                let area = Area { rect, origin, gutter, lines: (first, last), focused, bracket };
                 self.shown = Some((origin, ui.clip_rect()));
                 self.paint(ui, t, &area, markers);
+                self.say_unmatched(ui, t, id, &area);
                 self.problem_markers(ui, t, &area, id, markers);
                 self.fold_controls(ui, t, &area, id);
                 if self.accept_drop
@@ -2153,52 +2182,27 @@ impl SourceEditor {
         }
     }
 
-    /// The bracket matching the one at `pos`, skipping escaped ones; none past a long way.
-    fn matching_bracket(&self, pos: usize) -> Option<usize> {
-        const LIMIT: usize = 20_000;
-        let b = &self.doc.buffer;
-        let c = b.char_at(pos)?;
-        let escaped = |p: usize| p > 0 && b.char_at(p - 1) == Some('\\');
-        if escaped(pos) {
-            return None;
-        }
-        let (open, close, forward) = if let Some(cl) = closing(c) { (c, cl, true) } else { (opening(c)?, c, false) };
-        let mut depth = 0usize;
-        let mut p = pos;
-        for _ in 0..LIMIT {
-            let ch = b.char_at(p)?;
-            if !escaped(p) {
-                if ch == open {
-                    if forward { depth += 1 } else { depth = depth.checked_sub(1)? }
-                } else if ch == close {
-                    if forward { depth = depth.checked_sub(1)? } else { depth += 1 }
-                }
-                if depth == 0 {
-                    return Some(p);
-                }
-            }
-            if forward {
-                p += 1;
-            } else {
-                p = p.checked_sub(1)?;
-            }
-        }
-        None
-    }
-
-    /// The bracket at the caret (or, outside Vim, just before it) and its match.
-    fn bracket_pair(&self) -> Option<(usize, usize)> {
+    /// The bracket at the caret (or, but on Vim's block caret, just before it) that has a match or
+    /// lacks one. The text's brackets are read once per version of it, and only when the caret is
+    /// next to one.
+    fn bracket_at_caret(&mut self) -> Option<AtCaret> {
         let caret = self.caret();
+        let before = caret.checked_sub(1).filter(|_| self.inserting());
         let b = &self.doc.buffer;
-        let is_bracket = |p: usize| b.char_at(p).is_some_and(|c| closing(c).is_some() || opening(c).is_some());
-        let at = if is_bracket(caret) {
-            caret
-        } else if self.vim.is_none() && caret > 0 && is_bracket(caret - 1) {
-            caret - 1
-        } else {
+        let is_bracket = |p: &usize| b.char_at(*p).is_some_and(|c| closing(c).is_some() || opening(c).is_some());
+        let near = [Some(caret), before].map(|p| p.filter(is_bracket));
+        if near == [None, None] {
             return None;
-        };
-        Some((at, self.matching_bracket(at)?))
+        }
+        let version = b.version();
+        if self.brackets.0 != Some(version) {
+            self.brackets = (Some(version), texcraft_latex::brackets::brackets(&b.text(), self.doc.syntax == Syntax::Latex));
+        }
+        let all = &self.brackets.1;
+        near.into_iter().flatten().find_map(|at| {
+            let i = all.binary_search_by_key(&b.char_to_byte(at), |x| x.at).ok()?;
+            Some(AtCaret { at, mate: all.get(i)?.mate.map(|m| b.byte_to_char(m)) })
+        })
     }
 
     fn undo(&mut self, redo: bool) {
@@ -2959,7 +2963,7 @@ impl SourceEditor {
     // ----- Painting -----
 
     fn paint(&self, ui: &egui::Ui, t: &Tokens, area: &Area, markers: &Markers) {
-        let Area { rect, origin, gutter, lines: (first, last), focused } = *area;
+        let Area { rect, origin, gutter, lines: (first, last), focused, bracket } = *area;
         let painter = ui.painter();
         let b = &self.doc.buffer;
         let caret = self.caret();
@@ -2999,6 +3003,14 @@ impl SourceEditor {
                     } else {
                         ui.ctx().request_repaint();
                     }
+                }
+            }
+            // Between the bracket at the caret and its match, both included.
+            if let Some(AtCaret { at, mate: Some(mate) }) = bracket {
+                let (a, z) = (at.min(mate), at.max(mate) + 1);
+                if a <= line_start + line_len && z > line_start {
+                    let span = (a.saturating_sub(line_start), (z - line_start).min(line_len));
+                    paint_span(painter, galley, origin + vec2(0.0, *top), span, t.bracket_span, z > line_start + line_len);
                 }
             }
             // Commented passages, under everything else; a removed one is a thin mark where it was.
@@ -3042,19 +3054,7 @@ impl SourceEditor {
             let color = if line == caret_line { t.text } else { t.text_muted };
             painter.text(pos2(number_right, mid), Align2::RIGHT_CENTER, (line + 1).to_string(), font.clone(), color);
         }
-        // The bracket at the caret and its match, outlined.
-        if focused && let Some((a, z)) = self.bracket_pair() {
-            for p in [a, z].into_iter().filter(|p| !self.is_hidden(b.char_to_line(*p))) {
-                let r = self.rect_at(p).translate(origin.to_vec2());
-                let w = ui.fonts_mut(|f| f.glyph_width(&t.code_font(), b.char_at(p).unwrap_or(' ')));
-                painter.rect_stroke(
-                    Rect::from_min_size(r.min, vec2(w, r.height())),
-                    1.0,
-                    egui::Stroke::new(1.0, t.text_muted),
-                    egui::StrokeKind::Inside,
-                );
-            }
-        }
+        self.paint_bracket_marks(ui, t, area);
         // Without the keyboard, Vim's caret stays visible as an outline.
         if !focused && self.vim.as_ref().is_some_and(|v| !v.mode().is_inserting()) {
             let c = self.rect_at(caret).translate(origin.to_vec2());
@@ -3105,6 +3105,63 @@ impl SourceEditor {
                 painter.hline(r.x_range(), r.bottom(), egui::Stroke::new(1.0, t.text));
             }
         }
+    }
+
+    /// The box of the character at `pos` (relative to the text's top left).
+    fn bracket_rect(&self, ui: &egui::Ui, t: &Tokens, pos: usize) -> Rect {
+        let r = self.rect_at(pos);
+        let w = ui.fonts_mut(|f| f.glyph_width(&t.code_font(), self.doc.buffer.char_at(pos).unwrap_or(' ')));
+        Rect::from_min_size(r.min, vec2(w, r.height()))
+    }
+
+    /// Outlines the bracket at the caret and its match; one without a match has a dashed box.
+    fn paint_bracket_marks(&self, ui: &egui::Ui, t: &Tokens, area: &Area) {
+        let Some(AtCaret { at, mate }) = area.bracket else { return };
+        for p in [Some(at), mate].into_iter().flatten().filter(|p| !self.is_hidden(self.doc.buffer.char_to_line(*p))) {
+            let r = self.bracket_rect(ui, t, p).translate(area.origin.to_vec2());
+            if mate.is_some() {
+                ui.painter().rect_stroke(r, 1.0, egui::Stroke::new(1.0, t.text_muted), egui::StrokeKind::Inside);
+            } else {
+                let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+                ui.painter().extend(egui::Shape::dashed_line(&corners, egui::Stroke::new(1.5, t.warning), 3.0, 2.0));
+            }
+        }
+    }
+
+    /// Tells screen readers of a bracket without a match, once, when the caret has moved next to it
+    /// and rests there: a live region at the bracket, which goes when the caret does.
+    fn say_unmatched(&mut self, ui: &egui::Ui, t: &Tokens, id: egui::Id, area: &Area) {
+        let version = self.doc.buffer.version();
+        let edited = std::mem::replace(&mut self.seen_version, version) != version;
+        let Some(AtCaret { at, mate: None }) = area.bracket else {
+            self.unmatched = None;
+            return;
+        };
+        let now = ui.input(|i| i.time);
+        if edited {
+            self.unmatched = Some((at, None));
+        } else if self.unmatched.is_none_or(|(p, _)| p != at) {
+            self.unmatched = Some((at, Some(now)));
+        }
+        let Some((_, Some(since))) = self.unmatched else { return };
+        let left = UNMATCHED_SECONDS - (now - since);
+        if left > 0.0 {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+            return;
+        }
+        // In words: many readers skip a bracket's character.
+        let said = match self.doc.buffer.char_at(at) {
+            Some('{') => tl!("This brace is not closed"),
+            Some('(') => tl!("This parenthesis is not closed"),
+            Some('[') => tl!("This square bracket is not closed"),
+            Some('}') => tl!("This closing brace has no opening one"),
+            Some(')') => tl!("This closing parenthesis has no opening one"),
+            _ => tl!("This closing square bracket has no opening one"),
+        };
+        let r = self.bracket_rect(ui, t, at).translate(area.origin.to_vec2());
+        let response = ui.interact(r, id.with("unmatched"), Sense::hover());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, said));
+        crate::status::announce(ui, &response, said);
     }
 
     /// The problems of one line, underlined: hints with dots, warnings, errors and misspelled words
@@ -3188,7 +3245,7 @@ impl SourceEditor {
     /// The fold markers in the gutter, on the shown lines that start a region, and the "…" chip
     /// after a folded region's first line. Both are buttons: a click folds or unfolds.
     fn fold_controls(&mut self, ui: &egui::Ui, t: &Tokens, area: &Area, id: egui::Id) {
-        let Area { rect, origin, gutter, lines: (first, last), focused } = *area;
+        let Area { rect, origin, gutter, lines: (first, last), focused, .. } = *area;
         let caret_line = self.doc.buffer.char_to_line(self.caret());
         let in_gutter = ui.ctx().pointer_hover_pos().is_some_and(|p| p.x < rect.left() + gutter && rect.contains(p));
         let regions: Vec<FoldRegion> = self.regions().iter().filter(|r| r.start >= first && r.start <= last).cloned().collect();
@@ -3544,11 +3601,12 @@ impl SourceEditor {
 }
 
 fn paint_span(painter: &egui::Painter, galley: &Galley, at: Pos2, (s, e): (usize, usize), color: egui::Color32, through_break: bool) {
+    let len = galley.rows.iter().map(|r| r.char_count_excluding_newline().0).sum::<usize>();
     let mut row_start = 0;
     for row in &galley.rows {
         let n = row.char_count_excluding_newline().0;
         let (a, z) = (s.max(row_start), e.min(row_start + n));
-        let last_row = row_start + n >= galley.rows.iter().map(|r| r.char_count_excluding_newline().0).sum::<usize>();
+        let last_row = row_start + n >= len;
         if a < z || (through_break && last_row && e >= row_start + n) {
             let x0 = row.pos.x + row.x_offset(egui::text::CharIndex(a - row_start));
             let mut x1 = row.pos.x + row.x_offset(egui::text::CharIndex(z.max(a) - row_start));

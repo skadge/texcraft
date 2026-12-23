@@ -112,7 +112,7 @@ fn the_language_chosen_in_settings_applies_at_once() {
         h.query_all_by(|n| n.role() == Role::Tab && n.label().is_some_and(|l| l.contains("⟦Appearance"))).next().is_some(),
         "Settings' tabs did not change language"
     );
-    h.get_by_role(Role::ComboBox).click();
+    h.get_by(|n| n.role() == Role::ComboBox && n.label().is_some_and(|l| l.contains("⟦Interface language"))).click();
     run(&mut h);
     tap(&mut h, "⟦System");
     run(&mut h);

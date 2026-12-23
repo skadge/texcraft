@@ -90,6 +90,23 @@ impl Document {
         Ok(Image { width: raster.width, height: raster.height, rgba: raster.bytes().to_vec() })
     }
 
+    /// A part of page `index` at `scale` device pixels per point, on white: `size` pixels from
+    /// `offset`, in pixels of the whole page at that scale. Only the part is allocated, so the
+    /// scale may be any; its pixels are those the whole page has there.
+    pub fn render_part(&self, index: usize, scale: f32, offset: [u32; 2], size: [u32; 2]) -> Result<Image, Error> {
+        let pages = self.pdf.pages();
+        let page = pages.get(index).ok_or(Error::NoSuchPage(index))?;
+        let options = Options {
+            scale: [scale, scale],
+            size: Some(size),
+            offset: offset.map(|o| o as f32),
+            background: [255, 255, 255, 255],
+            ..Options::default()
+        };
+        let raster = raster::render(page, &RenderCache::new(), &Default::default(), &options).map_err(|e| Error::Render(e.to_string()))?;
+        Ok(Image { width: raster.width, height: raster.height, rgba: raster.bytes().to_vec() })
+    }
+
     /// Page `index` at `scale` as ink: white, its alpha how much the page is covered (a
     /// premultiplied mask to draw in the colour of the text around it, on any background). The
     /// page's own colours are lost.

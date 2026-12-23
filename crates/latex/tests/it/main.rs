@@ -2,11 +2,13 @@
 
 mod auxfile;
 mod bib_lex;
+mod brackets;
 mod case;
 mod edit;
 mod figure;
 mod fold;
 mod formatted_fuzz;
+mod headings;
 mod indent;
 mod lex;
 mod names;

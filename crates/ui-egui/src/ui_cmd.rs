@@ -250,6 +250,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The build log's output files: `{"output": "pdf"}` (`build.outputs` lists them). Desktop only,
     // once the file is saved: the build keeps its files in memory.
     ui("view.show_output", "Show Build Output in Folder", "View", None),
+    // The system's own terminal, a window for the person (#234): in the project's folder, or
+    // `{"path": "chapters"}` in that folder of it, or a file's. It takes no command to run there.
+    ui("view.open_terminal", "Open Terminal in Project Folder", "File", None),
     // Every check of the last print or accessible build (`pdf.checks`), by category; Run Checks
     // builds that PDF again.
     ui("view.checks", "Pre-flight Checks…", "File", None),
@@ -279,7 +282,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.pages.overview", "Page Overview", "View", None),
     ui("view.thumbnails", "Page Thumbnails", "View", None),
     ui("view.continuous", "Continuous Pages", "View", None),
-    // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 400 %.
+    // `{"percent": 200}`: the zoom menu's fixed zooms, and any other from 25 to 10000 %.
     ui("view.zoom", "Zoom To", "View", None),
     ui("view.present", "Present the PDF", "View", Some("F5")),
     ui("view.present_start", "Present from the Start", "View", Some("Shift+F5")),
@@ -300,6 +303,14 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // Settings › Appearance's Accent colour: `{"source": "desktop" | "texcraft" | "teal"}` (a
     // colour of `accent::PALETTE` by its name); without one it opens that section.
     ui("view.accent", "Accent Colour", "View", None),
+    // Settings › Appearance's Syntax colours (#222): `{"kind": "command", "color": "#2050c0",
+    // "theme": "light" | "dark"}` (a key of `syntax_colors::COLORS`; the theme in use without
+    // `theme`); without any it opens that page. Reset puts back the theme's own colour, of `{kind}`
+    // or all, in `{theme}` or both. The scheme they start from: `{"scheme": "warm"}` (an id of
+    // `syntax_schemes::SCHEMES`, or `texcraft`).
+    ui("view.syntax_scheme", "Syntax Colour Scheme", "View", None),
+    ui("view.syntax_color", "Syntax Colours", "View", None),
+    ui("view.syntax_color.reset", "Reset Syntax Colours", "View", None),
     ui("app.start", "Start Page", "View", None),
     // The start page's projects (issue #63): `{"view": "grid" | "list" | "auto"}` (switched without
     // it), `{"by": "recent" | "name"}` (switched without it), and `{"text": …}` to search (without
@@ -424,6 +435,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.checks"),
             C("view.word_count"),
             C("view.project_settings"),
+            C("view.open_terminal"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
             S,
@@ -758,6 +770,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.show_output" if !app.file_manager || app.session.library().is_some() => {
             Err(tl!("This window cannot open the system's file manager.").to_owned())
         }
+        "view.open_terminal" => terminal_enabled(app),
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
@@ -960,10 +973,15 @@ fn show_in_pdf(app: &mut App, params: &serde_json::Value) {
 }
 
 fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+    use crate::pdf_view::{MAX_ZOOM, MIN_ZOOM};
     match id {
         "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
-            Some(p) if (25.0..=400.0).contains(&p) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
-            _ => app.view.status = Some((tl!("Give the zoom as a percentage from 25 to 400.").to_owned(), true)),
+            Some(p) if (MIN_ZOOM * 100.0..=MAX_ZOOM * 100.0).contains(&(p as f32)) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
+            _ => {
+                let why = tl!("Give the zoom as a percentage from {least} to {most}.");
+                let why = why.replace("{least}", &(MIN_ZOOM * 100.0).to_string()).replace("{most}", &(MAX_ZOOM * 100.0).to_string());
+                app.view.status = Some((why, true));
+            }
         },
         "view.layout.split" | "view.layout.editor" | "view.layout.preview" => {
             app.view.layout = match id {
@@ -1042,6 +1060,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.checks" => crate::preflight::open(app),
         "view.word_count" => crate::word_count::open(app),
         "view.show_output" => show_output(app, params),
+        "view.open_terminal" => open_terminal(app, params),
         "build.save_output" => save_output(app, params),
         "project.download_zip" => download_zip(app, params),
         "view.theme" => {
@@ -1054,6 +1073,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.prefs_changed = true;
         }
         "view.accent" => accent(app, params),
+        "view.syntax_scheme" => crate::syntax_colors::set_scheme(app, params),
+        "view.syntax_color" => crate::syntax_colors::set(app, params),
+        "view.syntax_color.reset" => crate::syntax_colors::reset(app, params),
         "project.clear_recent" => {
             app.prefs.recent.clear();
             app.prefs.recent_times.clear();
@@ -1247,6 +1269,11 @@ pub(crate) fn command_enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("There is no PDF yet: compile the project first.").to_owned())
         };
     }
+    if matches!(id, "file.move_tab_left" | "file.move_tab_right")
+        && let Some(at) = app.session.current().and_then(|c| app.session.open_files().iter().position(|o| o == c))
+    {
+        return crate::editor::can_move_tab(id, at, app.session.open_files().len());
+    }
     texcraft_engine::cmd::find(id).map_or_else(|| enabled(app, id), |c| (c.enabled)(&app.session))
 }
 
@@ -1396,6 +1423,62 @@ fn show_output(app: &mut App, params: &serde_json::Value) {
             app.reveals.push(path);
         }
         None => app.view.status = Some((tl!("Save it first: the build keeps its files in memory.").to_owned(), true)),
+    }
+}
+
+/// Whether the system's terminal can be opened in the project's folder, or why not.
+fn terminal_enabled(app: &App) -> Result<(), String> {
+    let why = match app.terminal {
+        _ if app.session.library().is_some() => tl!("A web page cannot open a terminal, and the project is in the browser, not in a folder."),
+        crate::TerminalHost::Unavailable => tl!("This window cannot open the system's terminal."),
+        crate::TerminalHost::Sandboxed => {
+            tl!("TeXCraft's Flatpak cannot open a terminal: its sandbox lets it start no program outside it. The AppImage can.")
+        }
+        crate::TerminalHost::Available if app.session.dir().is_none() => tl!("Save the project first: the terminal opens in its folder."),
+        crate::TerminalHost::Available => return Ok(()),
+    };
+    Err(why.to_owned())
+}
+
+/// `view.open_terminal`: the system's terminal in the project's folder, or in the folder of it
+/// `path` names (a file's folder, for a file).
+fn open_terminal(app: &mut App, params: &serde_json::Value) {
+    let opened = terminal_enabled(app).and_then(|()| terminal_folder(app, params));
+    app.view.status = Some(match opened {
+        Ok(dir) => {
+            let said = tl!("Opening a terminal in {folder}.").replace("{folder}", &dir.display().to_string());
+            app.terminals.push(dir);
+            (said, false)
+        }
+        Err(reason) => (reason, true),
+    });
+}
+
+/// The folder on disk that `params` names in the project (`{"path": …}`), the project's without one.
+fn terminal_folder(app: &App, params: &serde_json::Value) -> Result<std::path::PathBuf, String> {
+    let mut dir = app.session.dir().cloned().unwrap_or_default();
+    let asked = match params.get("path") {
+        None => "",
+        Some(path) => path.as_str().ok_or_else(|| tl!("The path is the name of a file or a folder of the project.").to_owned())?,
+    };
+    if !asked.is_empty() {
+        let path = texcraft_engine::project::ProjectPath::new(asked).map_err(|e| e.to_string())?;
+        let project = app.session.project();
+        let inside = format!("{}/", path.as_str());
+        if project.get(&path).is_some() {
+            if let Some((folder, _)) = path.as_str().rsplit_once('/') {
+                dir.push(folder);
+            }
+        } else if project.paths().any(|p| p.as_str().starts_with(&inside)) || app.session.empty_folders().any(|f| *f == path) {
+            dir.push(path.as_str());
+        } else {
+            return Err(tl!("There is no file or folder {path} in the project.").replace("{path}", path.as_str()));
+        }
+    }
+    if dir.is_dir() {
+        Ok(dir)
+    } else {
+        Err(tl!("The folder {folder} is not on the disk: save the project first.").replace("{folder}", &dir.display().to_string()))
     }
 }
 

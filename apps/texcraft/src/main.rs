@@ -11,6 +11,7 @@ mod desktop_theme;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod placement;
+mod terminal;
 mod thumbnails;
 
 use std::sync::Arc;
@@ -45,6 +46,7 @@ struct Shell {
     accent: accent::DesktopAccent,
     /// The main window's size and place, kept for the next start.
     placement: placement::Remembered,
+    terminals: terminal::Terminals,
 }
 
 fn file_dialog(req: PickRequest) -> FileDialog {
@@ -67,6 +69,23 @@ fn file_dialog(req: PickRequest) -> FileDialog {
 }
 
 impl Shell {
+    /// Opens the terminals asked for, and says so when one did not open.
+    fn terminals(&mut self, ctx: &egui::Context) {
+        for dir in self.app.take_terminals() {
+            self.terminals.open(dir, ctx);
+        }
+        for failure in self.terminals.failures() {
+            let said = match failure {
+                terminal::Failure::NoneFound => texcraft_ui_egui::i18n::t(
+                    "No terminal was found on this computer. Install one, or name yours in the environment variable TERMINAL.",
+                )
+                .to_owned(),
+                terminal::Failure::Failed(e) => texcraft_ui_egui::i18n::t("The terminal did not open: {error}").replace("{error}", &e),
+            };
+            self.app.report(said, true);
+        }
+    }
+
     fn pickers(&mut self, frame: &eframe::Frame) {
         for req in self.app.take_picks() {
             let pick = req.pick;
@@ -156,6 +175,7 @@ impl eframe::App for Shell {
                 self.app.report(what.replace("{error}", &e), true);
             }
         }
+        self.terminals(ui.ctx());
         for thumbnail in self.app.take_thumbnails() {
             thumbnails::store(&thumbnail);
         }
@@ -325,6 +345,7 @@ fn run() -> eframe::Result {
     }
     app.set_native_pickers(true);
     app.set_file_manager(true);
+    app.set_terminal(terminal::host());
     // Import a Project makes its folders in the documents folder until another is chosen.
     app.set_documents_dir(dirs::document_dir());
     match (&args.folder, args.folder.as_deref().and_then(server_link)) {
@@ -382,7 +403,7 @@ fn run() -> eframe::Result {
                 app.set_system_theme(desktop.theme);
                 app.set_button_layout(desktop.button_layout);
             }
-            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement }))
+            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement, terminals: terminal::Terminals::new() }))
         }),
     )
 }

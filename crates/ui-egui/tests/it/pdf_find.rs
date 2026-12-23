@@ -210,3 +210,42 @@ fn matches_are_marked_over_their_words() {
     assert!(filled.left() > line.left() && filled.width() < line.width() / 2.0, "the mark is not over the word: {filled:?}");
     assert!(boxes.iter().any(|b| b.1), "the current match is not framed");
 }
+
+/// The current match's frame on page `n`, from the page's top left, and where it and the pane are.
+fn framed(h: &Harness<'_, App>, n: usize) -> Option<(egui::Rect, egui::Rect, egui::Rect)> {
+    let page = h.get_by_label(&format!("Page {n} of 3")).rect();
+    let pane = h.get_by_label("Find in the PDF").rect().left();
+    // The frame is drawn right after the mark, at the same place, in the PDF's pane.
+    h.output().shapes.windows(2).find_map(|s| match (&s[0].shape, &s[1].shape) {
+        (egui::Shape::Rect(mark), egui::Shape::Rect(frame)) if mark.rect == frame.rect && frame.stroke.width > 0.0 && frame.rect.left() > pane => {
+            Some((frame.rect.translate(-page.min.to_vec2()), frame.rect, s[1].clip_rect))
+        }
+        _ => None,
+    })
+}
+
+/// Zoomed far in, where the page is many times the pane: the next match is brought into view,
+/// sideways too, and marked at the same place of the page as at its printed size.
+#[test]
+fn a_match_is_shown_at_its_place_when_zoomed_far_in() {
+    let mut h = built(vec![cats()], 1400.0);
+    open(&mut h, "cat");
+    let mut at_zoom = |percent: f32| {
+        ui_cmd::run_with(h.state_mut(), "view.zoom", &json!({"percent": percent}));
+        h.step();
+        // Away from the last page's match and back to it.
+        for id in ["view.find_in_pdf.next", "view.find_in_pdf.previous"] {
+            while at(&preview(&mut h)["find"])[2] != if id.ends_with("next") { 1 } else { 3 } {
+                ui_cmd::run(h.state_mut(), id);
+                h.step();
+            }
+        }
+        h.step();
+        framed(&h, 3)
+    };
+    let (printed, ..) = at_zoom(100.0).expect("no frame at 100 %");
+    let (place, frame, pane) = at_zoom(2500.0).expect("no frame at 2500 %");
+    assert!(pane.contains_rect(frame), "the match is out of view: {frame:?} in {pane:?}");
+    let off = (place.min.to_vec2() - printed.min.to_vec2() * 25.0).length() + (place.size() - printed.size() * 25.0).length();
+    assert!(off < 5.0, "the mark is not where the word is: {place:?}, printed {printed:?}");
+}

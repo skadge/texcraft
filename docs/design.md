@@ -49,7 +49,7 @@ Contrast is checked by a test:
 - `control_border` reaches 3:1.
 - `separator` is decorative and exempt.
 
-Syntax colours are tuned per theme and reach 4.5:1 on `surface`.
+Syntax colours are tuned per theme and reach 4.5:1 on `surface` and on `bracket_span` (`#EAF3F4`, `#253338`), the shade between the bracket at the caret and its match. The user can change each, and the shade, per theme (Settings › Appearance › Syntax colours, `syntax_colors::COLORS`); one that falls short is kept and flagged there in words.
 
 ### The accent from another colour
 
@@ -143,6 +143,7 @@ Faces come from storytold/craft-fonts through the optional `CRAFT_FONTS_DIR`: In
   - Tabs, then the editor toolbar (Source/Formatted switch, formatting buttons).
   - The editor has a gutter with line numbers and markers for errors and warnings.
   - The current line has a soft band.
+  - While the caret is next to a bracket, it and its match are outlined and what is between them is shaded in `bracket_span`, under the find matches and the selection. A bracket without a match has a dashed box in `warning` instead, and screen readers hear of it once the caret rests there.
   - The file map (`file_map_width`) at the source's right edge, on `surface` with a `separator` hairline on its left: the text drawn small as blocks in their syntax colours, softened; the part in view as a band of `hover` (`pressed` while dragged) outlined in `control_border`; and a column of marks at its edge: comments in their author's colour, find matches in `text_muted` (the current one longer, in `accent`), problems as a bar (`error`), a triangle (`warning`) or a dot (`note`), and the caret's line as a rule in `text`. It is for the pointer and takes no focus; it hides when the text beside it would keep less than four times its width.
 - **Preview pane.**
   - A round Compile button with a menu segment: automatic build, build options, clearing build files. With the automatic build on it is Auto-Compile, outlined in the neutral style with turning arrows (a spinner while it builds): the accent stays for an action to take.

@@ -160,7 +160,7 @@ impl Found {
                             }
                         }
                     }
-                    if in_body && heading(name) {
+                    if in_body && heading(name) && args.iter().any(|a| !a.optional) {
                         self.headings.push(n.range.start);
                     }
                     if in_body

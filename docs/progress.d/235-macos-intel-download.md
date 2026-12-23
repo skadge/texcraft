@@ -1,0 +1,1 @@
+- 2026-12-23: **An app for Intel Macs (#235).** The GitHub releases carry `TeXCraft-<version>-x86_64-macos.zip` beside the Apple Silicon app, experimental and unsigned like it, and an Intel copy of TeXCraft is offered that file when it updates.

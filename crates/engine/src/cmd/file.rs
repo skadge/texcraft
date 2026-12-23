@@ -101,6 +101,36 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "file.move_tab_left",
+            label: "Move Tab Left",
+            menu: &["File"],
+            shortcut: Some("Cmd+Shift+PageUp"),
+            params: optional_path_schema,
+            enabled: others_open,
+            run: move_tab_left,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.move_tab_right",
+            label: "Move Tab Right",
+            menu: &["File"],
+            shortcut: Some("Cmd+Shift+PageDown"),
+            params: optional_path_schema,
+            enabled: others_open,
+            run: move_tab_right,
+            changes: true,
+        },
+        CommandSpec {
+            id: "file.move_tab",
+            label: "Move Tab",
+            menu: &[],
+            shortcut: None,
+            params: move_tab_schema,
+            enabled: any_open,
+            run: move_tab,
+            changes: true,
+        },
+        CommandSpec {
             id: "file.read",
             label: "Read File",
             menu: &[],
@@ -266,6 +296,13 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 /// A path that defaults to the tab shown.
 fn optional_path_schema() -> Value {
     json!({"type": "object", "properties": {"path": {"type": "string", "description": "A tab's path in the project; the tab shown by default."}}, "additionalProperties": false})
+}
+
+fn move_tab_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "path": {"type": "string", "description": "A tab's path in the project; the tab shown by default."},
+        "to": {"type": "integer", "minimum": 0, "description": "Its place among the open tabs, from 0; past the end, the last."}
+    }, "required": ["to"], "additionalProperties": false})
 }
 
 fn path_schema() -> Value {
@@ -666,6 +703,37 @@ fn reopen_all_closed(s: &mut Session, _: &Value) -> Result<Value> {
         show(s, path);
     }
     Ok(json!({"paths": back.iter().map(ProjectPath::as_str).collect::<Vec<_>>()}))
+}
+
+/// Puts `path`'s tab at place `to` of the open tabs (from 0; past the end, the last): the tab, its
+/// place and how many are open. The tab shown stays the same.
+fn put_tab(s: &mut Session, path: &ProjectPath, to: usize) -> Value {
+    s.open.retain(|o| o != path);
+    let to = to.min(s.open.len());
+    s.open.insert(to, path.clone());
+    json!({"path": path.as_str(), "at": to, "count": s.open.len()})
+}
+
+fn move_tab(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = tab_param(s, p)?;
+    let to = p.get("to").and_then(Value::as_u64).ok_or("`to` is a place among the open tabs, from 0")?;
+    Ok(put_tab(s, &path, usize::try_from(to).unwrap_or(usize::MAX)))
+}
+
+fn move_tab_left(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = tab_param(s, p)?;
+    let at = s.open.iter().position(|o| *o == path).unwrap_or(0);
+    let to = at.checked_sub(1).ok_or("This tab is already the first.")?;
+    Ok(put_tab(s, &path, to))
+}
+
+fn move_tab_right(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = tab_param(s, p)?;
+    let to = s.open.iter().position(|o| *o == path).map_or(0, |at| at + 1);
+    if to >= s.open.len() {
+        return Err("This tab is already the last.".to_owned());
+    }
+    Ok(put_tab(s, &path, to))
 }
 
 fn others_open(s: &Session) -> Result<()> {

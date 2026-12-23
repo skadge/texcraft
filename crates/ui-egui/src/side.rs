@@ -286,6 +286,8 @@ enum Action {
     Paste(String),
     /// A file or a folder copied beside itself.
     Duplicate(String),
+    /// The system's terminal in this folder, or in this file's (#234).
+    Terminal(String),
 }
 
 fn files(app: &mut App, ui: &mut egui::Ui) {
@@ -409,6 +411,7 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
             let folder = path.rsplit_once('/').map_or("", |(f, _)| f).to_owned();
             pasted(app, json!({"paths": [path], "to": folder}));
         }
+        Some(Action::Terminal(path)) => ui_cmd::run_with(app, "view.open_terminal", &json!({"path": path})),
         Some(Action::Toggle(dir, open)) => {
             app.view.folders.insert(dir, !open);
         }
@@ -507,6 +510,9 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             }
             ui.separator();
             if let Some(a) = clipboard_items(app, ui, &t, &path, &path) {
+                *action = Some(a);
+            }
+            if let Some(a) = terminal_item(app, ui, &t, &path) {
                 *action = Some(a);
             }
             if let Some(can) = can_add_folder(app, sub) {
@@ -609,6 +615,9 @@ fn folder(app: &App, ui: &mut egui::Ui, node: &Folder, prefix: &str, depth: usiz
             if let Some(a) = clipboard_items(app, ui, &t, path.as_str(), folder_of(path)) {
                 *action = Some(a);
             }
+            if let Some(a) = terminal_item(app, ui, &t, path.as_str()) {
+                *action = Some(a);
+            }
             if let Some(mark) = mark {
                 ui.separator();
                 let can = match mark {
@@ -646,6 +655,16 @@ fn clipboard_items(app: &App, ui: &mut egui::Ui, t: &Tokens, path: &str, into: &
         action = Some(Action::Duplicate(path.to_owned()));
     }
     action
+}
+
+/// Open Terminal Here in the menu of the row of `path`, on the desktop.
+fn terminal_item(app: &App, ui: &mut egui::Ui, t: &Tokens, path: &str) -> Option<Action> {
+    if app.terminal == crate::TerminalHost::Unavailable {
+        return None;
+    }
+    ui.separator();
+    let can = ui_cmd::enabled(app, "view.open_terminal");
+    crate::top_bar::item(ui, t, None, tl!("Open Terminal Here"), None, can).then(|| Action::Terminal(path.to_owned()))
 }
 
 /// Ctrl+C (Cmd+C) and Ctrl+V on the row of `path` while it has the keyboard: Copy it, Paste into
@@ -732,8 +751,8 @@ pub(crate) fn context_menu(ui: &mut egui::Ui, r: &egui::Response, items: impl Fn
     }
 }
 
-/// The name of the file being dragged, by the pointer.
-fn drag_label(ui: &egui::Ui, t: &Tokens, icon: &str, name: &str) {
+/// The name of the file or tab being dragged, by the pointer.
+pub(crate) fn drag_label(ui: &egui::Ui, t: &Tokens, icon: &str, name: &str) {
     let Some(p) = ui.ctx().pointer_interact_pos() else { return };
     egui::Area::new(egui::Id::unique("texcraft-file-drag"))
         .order(egui::Order::Tooltip)

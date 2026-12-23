@@ -690,7 +690,7 @@ fn zoom_menu(app: &mut App, ui: &mut egui::Ui) {
         choose(ui, tl!("Fit Width"), Fit::Width, "view.fit_width", serde_json::Value::Null);
         choose(ui, tl!("Fit Page"), Fit::Page, "view.fit_page", serde_json::Value::Null);
         ui.separator();
-        for z in [50, 75, 100, 125, 150, 200, 300, 400] {
+        for z in [50, 75, 100, 125, 150, 200, 300, 400, 800, 1600, 2500, 5000, 10000] {
             let text = format!("{z} %");
             if z == 100 {
                 choose(ui, &text, Fit::Zoom(1.0), "view.actual_size", serde_json::Value::Null);
