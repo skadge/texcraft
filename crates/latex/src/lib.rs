@@ -25,6 +25,7 @@ pub mod document;
 pub mod edit;
 pub mod figure;
 pub mod fold;
+mod headings;
 pub mod indent;
 pub mod keep;
 pub mod names;
@@ -260,15 +261,11 @@ pub fn heading_siblings(headings: &[Heading], i: usize) -> Vec<usize> {
     (start..end).filter(|&k| headings[k].level == level).collect()
 }
 
-/// The sectioning commands of `text`, in order, from retex's language-server scanner. Each
-/// title is the text the heading shows, without LaTeX's commands and their keys (`\index{…}`,
-/// `\label{…}`, `\emph{…}`'s command, and the like).
+/// The sectioning commands of `text`, in order. Each title is the text the heading shows, the one
+/// in braces (not the optional ones for the contents and the page header), without LaTeX's
+/// commands and their keys (`\index{…}`, `\label{…}`, `\emph{…}`'s command, and the like).
 pub fn outline(text: &str) -> Vec<Heading> {
-    retex_lsp::scan::places(text)
-        .into_iter()
-        .filter(|p| p.kind == retex_lsp::scan::Kind::Section)
-        .map(|p| Heading { level: p.level, title: plain_title(&p.name), line: p.line })
-        .collect()
+    headings::headings(text).into_iter().map(|h| Heading { level: h.level, title: plain_title(&text[h.title]), line: h.line }).collect()
 }
 
 /// The title as the heading reads: the formatted view's inlines, commands that show nothing

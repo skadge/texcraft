@@ -100,7 +100,7 @@ use Spec::{Optional as O, Required as R};
 /// The arguments of the commands and environments the formatted view shows; others take none.
 pub fn signature(name: &str) -> &'static [Spec] {
     match name {
-        "part" | "chapter" | "section" | "subsection" | "subsubsection" | "paragraph" | "subparagraph" => &[O, R],
+        "part" | "chapter" | "section" | "subsection" | "subsubsection" | "paragraph" | "subparagraph" => &[O, O, R],
         "textbf" | "textit" | "emph" | "underline" | "texttt" | "textsc" | "textsf" | "textrm" | "textsl" | "textup" | "textmd" | "textnormal"
         | "textsuperscript" | "textsubscript" | "mbox" | "url" | "label" | "ref" | "eqref" | "pageref" | "autoref" | "nameref" | "cref" | "Cref"
         | "input" | "include" | "includeonly" | "bibliography" | "bibliographystyle" | "addbibresource" | "hspace" | "vspace" => &[R],
@@ -398,6 +398,30 @@ impl Parser<'_> {
         out
     }
 
+    /// The star and the arguments of the sectioning command whose name ends at the position, as
+    /// [`crate::headings`] finds them.
+    fn heading_args(&mut self, depth: usize) -> (bool, Vec<Arg>) {
+        let found = crate::headings::arguments(self.text, self.i);
+        self.i = found.end;
+        let mut out = Vec::new();
+        if depth >= MAX_DEPTH {
+            self.i = found.optional.first().map_or(found.end, |r| r.start);
+            return (found.star, out);
+        }
+        for range in found.optional {
+            let inner = range.start + 1..range.end - 1;
+            // Read alone, so that nothing left open in it goes past its `]`.
+            let mut p = Parser { text: &self.text[..inner.end], i: inner.start, envs: Vec::new(), braces: 0 };
+            let body = p.seq(&Until::Eof, depth + 1);
+            out.push(Arg { optional: true, range, inner, body, closed: true });
+        }
+        if let Some(open) = found.title {
+            self.i = open;
+            out.extend(self.args(&[Spec::Required], depth));
+        }
+        (found.star, out)
+    }
+
     /// After spaces and tabs, and at most one line end (a blank line ends the arguments).
     fn skip_space(&self, from: usize) -> usize {
         let bytes = self.text.as_bytes();
@@ -440,7 +464,10 @@ impl Parser<'_> {
                 if let Some(end) = overlay_end(self.text, self.i, name) {
                     self.i = end;
                 }
-                let args = self.args(signature(name), depth);
+                let (star, args) = match crate::view::heading_level(name) {
+                    Some(_) => self.heading_args(depth),
+                    None => (star, self.args(signature(name), depth)),
+                };
                 Node { kind: Kind::Command { name: name.to_owned(), star, args }, range: start..self.i }
             }
         }
@@ -567,7 +594,7 @@ fn next_char_end(text: &str, at: usize) -> usize {
 }
 
 /// Where the control sequence at `start` (a `\`) ends: a word with an optional star, or one character.
-fn control_end(text: &str, start: usize) -> usize {
+pub(crate) fn control_end(text: &str, start: usize) -> usize {
     let rest = &text[start + 1..];
     let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
     if letters > 0 {
