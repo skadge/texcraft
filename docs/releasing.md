@@ -139,7 +139,8 @@ the shape this pipeline makes them, so keep that shape:
   the same tag, and the same files attached (GitHub's checksums are used there). GitHub leaves
   pre-releases out of it, so a beta copy is offered only releases then.
 - Windows and macOS copies link `https://github.com/skadge/texcraft/releases/download/vX.Y.Z/`
-  `TeXCraft-X.Y.Z-x86_64-windows.zip` and `TeXCraft-X.Y.Z-aarch64-macos.zip`.
+  `TeXCraft-X.Y.Z-x86_64-windows.zip` and `TeXCraft-X.Y.Z-<arch>-macos.zip` (`aarch64` for Apple
+  Silicon, `x86_64` for Intel).
 - The browser build compares its version with `version.txt` beside its page, which
   `cargo xtask version-worker` (Trunk's post-build hook) writes.
 
@@ -242,7 +243,7 @@ Since 2026-12-11 (0.36), TeXCraft is served from the operator's server rather th
 
 ## Known limits
 
-- Only x86_64 Linux packages are tested; the Windows zip and the macOS app (Apple Silicon) on the
+- Only x86_64 Linux packages are tested; the Windows zip and the macOS apps on the
   GitHub releases are experimental and unsigned.
 - In the browser, a document that needs a package outside the site's TeX tree does not build.
 - The translation catalogs are new: what they lack shows in English.

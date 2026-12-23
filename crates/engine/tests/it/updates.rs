@@ -170,9 +170,12 @@ fn the_action_follows_the_install() -> Result<(), String> {
     assert!(
         matches!(update::plan(&Install::Windows, &gitlab, "x86_64"), Action::Download { asset } if asset.url.starts_with("https://github.com/skadge/texcraft/releases/download/v0.20.0/") && asset.name.ends_with("windows.zip"))
     );
-    assert!(matches!(update::plan(&Install::MacOs, &gitlab, "aarch64"), Action::Download { asset } if asset.name.ends_with("macos.zip")));
-    // An Intel Mac: no build for it.
-    assert_eq!(update::plan(&Install::MacOs, &gitlab, "x86_64"), Action::ReleasePage);
+    // Apple Silicon and Intel Macs each have their own file.
+    for arch in ["aarch64", "x86_64"] {
+        assert!(
+            matches!(update::plan(&Install::MacOs, &gitlab, arch), Action::Download { asset } if asset.name.contains(arch) && asset.name.ends_with("macos.zip"))
+        );
+    }
     assert_eq!(update::plan(&Install::Source, &gitlab, "x86_64"), Action::ReleasePage);
     assert_eq!(update::plan(&Install::Browser, &gitlab, "wasm32"), Action::Reload);
     // Windows and macOS link the mirror's page, where their files are.
