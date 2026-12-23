@@ -412,6 +412,19 @@ fn the_caret_at_a_labelled_headings_end_adds_no_empty_line_under_it() {
 }
 
 #[test]
+fn typing_in_a_heading_keeps_its_optional_titles() {
+    // Issue #242: with two optional titles (memoir) the heading showed as its source.
+    let start = "\\chapter[Short]\n[Header]\n{Background}\n\nAfter.\n";
+    let mut h = formatted(start);
+    let shown = line_texts(&h);
+    assert!(shown.iter().any(|l| l.ends_with("Background")) && !shown.iter().any(|l| l.contains("Short") || l.contains("Header")), "{shown:?}");
+    key(&mut h, egui::Modifiers::NONE, egui::Key::End);
+    h.event(egui::Event::Text("s".into()));
+    h.run();
+    assert_eq!(text(&mut h), start.replace("Background", "Backgrounds"));
+}
+
+#[test]
 fn a_click_that_moves_the_text_under_the_pointer_keeps_the_keyboard() {
     // The caret in the empty line Enter made after a list; a click on the paragraph below took the
     // caret out of that line, which went, so the paragraph moved up from under the pointer and the

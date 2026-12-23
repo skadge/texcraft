@@ -468,7 +468,10 @@ impl Counting<'_> {
                         self.step(counter);
                     }
                 }
-                Kind::Command { name, star: false, .. } if HEADINGS.contains(&name.as_str()) => self.step(name),
+                // Without a title it is no heading (`\titleformat{\section}`), as in the view.
+                Kind::Command { name, star: false, args } if HEADINGS.contains(&name.as_str()) && args.iter().any(|a| !a.optional) => {
+                    self.step(name);
+                }
                 Kind::Command { name, args, .. } if INCLUDES.contains(&name.as_str()) => {
                     let file = args.iter().find(|a| !a.optional).and_then(|a| src.get(a.inner.clone())).map(str::trim);
                     if let Some(found) = file.and_then(|f| resolve(&self.main, f, self.exists)) {
