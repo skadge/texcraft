@@ -5,6 +5,17 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.40.2 (2026-12-24)
+
+The AppImage starts on more Linux systems, and relative folders in `TEXINPUTS` are found.
+
+- **The AppImage starts on systems without `libxkbcommon-x11`** (#194), such as a basic Ubuntu 22.04, where it quit at once. It now carries the few display libraries that some systems lack, and uses only those yours does not have. The guide said Ubuntu 22.04 was too old for it; it is not.
+- **Relative folders in `TEXINPUTS` that lead outside the project are found** (#244), such as `../styles//`, when building and exporting. They are read from the main document's folder, as on the command line.
+
+### Known limits
+
+- Relative folders in `BIBINPUTS` that lead outside the project are not found yet, and the formatted view's formulas do not use `TEXINPUTS`.
+
 ## 0.40.1 (2026-12-24)
 
 Colour schemes for the source, and colours of your own; the text between matching brackets shaded; tabs in the order you drag them to; find in the PDF, and zoom up to 10000 %; documents that run programs, such as pyluatex's, once you allow it; your terminal opened in the project's folder; an app for Intel Macs. Live collaboration stays in the beta, which moves to 0.41. (0.40.0 was tagged but never published.)

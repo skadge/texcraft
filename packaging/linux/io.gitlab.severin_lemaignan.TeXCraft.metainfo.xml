@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.40.2" date="2026-12-24" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.40.2</url>
+      <description>
+        <p>The AppImage starts on systems without the libxkbcommon-x11 library, such as a basic Ubuntu 22.04; relative folders in TEXINPUTS that lead outside the project are found.</p>
+      </description>
+    </release>
     <release version="0.40.1" date="2026-12-24" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.40.1</url>
       <description>
