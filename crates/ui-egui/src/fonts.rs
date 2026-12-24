@@ -4,7 +4,7 @@
 //! head craft-ui's font stack, which adds faces for other scripts and emoji behind them, and on the
 //! desktop the installed fonts last. Without the craft-fonts checkout, egui's bundled faces stand in.
 
-use craft_ui::fonts::{Family, FontRef, I18nScripts, UiFonts};
+use craft_ui::fonts::{Emoji, Family, FontRef, I18nScripts, UiFonts};
 use egui::{FontData, FontFamily};
 
 include!(concat!(env!("OUT_DIR"), "/ui_faces.rs"));
@@ -74,11 +74,13 @@ pub fn install(ctx: &egui::Context) {
         };
         fonts = fonts.app_face(name, FontData::from_static(bytes), &refs(&families));
     }
-    // Arrows and other symbols come from egui's Hack, emoji (which documents contain, also in
-    // source text) from egui's emoji faces; installed fonts follow on the desktop, for what none
-    // of these draw.
+    // Arrows and other symbols come from egui's Hack; installed fonts follow on the desktop. Emoji
+    // (which documents contain, also in source text) that none of these draw, all of them in the
+    // browser, come from Noto Emoji: craft-ui has to be given it, `egui_face` does not know it.
     let all = refs(&all);
-    fonts = fonts.egui_face("Hack", &all).egui_face("Ubuntu-Light", &all).egui_face("NotoEmoji-Regular", &all).egui_face("emoji-icon-font", &all);
+    let mut emoji = Emoji::default();
+    emoji.monochrome = egui::FontDefinitions::default().font_data.get("NotoEmoji-Regular").map(|data| (**data).clone());
+    fonts = fonts.egui_face("Hack", &all).egui_face("Ubuntu-Light", &all).emoji(emoji);
     fonts.install(ctx);
     svg_fonts();
 }
