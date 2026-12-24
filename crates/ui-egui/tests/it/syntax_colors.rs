@@ -209,6 +209,7 @@ fn the_picker_opens_from_its_well_and_escape_closes_it_before_settings() {
     frames(&mut h);
     assert_eq!(boxes(&h), before, "Escape does not close the picker");
     assert!(h.query_by_role_and_label(Role::ColorWell, "Commands").is_some(), "Escape closed Settings with the picker");
+    assert!(h.query_by_label("Search Results").is_some(), "Escape cleared the search with the picker");
 }
 
 /// Every scheme reads well, in both themes, and is a set of colours of its own.

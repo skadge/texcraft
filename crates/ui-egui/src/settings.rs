@@ -96,8 +96,12 @@ const PAGES: &[PageInfo] = &[
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
     let narrow = crate::sheet::narrow(ctx, &t);
-    // Escape clears the search first; the next one closes Settings.
-    if !app.view.settings_search.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    // Escape closes an open menu or colour picker first, then clears the search; the next one
+    // closes Settings.
+    if !app.view.settings_search.is_empty()
+        && !egui::Popup::is_any_open(ctx)
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
         app.view.settings_search.clear();
     }
     // On a phone the pages are a list, each opening as a page of its own with Back to it.
