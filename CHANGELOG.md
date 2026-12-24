@@ -5,9 +5,9 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.40.0 (2026-12-24)
+## 0.40.1 (2026-12-24)
 
-Colour schemes for the source, and colours of your own; the text between matching brackets shaded; tabs in the order you drag them to; find in the PDF, and zoom up to 10000 %; documents that run programs, such as pyluatex's, once you allow it; your terminal opened in the project's folder; an app for Intel Macs. Live collaboration stays in the beta, which moves to 0.41.
+Colour schemes for the source, and colours of your own; the text between matching brackets shaded; tabs in the order you drag them to; find in the PDF, and zoom up to 10000 %; documents that run programs, such as pyluatex's, once you allow it; your terminal opened in the project's folder; an app for Intel Macs. Live collaboration stays in the beta, which moves to 0.41. (0.40.0 was tagged but never published.)
 
 ### Editing
 
@@ -25,6 +25,7 @@ Colour schemes for the source, and colours of your own; the text between matchin
 ### Window and platforms
 
 - **Open Terminal in Project Folder** (#234), in the File menu, and Open Terminal Here on a folder or file of the file tree, open your system's terminal there.
+- **Emoji show again in the browser**, and on a computer without an emoji font: they were empty boxes since 0.38.0.
 - **An app for Intel Macs** (#235), on the GitHub releases beside the Apple Silicon one; experimental and unsigned like it.
 
 ### Known limits
