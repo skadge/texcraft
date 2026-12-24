@@ -46,6 +46,7 @@ fn build_with(name: &str, text: &str, files: &[(&str, &str)], engine: Engine) ->
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     };
     job.choose_engine();
     let (tx, rx) = mpsc::channel();
@@ -125,6 +126,7 @@ fn citing_job(id: u64, biblatex: bool) -> Option<Job> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     };
     job.choose_engine();
     Some(job)
@@ -200,6 +202,7 @@ fn a_document_runs_programs_only_in_the_builds_that_allow_it() -> Result<(), Str
             packages: Default::default(),
             missing_packages: Default::default(),
             programs,
+            folder: None,
         };
         let built = backend.compile(&job).status == Status::Built;
         results.push((programs, built, made.exists()));

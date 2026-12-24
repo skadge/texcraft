@@ -40,6 +40,8 @@ pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod scratch;
 pub mod search;
+#[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
+mod texinputs;
 pub mod texlive_bundle;
 pub mod warm_up;
 #[cfg(target_arch = "wasm32")]
@@ -72,6 +74,10 @@ pub struct Job {
     /// allowed it for the project ([`programs`]). Not one of [`Options`], which preferences,
     /// project files and commands set. The browser's engine ignores it.
     pub programs: bool,
+    /// The project's folder on disk, when it has one: the relative folders of the person's
+    /// `TEXINPUTS` that leave the project are searched from there (the desktop's retex builds a
+    /// copy of the project elsewhere).
+    pub folder: Option<std::path::PathBuf>,
 }
 
 impl Job {
@@ -88,6 +94,7 @@ impl Job {
             packages: packages::PackageServer::Default,
             missing_packages: missing::MissingPackages::default(),
             programs: false,
+            folder: None,
         })
     }
 }

@@ -48,6 +48,7 @@ pub(crate) fn print_build() -> Result<&'static Outcome, String> {
             packages: Default::default(),
             missing_packages: Default::default(),
             programs: false,
+            folder: None,
         });
         let _ = std::fs::remove_dir_all(&dir);
         if outcome.status != Status::Built {

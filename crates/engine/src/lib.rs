@@ -1057,6 +1057,7 @@ impl Session {
         job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
         job.programs = self.programs_allowed();
+        job.folder = self.dir.clone();
         Ok(job)
     }
 
@@ -1316,6 +1317,7 @@ impl Session {
         job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
         job.programs = self.programs_allowed();
+        job.folder = self.dir.clone();
         self.programs.building = job.programs;
         self.built_revision = Some(self.revision);
         self.built_review = self.review.revision;

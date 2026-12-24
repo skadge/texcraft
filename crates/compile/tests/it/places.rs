@@ -22,6 +22,7 @@ fn build(name: &str, files: &[(&str, &str)]) -> Result<Outcome, String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     });
     let _ = std::fs::remove_dir_all(&dir);
     Ok(outcome)
