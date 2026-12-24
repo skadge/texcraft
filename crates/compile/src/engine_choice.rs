@@ -590,6 +590,7 @@ mod tests {
             packages: Default::default(),
             missing_packages: Default::default(),
             programs: false,
+            folder: None,
         };
         assert_eq!(job.choose_engine(), None);
         assert_eq!(job.options.engine, Engine::LuaLatex);

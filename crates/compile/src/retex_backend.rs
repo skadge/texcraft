@@ -27,8 +27,8 @@ use std::time::Instant;
 use crate::checks::CheckStatus;
 use crate::missing::{self, Lack, MissingPackages};
 use crate::{
-    Backend, Canceller, CheckSection, Cleaner, Diagnostic, DiagnosticFix, Engine, Event, Job, Options, Outcome, Output, PdfX, PdfxRule, Preflight,
-    PrintCheck, ReportedCheck, Severity, Status,
+    Backend, Canceller, CheckSection, Cleaner, Diagnostic, DiagnosticFix, Engine, Event, Job, Outcome, Output, PdfX, PdfxRule, Preflight, PrintCheck,
+    ReportedCheck, Severity, Status,
 };
 
 pub struct Retex {
@@ -155,8 +155,8 @@ impl Retex {
     }
 
     /// Builds in process, on retex's own thread (`Retex::spawn_file`).
-    fn in_process(&self, main: &Path, options: Options, programs: bool, report: &mut dyn FnMut(Event)) -> retex::Outcome {
-        let build = engine_options(crate::in_process_retex(), options, programs).keep_files(self.dir.join("out")).spawn_file(main);
+    fn in_process(&self, main: &Path, job: &Job, report: &mut dyn FnMut(Event)) -> retex::Outcome {
+        let build = engine_options(crate::in_process_retex(), job).keep_files(self.dir.join("out")).spawn_file(main);
         self.wait(build, report)
     }
 
@@ -184,7 +184,7 @@ impl Retex {
                 }
             }
             let mut request = retex::BuildRequest::new(dir, name);
-            request.options = engine_options(retex::Retex::new(), job.options, job.programs);
+            request.options = engine_options(retex::Retex::new(), job);
             match process.as_ref()?.0.build(request) {
                 Ok(handle) => handle,
                 Err(e) => {
@@ -290,7 +290,7 @@ impl Backend for Retex {
         let in_process = via_worker.is_none();
         let outcome = match via_worker {
             Some(o) => o,
-            None => self.in_process(&main, job.options, job.programs, &mut reporting),
+            None => self.in_process(&main, job, &mut reporting),
         };
         let seconds = started.elapsed().as_secs_f64();
         let symbols = outcome.outputs.symbols().cloned();
@@ -415,7 +415,7 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    let doc = crate::in_process_retex()
+    let doc = searching(crate::in_process_retex(), job)
         .identity(identity)
         .draft_images(options.draft_images)
         .shell(shell(job.programs))
@@ -603,21 +603,30 @@ fn shell(programs: bool) -> retex::ShellEscape {
     if programs { retex::ShellEscape::On } else { retex::ShellEscape::InProcess }
 }
 
+/// `base` with the person's `TEXINPUTS` as this build needs it ([`crate::texinputs`]).
+fn searching(base: retex::Retex, job: &Job) -> retex::Retex {
+    match crate::texinputs::for_build(job.folder.as_deref(), job.main.as_str()) {
+        Some(path) => base.texinputs(path),
+        None => base,
+    }
+}
+
 /// retex's options for a build, from `base`: always the language server's symbols and SyncTeX
 /// data. `programs`: the document may run any program ([`Job::programs`]).
-fn engine_options(base: retex::Retex, options: Options, programs: bool) -> retex::Retex {
+fn engine_options(base: retex::Retex, job: &Job) -> retex::Retex {
+    let options = job.options;
     let identity = match options.engine {
         Engine::Auto => retex::Identity::Auto,
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    let retex = base
+    let retex = searching(base, job)
         .symbols(true)
         .synctex(true)
         .identity(identity)
         .halt_on_error(options.halt_on_error)
         .draft_images(options.draft_images)
-        .shell(shell(programs));
+        .shell(shell(job.programs));
     match options.output {
         Output::Screen => retex,
         Output::Accessible => retex.accessible(true),

@@ -21,6 +21,7 @@ fn retex_exports_a_document_to_html_with_its_text() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     };
     let html = export(&job, Export::Html, "media")?;
     let text = String::from_utf8_lossy(&html.data);
@@ -44,6 +45,7 @@ fn a_document_that_does_not_build_is_not_exported() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     };
     let result = export(&job, Export::Odt, "media");
     let _ = std::fs::remove_dir_all(&dir);
@@ -97,6 +99,7 @@ fn warm_up_then_export() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: texcraft_compile::missing::MissingPackages::Auto,
         programs: false,
+        folder: None,
     };
     let result = export(&job, Export::Pptx, "media");
     let _ = std::fs::remove_dir_all(&dir);

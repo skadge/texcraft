@@ -45,6 +45,7 @@ fn job(text: &str, programs: bool) -> Result<Job, String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs,
+        folder: None,
     })
 }
 
