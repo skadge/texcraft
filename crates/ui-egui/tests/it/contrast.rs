@@ -25,7 +25,8 @@ fn text_and_controls_keep_their_contrast_in_both_themes() {
             }
         }
         // Formulas in the formatted view sit on a pressed surface.
-        let code = [t.surface, blend(t.surface, t.current_line), blend(t.surface, t.pressed)];
+        // The shade between brackets covers the line's band.
+        let code = [t.surface, blend(t.surface, t.current_line), blend(t.surface, t.pressed), t.bracket_span];
         for surface in code {
             for (name, fg) in [
                 ("command", t.syntax_command),
@@ -34,11 +35,19 @@ fn text_and_controls_keep_their_contrast_in_both_themes() {
                 ("math", t.syntax_math),
                 ("environment", t.syntax_environment),
                 ("special", t.syntax_special),
+                ("text", t.text),
             ] {
                 assert!(contrast(fg, surface) >= 4.5, "{:?}: {name} is {:.2}:1", t.scheme, contrast(fg, surface));
             }
         }
         assert!(contrast(t.on_accent, t.accent) >= 4.5, "{:?}: text on the accent", t.scheme);
+        // The selection and the find bar's matches show over the shade, and the text on them.
+        assert_eq!(t.bracket_span.a(), u8::MAX, "the shade lets the line's band through");
+        for (name, over) in [("the selection", t.selection), ("a match", t.search_match)] {
+            let bg = t.bracket_span.blend(over);
+            assert!(contrast(t.text, bg) >= 4.5, "{:?}: text on {name} over the shade is {:.2}:1", t.scheme, contrast(t.text, bg));
+        }
+        assert!(contrast(t.text_muted, t.bracket_span) >= 3.0, "{:?}: the brackets' outline on the shade", t.scheme);
     }
 }
 

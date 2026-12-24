@@ -1,5 +1,6 @@
 //! The editor's tab strip: its context menu (#120), a middle click (#132) and the mouse wheel
-//! (#130), each tab keeping its caret and view (#207), and too many tabs to fit (#213).
+//! (#130), each tab keeping its caret and view (#207), too many tabs to fit (#213), and moving them
+//! (#228).
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -284,4 +285,204 @@ fn with_too_many_tabs_the_wheel_scrolls_them_rather_than_switching() {
     h.run_steps(8);
     assert!(h.get_by_role_and_label(Role::Tab, &before).rect().left() < at.left(), "the wheel down did not scroll the tabs");
     assert_eq!(shown(&h), Some(before), "the wheel switched tabs while they do not fit");
+}
+
+fn button(h: &mut Harness<'_, App>, at: egui::Pos2, pressed: bool) {
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    h.step();
+}
+
+fn tab_rect(h: &Harness<'_, App>, name: &str) -> egui::Rect {
+    h.get_by_role_and_label(Role::Tab, name).rect()
+}
+
+/// Presses at `from` and drags to `to`, the button still down.
+fn drag(h: &mut Harness<'_, App>, from: egui::Pos2, to: egui::Pos2) {
+    h.hover_at(from);
+    h.step();
+    button(h, from, true);
+    for i in 1..=10 {
+        h.event(egui::Event::PointerMoved(from.lerp(to, i as f32 / 10.0)));
+        h.step();
+    }
+}
+
+/// Where the drop marker is drawn: a narrow bar in the accent colour, as tall as the tabs.
+fn marker(h: &Harness<'_, App>, strip: egui::Rect) -> Option<f32> {
+    fn find(s: &egui::Shape, strip: egui::Rect) -> Option<f32> {
+        match s {
+            egui::Shape::Vec(v) => v.iter().find_map(|s| find(s, strip)),
+            egui::Shape::Rect(r) if r.rect.width() < 8.0 && r.rect.y_range() == strip.y_range() && r.fill != egui::Color32::TRANSPARENT => {
+                Some(r.rect.center().x)
+            }
+            _ => None,
+        }
+    }
+    h.output().shapes.iter().find_map(|s| find(&s.shape, strip))
+}
+
+fn announced(h: &Harness<'_, App>, name: &str) -> bool {
+    h.query_all_by(|n| n.label().is_some_and(|l| l.contains(name) && l.contains("moved")))
+        .any(|n| n.accesskit_node().live() != egui::accesskit::Live::Off)
+}
+
+fn run_command(h: &mut Harness<'_, App>, command: &str, params: serde_json::Value) -> serde_json::Value {
+    let r = h.state_mut().control("engine.execute", &json!({"command": command, "params": params}));
+    h.run();
+    r
+}
+
+/// #228: a tab dragged past others lands where the marker shows, and the tab shown stays shown.
+#[test]
+fn a_dragged_tab_lands_at_the_marker() {
+    let mut h = harness();
+    let before = tabs(&h);
+    let [first, middle, last] = [0, 1, 2].map(|i| tab_rect(&h, &before[i]));
+    drag(&mut h, first.center(), last.right_center() - egui::vec2(4.0, 0.0));
+    let at = marker(&h, last).expect("no marker while a tab is dragged");
+    assert!((at - last.right()).abs() < 8.0, "the marker is not after the last tab");
+    button(&mut h, last.right_center() - egui::vec2(4.0, 0.0), false);
+    h.run();
+    assert_eq!(tabs(&h), [before[1].clone(), before[2].clone(), before[0].clone()]);
+    assert!(marker(&h, last).is_none(), "the marker stayed after the drop");
+    assert_eq!(shown(&h).as_deref(), Some("main.tex"), "a drag changed the tab shown");
+    assert!(announced(&h, &before[0]), "the move was not announced");
+    // Back to the start, then a drag that ends where it began.
+    let moved = tab_rect(&h, &before[0]).center();
+    drag(&mut h, moved, first.left_center() + egui::vec2(4.0, 0.0));
+    button(&mut h, first.left_center() + egui::vec2(4.0, 0.0), false);
+    h.run();
+    assert_eq!(tabs(&h), before);
+    drag(&mut h, middle.center(), middle.center() + egui::vec2(12.0, 0.0));
+    assert!(marker(&h, middle).is_none(), "a marker shows for a drop that moves nothing");
+    button(&mut h, middle.center() + egui::vec2(12.0, 0.0), false);
+    h.run();
+    assert_eq!(tabs(&h), before);
+}
+
+/// #228: Escape cancels a drag, and only that (focus mode stays on); so does a drop far from the
+/// tabs. A drag from a tab's × moves nothing.
+#[test]
+fn a_tabs_drag_can_be_cancelled() {
+    let mut h = harness();
+    run_command(&mut h, "view.focus_mode", json!({}));
+    let before = tabs(&h);
+    let (first, last) = (tab_rect(&h, &before[0]), tab_rect(&h, &before[2]));
+    drag(&mut h, first.center(), last.center() + egui::vec2(10.0, 0.0));
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert!(marker(&h, last).is_none(), "the marker stayed after Escape");
+    button(&mut h, last.center() + egui::vec2(10.0, 0.0), false);
+    h.run();
+    assert_eq!(tabs(&h), before, "a cancelled drag moved the tab");
+    assert_eq!(h.state_mut().control("ui.inspect", &json!({}))["result"]["focus_mode"], json!(true), "Escape also left focus mode");
+
+    let away = last.center() + egui::vec2(10.0, 300.0);
+    drag(&mut h, first.center(), away);
+    button(&mut h, away, false);
+    h.run();
+    assert_eq!(tabs(&h), before, "a drop far from the tabs moved the tab");
+
+    let close = h.get_by_label(&format!("Close {}", before[0])).rect().center();
+    drag(&mut h, close, last.right_center());
+    button(&mut h, last.right_center(), false);
+    h.run();
+    assert_eq!(tabs(&h), before, "a drag from the close button moved or closed the tab");
+}
+
+/// #228: the shortcuts move the tab shown, from the text, in Vim mode too; the wheel's next and
+/// previous tab follow the new order, and the file keeps its caret and view.
+#[test]
+fn the_shortcuts_move_the_tab_shown_and_keep_its_place() {
+    let keys = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+    for vim in [false, true] {
+        let mut h = long_file(vim);
+        h.get_by_label("main.tex source").focus();
+        h.run();
+        if vim {
+            h.get_by_label("main.tex source").type_text("G");
+        } else {
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::End);
+        }
+        h.run_steps(30);
+        let (was_caret, was_shown) = (caret(&mut h), lines_shown(&h));
+        assert_eq!(tabs(&h), ["main.tex", "other.tex"]);
+        h.key_press_modifiers(keys, egui::Key::PageDown);
+        h.run_steps(10);
+        assert_eq!(tabs(&h), ["other.tex", "main.tex"], "Vim: {vim}");
+        assert!(announced(&h, "main.tex"), "the move was not announced");
+        assert_eq!(caret(&mut h), was_caret, "the caret moved (Vim: {vim})");
+        assert_eq!(lines_shown(&h), was_shown, "the view moved (Vim: {vim})");
+        // At the end already: nothing moves.
+        h.key_press_modifiers(keys, egui::Key::PageDown);
+        h.run_steps(10);
+        assert_eq!(tabs(&h), ["other.tex", "main.tex"], "Vim: {vim}");
+        // The wheel up shows the tab now before it.
+        h.hover_at(tab_rect(&h, "main.tex").center());
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(8);
+        assert_eq!(shown(&h).as_deref(), Some("other.tex"), "the wheel does not follow the new order");
+        h.get_by_role_and_label(Role::Tab, "main.tex").click();
+        h.run_steps(10);
+        assert_eq!(caret(&mut h), was_caret, "the caret did not stay with its file (Vim: {vim})");
+        h.key_press_modifiers(keys, egui::Key::PageUp);
+        h.run_steps(10);
+        assert_eq!(tabs(&h), ["main.tex", "other.tex"], "Vim: {vim}");
+    }
+}
+
+/// #228: a tab's menu moves that tab, shown or not, and offers no move past an end.
+#[test]
+fn a_tabs_menu_moves_it() {
+    let mut h = harness();
+    let before = tabs(&h);
+    let open_menu = |h: &mut Harness<'_, App>, name: &str| {
+        h.get_by_role_and_label(Role::Tab, name).click_secondary();
+        h.run();
+    };
+    open_menu(&mut h, &before[2]);
+    assert!(h.get_by_label_contains("Move Tab Right").accesskit_node().is_disabled(), "the last tab can move right");
+    h.get_by_label_contains("Move Tab Left").click();
+    h.run();
+    assert_eq!(tabs(&h), [before[0].clone(), before[2].clone(), before[1].clone()]);
+    open_menu(&mut h, &before[0]);
+    assert!(h.get_by_label_contains("Move Tab Left").accesskit_node().is_disabled(), "the first tab can move left");
+}
+
+/// #228: with more tabs than fit, a tab dragged to an end of the strip scrolls it, so it can go
+/// anywhere, and is in view where it lands; so is the tab shown moved by a command.
+#[test]
+fn a_tab_dragged_to_the_edge_scrolls_the_strip() {
+    for width in [1000.0, 500.0] {
+        let mut h = crowded_in(width);
+        let before = tabs(&h);
+        let name = "chapter-01-with-a-rather-long-name.tex";
+        let from = tab_rect(&h, name).left_center() + egui::vec2(20.0, 0.0);
+        let edge = egui::pos2(h.get_by_label("Scroll tabs right").rect().left() - 4.0, from.y);
+        drag(&mut h, from, edge);
+        for _ in 0..2000 {
+            if h.query_by_label("Scroll tabs right").is_none() {
+                break;
+            }
+            h.step();
+        }
+        assert!(h.query_by_label("Scroll tabs right").is_none(), "the strip did not scroll to its end ({width})");
+        button(&mut h, edge, false);
+        h.run();
+        let after = tabs(&h);
+        assert!(after.iter().position(|t| t == name) > before.iter().position(|t| t == name), "the tab did not move ({width})");
+        assert!(after.iter().position(|t| t == name) >= Some(after.len() - 2), "the tab is not at the end ({width}): {after:?}");
+        assert!(in_view(&h, name), "the tab dropped is not in view ({width})");
+        assert_eq!(shown(&h).as_deref(), Some(name));
+
+        assert_eq!(run_command(&mut h, "file.move_tab", json!({"to": 0}))["ok"], json!(true));
+        assert_eq!(tabs(&h).first().map(String::as_str), Some(name));
+        assert!(in_view(&h, name), "the tab shown, moved by a command, is not in view ({width})");
+    }
 }

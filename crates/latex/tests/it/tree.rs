@@ -5,6 +5,7 @@ use texcraft_latex::tree::{Kind, Node, parse, tiles};
 
 const MAIN: &str = include_str!("../../../../examples/article/main.tex");
 const INTRO: &str = include_str!("../../../../examples/article/sections/intro.tex");
+const HEADINGS: &str = "\\chapter % ü]\n [Où [1]…]%\n[{a]b} $x$]\n{L’é\\linebreak \\emph{t}}\\label{c}\n\\section *[s]{S}\n\nEnd.\n";
 const FIGURE: &str = "\\begin{figure}[ht]\n  \\centering\n  \\includegraphics[width=0.5\\linewidth]{img/bob.png}\n  \\caption{A bob, \\emph{seen} from above.}\n  \\label{fig:bob}\n\\end{figure}\n";
 
 /// Every node of the tree, depth first, argument bodies included.
@@ -135,11 +136,13 @@ fn check(text: &str) {
         assert!(block.range.start >= at && block.range.end <= text.len(), "view out of the text: {text:?}");
         at = block.range.end;
     }
+    let lines = text.split('\n').count();
+    assert!(texcraft_latex::outline(text).iter().all(|h| (h.line as usize) < lines), "a heading off the text: {text:?}");
 }
 
 #[test]
 fn hostile_input_never_breaks_the_tiling_or_the_view() {
-    let samples = [MAIN, INTRO, FIGURE, "é$\\(ü\\[ö{\\verb\u{2603}x\u{2603}\\begin{ä}%ß\n\n}"];
+    let samples = [MAIN, INTRO, FIGURE, HEADINGS, "é$\\(ü\\[ö{\\verb\u{2603}x\u{2603}\\begin{ä}%ß\n\n}"];
     for sample in samples {
         let boundaries: Vec<usize> = (0..=sample.len()).filter(|i| sample.is_char_boundary(*i)).collect();
         for &i in &boundaries {
@@ -157,7 +160,7 @@ fn hostile_input_never_breaks_the_tiling_or_the_view() {
             }
         }
     }
-    for deep in ["{", "\\textbf{", "\\item[", "\\begin{a}", "$\\(", "\\section[{"] {
+    for deep in ["{", "\\textbf{", "\\item[", "\\begin{a}", "$\\(", "\\section[{", "\\section[", "\\section[a][", "\\section{", "\\section[\\emph{"] {
         check(&deep.repeat(10_000));
         check(&format!("{}x{}", deep.repeat(10_000), "}".repeat(10_000)));
     }

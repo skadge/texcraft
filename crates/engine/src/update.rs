@@ -350,7 +350,7 @@ fn github_download(tag: &str, name: &str) -> Asset {
 /// What updating `install` to `release` does, on a machine of architecture `arch`
 /// (`std::env::consts::ARCH`: `x86_64`, `aarch64`). The release files are named as CI names them
 /// (docs/releasing.md): `TeXCraft-<version>-<arch>.AppImage` and `.flatpak` on GitLab and GitHub,
-/// `TeXCraft-<version>-x86_64-windows.zip` and `-aarch64-macos.zip` on GitHub only.
+/// `TeXCraft-<version>-x86_64-windows.zip` and `-<arch>-macos.zip` on GitHub only.
 pub fn plan(install: &Install, release: &Release, arch: &str) -> Action {
     let v = &release.version;
     match install {
@@ -367,7 +367,9 @@ pub fn plan(install: &Install, release: &Release, arch: &str) -> Action {
         Install::Windows if arch == "x86_64" => {
             Action::Download { asset: github_download(&release.tag, &format!("TeXCraft-{v}-x86_64-windows.zip")) }
         }
-        Install::MacOs if arch == "aarch64" => Action::Download { asset: github_download(&release.tag, &format!("TeXCraft-{v}-aarch64-macos.zip")) },
+        Install::MacOs if matches!(arch, "aarch64" | "x86_64") => {
+            Action::Download { asset: github_download(&release.tag, &format!("TeXCraft-{v}-{arch}-macos.zip")) }
+        }
         Install::Windows | Install::MacOs | Install::Source => Action::ReleasePage,
     }
 }

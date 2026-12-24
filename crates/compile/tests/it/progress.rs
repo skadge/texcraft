@@ -48,6 +48,7 @@ fn the_worker_passes_a_running_builds_progress_on() {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     };
     worker.submit(job);
     let mut seen = None;
@@ -97,6 +98,7 @@ fn cancelling_stops_the_running_build() {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     });
     assert!(worker.cancel(), "the running build could not be stopped");
     let outcome = worker.wait().unwrap();
@@ -147,6 +149,7 @@ fn a_build_making_pages_far_past_the_last_ones_is_stopped_and_says_why() {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     };
     worker.submit(job(1));
     assert_eq!(worker.wait().map(|o| o.status), Some(texcraft_compile::Status::Built));
@@ -194,6 +197,7 @@ fn a_long_main_file_built_after_a_short_one_is_not_stopped() {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     };
     worker.submit(job(1, "p13.tex"));
     assert_eq!(worker.wait().map(|o| o.status), Some(texcraft_compile::Status::Built));
@@ -241,6 +245,7 @@ fn a_partial_build_with_include_only_does_not_stop_the_full_document() {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     };
     worker.submit(job(1, "\\includeonly{one}\n"));
     assert_eq!(worker.wait().map(|o| (o.status, o.pages)), Some((texcraft_compile::Status::Built, 13)));

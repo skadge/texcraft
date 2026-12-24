@@ -42,7 +42,7 @@ pub fn use_host_texlive() {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let sandboxed = in_flatpak();
+        let sandboxed = crate::programs::in_flatpak();
         if (!sandboxed && !cfg!(target_os = "macos")) || std::env::var_os("TEXMFCNF").is_some() {
             return;
         }
@@ -69,10 +69,6 @@ pub fn use_host_texlive() {
         let failed = again.args(args).env("TEXMFCNF", &dir).exec();
         eprintln!("texcraft: the system's TeX Live is not used: {failed}");
     }
-}
-
-fn in_flatpak() -> bool {
-    std::env::var_os("FLATPAK_ID").is_some_and(|v| !v.is_empty()) || Path::new("/.flatpak-info").exists()
 }
 
 /// `$XDG_CACHE_HOME`, which Flatpak sets to the application's own cache.

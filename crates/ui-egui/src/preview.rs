@@ -54,6 +54,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         sync(app);
         app.pdf.paper = if app.prefs.dim_pdf { t.page_dim } else { egui::Color32::WHITE };
         app.pdf.notes = crate::review::pdf_notes(app);
+        crate::pdf_find::show(app, ui);
         if app.pdf.thumbnails() && app.pdf.has_pdf() {
             // The miniatures in a strip of their own on the left, the pages beside them.
             let width = t.thumbnail_width + 6.0 * t.unit + ui.spacing().scroll.bar_width;
@@ -116,7 +117,8 @@ pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
         // None while a shortcut is being chosen (#160).
         let ids = if app.choosing_shortcuts() { Vec::new() } else { app.keys.dispatch(ui.ctx()) };
         for id in ids {
-            ui_cmd::run(app, &id);
+            // This window has no source: Find is the PDF's, whatever has the keyboard.
+            ui_cmd::run(app, if id == "edit.find" { "view.find_in_pdf" } else { &id });
         }
         let frame = egui::Frame::new().fill(app.tokens.frame);
         egui::CentralPanel::default().frame(frame).show(ui, |ui| show(app, ui));
@@ -688,7 +690,7 @@ fn zoom_menu(app: &mut App, ui: &mut egui::Ui) {
         choose(ui, tl!("Fit Width"), Fit::Width, "view.fit_width", serde_json::Value::Null);
         choose(ui, tl!("Fit Page"), Fit::Page, "view.fit_page", serde_json::Value::Null);
         ui.separator();
-        for z in [50, 75, 100, 125, 150, 200, 300, 400] {
+        for z in [50, 75, 100, 125, 150, 200, 300, 400, 800, 1600, 2500, 5000, 10000] {
             let text = format!("{z} %");
             if z == 100 {
                 choose(ui, &text, Fit::Zoom(1.0), "view.actual_size", serde_json::Value::Null);
@@ -1524,7 +1526,7 @@ pub(crate) fn show_on_page(app: &mut App, rect: PageRect) {
 }
 
 /// Brings the PDF into view: its own window forward, or the main window's split layout.
-fn reveal(app: &mut App) {
+pub(crate) fn reveal(app: &mut App) {
     if app.view.pdf_window {
         app.ctx.send_viewport_cmd_to(egui::ViewportId::from_hash_of(WINDOW), egui::ViewportCommand::Focus);
     } else if app.view.narrow {

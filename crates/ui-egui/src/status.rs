@@ -88,6 +88,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui, room: egui::Rect) {
                     crate::ui_cmd::run(app, "view.side.live");
                 }
             }
+            if !app.start {
+                crate::programs::status(app, ui);
+            }
             if !app.view.narrow {
                 ui.label(small(app.session.backend_name()));
             }

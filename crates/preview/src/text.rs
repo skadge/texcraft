@@ -20,6 +20,12 @@ pub struct Glyph {
     pub rect: [f32; 4],
     /// What it reads as: a character, several for a ligature, empty when the font does not say.
     pub text: String,
+    /// Where its baseline starts, in points from the page's top left corner as displayed.
+    pub(crate) origin: [f32; 2],
+    /// From there to where the next glyph would start: along the line, whichever way it is turned.
+    pub(crate) advance: [f32; 2],
+    /// An em up from the baseline.
+    pub(crate) up: [f32; 2],
 }
 
 impl Glyph {
@@ -128,7 +134,18 @@ impl<'a> Device<'a> for Collector {
             Some(craft_pdf::interpret::hayro_cmap::BfString::String(s)) => s,
             None => String::new(),
         };
-        self.glyphs.push(Glyph { rect: [l as f32, t as f32, r as f32, b as f32], text });
+        let origin = to_page * Point::ORIGIN;
+        let from_origin = |x: f64, y: f64| {
+            let v = to_page * Point::new(x, y) - origin;
+            [v.x as f32, v.y as f32]
+        };
+        self.glyphs.push(Glyph {
+            rect: [l as f32, t as f32, r as f32, b as f32],
+            text,
+            origin: [origin.x as f32, origin.y as f32],
+            advance: from_origin(f64::from(advance), 0.0),
+            up: from_origin(0.0, 1000.0),
+        });
     }
     fn draw_image(&mut self, _: Image<'a, '_>, _: Affine) {}
     fn pop_clip_path(&mut self) {}

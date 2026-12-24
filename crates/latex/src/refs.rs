@@ -2,6 +2,7 @@
 //! labels of a file with what each labels, and the entries of a `.bib` file (through retex's
 //! reader) with a short author-year form.
 
+use crate::headings;
 use crate::tree::{self, Kind, Node};
 
 /// A `\label` of a file.
@@ -22,19 +23,14 @@ pub fn labels(text: &str) -> Vec<Label> {
     let places = retex_lsp::scan::places(text);
     let tree = tree::parse(text);
     let mut out = Vec::new();
-    let mut heading = String::new();
+    let headings = headings::headings(text);
     let line_start: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
-    for p in places {
-        match p.kind {
-            retex_lsp::scan::Kind::Section => heading = p.name.clone(),
-            retex_lsp::scan::Kind::Label => {
-                let at = line_start.get(p.line as usize).copied().unwrap_or(0);
-                let byte = at + text.get(at..).map_or(0, |l| l.chars().take(p.start).map(char::len_utf8).sum::<usize>());
-                let what = around(text, &tree, byte).unwrap_or_else(|| heading.clone());
-                out.push(Label { key: p.name, line: p.line, what });
-            }
-            _ => {}
-        }
+    for p in places.into_iter().filter(|p| p.kind == retex_lsp::scan::Kind::Label) {
+        let at = line_start.get(p.line as usize).copied().unwrap_or(0);
+        let byte = at + text.get(at..).map_or(0, |l| l.chars().take(p.start).map(char::len_utf8).sum::<usize>());
+        let heading = || headings.iter().take_while(|h| h.start < byte).last().map(|h| crate::plain_title(&text[h.title.clone()]));
+        let what = around(text, &tree, byte).or_else(heading).unwrap_or_default();
+        out.push(Label { key: p.name, line: p.line, what });
     }
     out
 }

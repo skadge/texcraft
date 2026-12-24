@@ -101,6 +101,27 @@ fn reopen_closed_tab_brings_back_the_latest_still_in_the_project() {
     assert_eq!(s.current().map(|p| p.as_str()), Some("a.tex"));
 }
 
+/// Issue #228: a tab moves one place either way, or to a place given, and the tab shown stays shown.
+#[test]
+fn a_tab_moves_among_the_others() {
+    let mut s = with_tabs(&["a.tex", "b.tex", "c.tex"]);
+    s.execute("file.close", &json!({"path": "main.tex"})).unwrap();
+    assert_eq!(tabs(&s), ["a.tex", "b.tex", "c.tex"]);
+    s.execute("file.move_tab_left", &json!({})).unwrap();
+    assert_eq!(tabs(&s), ["a.tex", "c.tex", "b.tex"], "the tab shown did not move left");
+    s.execute("file.move_tab_right", &json!({"path": "a.tex"})).unwrap();
+    assert_eq!(tabs(&s), ["c.tex", "a.tex", "b.tex"], "the tab named did not move right");
+    assert!(s.execute("file.move_tab_left", &json!({})).is_err(), "the first tab moved left");
+    assert!(s.execute("file.move_tab_right", &json!({"path": "b.tex"})).is_err(), "the last tab moved right");
+    s.execute("file.move_tab", &json!({"path": "b.tex", "to": 0})).unwrap();
+    assert_eq!(tabs(&s), ["b.tex", "c.tex", "a.tex"]);
+    let r = s.execute("file.move_tab", &json!({"path": "b.tex", "to": 99})).unwrap();
+    assert_eq!(tabs(&s), ["c.tex", "a.tex", "b.tex"], "a place past the end is not the last");
+    assert_eq!(r["at"], 2);
+    assert!(s.execute("file.move_tab", &json!({"path": "main.tex", "to": 0})).is_err(), "a file without a tab was moved");
+    assert_eq!(s.current().map(|p| p.as_str()), Some("c.tex"), "moving tabs changed the one shown");
+}
+
 /// Issue #120: Close Tabs to the Right keeps the tab given and those before it; Close All Tabs closes
 /// every tab.
 #[test]

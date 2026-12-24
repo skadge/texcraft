@@ -196,7 +196,7 @@ The project's website is [texcraft.online](https://texcraft.online/).
 
 Releases are on the [releases page](https://github.com/skadge/texcraft/releases): an AppImage and a Flatpak bundle for Linux (x86_64), and the browser build. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
-**Experimental Windows and macOS builds** are attached to the same releases on the [GitHub mirror](https://github.com/skadge/texcraft/releases): a zip for Windows (x86_64) and an app for macOS (Apple Silicon). They are not signed: Windows asks before running it the first time (More info › Run anyway), and on macOS open it with a right-click › Open the first time. Elsewhere, build it from source as shown in [Quick start](#quick-start).
+**Experimental Windows and macOS builds** are attached to the same releases on the [GitHub mirror](https://github.com/skadge/texcraft/releases): a zip for Windows (x86_64) and an app for macOS, one for Apple Silicon (aarch64) and one for Intel Macs (x86_64). They are not signed: Windows asks before running it the first time (More info › Run anyway), and on macOS open it with a right-click › Open the first time. Elsewhere, build it from source as shown in [Quick start](#quick-start).
 
 ## Hosting TeXCraft
 

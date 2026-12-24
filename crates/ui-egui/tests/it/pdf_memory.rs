@@ -13,7 +13,7 @@ use texcraft_ui_egui::{App, ui_cmd};
 const PAGES: usize = 120;
 
 /// A PDF of `pages` US Letter pages, each with a line of text (our own, written here).
-fn long_pdf(pages: usize) -> Vec<u8> {
+pub(crate) fn long_pdf(pages: usize) -> Vec<u8> {
     let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         format!(

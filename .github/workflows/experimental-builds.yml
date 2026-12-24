@@ -38,6 +38,9 @@ jobs:
             name: x86_64-windows
           - os: macos-latest
             name: aarch64-macos
+          # Intel Macs: a separate download, built on an Intel machine.
+          - os: macos-26-intel
+            name: x86_64-macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +58,12 @@ jobs:
       - name: Build
         shell: bash
         run: cargo build --locked --release -p texcraft -p texcraft-cli
+      # A program that does not start on its own system is not worth packaging.
+      - name: The program starts
+        shell: bash
+        run: |
+          target/release/texcraft-cli --version
+          [ "$RUNNER_OS" != macOS ] || lipo -archs target/release/texcraft
       # retex's TeX Live packages: a separate, unchanged file beside the programs, not compiled
       # into them (Windows: beside texcraft.exe, where retex looks; macOS: Contents/Resources/,
       # where TeXCraft looks and hands it to retex).

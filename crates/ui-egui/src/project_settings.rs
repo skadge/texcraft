@@ -236,6 +236,8 @@ fn form(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'stati
         });
     }
 
+    crate::programs::row(app, ui, t);
+
     // Spelling.
     let label = tl!("Spelling language");
     let users = &app.session.settings.spelling.language;

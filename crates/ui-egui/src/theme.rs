@@ -83,6 +83,9 @@ pub struct Tokens {
     pub syntax_math: Color32,
     pub syntax_environment: Color32,
     pub syntax_special: Color32,
+    /// Behind the text between the bracket at the caret and its match. Opaque, so the syntax
+    /// colours keep 4.5:1 on it whatever band the line has.
+    pub bracket_span: Color32,
     // Type
     pub font_size: f32,
     pub small_size: f32,
@@ -195,6 +198,7 @@ impl Tokens {
             syntax_math: rgb(0x0B6B4C),
             syntax_environment: rgb(0x9A4600),
             syntax_special: rgb(0x8A5A00),
+            bracket_span: rgb(0xEAF3F4),
             ..Self::dark()
         }
     }
@@ -244,6 +248,7 @@ impl Tokens {
             syntax_math: rgb(0x6FD3A8),
             syntax_environment: rgb(0xF0AE72),
             syntax_special: rgb(0xF2C45A),
+            bracket_span: rgb(0x253338),
             font_size: 13.0,
             small_size: 12.0,
             title_size: 16.0,

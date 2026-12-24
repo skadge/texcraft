@@ -101,8 +101,12 @@ pub(crate) fn tab_name(app: &App) -> &'static str {
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
     let narrow = crate::sheet::narrow(ctx, &t);
-    // Escape clears the search first; the next one closes Settings.
-    if !app.view.settings_search.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+    // Escape closes an open menu or colour picker first, then clears the search; the next one
+    // closes Settings.
+    if !app.view.settings_search.is_empty()
+        && !egui::Popup::is_any_open(ctx)
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+    {
         app.view.settings_search.clear();
     }
     // On a phone the pages are a list, each opening as a page of its own with Back to it.
@@ -699,6 +703,11 @@ pub(crate) fn toggle(ui: &mut egui::Ui, t: &Tokens, name: &str, help: &str, on: 
     changed.then_some(on)
 }
 
+/// Something shown under the controls, in their column, that is not a setting (a sample).
+pub(crate) fn note(ui: &mut egui::Ui, t: &Tokens, add: impl FnOnce(&mut egui::Ui)) {
+    form_row(ui, t, None, "", add);
+}
+
 /// A row of the form: `name` in the first column (none for a note of the page's, under the controls),
 /// `control` in the second with `help` under it.
 fn form_row(ui: &mut egui::Ui, t: &Tokens, name: Option<&str>, help: &str, control: impl FnOnce(&mut egui::Ui)) {
@@ -848,6 +857,9 @@ fn appearance(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             crate::tips::set_shown(app, on);
         }
     });
+    // The longest, so last.
+    let results = searching(ui);
+    section(app, ui, t, tl!("Syntax colours"), |app, ui| crate::syntax_colors::section(app, ui, t, results));
 }
 
 fn editor(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {

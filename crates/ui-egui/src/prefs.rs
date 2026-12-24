@@ -55,6 +55,8 @@ pub struct Prefs {
     /// desktop's, or TeXCraft's while it has none), `texcraft`, or a colour of the palette by its
     /// name (`teal`), so that the palette can be retuned (`accent::PALETTE`).
     pub accent: String,
+    /// The source's syntax colours the user changed, in each theme (#222).
+    pub syntax_colors: crate::syntax_colors::SyntaxColors,
     /// An interface language code, or `auto` for the system's.
     pub language: String,
     /// The source text's size, in points, from [`TEXT_SIZE_MIN`] to [`TEXT_SIZE_MAX`]; the
@@ -153,6 +155,9 @@ pub struct Prefs {
     pub package_server: texcraft_engine::packages::PackageServer,
     /// What the desktop build does about missing TeX Live packages (Settings › Building).
     pub missing_packages: texcraft_engine::missing::MissingPackages,
+    /// The folders of the projects whose documents may run programs, as the person allowed in the
+    /// window (#195); kept here, never in a project.
+    pub program_folders: Vec<texcraft_engine::programs::Allowed>,
     /// The folder Import a Project makes its clones and unzipped projects in, once one was
     /// chosen with Change… (the system's documents folder until then).
     pub clone_folder: Option<String>,
@@ -369,6 +374,7 @@ impl Default for Prefs {
         Self {
             theme: ThemePref::System,
             accent: crate::accent::DESKTOP.to_owned(),
+            syntax_colors: Default::default(),
             language: "auto".to_owned(),
             editor_font_size: TEXT_SIZE_DEFAULT,
             auto_compile: true,
@@ -406,6 +412,7 @@ impl Default for Prefs {
             hidden_messages: Vec::new(),
             package_server: Default::default(),
             missing_packages: Default::default(),
+            program_folders: Vec::new(),
             words: Vec::new(),
             recent_symbols: Vec::new(),
             ai_complete: false,

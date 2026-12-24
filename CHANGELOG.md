@@ -5,12 +5,11 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.40.0-beta.1 (2026-12-23)
+## 0.41.0-beta.1 (2026-12-24)
 
-The beta of working together live, now on top of 0.39.0: everything in 0.38.0 and 0.39.0 (settings
-of a project's own, build messages in groups, the Vim mode fixes, the gentler text zoom, the outline
-that moves the PDF alone), with the Live panel, sharing and joining of 0.38.0-beta.1. In the browser
-it is at https://beta.texcraft.online.
+The beta of working together live, now on top of 0.40.0: everything in it (the colour schemes, find
+in the PDF, tabs in your order), with the Live panel, sharing and joining of 0.38.0-beta.1. In the
+browser it is at https://beta.texcraft.online.
 
 ### What to try, and what is known
 
@@ -22,6 +21,33 @@ it is at https://beta.texcraft.online.
   from the link, New Link, and direct connections between copies.
 - **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
   desktop the beta's AppImage shares the release's settings.
+## 0.40.0 (2026-12-24)
+
+Colour schemes for the source, and colours of your own; the text between matching brackets shaded; tabs in the order you drag them to; find in the PDF, and zoom up to 10000 %; documents that run programs, such as pyluatex's, once you allow it; your terminal opened in the project's folder; an app for Intel Macs. Live collaboration stays in the beta, which moves to 0.41.
+
+### Editing
+
+- **Colour schemes for the source** (#222), in Settings › Appearance › Syntax colours: TeXCraft's own, Warm, Forest, Berry, Classic, Soft, High Contrast, Colour-Blind Friendly and One Accent, each for the light and the dark theme. Any colour can be changed over a scheme, and one that is hard to read is flagged.
+- **The text between matching brackets is shaded** (#224) when the caret is beside one of them, across lines too. A bracket without a match gets a dashed box. Matching now follows LaTeX: `\{`, comments, `[0,1)` and `\left( … \right.` are read as they should be.
+- **Tabs can be reordered** (#228): drag one along the bar, or use Ctrl+Shift+Page Up and Page Down (Cmd on a Mac).
+- **Headings with optional titles are read everywhere** (#242): memoir's `\chapter[contents][page header]{title}`, and arguments on lines of their own, in the outline, the breadcrumbs, the folds and the formatted view.
+
+### PDF and builds
+
+- **Find in the PDF** (#231): Ctrl/Cmd+F with the PDF focused, or Edit › Find in the PDF, marks every match and steps through them with Enter. It finds words split over two lines, and words with ligatures or accents.
+- **The PDF zooms up to 10000 %** (#230), and stays sharp without taking more memory.
+- **Documents that run programs** (#195), as pyluatex's do (LaTeX's shell escape): File › Project Settings… › Running programs allows it for one project. It is off by default, since such a document can run anything on your computer: allow it only where you trust every file. The status bar shows when it is on. `texcraft-cli compile` has `--shell-escape`.
+
+### Window and platforms
+
+- **Open Terminal in Project Folder** (#234), in the File menu, and Open Terminal Here on a folder or file of the file tree, open your system's terminal there.
+- **An app for Intel Macs** (#235), on the GitHub releases beside the Apple Silicon one; experimental and unsigned like it.
+
+### Known limits
+
+- The Intel Mac app starts on a test machine, but nobody has used its window yet.
+- Open Terminal has not been tried on a Mac or on Windows yet. It is not in the Flatpak, and neither are documents that run programs.
+- Fit Width and Fit Page stop at 400 %.
 
 ## 0.39.0 (2026-12-23)
 

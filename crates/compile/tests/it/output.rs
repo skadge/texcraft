@@ -65,8 +65,16 @@ fn build(name: &str, options: Options) -> Result<Outcome, String> {
     let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
     let image = ProjectPath::new("low.png").map_err(|e| e.to_string())?;
     let files = vec![(main.clone(), Arc::from(DOCUMENT.as_bytes())), (image, Arc::from(small_png().as_slice()))];
-    let outcome =
-        backend.compile(&Job { files, main, id: 1, options, project: None, packages: Default::default(), missing_packages: Default::default() });
+    let outcome = backend.compile(&Job {
+        files,
+        main,
+        id: 1,
+        options,
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+        programs: false,
+    });
     let _ = std::fs::remove_dir_all(&dir);
     if outcome.status != Status::Built {
         return Err(format!("not built: {:?} {:?}", outcome.status, outcome.diagnostics));
@@ -170,6 +178,7 @@ fn minted_highlights_code_without_starting_a_program() -> Result<(), String> {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     });
     let _ = std::fs::remove_dir_all(&dir);
     let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
@@ -189,8 +198,16 @@ fn an_untagged_accessible_build_lists_the_checks_it_could_not_run() -> Result<()
     let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
     let files = vec![(main.clone(), Arc::from(doc.as_bytes()))];
     let options = Options { output: Output::Accessible, ..Options::default() };
-    let outcome =
-        backend.compile(&Job { files, main, id: 1, options, project: None, packages: Default::default(), missing_packages: Default::default() });
+    let outcome = backend.compile(&Job {
+        files,
+        main,
+        id: 1,
+        options,
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+        programs: false,
+    });
     let _ = std::fs::remove_dir_all(&dir);
     let list = checks(&outcome).ok_or("an accessible build has no checks")?;
     let all: Vec<_> = list.categories.iter().flat_map(|c| &c.checks).collect();
@@ -220,6 +237,7 @@ fn a_main_file_with_spaces_in_its_name_builds() -> Result<(), String> {
         project: None,
         packages: Default::default(),
         missing_packages: Default::default(),
+        programs: false,
     });
     let _ = std::fs::remove_dir_all(&dir);
     let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();

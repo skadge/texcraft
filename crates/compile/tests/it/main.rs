@@ -5,6 +5,7 @@ mod export;
 mod formulas;
 mod output;
 mod places;
+mod programs;
 mod progress;
 mod scratch;
 mod silent;

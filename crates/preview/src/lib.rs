@@ -22,11 +22,13 @@ pub enum Error {
 
 pub mod figure;
 mod links;
+mod reading;
 mod text;
 
 /// Whether a link's URI may be opened: web and mail addresses only (craft-pdf's check).
 pub use craft_pdf::safe_url;
 pub use links::{Link, Target};
+pub use reading::{Found, PageText, plain};
 pub use text::{Glyph, glyph_at, text_between};
 
 /// A page drawn at some scale.
@@ -74,11 +76,33 @@ impl Document {
         text::glyphs(&self.pdf, index).map_err(Error::Render)
     }
 
+    /// The text of page `index` (from 0) as it reads, for finding in it.
+    pub fn page_text(&self, index: usize) -> Result<PageText, Error> {
+        self.glyphs(index).map(|g| PageText::new(&g))
+    }
+
     /// Page `index` (from 0) at `scale` device pixels per point, on white.
     pub fn render(&self, index: usize, scale: f32) -> Result<Image, Error> {
         let pages = self.pdf.pages();
         let page = pages.get(index).ok_or(Error::NoSuchPage(index))?;
         let options = Options { scale: [scale, scale], background: [255, 255, 255, 255], ..Options::default() };
+        let raster = raster::render(page, &RenderCache::new(), &Default::default(), &options).map_err(|e| Error::Render(e.to_string()))?;
+        Ok(Image { width: raster.width, height: raster.height, rgba: raster.bytes().to_vec() })
+    }
+
+    /// A part of page `index` at `scale` device pixels per point, on white: `size` pixels from
+    /// `offset`, in pixels of the whole page at that scale. Only the part is allocated, so the
+    /// scale may be any; its pixels are those the whole page has there.
+    pub fn render_part(&self, index: usize, scale: f32, offset: [u32; 2], size: [u32; 2]) -> Result<Image, Error> {
+        let pages = self.pdf.pages();
+        let page = pages.get(index).ok_or(Error::NoSuchPage(index))?;
+        let options = Options {
+            scale: [scale, scale],
+            size: Some(size),
+            offset: offset.map(|o| o as f32),
+            background: [255, 255, 255, 255],
+            ..Options::default()
+        };
         let raster = raster::render(page, &RenderCache::new(), &Default::default(), &options).map_err(|e| Error::Render(e.to_string()))?;
         Ok(Image { width: raster.width, height: raster.height, rgba: raster.bytes().to_vec() })
     }

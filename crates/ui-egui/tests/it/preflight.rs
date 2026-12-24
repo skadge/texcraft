@@ -39,8 +39,16 @@ pub(crate) fn print_build() -> Result<&'static Outcome, String> {
         let image = ProjectPath::new("low.png").map_err(|e| e.to_string())?;
         let files = vec![(main.clone(), Arc::from(DOCUMENT.as_bytes())), (image, Arc::from(small_png().as_slice()))];
         let options = Options { output: Output::Print, ..Options::default() };
-        let outcome =
-            backend.compile(&Job { files, main, id: 1, options, project: None, packages: Default::default(), missing_packages: Default::default() });
+        let outcome = backend.compile(&Job {
+            files,
+            main,
+            id: 1,
+            options,
+            project: None,
+            packages: Default::default(),
+            missing_packages: Default::default(),
+            programs: false,
+        });
         let _ = std::fs::remove_dir_all(&dir);
         if outcome.status != Status::Built {
             return Err(format!("not built: {:?}", outcome.diagnostics));

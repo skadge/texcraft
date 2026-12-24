@@ -52,7 +52,9 @@ impl App {
         let id = params.get("command").and_then(Value::as_str).ok_or("the parameter `command` (a string) is missing")?;
         let args = params.get("params").cloned().unwrap_or_else(|| json!({}));
         if cmd::find(id).is_some() {
-            return self.session.execute(id, &args);
+            let result = self.session.execute(id, &args)?;
+            crate::editor::say_tab_moved(self, id, &result);
+            return Ok(result);
         }
         if UI_COMMANDS.iter().any(|c| c.id == id) {
             self.view.status = None;
@@ -111,6 +113,8 @@ impl App {
                 "color": hex(self.tokens.accent),
                 "desktop": self.desktop_accent.map(hex),
             },
+            // The source's syntax colours in each theme (`view.syntax_color`), with their contrast.
+            "syntax_colors": crate::syntax_colors::inspect(self),
             "cursor": self.view.cursor.map(|(line, column)| json!({"line": line, "column": column})),
             "status": self.view.status.as_ref().map(|(text, error)| json!({"text": text, "error": error})),
             // The one name comments and live sessions carry (`app.name` sets it), if chosen.
@@ -123,6 +127,8 @@ impl App {
                 "columns": self.pdf.columns(),
                 "page_layout": self.pdf.pages_layout().name(),
                 "thumbnails": self.pdf.thumbnails(),
+                // The PDF's find bar (`view.find_in_pdf`), null when it is closed.
+                "find": self.pdf.find.as_ref().map(crate::pdf_find::PdfFind::inspect),
             },
             "building": self.session.is_building(),
             // The editor toolbars' buttons, in order (#128; `view.toolbar.set` changes them).
@@ -138,6 +144,6 @@ impl App {
 }
 
 /// `#rrggbb`.
-fn hex(c: egui::Color32) -> String {
+pub(crate) fn hex(c: egui::Color32) -> String {
     format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
 }

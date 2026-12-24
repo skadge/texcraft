@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use crate::headings;
 use crate::numbers::{self, Numbers};
 use crate::view::{self, Block, BlockKind};
 
@@ -96,40 +97,39 @@ impl Walk<'_> {
     fn file(&mut self, path: &str) {
         let Some(text) = (self.read)(path) else { return };
         self.open.push(path.to_owned());
-        // The headings and includes as retex's scanner finds them, line by line: wherever they
-        // are (in an environment the view shows as source, two on a line, `\input name`), in
-        // the order the document reads (issue #184). The view's headings give their numbers.
+        // The headings and includes wherever they are (in an environment the view shows as
+        // source, two on a line, `\input name`), in the order the document reads (issue #184):
+        // the includes as retex's scanner finds them, line by line.
         let blocks = view::view_with(&text, &self.theorems);
-        let mut headings = Vec::new();
         let mut preamble = None;
-        view::walk(&blocks, &mut |b: &Block| match &b.kind {
-            BlockKind::Heading { level, .. } => headings.push((line_of(&text, b.range.start), *level, b.range.start)),
-            BlockKind::Preamble => preamble = Some(line_of(&text, b.range.end)),
-            _ => {}
+        view::walk(&blocks, &mut |b: &Block| {
+            if matches!(b.kind, BlockKind::Preamble) {
+                preamble = Some(line_of(&text, b.range.end));
+            }
         });
         let depth = self.open.len() - 1;
+        let line_start: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+        let mut found: Vec<(usize, u32, Found)> = headings::headings(&text).into_iter().map(|h| (h.start, h.line, Found::Heading(h))).collect();
         for p in retex_lsp::scan::places(&text) {
+            if p.kind == retex_lsp::scan::Kind::Input && INCLUDES.contains(&p.command.as_str()) {
+                let start = line_start.get(p.line as usize).copied().unwrap_or(text.len());
+                let at = start + text[start..].chars().take(p.start).map(char::len_utf8).sum::<usize>();
+                found.push((at, p.line, Found::Include { command: p.command, name: p.name }));
+            }
+        }
+        found.sort_by_key(|(at, ..)| *at);
+        for (at, line, f) in found {
             // What the preamble reads is macros and settings, not the document.
-            if preamble.is_some_and(|end| p.line < end) {
+            if preamble.is_some_and(|end| line < end) {
                 continue;
             }
-            let line = p.line;
-            match p.kind {
-                retex_lsp::scan::Kind::Section => {
-                    let number = headings
-                        .iter()
-                        .find(|(l, level, _)| *l == line && *level == p.level)
-                        .and_then(|(_, _, at)| self.numbers.and_then(|n| n.one(path, *at)))
-                        .map(str::to_owned);
-                    self.out.push(Entry {
-                        file: path.to_owned(),
-                        line,
-                        depth,
-                        kind: EntryKind::Heading { level: p.level, title: crate::plain_title(&p.name), number },
-                    });
+            match f {
+                Found::Heading(h) => {
+                    let number = self.numbers.and_then(|n| n.one(path, at)).map(str::to_owned);
+                    let title = crate::plain_title(&text[h.title]);
+                    self.out.push(Entry { file: path.to_owned(), line, depth, kind: EntryKind::Heading { level: h.level, title, number } });
                 }
-                retex_lsp::scan::Kind::Input if INCLUDES.contains(&p.command.as_str()) => {
-                    let name = p.name;
+                Found::Include { command, name } => {
                     let problem = match numbers::resolve(self.main, &name, self.exists) {
                         None => Some(Problem::Missing),
                         Some(found) if self.open.contains(&found) => Some(Problem::Loop),
@@ -140,15 +140,20 @@ impl Walk<'_> {
                         }
                     };
                     if let Some(problem) = problem {
-                        let kind = EntryKind::Include { command: p.command, name, problem };
+                        let kind = EntryKind::Include { command, name, problem };
                         self.out.push(Entry { file: path.to_owned(), line, depth, kind });
                     }
                 }
-                _ => {}
             }
         }
         self.open.pop();
     }
+}
+
+/// What the outline has an entry for, as found in a file.
+enum Found {
+    Heading(headings::Heading),
+    Include { command: String, name: String },
 }
 
 /// The commands that read a file of the document's text, which the outline follows.
@@ -221,6 +226,34 @@ mod tests {
         let book = numbers("book");
         assert_eq!(book[5].as_deref(), Some("2.1"), "the second chapter's first section");
         assert_eq!(numbers("a-publisher-s-class"), book, "a class TeXCraft does not know (issue #241)");
+    }
+
+    /// Issue #242.
+    #[test]
+    fn headings_with_optional_titles_have_their_title_and_their_number() {
+        let one = "\\chapter[Où l’on apprend…]{Où l’on apprend que le titre\\linebreak était trop long}\n\\section[a][b]{A}\n";
+        let two = "\\chapter\n[Donner un sens]% contents\n[Donner]\n{Donner un sens\\linebreak{} plus pur}\n\\section{B}\n";
+        let three = "\\chapter*[p][h]{Preface}\n\\chapter[c][h]{Three}\n\\section\n{C}\n";
+        let main = "\\documentclass{memoir}\n\\begin{document}\n\\input{one}\n\\begin{refsection}\n\\input{two}\n\\chapter[c][h]{Shown as source}\n\\end{refsection}\n\\input{three}\n\\end{document}\n";
+        let entries = document(&[("main.tex", main), ("one.tex", one), ("two.tex", two), ("three.tex", three)]);
+        let found: Vec<(&str, Option<&str>)> = entries
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EntryKind::Heading { title, number, .. } => Some((title.as_str(), number.as_deref())),
+                EntryKind::Include { .. } => None,
+            })
+            .filter(|(title, _)| *title != "Shown as source")
+            .collect();
+        let want = [
+            ("Où l’on apprend que le titre était trop long", Some("1")),
+            ("A", Some("1.1")),
+            ("Donner un sens plus pur", Some("2")),
+            ("B", Some("2.1")),
+            ("Preface", None),
+            ("Three", Some("4")),
+            ("C", Some("4.1")),
+        ];
+        assert_eq!(found, want);
     }
 
     #[test]

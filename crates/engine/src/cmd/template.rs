@@ -279,6 +279,7 @@ fn from_template_in_folder(s: &mut Session, id: &str, folder: &str) -> Result<Va
     let catalog = catalog()?;
     let template = catalog.find(id).map_err(|e| e.to_string())?;
     let folder = target_folder(s, folder)?;
+    s.forget_programs_of(&folder);
     let kept = kept_dir(s, template)?;
     let mut paths: Vec<String> = template.project_paths().into_iter().map(|(_, p)| p).collect();
     paths.push("TEMPLATE-LICENSE".to_owned());

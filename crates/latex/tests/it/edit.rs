@@ -264,6 +264,7 @@ fn hostile_input_never_breaks_the_edits() {
         "\\begin{itemize}\\item\\textbf{",
         nested,
         "\\begin{itemize}\\item",
+        "\\chapter % ü]\n[Où [1]…]%\n[{a]b}]\n{L’é\\linebreak \\emph{t}}\\label{c}\n\nText.\n\n\\section[a][é",
     ] {
         for at in (0..=sample.len()).filter(|i| sample.is_char_boundary(*i)) {
             let mut all: Vec<Vec<Change>> = Vec::new();
