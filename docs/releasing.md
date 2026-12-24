@@ -152,12 +152,14 @@ convention) before starting a released AppImage: it is then offered the latest r
 
 ### AppImage
 
-- Built on Debian 12, so it needs glibc 2.36 or newer: Debian 12, Ubuntu 24.04, Fedora 37 and
-  later; not Ubuntu 22.04 (glibc 2.35). The job prints the oldest glibc the binaries need. For
-  Ubuntu 22.04, build on `ubuntu:22.04` with rustup instead.
-- Bundles no libraries: the binaries link only glibc and open the display and graphics libraries
-  at run time (libwayland-client or libX11, libxkbcommon, libvulkan or libEGL, and the system's
-  driver), which every desktop has. The runtime is the static type2 runtime, so libfuse2 is not
+- Built on Debian 12; the job prints the oldest glibc the binaries need. That is 2.35 (0.40.1), so
+  it runs on Ubuntu 22.04, Debian 12, Fedora 36 and later.
+- The binaries link only glibc and open the display and graphics libraries at run time. Those that
+  must match the desktop come from the system (libwayland-client or libX11, libvulkan or libEGL,
+  and the driver). Ten others that some systems lack, such as `libxkbcommon-x11`, are Debian 12's
+  copies in `usr/lib/fallback/`, with their licences in `usr/share/doc/`; `AppRun` uses only the
+  ones the system does not have (#194). To try it: `ubuntu:22.04` in Docker with `xvfb`, without
+  `libxkbcommon-x11-0`, is what the AppImage catalogue tests on. The runtime is the static type2 runtime, so libfuse2 is not
   needed; FUSE 3 (`fusermount3`) is, or run it with `--appimage-extract-and-run`.
 - Run through a link named `texcraft-cli`, it is the command-line tool:
   `ln -s TeXCraft-X.Y.Z-x86_64.AppImage texcraft-cli; ./texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR`.
