@@ -30,6 +30,34 @@ fn retex_exports_a_document_to_html_with_its_text() -> Result<(), String> {
     Ok(())
 }
 
+/// The files of the book are compressed; their names in the archive are not.
+#[test]
+fn retex_exports_a_document_to_an_epub_book() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("texcraft-export-epub-{}", std::process::id()));
+    let backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone()));
+    let export = backend.exporter().ok_or("retex has no exporter")?;
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{One}\nA formula, $x^2$.\n\\end{document}\n";
+    let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
+    let job = Job {
+        files: vec![(main.clone(), Arc::from(source.as_bytes()))],
+        main,
+        id: 1,
+        options: Default::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+        programs: false,
+        folder: None,
+    };
+    let book = export(&job, Export::Epub, "media");
+    let _ = std::fs::remove_dir_all(&dir);
+    let book = book?.data;
+    let has = |what: &[u8]| book.windows(what.len()).any(|w| w == what);
+    assert!(book.starts_with(b"PK") && has(b"application/epub+zip"), "not an EPUB file");
+    assert!(has(b"META-INF/container.xml"), "the book has no container");
+    Ok(())
+}
+
 #[test]
 fn a_document_that_does_not_build_is_not_exported() -> Result<(), String> {
     let dir = std::env::temp_dir().join(format!("texcraft-export-bad-{}", std::process::id()));

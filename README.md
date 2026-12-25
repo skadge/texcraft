@@ -103,7 +103,7 @@
 - Errors and warnings are explained in words, with a link to the line.
 
 **Output**
-- Export to DOCX, ODT, PPTX, ODP, HTML and Markdown; an equation or a TikZ figure can be saved as SVG.
+- Export to DOCX, ODT, PPTX, ODP, HTML, EPUB and Markdown; an equation or a TikZ figure can be saved as SVG.
 - PDF/X for print, with bleed, crop marks and pre-flight checks.
 - PDF/UA, a tagged PDF for screen readers, checked as it is built.
 
