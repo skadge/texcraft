@@ -34,6 +34,8 @@ retex-texlive = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 texcraft-wasi = { workspace = true }
+# The support code of retex's exports, put in the module's cache (RETEX_EXPORT_SUPPORT).
+retex-odf = { workspace = true }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"

@@ -10479,6 +10479,7 @@ dependencies = [
  "log",
  "retex",
  "retex-kpath",
+ "retex-odf",
  "retex-texlive",
  "serde",
  "serde_json",

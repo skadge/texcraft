@@ -54,6 +54,8 @@ ropey = { version = "1.6", default-features = false, features = ["simd"] }
 retex-texlive = "2.9"
 retex-kpath = "2.9"
 retex-synctex = "2.10.7"
+# Exactly retex's own version: the browser gives retex this crate's text (texcraft-compile).
+retex-odf = "2.12.1"
 # Figures for the editor pane: retex's own decoders (already built for retex), JPEG included.
 retex-image = { version = "2.9", features = ["jxl"] }
 png = "0.18"

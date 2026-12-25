@@ -714,6 +714,7 @@ impl Engine {
         if let (Some(f), Some(o)) = (&export, &output) {
             args.push(format!("-output-format={f}"));
             self.fs.remove(o);
+            self.fs.add(crate::RETEX_EXPORT_SUPPORT, retex_odf::SUPPORT.as_bytes().to_vec(), now_ns());
         }
         args.push(main.clone());
         let (env, key) = self.environment(msg, &args, &cwd).await;
