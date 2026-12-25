@@ -14,7 +14,10 @@
 //! names the newest in `<server>/<year>/current`. retex keeps the database it fetched, and the
 //! directory it came from (`$RETEX_CACHE/texlive/<year>/tlpdb/repository`), and asks for its
 //! archives there: so a database and the archives it describes always come from one snapshot.
-//! The worker only asks `current` when retex keeps no database ([`Downloads::repository`]).
+//! The worker asks `current` when retex keeps no database ([`Downloads::repository`]), and once a
+//! visit when it keeps one ([`Downloads::newest_url`]): when the server has a newer snapshot,
+//! retex fetches its database, and the packages of another revision there are removed
+//! ([`outdated`]), to be downloaded again when a document needs them (#243).
 //!
 //! Being a good client of a small server: one request at a time (the worker fetches between the
 //! module's runs, one file after the other), only the files retex names (a database's three files
@@ -445,25 +448,77 @@ impl Downloads {
         std::mem::take(&mut self.notes)
     }
 
-    /// A snapshot an archive was missing from since the last call: when retex's database is of
-    /// it and `current` names another, the database is stale.
+    /// A snapshot an archive was missing from since the last call: the server may have dropped
+    /// it, so `current` is worth asking again.
     pub fn take_missing_from(&mut self) -> Option<String> {
         self.missing_from.take()
     }
 
-    /// After an archive was missing from `stale`, the snapshot of retex's database: the URL of
-    /// `current`, to ask whether the server has a newer one (then the database is dropped, and
-    /// fetched again from that one). `None` while requests are held back.
-    pub fn recheck_url(&mut self, now: f64) -> Option<String> {
-        self.current = None;
+    /// The URL of `current`, to ask whether the server has a newer snapshot than that of the
+    /// database retex keeps (`kept`); `None` without such a database, with downloads off, and
+    /// while requests are held back.
+    pub fn newest_url(&self, kept: Option<&str>, now: f64) -> Option<String> {
+        kept.and_then(kept_snapshot)?;
         let base = self.year_base()?;
         self.held(now).is_none().then(|| format!("{base}/current"))
     }
 
-    /// The snapshot `current` named in this visit.
-    pub fn current(&self) -> Option<&str> {
-        self.current.as_deref()
+    /// `current`'s answer to that question: the server's snapshot, when it is not `kept`'s.
+    /// Nothing is missing if the server does not answer (offline, for one): the build goes on with
+    /// what retex has, without a note, and a busy or closed server is left alone for a while.
+    pub fn newer(&mut self, kept: Option<&str>, reply: Reply, now: f64) -> Option<String> {
+        match reply {
+            Reply::Ok(body) => {
+                let newest = parse_snapshot(&body)?;
+                self.current = Some(newest.clone());
+                (kept.and_then(kept_snapshot) != Some(newest.as_str())).then_some(newest)
+            }
+            other @ Reply::Status { code: 429 | 503, .. } => {
+                let notes = self.notes.len();
+                self.failed(None, other, now);
+                self.notes.truncate(notes);
+                None
+            }
+            _ => None,
+        }
     }
+}
+
+/// What a newer package database makes of the packages retex installed ([`outdated`]).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Outdated {
+    /// The packages of another revision in the new database, or no longer in it.
+    pub packages: Vec<String>,
+    /// Their files, relative to retex's tree (`texmf-dist/...`).
+    pub files: Vec<String>,
+    /// `installed.tsv` without them.
+    pub installed: String,
+}
+
+/// The packages of `installed` (retex's `installed.tsv`: name, revision, ...) to install again
+/// after the database `old` was replaced by `new`. retex takes a file its tree has without
+/// comparing revisions, so an outdated package stays in use until its files are gone. They go
+/// all at once: packages of two snapshots may not work together.
+pub fn outdated(installed: &str, old: &str, new: &str) -> Outdated {
+    let new = retex_texlive::Index::parse(new);
+    let mut found = Outdated::default();
+    for line in installed.lines() {
+        let mut fields = line.split('\t');
+        let name = fields.next().unwrap_or_default();
+        let revision = fields.next().and_then(|r| r.parse::<u32>().ok());
+        if revision.is_some() && new.package(name).map(|p| p.revision) == revision {
+            found.installed.push_str(line);
+            found.installed.push('\n');
+        } else {
+            found.packages.push(name.to_owned());
+        }
+    }
+    drop(new);
+    if !found.packages.is_empty() {
+        let old = retex_texlive::Index::parse(old);
+        found.files = found.packages.iter().filter_map(|p| old.package(p)).flat_map(|p| p.runfiles).collect();
+    }
+    found
 }
 
 #[cfg(test)]
@@ -536,6 +591,39 @@ mod tests {
         assert_eq!(d.snapshot_url(None, 0.0), None);
         assert_eq!(d.repository(None).as_deref(), Some("/tlnet/20261126"));
         assert_eq!(d.repository(Some("/tlnet/20260401")).as_deref(), Some("/tlnet/20260401"), "the kept database's snapshot wins");
+    }
+
+    /// #243: a browser that keeps a database moves to the server's newer snapshot.
+    #[test]
+    fn a_kept_database_is_compared_with_the_server_s_snapshot() {
+        let kept = Some("/tlnet/20261126\n");
+        let mut d = Downloads::new(PackageServer::Default, Some(2026));
+        assert_eq!(d.newest_url(None, 0.0), None, "without a database, `snapshot_url` asks");
+        assert_eq!(d.newest_url(kept, 0.0), Some(format!("{DEFAULT_SERVER}/2026/current")));
+        assert_eq!(d.newer(kept, Reply::Ok(b"20261126\n".to_vec()), 0.0), None);
+        assert_eq!(d.newer(kept, Reply::Ok(b"20261224\n".to_vec()), 0.0).as_deref(), Some("20261224"));
+        // Offline or a server in trouble: nothing the build needs is missing, so nothing is said,
+        // and only a server that asks for it is left alone.
+        assert_eq!(d.newer(kept, Reply::Failed("offline".into()), 0.0), None);
+        assert!(d.newest_url(kept, 0.0).is_some());
+        assert_eq!(d.newer(kept, status(429, Some("30")), 0.0), None);
+        assert_eq!(d.newest_url(kept, 0.0), None);
+        assert_eq!(d.take_notes(), []);
+    }
+
+    #[test]
+    fn packages_of_another_revision_are_outdated_with_their_old_files() {
+        let old = "name ctex\ncategory Package\nrevision 1\nrunfiles size=2\n RELOC/tex/latex/ctex/ctex.sty\n RELOC/tex/latex/ctex/old.def\n\n\
+                   name fandol\ncategory Package\nrevision 5\nrunfiles size=1\n RELOC/fonts/opentype/fandol/F.otf\n\n\
+                   name url\ncategory Package\nrevision 7\nrunfiles size=1\n RELOC/tex/latex/url/url.sty\n";
+        let new = "name ctex\ncategory Package\nrevision 2\nrunfiles size=1\n RELOC/tex/latex/ctex/ctex.sty\n\n\
+                   name url\ncategory Package\nrevision 7\nrunfiles size=1\n RELOC/tex/latex/url/url.sty\n";
+        let found = outdated("ctex\t1\taa\t0\t9\nurl\t7\tbb\t0\t9\nfandol\t5\tcc\t0\t9\n", old, new);
+        assert_eq!(found.packages, ["ctex", "fandol"]);
+        let mut files = found.files;
+        files.sort();
+        assert_eq!(files, ["texmf-dist/fonts/opentype/fandol/F.otf", "texmf-dist/tex/latex/ctex/ctex.sty", "texmf-dist/tex/latex/ctex/old.def"]);
+        assert_eq!(found.installed, "url\t7\tbb\t0\t9\n");
     }
 
     #[test]

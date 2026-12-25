@@ -243,6 +243,19 @@ Since 2026-12-11 (0.36), TeXCraft is served from the operator's server rather th
   (`packaging/ci/pages-frozen.sh`) put that up once; it needs running again only if GitLab Pages
   loses it.
 
+### The TeX Live packages of the browser app
+
+`texlive.texcraft.online` serves dated snapshots of TeX Live, which nothing updates by itself: do it
+now and then, and when a user reports a package fixed upstream (#243). On the server:
+
+```sh
+cd / && sudo -u texlive-deploy texlive-mirror
+```
+
+It adds a snapshot under `/tlnet/<year>/` and then names it in `current`; the snapshot it replaces
+stays, for the pages open on it, and older ones are deleted. The app reads `current` once per visit
+and moves to the newer snapshot by itself.
+
 ## Known limits
 
 - The Windows zip and the macOS apps on the GitHub releases are unsigned, and are tested by users
