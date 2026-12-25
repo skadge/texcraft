@@ -21,18 +21,21 @@
       <a class="bar-brand" href="#top"><img src="img/texcraft-icon-1x.webp" alt="" width="24" height="24">TeXCraft</a>
       <nav aria-label="Sections">
         <ul>
+          <li><a href="#editing">Editing</a></li>
           <li><a href="#privacy">Privacy</a></li>
           <li><a href="#engine">Engine</a></li>
-          <li><a href="#editing">Editing</a></li>
           <li><a href="#bibliography">Bibliography</a></li>
           <li><a href="#slides">Slides</a></li>
-          <li><a href="#output">Output</a></li>
+          <li><a href="#output">Export</a></li>
           <li><a href="#templates">Templates</a></li>
-          <li><a href="#projects">Projects</a></li>
+          <li><a href="#projects">History</a></li>
           <li><a href="#platforms">Platforms</a></li>
         </ul>
       </nav>
-      <a class="bar-download" href="https://github.com/skadge/texcraft/releases">Download TeXCraft</a>
+      <div class="bar-actions">
+        <a class="bar-button primary" href="https://app.texcraft.online/" aria-label="Open in the browser"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/></svg><span>Open<span class="more"> in the browser</span></span></a>
+        <a class="bar-button" href="https://github.com/skadge/texcraft/releases" aria-label="Download TeXCraft"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/></svg><span>Download<span class="more"> TeXCraft</span></span></a>
+      </div>
     </div>
   </header>
 
@@ -46,19 +49,19 @@
             <div class="bird" aria-hidden="true"><div class="bird-rise"><div class="bird-body"><div class="bird-wings"><img src="img/bird-sprite.webp" alt="" width="558" height="110" decoding="async"></div></div></div></div>
           </div>
         </div>
-	<p class="lede">The new <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor for the desktop and the browser. 2.5x faster than lualatex, advanced visual mode, multiple output formats, professional printing and accessibility. <strong><span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span>  made fun again</strong>.</p>
+        <p class="lede">The new <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor for the desktop and the browser. 2.5&times; faster than LuaLaTeX, with a visual editing mode, many output formats, and support for professional printing and accessibility. <strong><span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> made fun again</strong>.</p>
         <div class="actions">
           <a class="button primary" href="https://app.texcraft.online/">Open the editor in your browser</a>
           <a class="button" href="https://github.com/skadge/texcraft/releases">Download for Linux, Windows, macOS</a>
         </div>
-        <p class="facts">Version 0.35.0, released 7 December 2026. The source code is on <a href="https://github.com/skadge/texcraft">GitHub</a>.</p>
+        <p class="facts">Version 0.40.2, released 24 December 2026. The source code is on <a href="https://github.com/skadge/texcraft">GitHub</a>.</p>
       </div>
       <dl class="glance" aria-label="At a glance">
-        <div><dt>Engine</dt><dd>retex, in Rust, built in; LuaLaTeX and pdfLaTeX modes</dd></div>
-        <div><dt>Views</dt><dd>Source, Formatted, and the <abbr>PDF</abbr> beside them</dd></div>
+        <div><dt>Engine</dt><dd>retex, written in Rust, with LuaLaTeX and pdfLaTeX modes</dd></div>
+        <div><dt>Views</dt><dd>Source or Formatted, beside the <abbr>PDF</abbr></dd></div>
         <div><dt>Output</dt><dd><abbr>PDF</abbr>, <abbr>PDF/X</abbr>, <abbr>PDF/UA</abbr>; <abbr>DOCX</abbr>, <abbr>ODT</abbr>, <abbr>PPTX</abbr>, <abbr>ODP</abbr>, <abbr>HTML</abbr>, Markdown, <abbr>SVG</abbr></dd></div>
         <div><dt>Projects</dt><dd>git repositories, synced with GitLab, GitHub or Overleaf</dd></div>
-        <div><dt>Runs on</dt><dd>Linux; Windows and macOS (experimental); in a browser tab</dd></div>
+        <div><dt>Runs on</dt><dd>Linux and the browser; Windows and macOS (experimental)</dd></div>
         <div><dt>Licence</dt><dd><abbr>MIT</abbr> or Apache&nbsp;2.0</dd></div>
       </dl>
       <figure class="hero-shot">
@@ -74,37 +77,57 @@
           <source type="image/avif" srcset="img/editor-dark-1x.avif 1200w, img/editor-dark-2x.avif 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)">
           <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 76rem) 72rem, calc(100vw - 2rem)" width="1200" height="750" loading="lazy" alt="TeXCraft’s main window in the dark theme: the files and outline on the left, a paper’s LaTeX source in the middle with the file map at its right edge, and its typeset two-column PDF on the right.">
         </picture>
-        <figcaption>The files and outline, the source and the <abbr>PDF</abbr> sit side by side; at the source’s right edge, the file map shows the whole file small, and a click there brings that part into view. <span class="shot-light">This is the example project that comes with TeXCraft.</span><span class="shot-dark">This is a paper from retex’s samples, in the dark theme.</span></figcaption>
+        <figcaption>Files and outline, source, and <abbr>PDF</abbr>. <span class="shot-light">This is the example project that comes with TeXCraft.</span><span class="shot-dark">This is a paper from retex’s samples.</span></figcaption>
       </figure>
+    </section>
+
+    <section class="chapter" id="editing" aria-labelledby="editing-h">
+      <div class="chapter-head">
+        <h2 id="editing-h">Editing</h2>
+      </div>
+      <div class="chapter-body wide-figure">
+        <div class="prose">
+          <p>The <abbr>PDF</abbr> is rebuilt as you type. <kbd>Ctrl</kbd>+click a word in the <abbr>PDF</abbr> to jump to its source, or in the source to find it in the <abbr>PDF</abbr>.</p>
+          <h3>Source</h3>
+          <p>The source editor completes citations, labels and macros, and marks errors where they are, with quick fixes. It has folding, multiple cursors, search and replace across the project, colour schemes, and Vim key bindings if you want them.</p>
+          <h3>Formatted</h3>
+          <p>The Formatted view shows the same file as a document: headings, lists, figures and formulas as they read, and tables you edit as tables. You can switch between the two at any time. Your <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> stays as you wrote it, apart from what you change.</p>
+          <h3><abbr>PDF</abbr></h3>
+          <p>Search the text of the <abbr>PDF</abbr>, zoom in up to 10,000&nbsp;%, or move it to a second screen. You can also comment directly on a page, on a passage or a figure: the comment is attached to the matching line of the source.</p>
+          <p>The desktop app is a native program, not a web page in a window.</p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="img/formatted-article-1x.avif 800w, img/formatted-article-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
+            <img src="img/formatted-article-1x.webp" srcset="img/formatted-article-1x.webp 800w, img/formatted-article-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Formatted view of the example article: its title, abstract and first section shown as set text, the preamble folded into a bar, and an included file marked where it starts, beside the typeset PDF.">
+          </picture>
+          <figcaption>The example project in the Formatted view, with its preamble folded away.</figcaption>
+        </figure>
+      </div>
     </section>
 
     <section class="chapter" id="privacy" aria-labelledby="privacy-h">
       <div class="chapter-head">
-        <p class="kicker">Privacy</p>
-        <h2 id="privacy-h">A privacy-first online <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor</h2>
+        <h2 id="privacy-h">Privacy</h2>
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p>Open TeXCraft in a browser tab and write: there is no account to make, and <strong>your project is not stored on our server</strong>.</p>
-          <ul class="points">
-            <li><strong>Your files stay in your browser.</strong> Projects, their history and your settings are kept in the browser’s own storage, on your computer. retex typesets in the page itself, so no server reads your text to build the <abbr>PDF</abbr>.</li>
-            <li><strong>The server only serves the app.</strong> It sends the app’s files and, when a document needs a package the app does not carry, that <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live package. Those requests name the package, not your text, and each package is checked against <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live’s signed list before it is used.</li>
-            <li><strong>You can host it yourself.</strong> The browser app is a folder of static files with no server code: put it on any web server. A <code>texcraft.toml</code> beside it chooses the forges people may use and the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live mirror; <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md">HOSTING_TEXCRAFT.md</a> explains it step by step.</li>
-            <li><strong>The desktop app works offline.</strong> It carries its own <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> tree, uses your <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live if you have one, and asks before it downloads a package it lacks. Spelling and English grammar are checked on your computer.</li>
-          </ul>
-          <p>TeXCraft has no analytics and no tracking. Clearing the browser’s data also clears the projects kept in it, so keep a copy: <em>Download Project as Zip</em>, or sync the project with a forge.</p>
+          <p>The browser version needs no account, and <strong>your project is never stored on our server</strong>. Projects, their history and your settings live in the browser’s own storage, on your computer. The engine runs in the page too, so your text isn’t sent anywhere to make the <abbr>PDF</abbr>.</p>
+          <p>The server only sends files: the app itself, and the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live packages your document asks for. Those requests name the package and nothing else. There are no analytics and no tracking.</p>
+          <p>Clearing the browser’s data also deletes the projects kept in it, so keep a copy: use <em>Download Project as Zip</em>, or sync the project with GitLab or GitHub.</p>
+          <p>The desktop app works offline, spelling and grammar included. You can also host the browser version yourself: it is a folder of static files that any web server can serve. <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/HOSTING_TEXCRAFT.md">The hosting guide</a> has the details.</p>
         </div>
         <div class="prose">
-          <h3>What leaves your computer, when you ask</h3>
+          <h3>What does leave your computer</h3>
           <dl class="spec">
             <dt>Sync</dt>
-            <dd>A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Overleaf sync is on the desktop only.</dd>
-            <dt><abbr>AI</abbr></dt>
-            <dd>Off by default. Once you connect a model, the text each <abbr>AI</abbr> feature works on is sent to the provider you chose.</dd>
+            <dd>A project you link to GitLab, GitHub or another git server is sent there when you sync, with your own sign-in.</dd>
             <dt>References</dt>
-            <dd><em>Add from DOI or arXiv</em> sends only the identifier, to doi.org or arXiv.</dd>
+            <dd><em>Add from DOI or arXiv</em> sends the identifier to doi.org or arXiv.</dd>
             <dt>Updates</dt>
-            <dd>The desktop app asks gitlab.com for TeXCraft’s latest release once a day; Settings turns this off. The browser app asks only its own site.</dd>
+            <dd>The desktop app asks gitlab.com once a day whether there is a new release. You can turn this off in Settings.</dd>
+            <dt><abbr>AI</abbr></dt>
+            <dd>Nothing, until you connect a model. Then the text you use it on goes to the provider you chose.</dd>
           </dl>
         </div>
       </div>
@@ -112,17 +135,14 @@
 
     <section class="chapter" id="engine" aria-labelledby="engine-h">
       <div class="chapter-head">
-        <p class="kicker">The engine</p>
-        <h2 id="engine-h">retex, the new <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> engine at the core of TeXCraft</h2>
+        <h2 id="engine-h">The retex engine</h2>
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p class="with-logo"><img class="retex-logo" src="img/retex.svg" alt="retex logo" width="56" height="56">TeXCraft typesets with <a href="https://gitlab.com/severin-lemaignan/retex">retex</a>, a reimplementation of LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> in Rust that runs inside the editor. It reads the same <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> packages and fonts as <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live, and generates the same output, <strong>2.5 times faster</strong>.</p>
-          <ul class="points">
-            <li><strong>Packages are downloaded automatically.</strong> TeXCraft uses your <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live distribution if you have one installed. If not, it <strong>downloads the <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> packages a document needs</strong> by itself.</li>
-            <li><strong>Batteries are included.</strong> retex has BibTeX, biber, makeindex and minted built in: no separate programs, everything runs in the same process, and <strong>you no longer run several passes by hand</strong>.</li>
-            <li><strong>Error messages are written for human beings.</strong> LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> and pdfLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> messages are notoriously hard to understand. retex has full access to your document’s internals, so it gives <strong>error messages people can read</strong>. It even offers solutions to common problems and <strong>hints to improve your document</strong>.</li>
-          </ul>
+          <p class="with-logo"><img class="retex-logo" src="img/retex.svg" alt="retex logo" width="56" height="56">TeXCraft typesets with <a href="https://gitlab.com/severin-lemaignan/retex">retex</a>, a reimplementation of LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> in Rust that runs inside the editor. It reads the same packages and fonts as <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live. On retex’s test corpus, 640 of the 647 LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> documents come out identical on every page, and a full build is <strong>2.5 times faster</strong> (median). The pdfLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> mode is newer and doesn’t match as closely yet.</p>
+          <p>You don’t need to install <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live. The desktop app comes with the packages most documents use, and can download the others when a document needs them; it asks the first time. If you already have a recent <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live, TeXCraft uses it.</p>
+          <p>BibTeX, biber, makeindex and minted are built in, so there are no extra programs to install and no passes to run by hand.</p>
+          <p>Error messages say what went wrong, on which line, and often how to fix it. For common mistakes, the editor can apply the fix for you.</p>
         </div>
         <figure class="data">
           <table>
@@ -137,128 +157,77 @@
               <tr><th scope="row">The pgf/Ti<i>k</i>Z manual (1323 pages), one pass</th><td class="num">260&thinsp;s</td><td class="num">122&thinsp;s</td></tr>
             </tbody>
           </table>
-          <figcaption>Over its corpus of 647 documents, a full build with retex is a median 2.5 times faster. These figures come from retex’s <a href="https://gitlab.com/severin-lemaignan/retex#features">README</a>.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="chapter" id="editing" aria-labelledby="editing-h">
-      <div class="chapter-head">
-        <p class="kicker">Editing</p>
-        <h2 id="editing-h">Source or <abbr>WYSIWYG</abbr>, you get a native, powerful editor</h2>
-      </div>
-      <div class="chapter-body wide-figure">
-        <div class="prose">
-          <ul class="points">
-            <li>TeXCraft Desktop is a <strong>native app</strong> on Linux, Windows and macOS: no sluggish web view in an Electron frame. It draws its interface on the graphics card (<strong><abbr>GPU</abbr>-accelerated</strong>) when one is available.</li>
-            <li>TeXCraft compiles incrementally when it can. As a result, <strong>the <abbr>PDF</abbr> is rebuilt while you type</strong>, and you see the result almost at once.</li>
-            <li><strong>The source and the <abbr>PDF</abbr> lead to each other.</strong> <kbd>Ctrl</kbd>+click (or double-click) in the <abbr>PDF</abbr> to reach the line; <kbd>Ctrl</kbd>+click in the editor to see the place in the <abbr>PDF</abbr>.</li>
-          </ul>
-          <p>Edit the <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> <em>Source</em>, or use the <em>Formatted</em> view to <strong>compose your document in a visual editor</strong>. Both edit the same file, share one undo history and keep the <abbr>PDF</abbr> beside them.</p>
-          <dl class="pair">
-            <dt>Source</dt>
-            <dd>A source editor made for <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span>: <strong>completion of citations and macros</strong>; errors, warnings and hints right in the code, with quick fixes; folding; several carets; a <strong>file map</strong> of the whole file beside the text; <strong>find across the project</strong>, and a document navigator numbered as in the <abbr>PDF</abbr>. <strong>Vim key bindings</strong> are one setting away.</dd>
-            <dt>Formatted</dt>
-            <dd>Headings, paragraphs, lists, figures and captions are shown as they read. A <strong>visual table editor</strong> handles rows, columns, merged cells and booktabs rules; formulas are typeset on the desktop. Each change is written back as a small edit to the <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> source.</dd>
-          </dl>
-        </div>
-        <figure class="shot">
-          <picture>
-            <source type="image/avif" srcset="img/formatted-article-1x.avif 800w, img/formatted-article-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
-            <img src="img/formatted-article-1x.webp" srcset="img/formatted-article-1x.webp 800w, img/formatted-article-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Formatted view of the example article: its title, abstract and first section shown as set text, the preamble folded into a bar, and an included file marked where it starts, beside the typeset PDF.">
-          </picture>
-          <figcaption>Here the example article is open in the Formatted view. The preamble is folded away; a section kept in its own file is marked where it starts.</figcaption>
+          <figcaption>More figures, and how they were measured, in <a href="https://gitlab.com/severin-lemaignan/retex#test-corpus">retex’s README</a>.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="chapter" id="bibliography" aria-labelledby="bibliography-h">
       <div class="chapter-head">
-        <p class="kicker">Bibliography</p>
-        <h2 id="bibliography-h">Your BibTeX references, as a table you can edit</h2>
+        <h2 id="bibliography-h">Bibliography</h2>
       </div>
       <div class="chapter-body wide-figure">
         <div class="prose">
-          <p>A <code>.bib</code> file opens in <em>Source</em>, as text, or in <em>Tabular</em>, which shows its references as a table, with the selected one’s details in a form below it.</p>
-          <ul class="points">
-            <li><strong>One row per reference</strong>: its key, authors, title, year, type, and how many times the project cites it. <strong>Sort by any column</strong>, and <strong>search</strong> keys, authors, titles and years as you type.</li>
-            <li><strong>Edit a reference in its form</strong>: its type, its key and its fields, those its type needs first. <strong>A new key changes the citations</strong> of the old one in your <code>.tex</code> files too.</li>
-            <li><strong>Add references</strong> with <em>New Reference</em>, by pasting BibTeX text, or <strong>from a DOI or an arXiv identifier</strong>.</li>
-            <li><strong>Regenerate Keys</strong> gives references keys made from a pattern such as <code>{author:lower}{year}</code>, and updates their citations.</li>
-            <li><strong>Problems show in the table</strong>: a key cited in the project that no <code>.bib</code> file has, a key used twice, an entry that cannot be read.</li>
-          </ul>
-          <p>Every change is a small edit of the <code>.bib</code> text, the rest of the file left as you wrote it: undo, the history and git see it as if you had typed it.</p>
+          <p>Open a <code>.bib</code> file and you get a table of your references, which you can sort, search and edit in a form. The BibTeX source is one click away.</p>
+          <p>To add a reference, paste its BibTeX, or just give its <abbr>DOI</abbr> or arXiv number.</p>
+          <p>When you rename a key, its citations in your <code>.tex</code> files follow. You can also regenerate all the keys from a pattern such as <code>{author:lower}{year}</code>.</p>
+          <p>The table shows how often each reference is cited, and points out duplicate keys, entries it can’t read, and citations missing from your <code>.bib</code> files.</p>
         </div>
         <figure class="shot">
           <picture>
             <source type="image/avif" srcset="img/bib-tabular-1x.avif 800w, img/bib-tabular-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
             <img src="img/bib-tabular-1x.webp" srcset="img/bib-tabular-1x.webp 800w, img/bib-tabular-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="The Tabular view of refs.bib: a table of six references with their keys, authors, titles, years, types and how often each is cited, the article Breaking Paragraphs into Lines selected; below it, its form: the type, the key, and the fields an article needs, author, title, journal and year.">
           </picture>
-          <figcaption>The references of a paper from retex’s samples in the Tabular view. The selected one’s form is below the table; the count at the top says how many the paper cites.</figcaption>
+          <figcaption>The references of a paper from retex’s samples.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="chapter" id="slides" aria-labelledby="slides-h">
       <div class="chapter-head">
-        <p class="kicker">Slides</p>
-        <h2 id="slides-h">Make <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> presentations fun again</h2>
+        <h2 id="slides-h">Slides</h2>
       </div>
       <div class="chapter-body wide-figure">
         <div class="prose">
-          <p>Open a beamer presentation in <em>Formatted</em>, and <strong>edit your slides visually</strong>. TeXCraft tells you when a slide holds more than fits on it.</p>
-          <ul class="points">
-            <li>Start from <a href="#templates"><strong>high-quality templates</strong></a>.</li>
-            <li>Add a slide with <strong>New Slide</strong>, under the slide you point at or after the last one.</li>
-            <li><strong>Rearrange your presentation by dragging slides</strong> around, or see them all in the slide overview.</li>
-            <li>Hide and show slides.</li>
-            <li>Present the <abbr>PDF</abbr> full screen with <kbd>F5</kbd>, or <strong>export the deck to editable <abbr>PPTX</abbr> or <abbr>ODP</abbr></strong>.</li>
-          </ul>
+          <p>In the Formatted view, a beamer presentation is a list of slides. Edit them in place, drag them into a new order, hide the ones you don’t need today. TeXCraft warns you when a slide overflows.</p>
+          <p>Press <kbd>F5</kbd> to present, or export the deck to PowerPoint or OpenDocument, as slides that can still be edited.</p>
+          <p>There are <a href="#templates">templates</a> for academic talks, for slides with code, and for a few bolder styles.</p>
         </div>
         <figure class="shot">
           <picture>
             <source type="image/avif" srcset="img/formatted-slides-1x.avif 800w, img/formatted-slides-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
             <img src="img/formatted-slides-1x.webp" srcset="img/formatted-slides-1x.webp 800w, img/formatted-slides-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="620" loading="lazy" decoding="async" alt="A beamer deck from the Dark slides template in the Formatted view: cards labelled Slide 1 and Slide 2 with the title, subtitle and outline, beside the dark slides in the PDF.">
           </picture>
-          <figcaption>This deck comes from the <em>Dark slides for a talk</em> template: each card is a frame, and its handle moves it.</figcaption>
+          <figcaption>A deck made from the <em>Dark slides for a talk</em> template.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="chapter" id="output" aria-labelledby="output-h">
       <div class="chapter-head">
-        <p class="kicker">Output</p>
-        <h2 id="output-h">TeXCraft goes beyond plain <abbr>PDF</abbr> output</h2>
+        <h2 id="output-h">Export, print and accessibility</h2>
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p>Because retex is a full <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> engine, TeXCraft can write many kinds of documents.</p>
-          <ul class="points">
-            <li>Export your articles to <strong><abbr>DOCX</abbr> or OpenDocument Text (<abbr>ODT</abbr>)</strong>.</li>
-            <li>Export your beamer presentations to <strong>editable <abbr>PPTX</abbr> or <abbr>ODP</abbr></strong>.</li>
-            <li>Want to reuse or modify an equation or a Ti<i>k</i>Z figure? <strong>Export it to <abbr>SVG</abbr></strong>.</li>
-            <li>TeXCraft also writes <strong><abbr>HTML</abbr> and Markdown</strong> from documents that use macros, glossaries, indexes and the rest.</li>
-          </ul>
-          <p>Compared with converters such as <a href="https://pandoc.org/">pandoc</a> (a fine piece of software), retex runs the whole document as <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> does: it expands your macros and lays out what you wrote, so the result follows the document more closely.</p>
-          <dl class="spec">
-            <dt>For professional print</dt>
-            <dd>TeXCraft <strong>writes <abbr>PDF/X</abbr>-4 or <abbr>PDF/X</abbr>-1a files</strong>, with bleed and crop marks, without any extra package (no need for <code>pdfx</code>). It also runs <strong>complete pre-flight checks</strong>, and lists what a printer would refuse, or says <em>Ready for print</em>.</dd>
-            <dt>Accessible</dt>
-            <dd>Making an accessible <abbr>PDF</abbr> has long been hard with <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span>. TeXCraft makes it simple: choose <strong><abbr>PDF/UA</abbr> as the output</strong>, and TeXCraft writes a tagged <abbr>PDF</abbr> and checks it.</dd>
-          </dl>
+          <p>Besides <abbr>PDF</abbr>, TeXCraft exports articles to Word (<abbr>DOCX</abbr>) and OpenDocument (<abbr>ODT</abbr>), beamer slides to <abbr>PPTX</abbr> and <abbr>ODP</abbr>, and either to <abbr>HTML</abbr> or Markdown. A single equation or Ti<i>k</i>Z figure can be saved as <abbr>SVG</abbr>.</p>
+          <p>The exports come from the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> engine itself, not from a separate converter reading your source, so your own macros, glossaries and indexes are handled.</p>
+          <h3>Professional printing</h3>
+          <p>TeXCraft writes <abbr>PDF/X</abbr>-4 and <abbr>PDF/X</abbr>-1a files, with bleed and crop marks, and no need for <code>pdfx</code>. Its pre-flight checks list what a printer might refuse, such as a low-resolution image, and where to find it in your source.</p>
+          <h3>Accessible documents</h3>
+          <p>Choose <abbr>PDF/UA</abbr> as the output to get a tagged <abbr>PDF</abbr> that screen readers can follow. TeXCraft checks it and tells you what is missing, such as a figure without a description.</p>
         </div>
         <figure class="shot">
           <picture>
             <source type="image/avif" srcset="img/preflight-checks-1x.avif 600w, img/preflight-checks-2x.avif 1200w" sizes="(min-width: 60rem) 37.5rem, calc(100vw - 2rem)">
             <img src="img/preflight-checks-1x.webp" srcset="img/preflight-checks-1x.webp 600w, img/preflight-checks-2x.webp 1200w" sizes="(min-width: 60rem) 37.5rem, calc(100vw - 2rem)" width="600" height="970" loading="lazy" decoding="async" alt="The Pre-flight Checks dialog for main-print.pdf, a PDF/X-4: 27 checks, 26 passed and 1 warning. The standard’s six categories are closed, each with its count passed. Under the print checks, Image resolution is open: images of 150 ppi or more has a warning, page 3: image folded-sheet.png prints at 35 ppi, below 150 ppi, with how to fix it and links to main.tex line 70 and page 3; its three other checks passed. The other print categories are closed, all passed, and the conversion’s two notes on the bleed and on overprint follow.">
           </picture>
-          <figcaption>The Pre-flight Checks dialog lists every check of a <abbr>PDF/X</abbr>-4 build by category; here an image that prints at 35&nbsp;ppi opens its category, with the source line and page it comes from.</figcaption>
+          <figcaption>The pre-flight checks of a <abbr>PDF/X</abbr>-4 file. One image would print at only 35&nbsp;ppi.</figcaption>
         </figure>
       </div>
       <div class="chapter-body formats">
         <div class="prose">
-          <h3>Images and fonts work as they come</h3>
-          <p><code>\includegraphics</code> takes <strong><abbr>SVG</abbr> files natively</strong>, without Inkscape or a shell escape, and <strong>WebP</strong>, <strong><abbr>GIF</abbr></strong>, <strong><abbr>TIFF</abbr></strong>, <strong><abbr>JPEG</abbr>&nbsp;2000</strong> and, on the desktop, <strong><abbr>JPEG</abbr>&nbsp;XL</strong>, as well as <abbr>PNG</abbr>, <abbr>JPEG</abbr> and <abbr>PDF</abbr>. OpenType fonts work through fontspec, colour emoji included; Ti<i>k</i>Z and MetaPost run inside the engine.</p>
+          <h3>Images and fonts</h3>
+          <p><code>\includegraphics</code> reads <abbr>SVG</abbr> files directly, without Inkscape or shell escape. It also takes WebP, <abbr>GIF</abbr>, <abbr>TIFF</abbr> and <abbr>JPEG</abbr>&nbsp;2000, besides <abbr>PNG</abbr>, <abbr>JPEG</abbr> and <abbr>PDF</abbr>. OpenType fonts and colour emoji work too.</p>
         </div>
         <pre class="snippet" aria-label="Example LaTeX source"><code><span class="c">% no conversion step, no -shell-escape</span>
 \begin{figure}
@@ -271,20 +240,19 @@
 
     <section class="chapter" id="templates" aria-labelledby="templates-h">
       <div class="chapter-head">
-        <p class="kicker">Templates</p>
-        <h2 id="templates-h">Twenty-six templates give you a start</h2>
+        <h2 id="templates-h">Templates</h2>
       </div>
       <div class="chapter-body wide-figure">
         <div class="prose">
-          <p>New Project opens a gallery of templates. Start your article with the right template from a major academic publisher, or use one of TeXCraft’s own templates for presentations, a <abbr>CV</abbr> or a poster.</p>
-          <p class="journals">Elsevier · <abbr>IEEE</abbr> journal and conference · <abbr>ACM</abbr> · <abbr>APS</abbr> REVTeX · <abbr>AAS</abbr> · <abbr>MNRAS</abbr> · Nature · <abbr>ACS</abbr> · <abbr>APA</abbr>&nbsp;7 · <abbr>ASME</abbr> · moderncv · Europass · tikzposter</p>
+          <p>TeXCraft has 26 templates: articles for the main academic publishers and societies, and others for theses, letters, <abbr>CV</abbr>s, homework, posters and slides.</p>
+          <p class="journals">Elsevier, <abbr>IEEE</abbr>, <abbr>ACM</abbr>, <abbr>APS</abbr>, <abbr>AAS</abbr>, <abbr>MNRAS</abbr>, Nature, <abbr>ACS</abbr>, <abbr>APA</abbr>&nbsp;7, <abbr>ASME</abbr>, moderncv, Europass, tikzposter</p>
         </div>
         <figure class="shot">
           <picture>
             <source type="image/avif" srcset="img/templates-presentation-1x.avif 800w, img/templates-presentation-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
             <img src="img/templates-presentation-1x.webp" srcset="img/templates-presentation-1x.webp 800w, img/templates-presentation-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="643" loading="lazy" decoding="async" alt="The New Project gallery on its Presentation templates tab: a blank project and five beamer decks, each shown by its title slide and a slide from inside, with filters for posters and slides.">
           </picture>
-          <figcaption>The gallery’s Presentation templates tab. Each card shows pages of the template’s own <abbr>PDF</abbr>.</figcaption>
+          <figcaption>The presentation templates.</figcaption>
         </figure>
       </div>
       <figure class="pages">
@@ -300,82 +268,71 @@
           <li><picture><source type="image/avif" srcset="img/slide-academic-1x.avif 1x, img/slide-academic-2x.avif 2x"><img src="img/slide-academic-1x.webp" srcset="img/slide-academic-2x.webp 2x" width="270" height="152" loading="lazy" decoding="async" alt="A slide from the Academic slides template: The model, a differential equation for decay beside a plot of two curves."></picture><span>Academic slides</span></li>
           <li><picture><source type="image/avif" srcset="img/slide-code-1x.avif 1x, img/slide-code-2x.avif 2x"><img src="img/slide-code-1x.webp" srcset="img/slide-code-2x.webp 2x" width="270" height="152" loading="lazy" decoding="async" alt="A slide from the Slides with code template: a Python function highlighted with minted beside the formulas it computes."></picture><span>Slides with code</span></li>
         </ul>
-        <figcaption>Pages typeset by TeXCraft from its own templates, and a slide from inside each of four decks.</figcaption>
+        <figcaption>Some of TeXCraft’s own templates.</figcaption>
       </figure>
     </section>
 
     <section class="chapter" id="projects" aria-labelledby="projects-h">
       <div class="chapter-head">
-        <p class="kicker">Projects</p>
-        <h2 id="projects-h">Your edits are kept, and synced when you want</h2>
+        <h2 id="projects-h">History, sync and review</h2>
       </div>
       <div class="chapter-body wide-figure">
         <div class="prose">
-          <p>TeXCraft <strong>keeps a full history of your document, automatically</strong>, whether you work on it alone or with others.</p>
-          <p>Underneath, TeXCraft saves your edits with <strong>git</strong>, the leading open-source version control system. It lets you <strong>go back to an earlier version</strong>, <strong>compare two versions</strong>, or <strong>share your project with collaborators</strong>.</p>
-          <ul class="points">
-            <li><strong>Sync in one click</strong> with <strong>GitLab</strong>, <strong>GitHub</strong>, <strong>Overleaf</strong> (on the desktop) or any git server over <abbr>HTTPS</abbr>.</li>
-            <li><strong>Conflicts</strong> are settled passage by passage: keep yours, take theirs, keep both, or edit the passage.</li>
-            <li><strong>Review</strong> with comments on passages and suggested changes, kept in the project and shared through git like the text.</li>
-          </ul>
+          <p>TeXCraft keeps the history of your project as you work. You can look at an earlier version, compare two versions, or go back.</p>
+          <p>The history is a git repository, but you don’t have to know git to use it. If you do, it is an ordinary repository that you can use from anywhere else.</p>
+          <p>One button syncs the project with GitLab, GitHub or, from the desktop app, Overleaf and other git servers. If someone else changed the same passage, TeXCraft shows both versions and lets you choose or combine them.</p>
+          <p>You and your co-authors can comment on the text or suggest changes. Comments and suggestions are saved with the project, so they sync with it.</p>
         </div>
         <figure class="shot">
           <picture>
             <source type="image/avif" srcset="img/sync-history-1x.avif 800w, img/sync-history-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
             <img src="img/sync-history-1x.webp" srcset="img/sync-history-1x.webp 800w, img/sync-history-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="586" loading="lazy" decoding="async" alt="The History panel of a project not yet linked to a server: Save to GitHub, Save to GitLab and Link to a Repository, then four versions, each with what changed, when and by whom, beside the source.">
           </picture>
-          <figcaption>The History panel lists the versions, each saying what changed; the names are invented for the picture.</figcaption>
+          <figcaption>The History panel. The names are made up.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="chapter" id="writing" aria-labelledby="writing-h">
       <div class="chapter-head">
-        <p class="kicker">Writing help</p>
-        <h2 id="writing-h">An <abbr>AI</abbr> assistant, <em>if you want one</em></h2>
+        <h2 id="writing-h"><abbr>AI</abbr>, if you want it</h2>
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p>TeXCraft does not push <abbr>AI</abbr> on you: <strong><abbr>AI</abbr> is off by default</strong>.</p>
-          <p>To turn it on, give an <abbr>API</abbr> address and your own key, and choose your model. Then open the <strong>chat panel</strong>, or <strong>select text or right-click anywhere to make figures, rephrase sections or summarise paragraphs</strong>. You decide what is sent.</p>
+          <p>You won’t see any <abbr>AI</abbr> in TeXCraft until you connect a model, and nothing depends on it.</p>
+          <p>In the desktop app, you can use an online service with your own key, or a model running on your computer. It can explain an error, rewrite a passage, draft a table or a diagram, or answer questions about your document. Whatever it proposes is a suggestion for you to accept or reject.</p>
+          <p>TeXCraft can also be driven by an external agent, such as Claude Code: <code>texcraft-cli mcp</code> gives it the editor’s commands, limited to the folders you choose. <a href="guide/agents.html">How to set it up</a>.</p>
         </div>
       </div>
     </section>
 
     <section class="chapter" id="platforms" aria-labelledby="platforms-h">
       <div class="chapter-head">
-        <p class="kicker">Platforms</p>
-        <h2 id="platforms-h">TeXCraft runs on your computer, or in a browser tab</h2>
+        <h2 id="platforms-h">Platforms</h2>
       </div>
       <div class="chapter-body">
         <div class="prose">
           <dl class="spec">
             <dt>Linux</dt>
-            <dd>TeXCraft comes as an AppImage and a Flatpak bundle, for x86‑64. This is where TeXCraft is used every day.</dd>
-            <dt>Windows, macOS</dt>
-            <dd>Experimental builds exist, not signed yet: a zip for Windows x86‑64 and an app for macOS, for Apple silicon or Intel.</dd>
+            <dd>An AppImage and a Flatpak, for x86‑64. This is the version we use every day.</dd>
+            <dt>Windows and macOS</dt>
+            <dd>Experimental and not signed yet, so your system will warn you when you first open them. Windows x86‑64, Apple silicon and Intel Macs.</dd>
             <dt>Browser</dt>
-            <dd>It is the same editor, with the engine running in the page: no server builds your document, and projects stay in your browser’s storage. A first visit downloads about 20&nbsp;<abbr>MB</abbr> of <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> files and is then ready to compile your first document; later visits start from the cache. Grammar, <abbr>AI</abbr> features, typeset formulas in the Formatted view, <abbr>JPEG</abbr>&nbsp;XL and Overleaf sync are desktop only for now.</dd>
-            <dt>Agents</dt>
-            <dd><code>texcraft-cli mcp</code> gives an agent every command of the menus, confined to the folders you name.</dd>
+            <dd>The same editor, with the engine running in the page. The first visit downloads about 20&nbsp;<abbr>MB</abbr> of <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> files; later visits use the browser’s copy.</dd>
           </dl>
-          <p>The interface works from the keyboard, announces build results to screen readers, follows the system’s light or dark theme and is translated into German, Spanish, French, Italian, Dutch and Portuguese.</p>
         </div>
-        <figure class="shot">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="img/editor-light-1x.avif 1200w, img/editor-light-2x.avif 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
-            <source media="(prefers-color-scheme: dark)" type="image/webp" srcset="img/editor-light-1x.webp 1200w, img/editor-light-2x.webp 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
-            <source type="image/avif" srcset="img/editor-dark-1x.avif 1200w, img/editor-dark-2x.avif 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
-            <img src="img/editor-dark-1x.webp" srcset="img/editor-dark-1x.webp 1200w, img/editor-dark-2x.webp 2400w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="1200" height="750" loading="lazy" decoding="async" alt="TeXCraft in the theme this page is not using: the same window of files, source and PDF, with the colours reversed.">
-          </picture>
-          <figcaption>This is the other theme: TeXCraft follows the system’s choice, or the one set in Settings.</figcaption>
-        </figure>
+        <div class="prose">
+          <h3>Not in the browser version yet</h3>
+          <p>Grammar checking, <abbr>AI</abbr> features, typeset formulas in the Formatted view, <abbr>JPEG</abbr>&nbsp;XL images, Overleaf sync, and packages that run other programs, such as pyluatex.</p>
+          <h3>Languages and accessibility</h3>
+          <p>The interface is in English, German, Spanish, French, Italian, Dutch and Portuguese. It can be used from the keyboard alone, and announces build results to screen readers.</p>
+        </div>
       </div>
     </section>
 
     <section class="closing" id="download" aria-labelledby="download-h">
       <h2 id="download-h">Try it</h2>
-      <p>TeXCraft is young and changes quickly; the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md">changelog</a> says what each release brought and the <a href="guide/">user guide</a> explains every part of it.</p>
+      <p>TeXCraft is young and changes quickly. The <a href="guide/">user guide</a> explains how everything works, and the <a href="https://gitlab.com/severin-lemaignan/texcraft/-/blob/main/CHANGELOG.md">changelog</a> lists what is new. Found a bug, or missing something? <a href="https://github.com/skadge/texcraft/issues">Tell us on GitHub</a>.</p>
       <div class="actions">
         <a class="button primary" href="https://app.texcraft.online/">Open the editor in your browser</a>
         <a class="button" href="https://github.com/skadge/texcraft/releases">Download for Linux, Windows, macOS</a>

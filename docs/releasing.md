@@ -34,7 +34,7 @@ the commits only (AGENTS.md rule 4).
 10. **Watch the tag's pipeline**, then check the release page and its four links.
 11. **Deploy:** the tag's `deploy` job puts the website and the guide at https://texcraft.online and
     the browser build at https://app.texcraft.online by itself once `web` succeeds. Check that
-    the app opens the new version, and https://beta.texcraft.online the beta it should keep, if any.
+    the app opens the new version, that the website names it (`packaging/ci/site-version.sh` fills it in), and https://beta.texcraft.online the beta it should keep, if any.
 
 ## Betas
 

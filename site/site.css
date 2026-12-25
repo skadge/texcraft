@@ -39,6 +39,7 @@
   --paper: #f5f0e4;
   --paper-raised: #fbf8f1;
   --paper-sunk: #ece5d5;
+  --band: #ece5d5;
   --ink: #19191b;
   --ink-soft: #46423a;
   --ink-faint: #5d584e;
@@ -73,6 +74,7 @@
     --paper: #151517;
     --paper-raised: #1c1c1f;
     --paper-sunk: #111113;
+    --band: #1f1e20;
     --ink: #ece6d8;
     --ink-soft: #c9c2b2;
     --ink-faint: #a8a194;
@@ -237,27 +239,34 @@ kbd {
 }
 .bar nav a {
   display: block;
-  padding: 0.45rem 0.6rem;
+  padding: 0.45rem 0.4rem;
   color: var(--ink-soft);
   text-decoration: none;
   border-radius: 5px;
   white-space: nowrap;
 }
 .bar nav a:hover { color: var(--ink); background: var(--paper-sunk); }
-/* The bar's one button: the downloads, in the primary button's colours. */
-.bar-download {
-  flex: none;
-  padding: 0.35rem 0.8rem;
+/* The bar's two buttons, coloured as the two at the top of the page; their labels shorten where the
+   sections need the room. */
+.bar-actions { display: flex; gap: 0.5rem; flex: none; }
+.bar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
   border: 1px solid var(--ink);
   border-radius: 6px;
-  background: #d6bc25;
-  color: #0b0b0c;
+  color: var(--ink);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
-.bar-download:hover { background: #e3cb3b; color: #0b0b0c; }
-.bar-download:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bar-button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-button:hover { background: var(--paper-sunk); color: var(--ink); }
+.bar-button.primary { background: #d6bc25; border-color: #0b0b0c; color: #0b0b0c; }
+.bar-button.primary:hover { background: #e3cb3b; color: #0b0b0c; }
+.bar-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 80rem) { .bar-button .more { display: none; } }
 
 main { display: block; }
 
@@ -375,7 +384,7 @@ h1 {
   color: var(--ink-faint);
   font-variant-numeric: lining-nums tabular-nums;
 }
-.facts abbr, .bar abbr, figcaption abbr, .kicker abbr, caption abbr { font-variant-caps: normal; letter-spacing: 0; }
+.facts abbr, .bar abbr, figcaption abbr, caption abbr { font-variant-caps: normal; letter-spacing: 0; }
 
 .hero-shot { margin: clamp(2.5rem, 1.5rem + 3vw, 4rem) 0 0; }
 .hero-shot img, .shot img {
@@ -396,39 +405,105 @@ figcaption {
 }
 figure { margin: 0; }
 
-/* Chapters: a numbered kicker with a mustard rule, a heading, then text beside a figure. */
-main { counter-reset: chapter; }
+/* Chapters: a heading, then text beside a figure. */
 .chapter {
-  counter-increment: chapter;
   max-width: var(--page);
   margin-inline: auto;
-  padding: clamp(4rem, 2.5rem + 5vw, 7rem) var(--gutter) 0;
+  padding: clamp(3.25rem, 2rem + 4.5vw, 6rem) var(--gutter);
 }
 .chapter-head { max-width: 48rem; }
-.kicker {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0 0 0.9rem;
-  font-family: var(--sans);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  font-feature-settings: "case", "tnum", "cv05";
-  color: var(--accent-ink);
-}
-.kicker::before {
-  content: counter(chapter, decimal-leading-zero);
-  color: var(--ink-faint);
-  font-weight: 500;
-}
-.kicker::after {
+
+/* Ornaments: line drawings computed from what they show (img/ornament-*.svg), faint behind the
+   text (credits in ATTRIBUTION.md). Their one colour works on both papers. Every
+   second section is on a strip of another shade, as wide as the window (the opening is the first). */
+main { --ornament: 0.3; }
+@media (prefers-color-scheme: dark) { main { --ornament: 0.42; } }
+.hero, .chapter { position: relative; isolation: isolate; }
+.hero::before, .chapter::before, .chapter::after {
   content: "";
-  height: 2px;
-  width: 2.5rem;
-  background: var(--accent);
-  transform-origin: left;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.hero::before {
+  top: -19rem;
+  left: calc(50% + 8rem);
+  width: 56rem;
+  aspect-ratio: 1;
+  background: url("img/ornament-rosette.svg") center / contain no-repeat;
+  opacity: calc(var(--ornament) * 0.8);
+}
+.hero { padding-bottom: clamp(3.25rem, 2rem + 4.5vw, 6rem); }
+.chapter::before, .chapter::after { top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); }
+.chapter:nth-of-type(even)::before { z-index: -2; background: var(--band); border-block: 1px solid var(--rule); }
+#editing::after {
+  background: url("img/ornament-glyph.svg") center bottom 1.5rem / min(80%, 30rem) auto no-repeat;
+  opacity: calc(var(--ornament) * 1.3);
+}
+#slides::after {
+  background: url("img/ornament-overlays.svg") center bottom 1.5rem / min(84%, 28rem) auto no-repeat;
+  opacity: calc(var(--ornament) * 1.3);
+}
+#engine::after {
+  background: url("img/ornament-linebreaks.svg") center bottom 1.5rem / 94% auto no-repeat;
+  opacity: calc(var(--ornament) * 1.5);
+}
+/* Beside the slides' picture, under the text; there is room for it in a wide window only. */
+@media (min-width: 60rem) and (max-width: 75rem) { #slides::after { display: none; } }
+@media (min-width: 75rem) {
+  #slides::after {
+    top: auto;
+    left: var(--gutter);
+    bottom: clamp(5rem, 4rem + 3vw, 8rem);
+    width: 23rem;
+    aspect-ratio: 960 / 430;
+    transform: none;
+    background-position: center;
+    background-size: contain;
+  }
+}
+@media (min-width: 60rem) {
+  #editing::after {
+    top: auto;
+    left: auto;
+    right: var(--gutter);
+    bottom: clamp(3rem, 2rem + 3vw, 5rem);
+    width: min(33rem, 44vw);
+    aspect-ratio: 810 / 370;
+    transform: none;
+    background-position: center;
+    background-size: contain;
+  }
+  #engine::after { width: 50vw; transform: none; background-size: 92% auto; background-position: left bottom 2.5rem; }
+}
+@media (max-width: 60rem) {
+  #editing { padding-bottom: calc(min(37vw, 14rem) + 3rem); }
+  #slides { padding-bottom: calc(min(38vw, 12.5rem) + 3rem); }
+  #engine { padding-bottom: calc(26vw + 3rem); }
+}
+#templates::after {
+  background: url("img/ornament-penrose.svg") center top / 100rem auto repeat-x;
+  opacity: var(--ornament);
+  -webkit-mask-image: linear-gradient(#000, transparent 42rem);
+  mask-image: linear-gradient(#000, transparent 42rem);
+}
+#writing::after {
+  top: auto;
+  left: auto;
+  right: 1.5rem;
+  bottom: clamp(2rem, 1rem + 3vw, 4rem);
+  transform: none;
+  width: min(46%, 36rem);
+  aspect-ratio: 800 / 520;
+  background: url("img/ornament-surface.svg") center / contain no-repeat;
+  opacity: calc(var(--ornament) * 2);
+}
+@media (max-width: 60rem) {
+  .hero::before { left: 30%; width: 40rem; top: -14rem; }
+  #writing::after { display: none; }
+}
+@media print, (forced-colors: active) {
+  .hero::before, .chapter::before, .chapter::after { display: none; }
 }
 h2 {
   margin: 0;
@@ -458,32 +533,14 @@ h3 {
   .chapter-body.formats { grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); align-items: center; }
 }
 .prose { max-width: var(--measure); }
-.prose > p:first-child { margin-top: 0; }
+.prose > :first-child { margin-top: 0; }
 .prose p { margin: 0 0 1em; }
-.prose dl + p, .prose ul + p { margin-top: 1.25rem; }
+.prose p + h3, .prose dl + h3 { margin-top: 1.6rem; }
+.prose dl + p { margin-top: 1.25rem; }
 
-.points {
-  margin: 1.25rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-.points li {
-  position: relative;
-  padding-left: 1.25rem;
-  margin-bottom: 0.7em;
-}
-.points li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0.68em;
-  width: 0.45rem;
-  height: 2px;
-  background: var(--accent);
-}
-
-dl.pair, dl.spec { margin: 1.25rem 0 0; }
-dl.pair dt, dl.spec dt {
+.prose dl.spec { margin: 1.25rem 0 0; }
+.prose > dl.spec:first-child { margin-top: 0; }
+dl.spec dt {
   font-family: var(--sans);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -493,8 +550,8 @@ dl.pair dt, dl.spec dt {
   color: var(--ink-soft);
   margin-top: 1.1rem;
 }
-dl.pair dt:first-child, dl.spec dt:first-child { margin-top: 0; }
-dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
+dl.spec dt:first-child { margin-top: 0; }
+dl.spec dd { margin: 0.25rem 0 0; }
 
 .with-logo .retex-logo {
   float: left;
@@ -601,7 +658,7 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
 
 .closing {
   max-width: var(--page);
-  margin: clamp(4rem, 2.5rem + 5vw, 7rem) auto 0;
+  margin: 0 auto;
   padding: 0 var(--gutter) clamp(1rem, 0.5rem + 2vw, 2rem);
 }
 .closing::before {
@@ -773,24 +830,10 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
   to { opacity: 1; transform: none; }
 }
 
-/* As each chapter comes into view, its mustard rule draws in, where the browser supports
-   animations tied to scrolling. */
-@supports (animation-timeline: view()) {
-  .kicker::after {
-    animation: draw linear both;
-    animation-timeline: view();
-    animation-range: entry 10% cover 30%;
-  }
-  @keyframes draw {
-    from { transform: scaleX(0); }
-    to { transform: scaleX(1); }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .bird { display: none; }
-  .mark-icon, .kicker::after { animation: none; }
+  .mark-icon { animation: none; }
   .button { transition: none; }
 }
 
@@ -802,7 +845,7 @@ dl.pair dd, dl.spec dd { margin: 0.25rem 0 0; }
   .bar-inner { gap: 0.75rem; }
   .bar-brand span { display: none; }
   .bar nav { display: none; }
-  .bar-download { margin-left: auto; }
+  .bar-actions { margin-left: auto; }
   .actions .button { width: 100%; justify-content: center; }
   .data th[scope="row"] { font-size: 0.92em; }
 }
