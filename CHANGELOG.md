@@ -28,6 +28,7 @@ Export a document as an e-book, better web pages and word-processor files, and t
 
 - EPUB export is new and still experimental: the files pass the EPUB checker, but have not been tried on an e-reader yet.
 - Some formulas are still pictures in web pages and e-books: arrays with rules, horizontal braces, boxed formulas, and those in less common fonts.
+- In the browser, a second export in the same visit downloads a zip that also holds the earlier ones, as before. Reloading the page starts afresh.
 
 ## 0.41.0 (2026-12-25)
 
