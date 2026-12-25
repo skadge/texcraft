@@ -65,15 +65,16 @@ if [ "$channel" = beta ]; then
 fi
 
 # The website, with the user guide (static HTML and CSS; its pictures are the README's, referenced
-# as ../images/).
+# as ../images/). Its home page names the release being put up.
+running=$(head -n 1 "$build/version.txt")
 cp -r site deploy/site
+packaging/ci/site-version.sh "$running" deploy/site/index.html
 cp -r docs/guide deploy/site/guide
 cp -r docs/images deploy/site/images
 cp -r "$build" deploy/app
 keep_engine https://app.texcraft.online deploy/app
 put deploy/site site
 put deploy/app app
-running=$(head -n 1 "$build/version.txt")
 echo "texcraft.online, app.texcraft.online: $running"
 
 # The newest beta among the project's release tags; it ends when this release is of its version or

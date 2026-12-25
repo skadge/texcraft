@@ -1,0 +1,1 @@
+- 2026-12-25: **The website names the current release.** Its home page still said 0.35.0: the line was written by hand. The deployment now fills in the version and its date, from the browser build and the changelog (`packaging/ci/site-version.sh`).
