@@ -5,6 +5,18 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.41.0 (2026-12-25)
+
+A link in the PDF shows where it leads before you follow it, and the browser app keeps its TeX packages up to date. Live collaboration stays in the beta, which moves to 0.42.
+
+- **A link in the PDF shows where it leads** (#245): with the pointer on a citation, a figure's number or any other link within the document, the part of the page it leads to shows beside it. It works from the keyboard too, with Tab. Links to the web show their address, as before, and nothing pops up during a presentation.
+- **The browser app updates its TeX packages** (#243). A browser that had already downloaded some kept them as they were on its first visit, so a package fixed in TeX Live stayed broken there. TeXCraft now checks once per visit, and downloads again only the packages that changed.
+- **The Windows and macOS apps are no longer called experimental**, now that quite a few people have used them. They are still unsigned, so the system asks before the first start.
+
+### Known limits
+
+- The preview shows the page's full width, so both columns of a two-column paper, and does not mark the exact place the link leads to.
+
 ## 0.40.2 (2026-12-24)
 
 The AppImage starts on more Linux systems, and relative folders in `TEXINPUTS` are found.

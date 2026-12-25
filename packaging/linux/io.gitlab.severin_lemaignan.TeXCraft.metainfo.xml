@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.41.0" date="2026-12-25" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.41.0</url>
+      <description>
+        <p>A link in the PDF shows the part of the page it leads to before you follow it; the browser app keeps its TeX packages up to date.</p>
+      </description>
+    </release>
     <release version="0.40.2" date="2026-12-24" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.40.2</url>
       <description>
