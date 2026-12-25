@@ -7,7 +7,8 @@
 //! (`RETEX_REPOSITORY=/tlnet/<snapshot>`): such an open stops the run, the worker fetches the file
 //! from the package server ([`crate::packages`]) and starts the run again. The year is the one the
 //! module makes its tree for (its `--version`, [`packages::module_year`]), and the snapshot that of
-//! the database retex keeps (`tlpdb/repository`), else the server's newest (`<year>/current`).
+//! the database retex keeps (`tlpdb/repository`), else the server's newest (`<year>/current`). Once a
+//! visit the kept one is brought to the server's newest ([`Engine::refresh_packages`]).
 //!
 //! What retex installed (its tree) and made (its format and indexes: the rest of `/cache`) is kept
 //! in the browser's Cache Storage, with the files' modification times, so a later visit neither
@@ -60,8 +61,12 @@ const RERUN: u32 = 76;
 const MAX_FETCH_STOPS: u32 = 2000;
 /// How long the package server may take to say its newest snapshot, in milliseconds.
 const SNAPSHOT_TIMEOUT_MS: u32 = 15_000;
+/// How long it may take to say so when retex has a package database already: the build waits.
+const REFRESH_TIMEOUT_MS: u32 = 5_000;
 /// How long it may take for a file of its repository (an archive is up to tens of MB).
 const PACKAGE_TIMEOUT_MS: u32 = 120_000;
+/// How many times `retex packages update` may stop for a file (its three come together).
+const MAX_UPDATE_STOPS: u32 = 5;
 /// The source of a repository file the run stopped for: this, then its path.
 const REPOSITORY_SOURCE: &str = "tlnet:";
 /// How many files are read from or written to the browser's cache at once.
@@ -347,6 +352,14 @@ impl Kept {
     async fn forget(&mut self, fs: &FileSystem, paths: &[String]) {
         for path in paths {
             fs.remove(path);
+        }
+        self.forget_copies(paths).await;
+    }
+
+    /// Deletes the browser's copies of the engine's files at `paths`: [`Self::keep_made`] keeps
+    /// those still in the file system again.
+    async fn forget_copies(&mut self, paths: &[String]) {
+        for path in paths {
             self.made.remove(path);
             if let Some(cache) = self.cache_of(path) {
                 let _ = promise(Ok(cache.delete_with_str(&format!("{ENGINE_FILES}{path}")))).await;
@@ -404,6 +417,13 @@ struct Engine {
     year: Option<u16>,
     /// A snapshot an archive was missing from in the last build: retex's database may be stale.
     stale: Option<String>,
+    /// The server was asked for its newest snapshot in this visit ([`Self::refresh_packages`]).
+    refreshed: bool,
+}
+
+/// The package server a message names (`packages`).
+fn package_server(msg: &JsValue) -> PackageServer {
+    get(msg, "packages").as_string().and_then(|s| PackageServer::parse(&s).ok()).unwrap_or_default()
 }
 
 /// Fetches `url` from the package server within `timeout_ms`: its body, its status (with
@@ -560,7 +580,18 @@ impl Engine {
     fn new() -> Engine {
         let fs = FileSystem::new();
         let web = Web { out: Rc::default(), fs: fs.clone(), downloads: Rc::default() };
-        Engine { module: None, fs, web, written: HashSet::new(), snapshot: None, no_resume: false, kept: Kept::default(), year: None, stale: None }
+        Engine {
+            module: None,
+            fs,
+            web,
+            written: HashSet::new(),
+            snapshot: None,
+            no_resume: false,
+            kept: Kept::default(),
+            year: None,
+            stale: None,
+            refreshed: false,
+        }
     }
 
     /// The module, the first time, its TeX Live year, and what earlier visits kept: retex's tree
@@ -632,6 +663,7 @@ impl Engine {
     async fn build(&mut self, msg: &JsValue) -> Result<(), String> {
         let id = get(msg, "id").as_f64().unwrap_or(0.0);
         self.init(id).await?;
+        self.refresh_packages(id, msg).await;
         let Some(module) = self.module.clone() else { return Err("the engine did not load".into()) };
         let main = get(msg, "main").as_string().ok_or("no main document")?;
         // The project's files are under `/project`, at their paths in the project; retex starts in
@@ -794,6 +826,7 @@ impl Engine {
     /// snapshot nor one taken: this is no project's preamble.
     async fn warm_up(&mut self, msg: &JsValue) -> Result<(), String> {
         self.init(WARM_UP).await?;
+        self.refresh_packages(WARM_UP, msg).await;
         let cached: Vec<String> = self.fs.files("/cache").into_iter().map(|(p, _)| p).collect();
         let asked: Vec<String> = match get(msg, "formats").dyn_into::<Array>() {
             Ok(list) => list.iter().filter_map(|f| f.as_string()).collect(),
@@ -879,8 +912,7 @@ impl Engine {
         if let Some(year) = self.year {
             env.push(("RETEX_TL".to_owned(), year.to_string()));
         }
-        let server = get(msg, "packages").as_string().and_then(|s| PackageServer::parse(&s).ok()).unwrap_or_default();
-        let repository = self.package_repository(server).await;
+        let repository = self.package_repository(package_server(msg)).await;
         if let Some(r) = &repository {
             env.push(("RETEX_REPOSITORY".to_owned(), r.clone()));
         }
@@ -923,33 +955,95 @@ impl Engine {
         let year = self.year?;
         self.web.downloads.borrow_mut().set_server(server);
         let kept_path = packages::kept_repository_path(year);
-        let mut kept = self.fs.read(&kept_path).map(|b| String::from_utf8_lossy(&b).into_owned());
-        // An archive was missing from the snapshot of retex's database: when the server has a
-        // newer one, the database goes, and the next run fetches the newer one's.
-        if let Some(stale) = self.stale.take()
-            && kept.as_deref().and_then(packages::kept_snapshot) == Some(stale.as_str())
-        {
-            let url = self.web.downloads.borrow_mut().recheck_url(js_sys::Date::now());
-            if let Some(url) = url {
-                let reply = fetch_reply(&url, SNAPSHOT_TIMEOUT_MS).await;
-                self.web.downloads.borrow_mut().snapshot_reply(reply, js_sys::Date::now());
-                let newer = self.web.downloads.borrow().current().is_some_and(|c| c != stale);
-                if newer {
-                    log::info!("the package server no longer has snapshot {stale}: TeX Live's package list is fetched again");
-                    let dir = format!("/cache/texlive/{year}");
-                    let gone: Vec<String> =
-                        self.fs.files(&format!("{dir}/tlpdb")).into_iter().map(|(p, _)| p).chain([format!("{dir}/index.bin")]).collect();
-                    self.kept.forget(&self.fs, &gone).await;
-                    kept = None;
-                }
-            }
-        }
+        let kept = self.fs.read(&kept_path).map(|b| String::from_utf8_lossy(&b).into_owned());
         let url = self.web.downloads.borrow().snapshot_url(kept.as_deref(), js_sys::Date::now());
         if let Some(url) = url {
             let reply = fetch_reply(&url, SNAPSHOT_TIMEOUT_MS).await;
             self.web.downloads.borrow_mut().snapshot_reply(reply, js_sys::Date::now());
         }
         self.web.downloads.borrow().repository(kept.as_deref())
+    }
+
+    /// Once a visit, before anything is built, and again after an archive was missing from the
+    /// snapshot of retex's package database: asks the server for its newest snapshot, and brings
+    /// retex's tree to it ([`Self::update_tree`]). When that fails, the tree stays as it is, and
+    /// the next visit tries again.
+    async fn refresh_packages(&mut self, id: f64, msg: &JsValue) {
+        let Some(year) = self.year else { return };
+        if self.stale.take().is_none() && self.refreshed {
+            return;
+        }
+        self.web.downloads.borrow_mut().set_server(package_server(msg));
+        let kept = self.fs.read(&packages::kept_repository_path(year)).map(|b| String::from_utf8_lossy(&b).into_owned());
+        let url = self.web.downloads.borrow().newest_url(kept.as_deref(), js_sys::Date::now());
+        let Some(url) = url else { return };
+        self.refreshed = true;
+        let reply = fetch_reply(&url, REFRESH_TIMEOUT_MS).await;
+        let newer = self.web.downloads.borrow_mut().newer(kept.as_deref(), reply, js_sys::Date::now());
+        let Some(snapshot) = newer else { return };
+        say_stage(id, &Stage::PackageList);
+        if let Err(why) = self.update_tree(year, &snapshot).await {
+            log::warn!("the TeX Live packages were not updated to snapshot {snapshot}: {why}");
+            // Nothing the build needs was refused.
+            let _ = self.web.downloads.borrow_mut().take_notes();
+        }
+        self.fs.remove(packages::REPOSITORY_DIR);
+        self.fs.mkdirs(packages::REPOSITORY_DIR, 0);
+    }
+
+    /// Replaces retex's package database with that of `snapshot` (`retex packages update`, which
+    /// checks its signature and changes nothing when it fails), and removes the installed packages
+    /// that have another revision there, with the formats made from them.
+    async fn update_tree(&mut self, year: u16, snapshot: &str) -> Result<(), String> {
+        let module = self.module.clone().ok_or("the engine did not load")?;
+        let tree = format!("/cache/texlive/{year}");
+        let database = format!("{tree}/tlpdb/texlive.tlpdb");
+        let text = |fs: &FileSystem, path: &str| fs.read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        let old = text(&self.fs, &database);
+        let mut env: Vec<(String, String)> = ENV.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        env.push(("RETEX_TL".to_owned(), year.to_string()));
+        env.push(("RETEX_REPOSITORY".to_owned(), packages::repository_dir(snapshot)));
+        let args: Vec<String> = ["retex", "packages", "update"].map(str::to_owned).to_vec();
+        let mut stops = 0;
+        let code = loop {
+            *self.web.out.borrow_mut() = Out::default();
+            let wasi = Wasi::new(self.fs.clone(), self.web.clone(), args.clone(), env.clone());
+            let instance = Instance::new(&module, wasi, false).map_err(|e| format!("instantiating retex: {e:?}"))?;
+            match instance.start().0 {
+                Ended::Exit(code) => break code,
+                Ended::Fetch(source) if stops < MAX_UPDATE_STOPS => {
+                    stops += 1;
+                    self.fetch_for(&source).await?;
+                }
+                Ended::Fetch(source) => return Err(format!("{source} could not be fetched")),
+                Ended::Crashed(why) => return Err(why),
+            }
+        };
+        let said = std::mem::take(&mut self.web.out.borrow_mut().text);
+        if code != 0 {
+            return Err(said.trim().to_owned());
+        }
+        let found = packages::outdated(&text(&self.fs, &format!("{tree}{INSTALLED}")), &old, &text(&self.fs, &database));
+        drop(old);
+        log::info!("TeX Live's packages are now of snapshot {snapshot}; to download again when needed: {}", found.packages.join(" "));
+        // Safe to cut short (the page closed) at any point: the outdated files go first, so until
+        // they are all gone the browser keeps the old database, and the next visit starts over;
+        // then the old database, so that no part of it is ever kept with a part of the new one.
+        if !found.packages.is_empty() {
+            // First the tree's file index, which lists them: without it, retex makes the files it
+            // generates (this index, the languages and the font map) again before its next run.
+            let mut gone = vec![format!("{tree}/texmf-dist/ls-R")];
+            gone.extend(found.files.iter().map(|f| format!("{tree}/{f}")));
+            gone.extend(self.fs.files("/cache").into_iter().map(|(p, _)| p).filter(|p| !p.starts_with("/cache/texlive/")));
+            self.kept.forget(&self.fs, &gone).await;
+            self.fs.add(&format!("{tree}{INSTALLED}"), found.installed.into_bytes(), now_ns());
+            self.snapshot = None;
+        }
+        let mut replaced: Vec<String> = self.fs.files(&format!("{tree}/tlpdb")).into_iter().map(|(p, _)| p).collect();
+        replaced.push(format!("{tree}/index.bin"));
+        self.kept.forget_copies(&replaced).await;
+        self.keep().await;
+        Ok(())
     }
 
     /// After a run stopped for the repository file at `path`: fetches it (with the database's
