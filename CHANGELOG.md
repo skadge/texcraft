@@ -5,7 +5,7 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.42.0 (2026-12-25)
+## 0.42.0 (2026-12-26)
 
 Export a document as an e-book, better web pages and word-processor files, and the interface's translations brought up to date. Live collaboration stays in the beta, which moves to 0.43.
 

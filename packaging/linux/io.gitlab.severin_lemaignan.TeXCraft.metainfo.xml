@@ -41,7 +41,7 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.42.0" date="2026-12-25" type="development">
+    <release version="0.42.0" date="2026-12-26" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.42.0</url>
       <description>
         <p>Export a document as an e-book (EPUB); formulas in exported web pages can be searched, copied and read by screen readers; the interface's translations are up to date.</p>
