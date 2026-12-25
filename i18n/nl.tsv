@@ -109,7 +109,7 @@
 	Build Log	Buildlog
 	Build the PDF when typing pauses.	De pdf bouwen wanneer het typen pauzeert.
 	Build with the open suggestions applied; the files do not change	Bouwen met de open voorstellen toegepast; de bestanden veranderen niet
-	Building	Bezig met bouwen
+	Building	Compileren
 	Building the PDF	De pdf wordt gebouwd
 	Bulleted List	Lijst met opsommingstekens
 	CVs	Cv's
@@ -314,7 +314,6 @@
 	GitLab Server	GitLab-server
 	GitLab Status	GitLab-status
 	Give the whole path of the new folder.	Geef het volledige pad van de nieuwe map op.
-	Give the zoom as a percentage from 25 to 400.	Geef de zoom op als percentage van 25 tot 400.
 	Go	Ga
 	Go to File	Naar bestand gaan
 	Go to Line	Naar regel gaan
@@ -2019,7 +2018,6 @@ unit	{n} s	{n} s
 @msg	this is an address on {known}, not {chosen}.	dit is een adres op {known}, niet {chosen}.
 @msg	this table stays as source: {value}	deze tabel blijft broncode: {value}
 @msg	unknown command `{id}`	onbekende opdracht `{id}`
-@msg	unknown format `{name}`: pdf, odt, docx, odp, pptx, html, markdown or svg	onbekend formaat `{name}`: pdf, odt, docx, odp, pptx, html, markdown of svg
 @msg	unknown output `{name}`: pdf, pdfx, synctex or log	onbekende uitvoer `{name}`: pdf, pdfx, synctex of log
 @msg	unknown panic	onbekende fatale fout
 @msg	url: give the repository's address.	url: geef het adres van de repository op.
@@ -2217,11 +2215,11 @@ unit	{n} s	{n} s
 	In This Project	In dit project
 	Keep in This Browser	Bewaren in deze browser
 	Keep the changes to {project} in this browser?	De wijzigingen in {project} in deze browser bewaren?
-	Messages like this are hidden in all projects: Settings › Building shows them again.	Meldingen van deze soort zijn verborgen in alle projecten: Instellingen › Bezig met bouwen toont ze weer.
+	Messages like this are hidden in all projects: Settings › Building shows them again.	Meldingen van deze soort zijn verborgen in alle projecten: Instellingen › Compileren toont ze weer.
 	Messages like this are hidden in this project until TeXCraft closes: it has no folder to keep the choice in.	Meldingen van deze soort zijn verborgen in dit project tot TeXCraft sluit: het heeft geen map om de keuze in te bewaren.
-	Messages like this are hidden in this project: Settings › Building shows them again.	Meldingen van deze soort zijn verborgen in dit project: Instellingen › Bezig met bouwen toont ze weer.
+	Messages like this are hidden in this project: Settings › Building shows them again.	Meldingen van deze soort zijn verborgen in dit project: Instellingen › Compileren toont ze weer.
 	Messages like this are shown again.	Meldingen van deze soort worden weer getoond.
-	Messages of the kinds hidden in Settings › Building	Meldingen van de soorten die verborgen zijn in Instellingen › Bezig met bouwen
+	Messages of the kinds hidden in Settings › Building	Meldingen van de soorten die verborgen zijn in Instellingen › Compileren
 	No command matches.	Geen opdracht komt overeen.
 	No kind of message is hidden. In the build log, Hide Like This hides a warning's kind, here or in all projects.	Geen soort melding is verborgen. In het buildlog verbergt Zulke verbergen de soort van een waarschuwing, hier of in alle projecten.
 	Saving writes them to the project's folder on this computer; changes not saved are lost.	Opslaan schrijft ze naar de map van het project op deze computer; niet opgeslagen wijzigingen gaan verloren.
@@ -2284,7 +2282,7 @@ unit	{n} s	{n} s
 	{engine}: the main file asks for it ({comment})	{engine}: het hoofdbestand vraagt erom ({comment})
 	{engine}: the document uses {command} ({place})	{engine}: het document gebruikt {command} ({place})
 	LuaLaTeX: nothing in the document asks for pdfLaTeX	LuaLaTeX: niets in het document vraagt om pdfLaTeX
-	{engine}: chosen in Settings › Building	{engine}: gekozen in Instellingen › Bezig met bouwen
+	{engine}: chosen in Settings › Building	{engine}: gekozen in Instellingen › Compileren
 @msg	The branch moved since TeXCraft's last version: a new version is made instead.	De branch is verplaatst sinds de laatste versie van TeXCraft: er wordt in plaats daarvan een nieuwe versie gemaakt.
 @msg	The history moved since TeXCraft's last version: a new version is made instead.	De geschiedenis is veranderd sinds de laatste versie van TeXCraft: er wordt in plaats daarvan een nieuwe versie gemaakt.
 	Search settings	Instellingen doorzoeken
@@ -2426,13 +2424,13 @@ unit	{n} MB	{n} MB
 	Nothing is downloaded; the build's message names the package and how to install it.	Er wordt niets gedownload; de melding van het compileren noemt het pakket en hoe u het installeert.
 	Don't Download	Niet downloaden
 	Nothing is downloaded; the build stops at the missing package.	Er wordt niets gedownload; het compileren stopt bij het ontbrekende pakket.
-	TeXCraft keeps your choice. You can change it at any time in Settings › Building › Missing packages.	TeXCraft onthoudt uw keuze. U kunt die altijd wijzigen in Instellingen › Bezig met bouwen › Ontbrekende pakketten.
+	TeXCraft keeps your choice. You can change it at any time in Settings › Building › Missing packages.	TeXCraft onthoudt uw keuze. U kunt die altijd wijzigen in Instellingen › Compileren › Ontbrekende pakketten.
 	Not Now	Niet nu
-	You can change this at any time in Settings › Building › Missing packages.	U kunt dit altijd wijzigen in Instellingen › Bezig met bouwen › Ontbrekende pakketten.
+	You can change this at any time in Settings › Building › Missing packages.	U kunt dit altijd wijzigen in Instellingen › Compileren › Ontbrekende pakketten.
 	Downloading {name} and compiling again. {kept}	{name} wordt gedownload en opnieuw gecompileerd. {kept}
 	TeXCraft will not download packages. Install {name} yourself: the build log says how. {kept}	TeXCraft downloadt geen pakketten. Installeer {name} zelf: het compileerlogboek zegt hoe. {kept}
 	TeXCraft will not download packages; a build that needs {name} stops at it. {kept}	TeXCraft downloadt geen pakketten; compileren dat {name} nodig heeft, stopt daar. {kept}
-	TeXCraft did not download {name}. It asks again the next time it starts; Settings › Building › Missing packages decides for good.	TeXCraft heeft {name} niet gedownload. Bij de volgende start vraagt het opnieuw; Instellingen › Bezig met bouwen › Ontbrekende pakketten beslist voorgoed.
+	TeXCraft did not download {name}. It asks again the next time it starts; Settings › Building › Missing packages decides for good.	TeXCraft heeft {name} niet gedownload. Bij de volgende start vraagt het opnieuw; Instellingen › Compileren › Ontbrekende pakketten beslist voorgoed.
 @id	build.missing_packages	Ontbrekende pakketten
 	Failed: no TeX Live is installed	Mislukt: er is geen TeX Live geïnstalleerd
 	Failed: {package} is not installed	Mislukt: {package} is niet geïnstalleerd
@@ -3642,9 +3640,9 @@ unit	{n} GB	{n} GB
 @msg	Switching a kind of AI request on agrees to send text for the person: only they can, in Settings › AI.	Een soort AI-verzoek inschakelen stemt namens de persoon in met het verzenden van tekst: alleen die persoon kan dat, in Instellingen › AI.
 @msg	TeXCraft cannot wait for the forge's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token.	TeXCraft kan niet wachten op het antwoord van de forge op {addr} ({e}): een ander programma, of een andere TeXCraft die zich aanmeldt, gebruikt het. Probeer het opnieuw, of gebruik een persoonlijk toegangstoken.
 @msg	TeXCraft could not download it from TeX Live's repository (no network, or the repository did not answer; after a network failure downloads pause for 10 minutes): build again later, or {install}	TeXCraft kon het niet downloaden uit de repository van TeX Live (geen netwerk, of de repository antwoordde niet; na een netwerkstoring pauzeren downloads 10 minuten): bouw later opnieuw, of {install}
-@msg	TeXCraft did not download it: Missing packages in Settings › Building has not been chosen yet. Choose Download automatically there (or the command build.missing_packages with auto) and build again, or {install}	TeXCraft heeft het niet gedownload: Ontbrekende pakketten in Instellingen › Bezig met bouwen is nog niet gekozen. Kies daar Automatisch downloaden (of de opdracht build.missing_packages met auto) en bouw opnieuw, of {install}
-@msg	TeXCraft does not download packages (Missing packages in Settings › Building): {install}. See {GUIDE}	TeXCraft downloadt geen pakketten (Ontbrekende pakketten in Instellingen › Bezig met bouwen): {install}. Zie {GUIDE}
-@msg	TeXCraft does not download packages: Missing packages in Settings › Building is set to Don't download	TeXCraft downloadt geen pakketten: Ontbrekende pakketten in Instellingen › Bezig met bouwen staat op Niet downloaden
+@msg	TeXCraft did not download it: Missing packages in Settings › Building has not been chosen yet. Choose Download automatically there (or the command build.missing_packages with auto) and build again, or {install}	TeXCraft heeft het niet gedownload: Ontbrekende pakketten in Instellingen › Compileren is nog niet gekozen. Kies daar Automatisch downloaden (of de opdracht build.missing_packages met auto) en bouw opnieuw, of {install}
+@msg	TeXCraft does not download packages (Missing packages in Settings › Building): {install}. See {GUIDE}	TeXCraft downloadt geen pakketten (Ontbrekende pakketten in Instellingen › Compileren): {install}. Zie {GUIDE}
+@msg	TeXCraft does not download packages: Missing packages in Settings › Building is set to Don't download	TeXCraft downloadt geen pakketten: Ontbrekende pakketten in Instellingen › Compileren staat op Niet downloaden
 @msg	TeXCraft downloaded the TeX Live files the document needs from TeX Live's repository	TeXCraft heeft de TeX Live-bestanden die het document nodig heeft gedownload uit de repository van TeX Live
 @msg	TeXCraft downloaded the TeX Live package `{p}` (for {file}) from TeX Live's repository	TeXCraft heeft het TeX Live-pakket `{p}` (voor {file}) gedownload uit de repository van TeX Live
 @msg	TeXCraft downloaded the TeX Live package that has {file} from TeX Live's repository	TeXCraft heeft het TeX Live-pakket met {file} gedownload uit de repository van TeX Live
@@ -3796,7 +3794,7 @@ unit	{n} GB	{n} GB
 @msg	a title cannot hold a blank line	een titel kan geen lege regel bevatten
 @msg	a {what} cannot hold `{c}`	een {what} kan geen `{c}` bevatten
 @msg	accessible PDFs and exports are typeset inside TeXCraft, which neither downloads packages nor finds those it downloaded: {install}	toegankelijke pdf's en exports worden binnen TeXCraft gezet, dat geen pakketten downloadt en de gedownloade niet vindt: {install}
-@msg	add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document	voeg {it} toe aan de zoekmappen van dit project (Instellingen › Bezig met bouwen, of de opdracht build.add_search_folder), of verplaats {name} naar naast het hoofddocument
+@msg	add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document	voeg {it} toe aan de zoekmappen van dit project (Instellingen › Compileren, of de opdracht build.add_search_folder), of verplaats {name} naar naast het hoofddocument
 @msg	an edit has no `text`	een bewerking heeft geen `text`
 @msg	an edit has no `{name}` (a character offset)	een bewerking heeft geen `{name}` (een tekenpositie)
 @msg	an entry of the tree has no path, id or type	een item van de boom heeft geen pad, id of type
@@ -3955,3 +3953,170 @@ unit	{n} GB	{n} GB
 @msg	{value} is not a packet line's length	{value} is geen lengte van een pakketregel
 @msg	{value} runs version {version}: TeXCraft needs Gitea {value}.{value} or later (or a Forgejo that keeps it). Ask its administrator.	{value} draait versie {version}: TeXCraft heeft Gitea {value}.{value} of later nodig (of een Forgejo die daarmee compatibel blijft). Vraag het aan de beheerder.
 @msg	{what}. If one runs, let TeXCraft's Flatpak reach it: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})	{what}. Als er een draait, laat de Flatpak van TeXCraft die dan bereiken: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})
+
+# Strings added since the last pass (December 2026, 0.39 to 0.41, and EPUB): syntax colours, find in the PDF, programs, project settings
+	A web page cannot open a terminal, and the project is in the browser, not in a folder.	Een webpagina kan geen terminal openen, en het project staat in de browser, niet in een map.
+	Allow Programs	Programma's toestaan
+	Allowed	Toegestaan
+	Allow…	Toestaan…
+	Berry	Bes
+	Between matching brackets	Tussen bij elkaar horende haakjes
+	Brackets	Haakjes
+	Built-in packages	Ingebouwde pakketten
+	Checking {language}, as the open project sets it (File › Project Settings…).	Controle in {language}, zoals het geopende project instelt (Bestand › Projectinstellingen…).
+	Choose what to find first, with Find in the PDF.	Kies eerst waarnaar u zoekt, met ‘Zoeken in de pdf’.
+	Colour-Blind Friendly	Geschikt voor kleurenblinden
+	Connect to {host}	Verbinden met {host}
+	Dark theme	Donker thema
+	E-Book (.epub)	E-book (.epub)
+	Each time they are compiled, its documents will be able to run any program on this computer, as you: read, change or delete your files, and send them over the network. TeXCraft cannot check what they run.\n\nAllow it only if you trust every file of the project and everyone who changes it: what collaborators, a sync, another program or an AI write in it is run too.\n\nThis is for this folder on this computer, not for its copies: {folder}	Telkens als ze worden gecompileerd, kunnen de documenten elk programma op deze computer uitvoeren, namens u: uw bestanden lezen, wijzigen of verwijderen, en over het netwerk versturen. TeXCraft kan niet controleren wat ze uitvoeren.\n\nSta dit alleen toe als u elk bestand van het project vertrouwt en iedereen die het wijzigt: ook wat medewerkers, een synchronisatie, een ander programma of een AI erin schrijft, wordt uitgevoerd.\n\nDit geldt voor deze map op deze computer, niet voor kopieën ervan: {folder}
+	Every syntax colour of the dark theme as the colour scheme has it.	Alle syntaxiskleuren van het donkere thema zoals het kleurenschema ze heeft.
+	Every syntax colour of the light theme as the colour scheme has it.	Alle syntaxiskleuren van het lichte thema zoals het kleurenschema ze heeft.
+	Find in the PDF	Zoeken in de pdf
+	Forest	Bos
+	Found by TeXCraft: main.tex, else the first file with \\documentclass.	Gevonden door TeXCraft: main.tex, anders het eerste bestand met \\documentclass.
+	Give the colour as #rrggbb.	Geef de kleur op als #rrggbb.
+	Give the kind as one of these: {kinds}.	Geef de soort op als een van deze waarden: {kinds}.
+	Give the kind of text to colour.	Geef op welke soort tekst gekleurd moet worden.
+	Give the scheme as one of these: {schemes}.	Geef het schema op als een van deze waarden: {schemes}.
+	Give the theme as light or dark.	Geef het thema op als light of dark.
+	Give the zoom as a percentage from {least} to {most}.	Geef de zoom op als percentage van {least} tot {most}.
+	High Contrast	Hoog contrast
+	In the dark theme.	In het donkere thema.
+	In the light theme.	In het lichte thema.
+	In use	In gebruik
+	Kept with this copy of the project on this computer only, in {file}: not shared through versions or sync. What the project does not set is yours, from Settings.	Alleen bij deze kopie van het project op deze computer bewaard, in {file}: niet gedeeld via versies of synchronisatie. Wat het project niet instelt, komt uit uw instellingen.
+	Kept with this project in this browser only: not shared through versions or sync. What the project does not set is yours, from Settings.	Alleen bij dit project in deze browser bewaard: niet gedeeld via versies of synchronisatie. Wat het project niet instelt, komt uit uw instellingen.
+	Let the documents of {project} run programs?	De documenten van {project} programma's laten uitvoeren?
+	Light theme	Licht thema
+	Math	Wiskunde
+	Move Tab Left	Tabblad naar links verplaatsen
+	Move Tab Right	Tabblad naar rechts verplaatsen
+	Not allowed	Niet toegestaan
+	Not found	Niet gevonden
+	One Accent	Eén accent
+	Open Terminal Here	Terminal hier openen
+	Opening a terminal in {folder}.	Terminal wordt geopend in {folder}.
+	Paste a personal access token for {host}.	Plak een persoonlijk toegangstoken voor {host}.
+	Preview of page {n}	Voorbeeld van pagina {n}
+	Project Settings	Projectinstellingen
+	RETEX_BUNDLE=none turns them off: builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it.	RETEX_BUNDLE=none schakelt ze uit: er wordt gecompileerd met een geïnstalleerde TeX Live, en de pakketten die daarin ontbreken, worden alleen gedownload als ‘Ontbrekende pakketten’ het toestaat.
+	Reset All	Alles opnieuw instellen
+	Reset all	Alles opnieuw instellen
+	Reset syntax colours	Syntaxiskleuren opnieuw instellen
+	Reset: {name}	Opnieuw instellen: {name}
+	Running programs	Programma's uitvoeren
+	Runs programs	Voert programma's uit
+	Runs programs: this project's documents may run programs on this computer	Voert programma's uit: de documenten van dit project mogen programma's op deze computer uitvoeren
+	Save the project first: the terminal opens in its folder.	Sla het project eerst op: de terminal opent in de map ervan.
+	Searching…	Zoeken…
+	Set for this project. TeXCraft would find {file}.	Ingesteld voor dit project. TeXCraft zou {file} vinden.
+	Set for this project. Yours: {value}.	Ingesteld voor dit project. Uw waarde: {value}.
+	Show in PDF needs a file of the project and a line from 1.	In pdf tonen heeft een bestand van het project en een regel vanaf 1 nodig.
+	Some packages, such as pyluatex, run programs while the document is compiled (LaTeX's shell escape). minted does not need it.	Sommige pakketten, zoals pyluatex, voeren programma's uit terwijl het document wordt gecompileerd (LaTeX' shell-escape). minted heeft dat niet nodig.
+	Special characters	Speciale tekens
+	Syntax colour behind the text between the bracket at the caret and its match.	Syntaxiskleur achter de tekst tussen het haakje bij de cursor en het bijbehorende haakje.
+	Syntax colour of & ~ ^ _ and #.	Syntaxiskleur van & ~ ^ _ en #.
+	Syntax colour of braces and square brackets.	Syntaxiskleur van accolades en vierkante haken.
+	Syntax colour of command names, such as \\section.	Syntaxiskleur van opdrachtnamen, zoals \\section.
+	Syntax colour of comments, from % to the end of the line.	Syntaxiskleur van commentaar, van % tot het einde van de regel.
+	Syntax colour of formulas and what opens and closes them.	Syntaxiskleur van formules en van wat ze opent en sluit.
+	Syntax colour of the names in \\begin{…} and \\end{…}.	Syntaxiskleur van de namen in \\begin{…} en \\end{…}.
+	Syntax colour scheme	Kleurenschema voor syntaxis
+	Syntax colours	Syntaxiskleuren
+	Syntax colours of	Syntaxiskleuren van
+	TeXCraft's Flatpak cannot open a terminal: its sandbox lets it start no program outside it. The AppImage can.	De Flatpak van TeXCraft kan geen terminal openen: de sandbox laat geen programma's daarbuiten starten. De AppImage kan het wel.
+	The PDF's text could not be searched.	De tekst van de pdf kon niet worden doorzocht.
+	The colours to start from, in both themes. A colour changed below stays with the scheme it was changed in.	De kleuren om van uit te gaan, in beide thema's. Een kleur die u hieronder wijzigt, blijft bij het schema waarin ze is gewijzigd.
+	The file {file} was not found. Looked in: {places}. Builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it. Installing TeXCraft again puts the file back.	Het bestand {file} is niet gevonden. Gezocht in: {places}. Er wordt gecompileerd met een geïnstalleerde TeX Live, en de pakketten die daarin ontbreken, worden alleen gedownload als ‘Ontbrekende pakketten’ het toestaat. TeXCraft opnieuw installeren zet het bestand terug.
+	The folder {folder} is not on the disk: save the project first.	De map {folder} staat niet op de schijf: sla het project eerst op.
+	The light and the dark theme each have their own colours for the source.	Het lichte en het donkere thema hebben elk hun eigen kleuren voor de bron.
+	The open project sets its own (File › Project Settings…).	Het geopende project heeft zijn eigen instelling (Bestand › Projectinstellingen…).
+	The path is the name of a file or a folder of the project.	Het pad is de naam van een bestand of map van het project.
+	The project is not saved yet: its settings are kept when it is.	Het project is nog niet opgeslagen: de instellingen worden bewaard zodra dat gebeurt.
+	The project settings of {project} could not be kept in this browser: {error}	De projectinstellingen van {project} konden niet in deze browser worden bewaard: {error}
+	The project's documents can run any program on this computer when they are compiled. Kept on this computer, for this folder only: its copies do not have it.	De documenten van het project kunnen elk programma op deze computer uitvoeren wanneer ze worden gecompileerd. Bewaard op deze computer, alleen voor deze map: kopieën ervan hebben deze toestemming niet.
+	The project's documents may run programs. File › Project Settings… turns it off.	De documenten van het project mogen programma's uitvoeren. Via Bestand › Projectinstellingen… schakelt u dit uit.
+	The project's documents no longer run programs.	De documenten van het project voeren geen programma's meer uit.
+	The project's folder cannot be read.	De map van het project kan niet worden gelezen.
+	There is no PDF to search yet: compile the project first.	Er is nog geen pdf om in te zoeken: compileer eerst het project.
+	There is no file or folder {path} in the project.	Er is geen bestand of map {path} in het project.
+	This brace is not closed	Deze accolade wordt niet gesloten
+	This closing brace has no opening one	Bij deze sluitende accolade ontbreekt de openende
+	This closing parenthesis has no opening one	Bij dit sluitende haakje ontbreekt het openende
+	This closing square bracket has no opening one	Bij deze sluitende vierkante haak ontbreekt de openende
+	This parenthesis is not closed	Dit haakje wordt niet gesloten
+	This project may run programs already.	Dit project mag al programma's uitvoeren.
+	This project's documents may run programs on this computer when they are compiled. Click to turn it off in Project Settings.	De documenten van dit project mogen programma's op deze computer uitvoeren wanneer ze worden gecompileerd. Klik om dit in de projectinstellingen uit te schakelen.
+	This square bracket is not closed	Deze vierkante haak wordt niet gesloten
+	This tab is already the first.	Dit tabblad is al het eerste.
+	This tab is already the last.	Dit tabblad is al het laatste.
+	This window cannot open the system's terminal.	Dit venster kan de terminal van het systeem niet openen.
+	Turn Off	Uitschakelen
+	Turned off	Uitgeschakeld
+	Warm	Warm
+	Yours, from Settings.	Uw waarde, uit de instellingen.
+	off	uit
+	on	aan
+	{file}: common documents build with no TeX Live installed and no network.	{file}: gangbare documenten compileren zonder geïnstalleerde TeX Live en zonder netwerk.
+	{i} of {n} · page {page}	{i} van {n} · pagina {page}
+	{i} of {n}+ · page {page}	{i} van {n}+ · pagina {page}
+	{name} moved: tab {n} of {total}.	{name} verplaatst: tabblad {n} van {total}.
+	{name}: colour in hexadecimal	{name}: kleur in hexadecimaal
+	{name}: hard to read. The contrast is {ratio}:1, under {least}:1.	{name}: moeilijk leesbaar. Het contrast is {ratio}:1, minder dan {least}:1.
+@plural	The folder and the {n} file in it are removed from the project.|The folder and the {n} files in it are removed from the project.	De map en het {n} bestand erin worden uit het project verwijderd.|De map en de {n} bestanden erin worden uit het project verwijderd.
+@plural	{n} page could not be read|{n} pages could not be read	{n} pagina kon niet worden gelezen|{n} pagina's konden niet worden gelezen
+@id	build.builtin_packages	Ingebouwde TeX Live-pakketten
+@id	file.move_tab	Tabblad verplaatsen
+@id	project.programs	Programma's die documenten uitvoeren
+@id	project.reset_settings	Projectinstellingen opnieuw instellen
+@id	project.settings	Projectinstellingen wijzigen
+@id	search.collapse_all	Alle resultaten samenvouwen
+@id	search.expand_all	Alle resultaten uitvouwen
+@id	view.allow_programs	Programma's toestaan…
+@id	view.find_in_pdf.next	Volgende overeenkomst in de pdf
+@id	view.find_in_pdf.previous	Vorige overeenkomst in de pdf
+@id	view.open_terminal	Terminal openen in de projectmap
+@id	view.project_settings	Projectinstellingen…
+@id	view.syntax_color	Syntaxiskleuren
+@id	view.syntax_color.reset	Syntaxiskleuren opnieuw instellen
+@id	view.syntax_scheme	Kleurenschema voor syntaxis
+@msg	A web page cannot run programs, so documents cannot in the browser: TeXCraft for the desktop can let them.	Een webpagina kan geen programma's uitvoeren, dus documenten in de browser ook niet: TeXCraft voor de desktop kan het ze toestaan.
+@msg	Agents confined to folders cannot let documents run programs.	Agents die tot mappen beperkt zijn, kunnen documenten geen programma's laten uitvoeren.
+@msg	Another project is open now: nothing was allowed.	Er is nu een ander project geopend: er is niets toegestaan.
+@msg	Could not remove {file}: {e}	Kon {file} niet verwijderen: {e}
+@msg	Only a person can let a project's documents run programs, in TeXCraft's window: File › Project Settings…, Running programs (view.allow_programs opens the question).	Alleen een mens kan de documenten van een project programma's laten uitvoeren, in het venster van TeXCraft: Bestand › Projectinstellingen…, Programma's uitvoeren (view.allow_programs opent de vraag).
+@msg	Save the project in a folder first: the permission is kept for its folder.	Sla het project eerst op in een map: de toestemming wordt voor die map bewaard.
+@msg	TeXCraft runs no program a document asks for unless you allow it for the project, in File › Project Settings…, Running programs. Allow it only if you trust every file of the project: its documents can then run any program on this computer	TeXCraft voert geen programma uit waar een document om vraagt, tenzij u dat voor het project toestaat, in Bestand › Projectinstellingen…, Programma's uitvoeren. Sta het alleen toe als u elk bestand van het project vertrouwt: de documenten kunnen dan elk programma op deze computer uitvoeren
+@msg	TeXCraft's built-in TeX Live packages are turned off ({FROM_ENV}=none): builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages in Settings › Building allows it	De ingebouwde TeX Live-pakketten van TeXCraft zijn uitgeschakeld ({FROM_ENV}=none): er wordt gecompileerd met een geïnstalleerde TeX Live, en de pakketten die daarin ontbreken, worden alleen gedownload als ‘Ontbrekende pakketten’ in Instellingen › Compileren het toestaat
+@msg	TeXCraft's built-in TeX Live packages were not found (the file {FILE_NAME}, looked for in: {places}): builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages in Settings › Building allows it. Installing TeXCraft again puts the file back	De ingebouwde TeX Live-pakketten van TeXCraft zijn niet gevonden (het bestand {FILE_NAME}, gezocht in: {places}): er wordt gecompileerd met een geïnstalleerde TeX Live, en de pakketten die daarin ontbreken, worden alleen gedownload als ‘Ontbrekende pakketten’ in Instellingen › Compileren het toestaat. TeXCraft opnieuw installeren zet het bestand terug
+@msg	That is not a valid regular expression: {reason}	Dat is geen geldige reguliere expressie: {reason}
+@msg	The PDF has {pages} pages: there is no page {from}.	De pdf heeft {pages} pagina's: er is geen pagina {from}.
+@msg	The document asked to run a program, which is not allowed: `{command}`	Het document vroeg om een programma uit te voeren, wat niet is toegestaan: `{command}`
+@msg	The project has no settings of its own.	Het project heeft geen eigen instellingen.
+@msg	The project's folder cannot be read, so the permission cannot be kept for it.	De map van het project kan niet worden gelezen, dus de toestemming kan er niet voor worden bewaard.
+@msg	This TeXCraft is a Flatpak, whose sandbox does not reach the programs installed on the computer, so documents cannot run them. TeXCraft's other downloads can let them.	Deze TeXCraft is een Flatpak, waarvan de sandbox niet bij de op de computer geïnstalleerde programma's kan; documenten kunnen ze dus niet uitvoeren. De andere downloads van TeXCraft kunnen het ze toestaan.
+@msg	This build has no built-in TeX Live packages.	Deze versie van TeXCraft heeft geen ingebouwde TeX Live-pakketten.
+@msg	`from_page` must be a page, from 1	`from_page` moet een pagina zijn, vanaf 1
+@msg	`main` must be a .tex file: `{path}` is not one.	`main` moet een .tex-bestand zijn: `{path}` is dat niet.
+@msg	`main` names `{path}`, which the project does not have.	`main` noemt `{path}`, dat niet in het project staat.
+@msg	`to` is a place among the open tabs, from 0	`to` is een plaats tussen de open tabbladen, vanaf 0
+@msg	`{name}` is not a project setting: they are {value}.	`{name}` is geen projectinstelling: dat zijn {value}.
+@msg	`{name}` must be {value}.	`{name}` moet dit zijn: {value}.
+@msg	a language tag such as en-GB or fr, or auto	een taalcode zoals en-GB of fr, of auto
+@msg	a number of millimetres from 0 to {MAX_BLEED_MM}	een aantal millimeters van 0 tot {MAX_BLEED_MM}
+@msg	a whole number from {min} to {max}	een geheel getal van {min} tot {max}
+@msg	it is larger than {value} KiB	het is groter dan {value} KiB
+@msg	it is not text (UTF-8)	het is geen tekst (UTF-8)
+@msg	one of {value}	een van deze waarden: {value}
+@msg	the path of a .tex file of the project	het pad van een .tex-bestand van het project
+@msg	true or false	true of false
+@msg	unknown format `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown or svg	onbekend formaat `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown of svg
+@msg	{FILE} could not be changed: its line for `{name}` is not one TeXCraft can rewrite.	{FILE} kon niet worden gewijzigd: TeXCraft kan de regel voor `{name}` niet herschrijven.
+@msg	{FILE} could not be read, so TeXCraft does not change it: {why}	{FILE} kon niet worden gelezen, dus TeXCraft wijzigt het niet: {why}
+@msg	{FILE} could not be read, so none of its settings is used: {why}	{FILE} kon niet worden gelezen, dus geen van de instellingen erin wordt gebruikt: {why}
+@msg	{FILE} is not valid TOML, so TeXCraft does not change it: {value}	{FILE} is geen geldige TOML, dus TeXCraft wijzigt het niet: {value}
+@msg	{FILE} is not valid TOML, so none of its settings is used: {value}	{FILE} is geen geldige TOML, dus geen van de instellingen erin wordt gebruikt: {value}
+@msg	{FILE}: `{name}` is not a setting this TeXCraft knows; it is left as it is.	{FILE}: `{name}` is geen instelling die deze TeXCraft kent; ze blijft zoals ze is.
+@msg	{FILE}: {why} It is not used.	{FILE}: {why} Ze wordt niet gebruikt.
+@msg	{source} could not be fetched	{source} kon niet worden opgehaald

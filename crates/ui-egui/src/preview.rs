@@ -568,10 +568,10 @@ fn compile_menu(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The formats the Export menu lists, in its order: PDF, then the presentation formats first for
-/// a beamer document and the text formats first otherwise, then HTML, Markdown and SVG.
-pub(crate) fn export_order(presentation: bool) -> [Export; 8] {
-    use Export::{Docx, Html, Markdown, Odp, Odt, Pdf, Pptx, Svg};
-    if presentation { [Pdf, Pptx, Odp, Docx, Odt, Html, Markdown, Svg] } else { [Pdf, Docx, Odt, Pptx, Odp, Html, Markdown, Svg] }
+/// a beamer document and the text formats first otherwise, then HTML, EPUB, Markdown and SVG.
+pub(crate) fn export_order(presentation: bool) -> [Export; 9] {
+    use Export::{Docx, Epub, Html, Markdown, Odp, Odt, Pdf, Pptx, Svg};
+    if presentation { [Pdf, Pptx, Odp, Docx, Odt, Html, Epub, Markdown, Svg] } else { [Pdf, Docx, Odt, Pptx, Odp, Html, Epub, Markdown, Svg] }
 }
 
 /// A format's name in the Export menu, translated.
@@ -583,6 +583,7 @@ pub(crate) fn export_label(format: Export) -> &'static str {
         Export::Odp => tl!("OpenDocument Presentation (.odp)"),
         Export::Pptx => tl!("PPTX Presentation (.pptx)"),
         Export::Html => tl!("Web Page (.html)"),
+        Export::Epub => tl!("E-Book (.epub)"),
         Export::Markdown => tl!("Markdown (.md)"),
         Export::Svg => tl!("SVG Image (.svg)"),
     }

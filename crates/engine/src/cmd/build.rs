@@ -437,7 +437,7 @@ fn write_output(s: &mut Session, kind: &'static str, data: &[u8], path: std::pat
 
 fn export_schema() -> Value {
     json!({"type": "object", "properties": {
-        "format": {"enum": ["pdf", "odt", "docx", "odp", "pptx", "html", "markdown", "svg"], "description": "The format: PDF is the last build's; the others build the project again and convert it."},
+        "format": {"enum": ["pdf", "odt", "docx", "odp", "pptx", "html", "epub", "markdown", "svg"], "description": "The format: PDF is the last build's; the others build the project again and convert it."},
         "path": {"type": "string", "description": "Where to write the file. Markdown's pictures go to a folder beside it, named after it with `_media`."},
         "background": {"type": "boolean", "description": "Convert on a thread and return at once; the outcome comes from `Session::poll_export` (the window's status line). Default: wait for it."}
     }, "required": ["format", "path"], "additionalProperties": false})
@@ -457,8 +457,8 @@ fn can_export(s: &Session) -> Result<()> {
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
     can_export(s)?;
     let name = p.get("format").and_then(Value::as_str).ok_or("the parameter `format` (a string) is missing")?;
-    let format =
-        texcraft_compile::Export::parse(name).ok_or_else(|| format!("unknown format `{name}`: pdf, odt, docx, odp, pptx, html, markdown or svg"))?;
+    let format = texcraft_compile::Export::parse(name)
+        .ok_or_else(|| format!("unknown format `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown or svg"))?;
     let path = std::path::PathBuf::from(p.get("path").and_then(Value::as_str).ok_or("the parameter `path` (a string) is missing")?);
     export_to(s, p, format, path)
 }

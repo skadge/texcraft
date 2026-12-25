@@ -431,6 +431,7 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
         Export::Odp => bytes(doc.to_odp()),
         Export::Pptx => bytes(doc.to_pptx()),
         Export::Html => bytes(doc.to_html().map(String::into_bytes)),
+        Export::Epub => bytes(doc.to_epub()),
         Export::Svg => bytes(doc.to_svg().map(String::into_bytes)),
         Export::Markdown => {
             let md = doc.to_markdown(media).map_err(|e| reason(&e))?;

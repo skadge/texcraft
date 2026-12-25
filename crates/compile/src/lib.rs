@@ -606,12 +606,14 @@ pub enum Export {
     Odp,
     Pptx,
     Html,
+    Epub,
     Markdown,
     Svg,
 }
 
 impl Export {
-    pub const ALL: [Export; 8] = [Export::Pdf, Export::Odt, Export::Docx, Export::Odp, Export::Pptx, Export::Html, Export::Markdown, Export::Svg];
+    pub const ALL: [Export; 9] =
+        [Export::Pdf, Export::Odt, Export::Docx, Export::Odp, Export::Pptx, Export::Html, Export::Epub, Export::Markdown, Export::Svg];
 
     /// The file extension, without the dot.
     pub fn extension(self) -> &'static str {
@@ -622,6 +624,7 @@ impl Export {
             Export::Odp => "odp",
             Export::Pptx => "pptx",
             Export::Html => "html",
+            Export::Epub => "epub",
             Export::Markdown => "md",
             Export::Svg => "svg",
         }

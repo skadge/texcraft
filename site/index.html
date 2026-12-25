@@ -59,7 +59,7 @@
       <dl class="glance" aria-label="At a glance">
         <div><dt>Engine</dt><dd>retex, written in Rust, with LuaLaTeX and pdfLaTeX modes</dd></div>
         <div><dt>Views</dt><dd>Source or Formatted, beside the <abbr>PDF</abbr></dd></div>
-        <div><dt>Output</dt><dd><abbr>PDF</abbr>, <abbr>PDF/X</abbr>, <abbr>PDF/UA</abbr>; <abbr>DOCX</abbr>, <abbr>ODT</abbr>, <abbr>PPTX</abbr>, <abbr>ODP</abbr>, <abbr>HTML</abbr>, Markdown, <abbr>SVG</abbr></dd></div>
+        <div><dt>Output</dt><dd><abbr>PDF</abbr>, <abbr>PDF/X</abbr>, <abbr>PDF/UA</abbr>; <abbr>DOCX</abbr>, <abbr>ODT</abbr>, <abbr>PPTX</abbr>, <abbr>ODP</abbr>, <abbr>HTML</abbr>, <abbr>EPUB</abbr>, Markdown, <abbr>SVG</abbr></dd></div>
         <div><dt>Projects</dt><dd>git repositories, synced with GitLab, GitHub or Overleaf</dd></div>
         <div><dt>Runs on</dt><dd>Linux, Windows, macOS and the browser</dd></div>
         <div><dt>Licence</dt><dd><abbr>MIT</abbr> or Apache&nbsp;2.0</dd></div>
@@ -209,7 +209,7 @@
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p>Besides <abbr>PDF</abbr>, TeXCraft exports articles to Word (<abbr>DOCX</abbr>) and OpenDocument (<abbr>ODT</abbr>), beamer slides to <abbr>PPTX</abbr> and <abbr>ODP</abbr>, and either to <abbr>HTML</abbr> or Markdown. A single equation or Ti<i>k</i>Z figure can be saved as <abbr>SVG</abbr>.</p>
+          <p>Besides <abbr>PDF</abbr>, TeXCraft exports articles to Word (<abbr>DOCX</abbr>) and OpenDocument (<abbr>ODT</abbr>), beamer slides to <abbr>PPTX</abbr> and <abbr>ODP</abbr>, and either to <abbr>HTML</abbr>, <abbr>EPUB</abbr> or Markdown. A single equation or Ti<i>k</i>Z figure can be saved as <abbr>SVG</abbr>.</p>
           <p>The exports come from the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> engine itself, not from a separate converter reading your source, so your own macros, glossaries and indexes are handled.</p>
           <h3>Professional printing</h3>
           <p>TeXCraft writes <abbr>PDF/X</abbr>-4 and <abbr>PDF/X</abbr>-1a files, with bleed and crop marks, and no need for <code>pdfx</code>. Its pre-flight checks list what a printer might refuse, such as a low-resolution image, and where to find it in your source.</p>
@@ -222,6 +222,21 @@
             <img src="img/preflight-checks-1x.webp" srcset="img/preflight-checks-1x.webp 600w, img/preflight-checks-2x.webp 1200w" sizes="(min-width: 60rem) 37.5rem, calc(100vw - 2rem)" width="600" height="970" loading="lazy" decoding="async" alt="The Pre-flight Checks dialog for main-print.pdf, a PDF/X-4: 27 checks, 26 passed and 1 warning. The standard’s six categories are closed, each with its count passed. Under the print checks, Image resolution is open: images of 150 ppi or more has a warning, page 3: image folded-sheet.png prints at 35 ppi, below 150 ppi, with how to fix it and links to main.tex line 70 and page 3; its three other checks passed. The other print categories are closed, all passed, and the conversion’s two notes on the bleed and on overprint follow.">
           </picture>
           <figcaption>The pre-flight checks of a <abbr>PDF/X</abbr>-4 file. One image would print at only 35&nbsp;ppi.</figcaption>
+        </figure>
+      </div>
+      <div class="chapter-body wide-figure">
+        <div class="prose">
+          <h3>Word processors and the web</h3>
+          <p>An exported article keeps its columns, headings, lists, footnotes and cross-references as text that can be edited. Ti<i>k</i>Z drawings come along as vector graphics.</p>
+          <p>In <abbr>HTML</abbr> and <abbr>EPUB</abbr>, formulas are MathML, which screen readers can read. An <abbr>EPUB</abbr> book has a table of contents, and its text fits the screen of an e-reader.</p>
+          <p>Look at the files of the picture: <a href="exports/symmetry.odt" download>the <abbr>ODT</abbr></a> (1.2&nbsp;MB) and <a href="exports/symmetry.html">the web page</a> (0.7&nbsp;MB).</p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="img/exports-1x.avif 800w, img/exports-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
+            <img src="img/exports-1x.webp" srcset="img/exports-1x.webp 800w, img/exports-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="563" loading="lazy" decoding="async" alt="The same two-column article twice, side by side. On the left, its OpenDocument file in LibreOffice; on the right, its web page in a browser. Both have the title across the page, a colour plate of a siphonophore with its caption, blue section headings, a drawing of an eight-pointed star, a rotation matrix and numbered equations.">
+          </picture>
+          <figcaption>One LaTeX article exported to <abbr>ODT</abbr> (left, in LibreOffice) and to <abbr>HTML</abbr> (right, in a browser).</figcaption>
         </figure>
       </div>
       <div class="chapter-body formats">

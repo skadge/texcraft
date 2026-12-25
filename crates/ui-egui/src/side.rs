@@ -366,7 +366,7 @@ fn files(app: &mut App, ui: &mut egui::Ui) {
                 0 => tl!("The empty folder is removed.").to_owned(),
                 n => crate::i18n::trn(
                     n,
-                    "The folder and the file in it are removed from the project.",
+                    "The folder and the {n} file in it are removed from the project.",
                     "The folder and the {n} files in it are removed from the project.",
                 ),
             };
