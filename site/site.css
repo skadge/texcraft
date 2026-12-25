@@ -237,27 +237,34 @@ kbd {
 }
 .bar nav a {
   display: block;
-  padding: 0.45rem 0.6rem;
+  padding: 0.45rem 0.4rem;
   color: var(--ink-soft);
   text-decoration: none;
   border-radius: 5px;
   white-space: nowrap;
 }
 .bar nav a:hover { color: var(--ink); background: var(--paper-sunk); }
-/* The bar's one button: the downloads, in the primary button's colours. */
-.bar-download {
-  flex: none;
-  padding: 0.35rem 0.8rem;
+/* The bar's two buttons, coloured as the two at the top of the page; their labels shorten where the
+   sections need the room. */
+.bar-actions { display: flex; gap: 0.5rem; flex: none; }
+.bar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.75rem;
   border: 1px solid var(--ink);
   border-radius: 6px;
-  background: #d6bc25;
-  color: #0b0b0c;
+  color: var(--ink);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
-.bar-download:hover { background: #e3cb3b; color: #0b0b0c; }
-.bar-download:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bar-button svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bar-button:hover { background: var(--paper-sunk); color: var(--ink); }
+.bar-button.primary { background: #d6bc25; border-color: #0b0b0c; color: #0b0b0c; }
+.bar-button.primary:hover { background: #e3cb3b; color: #0b0b0c; }
+.bar-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 80rem) { .bar-button .more { display: none; } }
 
 main { display: block; }
 
@@ -403,6 +410,62 @@ figure { margin: 0; }
   padding: clamp(4rem, 2.5rem + 5vw, 7rem) var(--gutter) 0;
 }
 .chapter-head { max-width: 48rem; }
+
+/* Ornaments: line drawings computed from what they show (img/ornament-*.svg), faint behind the
+   text (credits in ATTRIBUTION.md). Their one colour works on both papers. A band
+   is a section on a darker strip as wide as the window. */
+main { --ornament: 0.3; }
+@media (prefers-color-scheme: dark) { main { --ornament: 0.42; } }
+.hero, .chapter { position: relative; isolation: isolate; }
+.hero::before, .band::before, .band::after, #writing::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.hero::before {
+  top: -19rem;
+  left: calc(50% + 8rem);
+  width: 56rem;
+  aspect-ratio: 1;
+  background: url("img/ornament-rosette.svg") center / contain no-repeat;
+  opacity: calc(var(--ornament) * 0.8);
+}
+.band { margin-top: clamp(4rem, 2.5rem + 5vw, 7rem); padding-block: clamp(3rem, 2rem + 4vw, 5rem); }
+.band + .chapter { padding-top: clamp(3.5rem, 2.25rem + 4.5vw, 6rem); }
+.band::before, .band::after { top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); }
+.band::before { z-index: -2; background: var(--paper-sunk); border-block: 1px solid var(--rule); }
+#engine::after {
+  background: url("img/ornament-linebreaks.svg") center bottom 1.5rem / 94% auto no-repeat;
+  opacity: calc(var(--ornament) * 1.5);
+}
+@media (min-width: 60rem) {
+  #engine::after { width: 50vw; transform: none; background-size: 92% auto; background-position: left bottom 2.5rem; }
+}
+@media (max-width: 60rem) {
+  #engine { padding-bottom: calc(26vw + 3rem); }
+}
+#templates::after {
+  background: url("img/ornament-penrose.svg") center top / 100rem auto repeat-x;
+  opacity: var(--ornament);
+  -webkit-mask-image: linear-gradient(#000, transparent 42rem);
+  mask-image: linear-gradient(#000, transparent 42rem);
+}
+#writing::before {
+  right: 1.5rem;
+  bottom: 0;
+  width: min(46%, 36rem);
+  aspect-ratio: 800 / 520;
+  background: url("img/ornament-surface.svg") center / contain no-repeat;
+  opacity: calc(var(--ornament) * 2);
+}
+@media (max-width: 60rem) {
+  .hero::before { left: 30%; width: 40rem; top: -14rem; }
+  #writing::before { display: none; }
+}
+@media print, (forced-colors: active) {
+  .hero::before, .band::before, .band::after, #writing::before { display: none; }
+}
 h2 {
   margin: 0;
   font-size: var(--step-3);
@@ -743,7 +806,7 @@ dl.spec dd { margin: 0.25rem 0 0; }
   .bar-inner { gap: 0.75rem; }
   .bar-brand span { display: none; }
   .bar nav { display: none; }
-  .bar-download { margin-left: auto; }
+  .bar-actions { margin-left: auto; }
   .actions .button { width: 100%; justify-content: center; }
   .data th[scope="row"] { font-size: 0.92em; }
 }
