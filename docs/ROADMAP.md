@@ -1,6 +1,6 @@
 # TeXCraft roadmap
 
-**Last updated:** 2026-12-25 · **Current release:** 0.41.0
+**Last updated:** 2026-12-25 · **Current release:** 0.42.0
 
 TeXCraft is a LaTeX editor for the desktop and the browser: a project of files, a source editor and
 the PDF side by side, rebuilt as you type by [retex](https://gitlab.com/severin-lemaignan/retex).
@@ -125,7 +125,7 @@ Each feature has a code (P3, W5…) to refer to it by: in issues, commits and di
 
 | Code | | Feature | Description |
 |---|---|---|---|
-| O1 | ✅ 0.5.0 | Export | The PDF pane's Export menu: PDF, DOCX, OpenDocument text, PPTX and OpenDocument presentations (first for beamer), HTML, Markdown, SVG; on the desktop and in the browser (as downloads). The pane always shows the PDF: HTML and Markdown are exports only (operator's decision, 2026-11-25). Next release: EPUB books, and web pages with formulas as MathML (retex 2.12). |
+| O1 | ✅ 0.5.0 | Export | The PDF pane's Export menu: PDF, DOCX, OpenDocument text, PPTX and OpenDocument presentations (first for beamer), HTML, Markdown, SVG; on the desktop and in the browser (as downloads). The pane always shows the PDF: HTML and Markdown are exports only (operator's decision, 2026-11-25). ✅ 0.42.0: EPUB books, and web pages with formulas as MathML (retex 2.12). |
 | O2 | ✅ 0.6.0 | Accessible PDF | PDF/UA output, with retex's accessibility findings linked to the source. |
 | O3 | ✅ 0.6.0 | Print | PDF/X with bleed and crop marks, and preflight checks placed on the page and in the source. |
 | O4 | ✅ 0.32.0 | Pre-flight Checks | File › Pre-flight Checks… (`view.checks`; `pdf.checks` for agents) lists every check of the last print or accessible build by category, as retex 2.9 reports them (`Outputs::checks`; the `check` records in the browser): the PDF/X standard's 11 rules and retex's 16 print checks, PDF/UA's 7; each passed, failed, warned, noted or not checked (with retex's reason) with a mark of its own shape, the problems' categories open, each finding with its source line and page; Run Checks builds the print or accessible PDF again. TeXCraft groups each section's checks by retex's ids; a check of a later retex appears under its section by itself. |

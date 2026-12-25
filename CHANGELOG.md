@@ -5,6 +5,30 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.42.0 (2026-12-25)
+
+Export a document as an e-book, better web pages and word-processor files, and the interface's translations brought up to date. Live collaboration stays in the beta, which moves to 0.43.
+
+### Export
+
+- **Export to EPUB**: E-Book (.epub) in the PDF's Export menu, on the desktop and in the browser. The book has a file per chapter or section, a table of contents, footnotes, your document's fonts, and formulas that scale with the text.
+- **Formulas in exported web pages are real formulas** (MathML), no longer pictures: they can be searched, copied and read by screen readers.
+- **Links inside the document are kept** in OpenDocument, Word, web page and Markdown exports, those of `\autoref`, `\cref`, `\nameref` and `\cite` included.
+- **Exports follow the document more closely**: two-column articles, tables of contents, headings set by packages such as titlesec, and the alternative texts of images. Code keeps its indentation in Markdown.
+
+### Interface
+
+- **The translations are up to date** in German, Spanish, French, Italian, Dutch and Portuguese: everything added since 0.39 was still in English. They are drafted with an AI model; corrections from native speakers are welcome (#220).
+
+### Engine
+
+- **retex 2.12.1**, which rewrites the exports above and converts transparent text and included PDF files to PDF/X in more cases.
+
+### Known limits
+
+- EPUB export is new and still experimental: the files pass the EPUB checker, but have not been tried on an e-reader yet.
+- Some formulas are still pictures in web pages and e-books: arrays with rules, horizontal braces, boxed formulas, and those in less common fonts.
+
 ## 0.41.0 (2026-12-25)
 
 A link in the PDF shows where it leads before you follow it, and the browser app keeps its TeX packages up to date. Live collaboration stays in the beta, which moves to 0.42.
