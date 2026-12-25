@@ -14,6 +14,7 @@ use texcraft_preview::{Document, Glyph, Link, Target};
 use crate::prefs::Pages;
 use crate::theme::Tokens;
 
+mod link_preview;
 mod span;
 mod tiles;
 
@@ -260,6 +261,8 @@ pub(crate) struct PdfView {
     pages: Drawings,
     /// The parts of the pages in view, at the zooms their drawings are too coarse for.
     tiles: Tiles,
+    /// The place a link leads to, shown while the pointer is over it.
+    strips: link_preview::Strips,
     /// The pages as miniatures, for the thumbnails beside them.
     thumbs: Drawings,
     /// The pages as miniatures, for the formatted view's slide overview.
@@ -380,6 +383,7 @@ impl Default for PdfView {
             generation: 0,
             pages: Drawings::new("pdf-page"),
             tiles: Tiles::new(),
+            strips: Drawings::new("pdf-link-preview"),
             thumbs: Drawings::new("pdf-thumbnail"),
             overview: Drawings::new("slide-overview"),
             sizes: Vec::new(),
@@ -446,6 +450,7 @@ impl PdfView {
         self.generation += 1;
         self.pages.pending.clear();
         self.tiles.restart();
+        self.strips.pending.clear();
         self.thumbs.pending.clear();
         self.overview.pending.clear();
         self.links.clear();
@@ -1335,8 +1340,9 @@ impl PdfView {
     }
 
     /// The links of page `i`, drawn at `page`: each a link for the pointer (a hand, its target
-    /// as a tooltip), the keyboard and screen readers. The link clicked, if one was: the point
-    /// clicked (PDF points from the page's top left) and where it goes.
+    /// as a tooltip, with the place itself for one in the document), the keyboard and screen
+    /// readers. The link clicked, if one was: the point clicked (PDF points from the page's top
+    /// left) and where it goes.
     fn page_links(&mut self, ui: &mut egui::Ui, t: &Tokens, i: usize, page: egui::Rect, zoom: f32) -> Option<(egui::Pos2, Target)> {
         let doc = self.doc.as_ref()?;
         let links = self.links.entry(i).or_insert_with(|| Arc::new(doc.links(i))).clone();
@@ -1354,7 +1360,25 @@ impl PdfView {
                 let at = response.interact_pointer_pos().unwrap_or(area.center());
                 clicked = Some((((at - page.min) / zoom).to_pos2(), link.target.clone()));
             }
-            let _ = response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label);
+            let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+            // Not over a talk's slides: a link there is clicked to go on, with an audience looking.
+            let Target::Page { page: to, y } = link.target else {
+                response.on_hover_text(label);
+                continue;
+            };
+            if self.presenting.is_some() {
+                response.on_hover_text(label);
+                continue;
+            }
+            let focused = response.has_focus() && ui.clip_rect().intersects(area);
+            let mut tooltip = egui::Tooltip::for_enabled(&response);
+            if focused {
+                tooltip.popup = tooltip.popup.open(true);
+            }
+            tooltip.width(f32::INFINITY).show(|ui| {
+                ui.label(label);
+                self.link_preview(ui, t, to, y.unwrap_or(0.0), zoom);
+            });
         }
         clicked
     }
@@ -1567,6 +1591,7 @@ impl PdfView {
     fn receive(&mut self, ctx: &egui::Context) {
         self.pages.receive(ctx, self.generation);
         self.tiles.receive(ctx, self.generation);
+        self.strips.receive(ctx, self.generation);
         self.thumbs.receive(ctx, self.generation);
     }
 }
