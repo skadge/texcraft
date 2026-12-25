@@ -133,3 +133,22 @@ fn warm_up_then_export() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&dir);
     result.map(|_| ())
 }
+
+/// The browser's worker gives retex its exports' support code under the name retex looks for, with
+/// retex's version in it: with another name or text, every export in the browser fails.
+#[test]
+fn the_browsers_export_support_is_of_the_pinned_retex() -> Result<(), String> {
+    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).map_err(|e| e.to_string())?;
+    let version = |name: &str| {
+        let (_, rest) = lock.split_once(&format!("name = \"{name}\"\nversion = \""))?;
+        rest.split_once('"').map(|(v, _)| v.to_owned())
+    };
+    let retex = version("retex").ok_or("no retex in Cargo.lock")?;
+    assert_eq!(version("retex-odf").as_ref(), Some(&retex), "retex-odf's text is not this retex's");
+    assert_eq!(
+        texcraft_compile::RETEX_EXPORT_SUPPORT,
+        format!("/cache/odf/retex-odf-{retex}.lua"),
+        "retex changed: see whether it still needs RETEX_EXPORT_SUPPORT, and export in the browser"
+    );
+    Ok(())
+}
