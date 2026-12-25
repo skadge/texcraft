@@ -4045,7 +4045,7 @@ unit	{n} kB	{n} ko
 	{name} moved: tab {n} of {total}.	{name} déplacé : onglet {n} sur {total}.
 	{name}: colour in hexadecimal	{name} : couleur en hexadécimal
 	{name}: hard to read. The contrast is {ratio}:1, under {least}:1.	{name} : difficile à lire. Le contraste est de {ratio}:1, inférieur à {least}:1.
-@plural	The folder and the file in it are removed from the project.|The folder and the {n} files in it are removed from the project.	Le dossier et le fichier qu'il contient sont retirés du projet.|Le dossier et les {n} fichiers qu'il contient sont retirés du projet.
+@plural	The folder and the {n} file in it are removed from the project.|The folder and the {n} files in it are removed from the project.	Le dossier et le {n} fichier qu'il contient sont retirés du projet.|Le dossier et les {n} fichiers qu'il contient sont retirés du projet.
 @plural	{n} page could not be read|{n} pages could not be read	{n} page n'a pas pu être lue|{n} pages n'ont pas pu être lues
 @id	build.builtin_packages	Paquets TeX Live intégrés
 @id	file.move_tab	Déplacer l'onglet

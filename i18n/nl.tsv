@@ -4064,7 +4064,7 @@ unit	{n} GB	{n} GB
 	{name} moved: tab {n} of {total}.	{name} verplaatst: tabblad {n} van {total}.
 	{name}: colour in hexadecimal	{name}: kleur in hexadecimaal
 	{name}: hard to read. The contrast is {ratio}:1, under {least}:1.	{name}: moeilijk leesbaar. Het contrast is {ratio}:1, minder dan {least}:1.
-@plural	The folder and the file in it are removed from the project.|The folder and the {n} files in it are removed from the project.	De map en het bestand erin worden uit het project verwijderd.|De map en de {n} bestanden erin worden uit het project verwijderd.
+@plural	The folder and the {n} file in it are removed from the project.|The folder and the {n} files in it are removed from the project.	De map en het {n} bestand erin worden uit het project verwijderd.|De map en de {n} bestanden erin worden uit het project verwijderd.
 @plural	{n} page could not be read|{n} pages could not be read	{n} pagina kon niet worden gelezen|{n} pagina's konden niet worden gelezen
 @id	build.builtin_packages	Ingebouwde TeX Live-pakketten
 @id	file.move_tab	Tabblad verplaatsen
