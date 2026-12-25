@@ -39,6 +39,7 @@
   --paper: #f5f0e4;
   --paper-raised: #fbf8f1;
   --paper-sunk: #ece5d5;
+  --band: #ece5d5;
   --ink: #19191b;
   --ink-soft: #46423a;
   --ink-faint: #5d584e;
@@ -73,6 +74,7 @@
     --paper: #151517;
     --paper-raised: #1c1c1f;
     --paper-sunk: #111113;
+    --band: #1f1e20;
     --ink: #ece6d8;
     --ink-soft: #c9c2b2;
     --ink-faint: #a8a194;
@@ -407,17 +409,17 @@ figure { margin: 0; }
 .chapter {
   max-width: var(--page);
   margin-inline: auto;
-  padding: clamp(4rem, 2.5rem + 5vw, 7rem) var(--gutter) 0;
+  padding: clamp(3.25rem, 2rem + 4.5vw, 6rem) var(--gutter);
 }
 .chapter-head { max-width: 48rem; }
 
 /* Ornaments: line drawings computed from what they show (img/ornament-*.svg), faint behind the
-   text (credits in ATTRIBUTION.md). Their one colour works on both papers. A band
-   is a section on a darker strip as wide as the window. */
+   text (credits in ATTRIBUTION.md). Their one colour works on both papers. Every
+   second section is on a strip of another shade, as wide as the window (the opening is the first). */
 main { --ornament: 0.3; }
 @media (prefers-color-scheme: dark) { main { --ornament: 0.42; } }
 .hero, .chapter { position: relative; isolation: isolate; }
-.hero::before, .band::before, .band::after, #writing::before {
+.hero::before, .chapter::before, .chapter::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -431,10 +433,9 @@ main { --ornament: 0.3; }
   background: url("img/ornament-rosette.svg") center / contain no-repeat;
   opacity: calc(var(--ornament) * 0.8);
 }
-.band { margin-top: clamp(4rem, 2.5rem + 5vw, 7rem); padding-block: clamp(3rem, 2rem + 4vw, 5rem); }
-.band + .chapter { padding-top: clamp(3.5rem, 2.25rem + 4.5vw, 6rem); }
-.band::before, .band::after { top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); }
-.band::before { z-index: -2; background: var(--paper-sunk); border-block: 1px solid var(--rule); }
+.hero { padding-bottom: clamp(3.25rem, 2rem + 4.5vw, 6rem); }
+.chapter::before, .chapter::after { top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); }
+.chapter:nth-of-type(even)::before { z-index: -2; background: var(--band); border-block: 1px solid var(--rule); }
 #engine::after {
   background: url("img/ornament-linebreaks.svg") center bottom 1.5rem / 94% auto no-repeat;
   opacity: calc(var(--ornament) * 1.5);
@@ -451,9 +452,12 @@ main { --ornament: 0.3; }
   -webkit-mask-image: linear-gradient(#000, transparent 42rem);
   mask-image: linear-gradient(#000, transparent 42rem);
 }
-#writing::before {
+#writing::after {
+  top: auto;
+  left: auto;
   right: 1.5rem;
-  bottom: 0;
+  bottom: clamp(2rem, 1rem + 3vw, 4rem);
+  transform: none;
   width: min(46%, 36rem);
   aspect-ratio: 800 / 520;
   background: url("img/ornament-surface.svg") center / contain no-repeat;
@@ -461,10 +465,10 @@ main { --ornament: 0.3; }
 }
 @media (max-width: 60rem) {
   .hero::before { left: 30%; width: 40rem; top: -14rem; }
-  #writing::before { display: none; }
+  #writing::after { display: none; }
 }
 @media print, (forced-colors: active) {
-  .hero::before, .band::before, .band::after, #writing::before { display: none; }
+  .hero::before, .chapter::before, .chapter::after { display: none; }
 }
 h2 {
   margin: 0;
@@ -619,7 +623,7 @@ dl.spec dd { margin: 0.25rem 0 0; }
 
 .closing {
   max-width: var(--page);
-  margin: clamp(4rem, 2.5rem + 5vw, 7rem) auto 0;
+  margin: 0 auto;
   padding: 0 var(--gutter) clamp(1rem, 0.5rem + 2vw, 2rem);
 }
 .closing::before {
