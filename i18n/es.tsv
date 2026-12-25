@@ -107,7 +107,7 @@
 	Build Log	Registro de compilación
 	Build the PDF when typing pauses.	Generar el PDF cuando se hace una pausa al escribir.
 	Build with the open suggestions applied; the files do not change	Compilar con las sugerencias abiertas aplicadas; los archivos no cambian
-	Building	Compilando
+	Building	Compilación
 	Building the PDF	Generando el PDF
 	Bulleted List	Lista con viñetas
 	CVs	Currículums
@@ -311,7 +311,6 @@
 	GitLab Server	Servidor GitLab
 	GitLab Status	Estado de GitLab
 	Give the whole path of the new folder.	Indique la ruta completa de la carpeta nueva.
-	Give the zoom as a percentage from 25 to 400.	Indique el zoom como porcentaje entre 25 y 400.
 	Go	Ir
 	Go to File	Ir al archivo
 	Go to Line	Ir a la línea
@@ -2012,7 +2011,6 @@ unit	{n} s	{n} s
 @msg	this is an address on {known}, not {chosen}.	esta es una dirección de {known}, no de {chosen}.
 @msg	this table stays as source: {value}	esta tabla se queda como código fuente: {value}
 @msg	unknown command `{id}`	comando desconocido `{id}`
-@msg	unknown format `{name}`: pdf, odt, docx, odp, pptx, html, markdown or svg	formato desconocido `{name}`: pdf, odt, docx, odp, pptx, html, markdown o svg
 @msg	unknown output `{name}`: pdf, pdfx, synctex or log	salida desconocida `{name}`: pdf, pdfx, synctex o log
 @msg	unknown panic	pánico desconocido
 @msg	url: give the repository's address.	url: indique la dirección del repositorio.
@@ -2210,11 +2208,11 @@ unit	{n} s	{n} s
 	In This Project	En este proyecto
 	Keep in This Browser	Conservar en este navegador
 	Keep the changes to {project} in this browser?	¿Conservar los cambios de {project} en este navegador?
-	Messages like this are hidden in all projects: Settings › Building shows them again.	Los mensajes de este tipo están ocultos en todos los proyectos: Ajustes › Compilando los vuelve a mostrar.
+	Messages like this are hidden in all projects: Settings › Building shows them again.	Los mensajes de este tipo están ocultos en todos los proyectos: Ajustes › Compilación los vuelve a mostrar.
 	Messages like this are hidden in this project until TeXCraft closes: it has no folder to keep the choice in.	Los mensajes de este tipo están ocultos en este proyecto hasta que TeXCraft se cierre: no tiene carpeta donde guardar la elección.
-	Messages like this are hidden in this project: Settings › Building shows them again.	Los mensajes de este tipo están ocultos en este proyecto: Ajustes › Compilando los vuelve a mostrar.
+	Messages like this are hidden in this project: Settings › Building shows them again.	Los mensajes de este tipo están ocultos en este proyecto: Ajustes › Compilación los vuelve a mostrar.
 	Messages like this are shown again.	Los mensajes de este tipo vuelven a mostrarse.
-	Messages of the kinds hidden in Settings › Building	Mensajes de los tipos ocultos en Ajustes › Compilando
+	Messages of the kinds hidden in Settings › Building	Mensajes de los tipos ocultos en Ajustes › Compilación
 	No command matches.	Ningún comando coincide.
 	No kind of message is hidden. In the build log, Hide Like This hides a warning's kind, here or in all projects.	No hay ningún tipo de mensaje oculto. En el registro de compilación, Ocultar los de este tipo oculta el tipo de un aviso, aquí o en todos los proyectos.
 	Saving writes them to the project's folder on this computer; changes not saved are lost.	Guardar los escribe en la carpeta del proyecto en este ordenador; los cambios no guardados se pierden.
@@ -2277,7 +2275,7 @@ unit	{n} s	{n} s
 	{engine}: the main file asks for it ({comment})	{engine}: el archivo principal lo pide ({comment})
 	{engine}: the document uses {command} ({place})	{engine}: el documento usa {command} ({place})
 	LuaLaTeX: nothing in the document asks for pdfLaTeX	LuaLaTeX: nada en el documento pide pdfLaTeX
-	{engine}: chosen in Settings › Building	{engine}: elegido en Ajustes › Compilando
+	{engine}: chosen in Settings › Building	{engine}: elegido en Ajustes › Compilación
 @msg	The branch moved since TeXCraft's last version: a new version is made instead.	La rama se movió desde la última versión de TeXCraft: se crea una versión nueva en su lugar.
 @msg	The history moved since TeXCraft's last version: a new version is made instead.	El historial cambió desde la última versión de TeXCraft: se crea una versión nueva en su lugar.
 	Search settings	Buscar en los ajustes
@@ -2417,13 +2415,13 @@ unit	{n} MB	{n} MB
 	Nothing is downloaded; the build's message names the package and how to install it.	No se descarga nada; el mensaje de la compilación nombra el paquete y cómo instalarlo.
 	Don't Download	No descargar
 	Nothing is downloaded; the build stops at the missing package.	No se descarga nada; la compilación se detiene en el paquete que falta.
-	TeXCraft keeps your choice. You can change it at any time in Settings › Building › Missing packages.	TeXCraft guarda su elección. Puede cambiarla en cualquier momento en Ajustes › Compilando › Paquetes que faltan.
+	TeXCraft keeps your choice. You can change it at any time in Settings › Building › Missing packages.	TeXCraft guarda su elección. Puede cambiarla en cualquier momento en Ajustes › Compilación › Paquetes que faltan.
 	Not Now	Ahora no
-	You can change this at any time in Settings › Building › Missing packages.	Puede cambiarlo en cualquier momento en Ajustes › Compilando › Paquetes que faltan.
+	You can change this at any time in Settings › Building › Missing packages.	Puede cambiarlo en cualquier momento en Ajustes › Compilación › Paquetes que faltan.
 	Downloading {name} and compiling again. {kept}	Descargando {name} y compilando de nuevo. {kept}
 	TeXCraft will not download packages. Install {name} yourself: the build log says how. {kept}	TeXCraft no descargará paquetes. Instale {name} usted mismo: el registro de compilación dice cómo. {kept}
 	TeXCraft will not download packages; a build that needs {name} stops at it. {kept}	TeXCraft no descargará paquetes; una compilación que necesite {name} se detiene ahí. {kept}
-	TeXCraft did not download {name}. It asks again the next time it starts; Settings › Building › Missing packages decides for good.	TeXCraft no descargó {name}. Volverá a preguntar la próxima vez que se inicie; Ajustes › Compilando › Paquetes que faltan lo decide para siempre.
+	TeXCraft did not download {name}. It asks again the next time it starts; Settings › Building › Missing packages decides for good.	TeXCraft no descargó {name}. Volverá a preguntar la próxima vez que se inicie; Ajustes › Compilación › Paquetes que faltan lo decide para siempre.
 @id	build.missing_packages	Paquetes que faltan
 	Failed: no TeX Live is installed	Error: no hay ningún TeX Live instalado
 	Failed: {package} is not installed	Error: {package} no está instalado
@@ -3630,9 +3628,9 @@ unit	{n} GB	{n} GB
 @msg	Switching a kind of AI request on agrees to send text for the person: only they can, in Settings › AI.	Activar un tipo de petición de IA acepta enviar texto en nombre de la persona: solo ella puede hacerlo, en Ajustes › IA.
 @msg	TeXCraft cannot wait for the forge's answer on {addr} ({e}): another program, or another TeXCraft signing in, uses it. Try again, or use a personal access token.	TeXCraft no puede esperar la respuesta de la forja en {addr} ({e}): la usa otro programa u otro TeXCraft que está iniciando sesión. Inténtelo de nuevo o use un token de acceso personal.
 @msg	TeXCraft could not download it from TeX Live's repository (no network, or the repository did not answer; after a network failure downloads pause for 10 minutes): build again later, or {install}	TeXCraft no pudo descargarlo del repositorio de TeX Live (sin red, o el repositorio no respondió; tras un fallo de red las descargas se pausan 10 minutos): vuelva a compilar más tarde, o {install}
-@msg	TeXCraft did not download it: Missing packages in Settings › Building has not been chosen yet. Choose Download automatically there (or the command build.missing_packages with auto) and build again, or {install}	TeXCraft no lo descargó: aún no se ha elegido Paquetes que faltan en Ajustes › Compilando. Elija allí Descargar automáticamente (o el comando build.missing_packages con auto) y vuelva a compilar, o {install}
-@msg	TeXCraft does not download packages (Missing packages in Settings › Building): {install}. See {GUIDE}	TeXCraft no descarga paquetes (Paquetes que faltan en Ajustes › Compilando): {install}. Consulte {GUIDE}
-@msg	TeXCraft does not download packages: Missing packages in Settings › Building is set to Don't download	TeXCraft no descarga paquetes: Paquetes que faltan en Ajustes › Compilando está en No descargar
+@msg	TeXCraft did not download it: Missing packages in Settings › Building has not been chosen yet. Choose Download automatically there (or the command build.missing_packages with auto) and build again, or {install}	TeXCraft no lo descargó: aún no se ha elegido Paquetes que faltan en Ajustes › Compilación. Elija allí Descargar automáticamente (o el comando build.missing_packages con auto) y vuelva a compilar, o {install}
+@msg	TeXCraft does not download packages (Missing packages in Settings › Building): {install}. See {GUIDE}	TeXCraft no descarga paquetes (Paquetes que faltan en Ajustes › Compilación): {install}. Consulte {GUIDE}
+@msg	TeXCraft does not download packages: Missing packages in Settings › Building is set to Don't download	TeXCraft no descarga paquetes: Paquetes que faltan en Ajustes › Compilación está en No descargar
 @msg	TeXCraft downloaded the TeX Live files the document needs from TeX Live's repository	TeXCraft descargó del repositorio de TeX Live los archivos de TeX Live que necesita el documento
 @msg	TeXCraft downloaded the TeX Live package `{p}` (for {file}) from TeX Live's repository	TeXCraft descargó del repositorio de TeX Live el paquete de TeX Live `{p}` (para {file})
 @msg	TeXCraft downloaded the TeX Live package that has {file} from TeX Live's repository	TeXCraft descargó del repositorio de TeX Live el paquete de TeX Live que contiene {file}
@@ -3784,7 +3782,7 @@ unit	{n} GB	{n} GB
 @msg	a title cannot hold a blank line	un título no puede contener una línea en blanco
 @msg	a {what} cannot hold `{c}`	un {what} no puede contener `{c}`
 @msg	accessible PDFs and exports are typeset inside TeXCraft, which neither downloads packages nor finds those it downloaded: {install}	los PDF accesibles y las exportaciones se componen dentro de TeXCraft, que ni descarga paquetes ni encuentra los que descargó: {install}
-@msg	add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document	añada {it} a las carpetas de búsqueda de este proyecto (Ajustes › Compilando, o el comando build.add_search_folder), o mueva {name} junto al documento principal
+@msg	add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document	añada {it} a las carpetas de búsqueda de este proyecto (Ajustes › Compilación, o el comando build.add_search_folder), o mueva {name} junto al documento principal
 @msg	an edit has no `text`	una edición no tiene `text`
 @msg	an edit has no `{name}` (a character offset)	una edición no tiene `{name}` (una posición de carácter)
 @msg	an entry of the tree has no path, id or type	una entrada del árbol no tiene ruta, id ni tipo
@@ -3943,3 +3941,170 @@ unit	{n} GB	{n} GB
 @msg	{value} is not a packet line's length	{value} no es la longitud de una línea de paquete
 @msg	{value} runs version {version}: TeXCraft needs Gitea {value}.{value} or later (or a Forgejo that keeps it). Ask its administrator.	{value} usa la versión {version}: TeXCraft necesita Gitea {value}.{value} o posterior (o un Forgejo que la mantenga). Pregunte a su administrador.
 @msg	{what}. If one runs, let TeXCraft's Flatpak reach it: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})	{what}. Si hay uno en ejecución, deje que el Flatpak de TeXCraft llegue a él: flatpak override --user --talk-name=org.freedesktop.secrets io.gitlab.severin_lemaignan.TeXCraft ({e})
+
+# Strings added since the last pass (December 2026, 0.39 to 0.41, and EPUB): syntax colours, find in the PDF, programs, project settings
+	A web page cannot open a terminal, and the project is in the browser, not in a folder.	Una página web no puede abrir un terminal, y el proyecto está en el navegador, no en una carpeta.
+	Allow Programs	Permitir programas
+	Allowed	Permitido
+	Allow…	Permitir…
+	Berry	Frutos rojos
+	Between matching brackets	Entre paréntesis emparejados
+	Brackets	Paréntesis y llaves
+	Built-in packages	Paquetes incluidos
+	Checking {language}, as the open project sets it (File › Project Settings…).	Se revisa en {language}, como indica el proyecto abierto (Archivo › Ajustes del proyecto…).
+	Choose what to find first, with Find in the PDF.	Elija primero qué buscar, con «Buscar en el PDF».
+	Colour-Blind Friendly	Apto para daltónicos
+	Connect to {host}	Conectar con {host}
+	Dark theme	Tema oscuro
+	E-Book (.epub)	Libro electrónico (.epub)
+	Each time they are compiled, its documents will be able to run any program on this computer, as you: read, change or delete your files, and send them over the network. TeXCraft cannot check what they run.\n\nAllow it only if you trust every file of the project and everyone who changes it: what collaborators, a sync, another program or an AI write in it is run too.\n\nThis is for this folder on this computer, not for its copies: {folder}	Cada vez que se compilen, sus documentos podrán ejecutar cualquier programa en este ordenador, en su nombre: leer, cambiar o eliminar sus archivos y enviarlos por la red. TeXCraft no puede comprobar qué ejecutan.\n\nPermítalo solo si confía en todos los archivos del proyecto y en todas las personas que lo modifican: también se ejecuta lo que escriban en él los colaboradores, una sincronización, otro programa o una IA.\n\nEsto vale para esta carpeta en este ordenador, no para sus copias: {folder}
+	Every syntax colour of the dark theme as the colour scheme has it.	Todos los colores de sintaxis del tema oscuro, tal como los tiene el esquema de colores.
+	Every syntax colour of the light theme as the colour scheme has it.	Todos los colores de sintaxis del tema claro, tal como los tiene el esquema de colores.
+	Find in the PDF	Buscar en el PDF
+	Forest	Bosque
+	Found by TeXCraft: main.tex, else the first file with \\documentclass.	Encontrado por TeXCraft: main.tex o, si no, el primer archivo con \\documentclass.
+	Give the colour as #rrggbb.	Indique el color como #rrggbb.
+	Give the kind as one of these: {kinds}.	Indique el tipo con uno de estos valores: {kinds}.
+	Give the kind of text to colour.	Indique el tipo de texto que se va a colorear.
+	Give the scheme as one of these: {schemes}.	Indique el esquema con uno de estos valores: {schemes}.
+	Give the theme as light or dark.	Indique el tema como light o dark.
+	Give the zoom as a percentage from {least} to {most}.	Indique el zoom como porcentaje entre {least} y {most}.
+	High Contrast	Alto contraste
+	In the dark theme.	En el tema oscuro.
+	In the light theme.	En el tema claro.
+	In use	En uso
+	Kept with this copy of the project on this computer only, in {file}: not shared through versions or sync. What the project does not set is yours, from Settings.	Se guarda solo con esta copia del proyecto en este ordenador, en {file}: no se comparte mediante versiones ni sincronización. Lo que el proyecto no define sale de sus ajustes.
+	Kept with this project in this browser only: not shared through versions or sync. What the project does not set is yours, from Settings.	Se guarda solo con este proyecto en este navegador: no se comparte mediante versiones ni sincronización. Lo que el proyecto no define sale de sus ajustes.
+	Let the documents of {project} run programs?	¿Permitir que los documentos de {project} ejecuten programas?
+	Light theme	Tema claro
+	Math	Matemáticas
+	Move Tab Left	Mover pestaña a la izquierda
+	Move Tab Right	Mover pestaña a la derecha
+	Not allowed	No permitido
+	Not found	No encontrado
+	One Accent	Un solo acento
+	Open Terminal Here	Abrir terminal aquí
+	Opening a terminal in {folder}.	Abriendo un terminal en {folder}.
+	Paste a personal access token for {host}.	Pegue un token de acceso personal para {host}.
+	Preview of page {n}	Vista previa de la página {n}
+	Project Settings	Ajustes del proyecto
+	RETEX_BUNDLE=none turns them off: builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it.	RETEX_BUNDLE=none los desactiva: se compila con un TeX Live instalado, y los paquetes que le falten solo se descargan cuando «Paquetes que faltan» lo permite.
+	Reset All	Restablecer todo
+	Reset all	Restablecer todo
+	Reset syntax colours	Restablecer los colores de sintaxis
+	Reset: {name}	Restablecer: {name}
+	Running programs	Ejecución de programas
+	Runs programs	Ejecuta programas
+	Runs programs: this project's documents may run programs on this computer	Ejecuta programas: los documentos de este proyecto pueden ejecutar programas en este ordenador
+	Save the project first: the terminal opens in its folder.	Guarde primero el proyecto: el terminal se abre en su carpeta.
+	Searching…	Buscando…
+	Set for this project. TeXCraft would find {file}.	Definido para este proyecto. TeXCraft encontraría {file}.
+	Set for this project. Yours: {value}.	Definido para este proyecto. El suyo: {value}.
+	Show in PDF needs a file of the project and a line from 1.	Mostrar en el PDF necesita un archivo del proyecto y una línea a partir de 1.
+	Some packages, such as pyluatex, run programs while the document is compiled (LaTeX's shell escape). minted does not need it.	Algunos paquetes, como pyluatex, ejecutan programas mientras se compila el documento (el «shell escape» de LaTeX). minted no lo necesita.
+	Special characters	Caracteres especiales
+	Syntax colour behind the text between the bracket at the caret and its match.	Color de sintaxis detrás del texto entre el paréntesis donde está el cursor y su pareja.
+	Syntax colour of & ~ ^ _ and #.	Color de sintaxis de & ~ ^ _ y #.
+	Syntax colour of braces and square brackets.	Color de sintaxis de las llaves y los corchetes.
+	Syntax colour of command names, such as \\section.	Color de sintaxis de los nombres de comandos, como \\section.
+	Syntax colour of comments, from % to the end of the line.	Color de sintaxis de los comentarios, desde % hasta el final de la línea.
+	Syntax colour of formulas and what opens and closes them.	Color de sintaxis de las fórmulas y de lo que las abre y las cierra.
+	Syntax colour of the names in \\begin{…} and \\end{…}.	Color de sintaxis de los nombres en \\begin{…} y \\end{…}.
+	Syntax colour scheme	Esquema de colores de sintaxis
+	Syntax colours	Colores de sintaxis
+	Syntax colours of	Colores de sintaxis del
+	TeXCraft's Flatpak cannot open a terminal: its sandbox lets it start no program outside it. The AppImage can.	El Flatpak de TeXCraft no puede abrir un terminal: su entorno aislado no le deja iniciar programas de fuera. La AppImage sí puede.
+	The PDF's text could not be searched.	No se pudo buscar en el texto del PDF.
+	The colours to start from, in both themes. A colour changed below stays with the scheme it was changed in.	Los colores de partida, en ambos temas. Un color cambiado abajo queda en el esquema en el que se cambió.
+	The file {file} was not found. Looked in: {places}. Builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages allows it. Installing TeXCraft again puts the file back.	No se encontró el archivo {file}. Se buscó en: {places}. Se compila con un TeX Live instalado, y los paquetes que le falten solo se descargan cuando «Paquetes que faltan» lo permite. Volver a instalar TeXCraft repone el archivo.
+	The folder {folder} is not on the disk: save the project first.	La carpeta {folder} no está en el disco: guarde primero el proyecto.
+	The light and the dark theme each have their own colours for the source.	El tema claro y el oscuro tienen cada uno sus colores para el código fuente.
+	The open project sets its own (File › Project Settings…).	El proyecto abierto define el suyo (Archivo › Ajustes del proyecto…).
+	The path is the name of a file or a folder of the project.	La ruta es el nombre de un archivo o una carpeta del proyecto.
+	The project is not saved yet: its settings are kept when it is.	El proyecto aún no está guardado: sus ajustes se guardarán con él.
+	The project settings of {project} could not be kept in this browser: {error}	No se pudieron guardar en este navegador los ajustes del proyecto {project}: {error}
+	The project's documents can run any program on this computer when they are compiled. Kept on this computer, for this folder only: its copies do not have it.	Los documentos del proyecto pueden ejecutar cualquier programa en este ordenador al compilarse. Se guarda en este ordenador, solo para esta carpeta: sus copias no lo tienen.
+	The project's documents may run programs. File › Project Settings… turns it off.	Los documentos del proyecto pueden ejecutar programas. Archivo › Ajustes del proyecto… permite desactivarlo.
+	The project's documents no longer run programs.	Los documentos del proyecto ya no ejecutan programas.
+	The project's folder cannot be read.	No se puede leer la carpeta del proyecto.
+	There is no PDF to search yet: compile the project first.	Aún no hay ningún PDF en el que buscar: compile primero el proyecto.
+	There is no file or folder {path} in the project.	No hay ningún archivo ni carpeta {path} en el proyecto.
+	This brace is not closed	Esta llave no se cierra
+	This closing brace has no opening one	Esta llave de cierre no tiene la de apertura
+	This closing parenthesis has no opening one	Este paréntesis de cierre no tiene el de apertura
+	This closing square bracket has no opening one	Este corchete de cierre no tiene el de apertura
+	This parenthesis is not closed	Este paréntesis no se cierra
+	This project may run programs already.	Este proyecto ya puede ejecutar programas.
+	This project's documents may run programs on this computer when they are compiled. Click to turn it off in Project Settings.	Los documentos de este proyecto pueden ejecutar programas en este ordenador al compilarse. Haga clic para desactivarlo en los ajustes del proyecto.
+	This square bracket is not closed	Este corchete no se cierra
+	This tab is already the first.	Esta pestaña ya es la primera.
+	This tab is already the last.	Esta pestaña ya es la última.
+	This window cannot open the system's terminal.	Esta ventana no puede abrir el terminal del sistema.
+	Turn Off	Desactivar
+	Turned off	Desactivados
+	Warm	Cálido
+	Yours, from Settings.	El suyo, de los ajustes.
+	off	desactivado
+	on	activado
+	{file}: common documents build with no TeX Live installed and no network.	{file}: los documentos habituales se compilan sin TeX Live instalado y sin red.
+	{i} of {n} · page {page}	{i} de {n} · página {page}
+	{i} of {n}+ · page {page}	{i} de {n}+ · página {page}
+	{name} moved: tab {n} of {total}.	{name} movida: pestaña {n} de {total}.
+	{name}: colour in hexadecimal	{name}: color en hexadecimal
+	{name}: hard to read. The contrast is {ratio}:1, under {least}:1.	{name}: difícil de leer. El contraste es {ratio}:1, por debajo de {least}:1.
+@plural	The folder and the file in it are removed from the project.|The folder and the {n} files in it are removed from the project.	La carpeta y el archivo que contiene se quitan del proyecto.|La carpeta y los {n} archivos que contiene se quitan del proyecto.
+@plural	{n} page could not be read|{n} pages could not be read	no se pudo leer {n} página|no se pudieron leer {n} páginas
+@id	build.builtin_packages	Paquetes de TeX Live incluidos
+@id	file.move_tab	Mover pestaña
+@id	project.programs	Programas que ejecutan los documentos
+@id	project.reset_settings	Restablecer los ajustes del proyecto
+@id	project.settings	Cambiar los ajustes del proyecto
+@id	search.collapse_all	Contraer todos los resultados
+@id	search.expand_all	Expandir todos los resultados
+@id	view.allow_programs	Permitir programas…
+@id	view.find_in_pdf.next	Coincidencia siguiente en el PDF
+@id	view.find_in_pdf.previous	Coincidencia anterior en el PDF
+@id	view.open_terminal	Abrir terminal en la carpeta del proyecto
+@id	view.project_settings	Ajustes del proyecto…
+@id	view.syntax_color	Colores de sintaxis
+@id	view.syntax_color.reset	Restablecer los colores de sintaxis
+@id	view.syntax_scheme	Esquema de colores de sintaxis
+@msg	A web page cannot run programs, so documents cannot in the browser: TeXCraft for the desktop can let them.	Una página web no puede ejecutar programas, así que los documentos tampoco pueden en el navegador: TeXCraft para escritorio puede permitírselo.
+@msg	Agents confined to folders cannot let documents run programs.	Los agentes limitados a carpetas no pueden permitir que los documentos ejecuten programas.
+@msg	Another project is open now: nothing was allowed.	Ahora hay otro proyecto abierto: no se ha permitido nada.
+@msg	Could not remove {file}: {e}	No se pudo quitar {file}: {e}
+@msg	Only a person can let a project's documents run programs, in TeXCraft's window: File › Project Settings…, Running programs (view.allow_programs opens the question).	Solo una persona puede permitir que los documentos de un proyecto ejecuten programas, en la ventana de TeXCraft: Archivo › Ajustes del proyecto…, Ejecución de programas (view.allow_programs abre la pregunta).
+@msg	Save the project in a folder first: the permission is kept for its folder.	Guarde primero el proyecto en una carpeta: el permiso se guarda para su carpeta.
+@msg	TeXCraft runs no program a document asks for unless you allow it for the project, in File › Project Settings…, Running programs. Allow it only if you trust every file of the project: its documents can then run any program on this computer	TeXCraft no ejecuta ningún programa que pida un documento a menos que usted lo permita para el proyecto, en Archivo › Ajustes del proyecto…, Ejecución de programas. Permítalo solo si confía en todos los archivos del proyecto: sus documentos podrán ejecutar cualquier programa en este ordenador
+@msg	TeXCraft's built-in TeX Live packages are turned off ({FROM_ENV}=none): builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages in Settings › Building allows it	Los paquetes de TeX Live incluidos en TeXCraft están desactivados ({FROM_ENV}=none): se compila con un TeX Live instalado, y los paquetes que le falten solo se descargan cuando «Paquetes que faltan», en Ajustes › Compilación, lo permite
+@msg	TeXCraft's built-in TeX Live packages were not found (the file {FILE_NAME}, looked for in: {places}): builds use an installed TeX Live, and the packages it lacks are downloaded only when Missing packages in Settings › Building allows it. Installing TeXCraft again puts the file back	No se encontraron los paquetes de TeX Live incluidos en TeXCraft (el archivo {FILE_NAME}, buscado en: {places}): se compila con un TeX Live instalado, y los paquetes que le falten solo se descargan cuando «Paquetes que faltan», en Ajustes › Compilación, lo permite. Volver a instalar TeXCraft repone el archivo
+@msg	That is not a valid regular expression: {reason}	No es una expresión regular válida: {reason}
+@msg	The PDF has {pages} pages: there is no page {from}.	El PDF tiene {pages} páginas: no hay página {from}.
+@msg	The document asked to run a program, which is not allowed: `{command}`	El documento pidió ejecutar un programa, lo que no está permitido: `{command}`
+@msg	The project has no settings of its own.	El proyecto no tiene ajustes propios.
+@msg	The project's folder cannot be read, so the permission cannot be kept for it.	No se puede leer la carpeta del proyecto, así que no se puede guardar el permiso para ella.
+@msg	This TeXCraft is a Flatpak, whose sandbox does not reach the programs installed on the computer, so documents cannot run them. TeXCraft's other downloads can let them.	Este TeXCraft es un Flatpak, cuyo entorno aislado no llega a los programas instalados en el ordenador, así que los documentos no pueden ejecutarlos. Las otras descargas de TeXCraft pueden permitírselo.
+@msg	This build has no built-in TeX Live packages.	Esta versión de TeXCraft no incluye paquetes de TeX Live.
+@msg	`from_page` must be a page, from 1	`from_page` debe ser una página, a partir de 1
+@msg	`main` must be a .tex file: `{path}` is not one.	`main` debe ser un archivo .tex: `{path}` no lo es.
+@msg	`main` names `{path}`, which the project does not have.	`main` indica `{path}`, que no está en el proyecto.
+@msg	`to` is a place among the open tabs, from 0	`to` es una posición entre las pestañas abiertas, a partir de 0
+@msg	`{name}` is not a project setting: they are {value}.	`{name}` no es un ajuste del proyecto: son {value}.
+@msg	`{name}` must be {value}.	`{name}` debe ser {value}.
+@msg	a language tag such as en-GB or fr, or auto	un código de idioma como en-GB o fr, o auto
+@msg	a number of millimetres from 0 to {MAX_BLEED_MM}	un número de milímetros de 0 a {MAX_BLEED_MM}
+@msg	a whole number from {min} to {max}	un número entero de {min} a {max}
+@msg	it is larger than {value} KiB	pesa más de {value} KiB
+@msg	it is not text (UTF-8)	no es texto (UTF-8)
+@msg	one of {value}	uno de estos valores: {value}
+@msg	the path of a .tex file of the project	la ruta de un archivo .tex del proyecto
+@msg	true or false	true o false
+@msg	unknown format `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown or svg	formato desconocido `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown o svg
+@msg	{FILE} could not be changed: its line for `{name}` is not one TeXCraft can rewrite.	No se pudo cambiar {FILE}: TeXCraft no puede reescribir su línea de `{name}`.
+@msg	{FILE} could not be read, so TeXCraft does not change it: {why}	No se pudo leer {FILE}, así que TeXCraft no lo cambia: {why}
+@msg	{FILE} could not be read, so none of its settings is used: {why}	No se pudo leer {FILE}, así que no se usa ninguno de sus ajustes: {why}
+@msg	{FILE} is not valid TOML, so TeXCraft does not change it: {value}	{FILE} no es TOML válido, así que TeXCraft no lo cambia: {value}
+@msg	{FILE} is not valid TOML, so none of its settings is used: {value}	{FILE} no es TOML válido, así que no se usa ninguno de sus ajustes: {value}
+@msg	{FILE}: `{name}` is not a setting this TeXCraft knows; it is left as it is.	{FILE}: `{name}` no es un ajuste que conozca este TeXCraft; se deja como está.
+@msg	{FILE}: {why} It is not used.	{FILE}: {why} No se usa.
+@msg	{source} could not be fetched	No se pudo obtener {source}
