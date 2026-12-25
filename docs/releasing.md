@@ -67,7 +67,7 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
 - **Problems:** the Beta badge beside TeXCraft's mark, and Help › Report a Problem…, open a new
   GitHub issue (github.com/skadge/texcraft) with the version filled in.
 
-## Windows and macOS (experimental)
+## Windows and macOS
 
 GitHub Actions on the mirror (`.github/workflows/experimental-builds.yml`) builds them on each tag that GitLab's `mirror` job pushes, and attaches a Windows zip and an ad-hoc-signed macOS app to the tag's GitHub release. GitHub's hosted runners for those systems are free for the public mirror and spare the GitLab runner. The mirror's token cannot push workflow files: a change to `.github/workflows/` is pushed to GitHub over SSH (`git push github main`) before GitLab's mirror job pushes the same commit. Start a run by hand with `gh workflow run experimental-builds -R skadge/texcraft --ref main`.
 
@@ -245,8 +245,8 @@ Since 2026-12-11 (0.36), TeXCraft is served from the operator's server rather th
 
 ## Known limits
 
-- Only x86_64 Linux packages are tested; the Windows zip and the macOS apps on the
-  GitHub releases are experimental and unsigned.
+- The Windows zip and the macOS apps on the GitHub releases are unsigned, and are tested by users
+  rather than before each release.
 - In the browser, a document that needs a package outside the site's TeX tree does not build.
 - The translation catalogs are new: what they lack shows in English.
 - The packages are not signed, and the AppImage carries no AppImageUpdate information: it
