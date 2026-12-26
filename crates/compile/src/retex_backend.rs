@@ -397,10 +397,6 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
 /// and converts it to `format`.
 fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str) -> Result<crate::Exported, String> {
     use crate::Export;
-    // To replace with the next retex, whose `to_html` and `to_epub` take the layout.
-    if let Some(layout) = layout {
-        return Err(format!("this version of retex has no {} layout", layout.name()));
-    }
     let src = dir.join("src");
     // A fresh copy: files gone from the project are gone from it.
     match std::fs::remove_dir_all(&src) {
@@ -430,14 +426,20 @@ fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::Ex
         .compile_file(&main)
         .map_err(|e| reason(&e))?;
     let bytes = |r: Result<Vec<u8>, retex::Error>| r.map(|data| crate::Exported { data, media: Vec::new() }).map_err(|e| reason(&e));
+    let web = layout.map_or_else(retex::WebOptions::new, |l| {
+        retex::WebOptions::new().layout(match l {
+            crate::ExportLayout::Simple => retex::Layout::Simple,
+            crate::ExportLayout::Accurate => retex::Layout::Accurate,
+        })
+    });
     match format {
         Export::Pdf => Ok(crate::Exported { data: doc.pdf().to_vec(), media: Vec::new() }),
         Export::Odt => bytes(doc.to_odt()),
         Export::Docx => bytes(doc.to_docx()),
         Export::Odp => bytes(doc.to_odp()),
         Export::Pptx => bytes(doc.to_pptx()),
-        Export::Html => bytes(doc.to_html().map(String::into_bytes)),
-        Export::Epub => bytes(doc.to_epub()),
+        Export::Html => bytes(doc.to_html_with(&web).map(String::into_bytes)),
+        Export::Epub => bytes(doc.to_epub_with(&web)),
         Export::Svg => bytes(doc.to_svg().map(String::into_bytes)),
         Export::Markdown => {
             let md = doc.to_markdown(media).map_err(|e| reason(&e))?;

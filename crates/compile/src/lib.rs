@@ -53,13 +53,6 @@ mod worker;
 #[cfg(not(target_arch = "wasm32"))]
 pub use worker::Worker;
 
-/// Where retex keeps its exports' support code in the browser's module, whose cache is `/cache`:
-/// `odf/retex-odf-<retex's version>.lua`. retex 2.12.1 writes that file under a temporary name made
-/// with the process id, which WebAssembly lacks: it panicked, and every export but SVG failed.
-/// The worker puts the file there first, and retex, finding it right, does not write it. To remove
-/// once retex uses its own `retex_kpath::process_id` there.
-pub const RETEX_EXPORT_SUPPORT: &str = "/cache/odf/retex-odf-2.12.1.lua";
-
 /// Whether the file `path` (from the main document's folder) goes with the export to `ext` of the
 /// document `job` (its name without `.tex`): Markdown's pictures, which retex writes in
 /// `<job>_files/`. The other formats are one file. Another export's or a build's file never does,

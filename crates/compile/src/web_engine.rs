@@ -717,7 +717,6 @@ impl Engine {
                 args.push(format!("--layout={layout}"));
             }
             self.fs.remove(o);
-            self.fs.add(crate::RETEX_EXPORT_SUPPORT, retex_odf::SUPPORT.as_bytes().to_vec(), now_ns());
         }
         args.push(main.clone());
         let (env, key) = self.environment(msg, &args, &cwd).await;
