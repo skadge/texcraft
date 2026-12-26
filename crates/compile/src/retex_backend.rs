@@ -242,7 +242,9 @@ impl Backend for Retex {
 
     fn exporter(&self) -> Option<crate::Exporter> {
         let dir = self.dir.join("export");
-        Some(Arc::new(move |job: &Job, format: crate::Export, media: &str| export(&dir, job, format, media)))
+        Some(Arc::new(move |job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str| {
+            export(&dir, job, format, layout, media)
+        }))
     }
 
     fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
@@ -393,7 +395,7 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
 
 /// Builds `job` in process in `dir` (its own copy of the project, apart from the shown build's)
 /// and converts it to `format`.
-fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<crate::Exported, String> {
+fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str) -> Result<crate::Exported, String> {
     use crate::Export;
     let src = dir.join("src");
     // A fresh copy: files gone from the project are gone from it.
@@ -424,14 +426,20 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
         .compile_file(&main)
         .map_err(|e| reason(&e))?;
     let bytes = |r: Result<Vec<u8>, retex::Error>| r.map(|data| crate::Exported { data, media: Vec::new() }).map_err(|e| reason(&e));
+    let web = layout.map_or_else(retex::WebOptions::new, |l| {
+        retex::WebOptions::new().layout(match l {
+            crate::ExportLayout::Simple => retex::Layout::Simple,
+            crate::ExportLayout::Accurate => retex::Layout::Accurate,
+        })
+    });
     match format {
         Export::Pdf => Ok(crate::Exported { data: doc.pdf().to_vec(), media: Vec::new() }),
         Export::Odt => bytes(doc.to_odt()),
         Export::Docx => bytes(doc.to_docx()),
         Export::Odp => bytes(doc.to_odp()),
         Export::Pptx => bytes(doc.to_pptx()),
-        Export::Html => bytes(doc.to_html().map(String::into_bytes)),
-        Export::Epub => bytes(doc.to_epub()),
+        Export::Html => bytes(doc.to_html_with(&web).map(String::into_bytes)),
+        Export::Epub => bytes(doc.to_epub_with(&web)),
         Export::Svg => bytes(doc.to_svg().map(String::into_bytes)),
         Export::Markdown => {
             let md = doc.to_markdown(media).map_err(|e| reason(&e))?;

@@ -676,7 +676,7 @@ impl Engine {
         let names: Array = get(msg, "names").unchecked_into();
         let contents: Array = get(msg, "contents").unchecked_into();
         let flags: Array = get(msg, "args").unchecked_into();
-        // An export (`{type: "export", format}`): retex's `-output-format`, run once from the start
+        // An export (`{type: "export", format, layout?}`): retex's `-output-format` (and `--layout`), run once from the start
         // and apart from the preview's snapshot.
         let export = get(msg, "format").as_string().filter(|f| f != "pdf");
         let mut now = HashSet::new();
@@ -713,8 +713,10 @@ impl Engine {
         let output = export.as_ref().map(|f| format!("{cwd}/{job}.{f}"));
         if let (Some(f), Some(o)) = (&export, &output) {
             args.push(format!("-output-format={f}"));
+            if let Some(layout) = get(msg, "layout").as_string() {
+                args.push(format!("--layout={layout}"));
+            }
             self.fs.remove(o);
-            self.fs.add(crate::RETEX_EXPORT_SUPPORT, retex_odf::SUPPORT.as_bytes().to_vec(), now_ns());
         }
         args.push(main.clone());
         let (env, key) = self.environment(msg, &args, &cwd).await;

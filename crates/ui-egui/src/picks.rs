@@ -21,7 +21,7 @@ pub enum Pick {
     /// Where to save one of the last build's files (`build.save_output`), by its kind.
     SaveOutput(&'static str),
     /// Where to write an export of the project.
-    Export(texcraft_engine::Export),
+    Export(texcraft_engine::Export, Option<texcraft_engine::ExportLayout>),
     AddFiles,
     /// An image to copy into the project and make a figure of (the figure picker's Add an
     /// Image from Your Computer…).
@@ -100,7 +100,7 @@ impl App {
             Pick::SavePdf => {
                 self.run("build.save_pdf", json!({"path": first}));
             }
-            Pick::Export(format) => self.export_to(format, &first),
+            Pick::Export(format, layout) => self.export_to(format, layout, &first),
             Pick::SaveOutput(kind) => self.save_output(kind, &first),
             Pick::TemplateFolder => self.template_folder_chosen(first),
             Pick::AddFiles => self.import_items(paths.into_iter().map(Item::Path).collect(), false),
@@ -250,9 +250,9 @@ impl App {
 
     /// Exports the project to `path` and says on the status line what was written. It blocks
     /// while retex builds and converts the document.
-    pub(crate) fn export_to(&mut self, format: texcraft_engine::Export, path: &str) {
+    pub(crate) fn export_to(&mut self, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>, path: &str) {
         // On its thread: the window stays usable; `poll_export` says when it is done.
-        if let Some(done) = self.run("build.export", json!({"format": format, "path": path, "background": true})) {
+        if let Some(done) = self.run("build.export", json!({"format": format, "layout": layout, "path": path, "background": true})) {
             crate::ui_cmd::export_started(self, &done);
         }
     }
@@ -281,13 +281,13 @@ impl App {
                 let stem = self.main_stem();
                 (PickKind::SaveFile, tl!("Save PDF As"), Some(format!("{stem}.pdf")), Some((tl!("PDF documents").to_owned(), vec!["pdf"])))
             }
-            Pick::Export(format) => {
+            Pick::Export(format, layout) => {
                 let (stem, ext) = (self.main_stem(), format.extension());
                 (
                     PickKind::SaveFile,
                     tl!("Export As"),
                     Some(format!("{stem}.{ext}")),
-                    Some((crate::preview::export_label(format).to_owned(), vec![ext])),
+                    Some((crate::preview::export_label(format, layout).to_owned(), vec![ext])),
                 )
             }
             Pick::SaveOutput(kind) => {

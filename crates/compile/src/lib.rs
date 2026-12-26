@@ -53,13 +53,6 @@ mod worker;
 #[cfg(not(target_arch = "wasm32"))]
 pub use worker::Worker;
 
-/// Where retex keeps its exports' support code in the browser's module, whose cache is `/cache`:
-/// `odf/retex-odf-<retex's version>.lua`. retex 2.12.1 writes that file under a temporary name made
-/// with the process id, which WebAssembly lacks: it panicked, and every export but SVG failed.
-/// The worker puts the file there first, and retex, finding it right, does not write it. To remove
-/// once retex uses its own `retex_kpath::process_id` there.
-pub const RETEX_EXPORT_SUPPORT: &str = "/cache/odf/retex-odf-2.12.1.lua";
-
 /// Whether the file `path` (from the main document's folder) goes with the export to `ext` of the
 /// document `job` (its name without `.tex`): Markdown's pictures, which retex writes in
 /// `<job>_files/`. The other formats are one file. Another export's or a build's file never does,
@@ -650,12 +643,41 @@ impl Export {
         matches!(self, Export::Odp | Export::Pptx)
     }
 
+    /// Whether it is made in either layout ([`ExportLayout`]).
+    pub fn has_layouts(self) -> bool {
+        matches!(self, Export::Html | Export::Epub)
+    }
+
     /// The format of a name or extension (`docx`, `md`, `markdown`).
     pub fn parse(name: &str) -> Option<Export> {
         let name = name.to_ascii_lowercase();
         Export::ALL
             .into_iter()
             .find(|f| f.extension() == name || serde_json::to_value(f).ok().and_then(|v| v.as_str().map(|s| s == name)).unwrap_or(false))
+    }
+}
+
+/// How an HTML page or an EPUB book follows the PDF's layout (retex's `--layout`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportLayout {
+    /// A cleaner file, which leaves out some of the layout.
+    Simple,
+    /// As close to the PDF's layout as the format allows.
+    Accurate,
+}
+
+impl ExportLayout {
+    /// The value of retex's `--layout`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ExportLayout::Simple => "simple",
+            ExportLayout::Accurate => "accurate",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<ExportLayout> {
+        [ExportLayout::Simple, ExportLayout::Accurate].into_iter().find(|l| l.name() == name)
     }
 }
 
@@ -668,8 +690,9 @@ pub struct Exported {
 }
 
 /// Builds a job again and converts it to a format (from any thread; it blocks until done). The
-/// `&str` is the folder Markdown's pictures go to, relative to the document.
-pub type Exporter = Arc<dyn Fn(&Job, Export, &str) -> Result<Exported, String> + Send + Sync>;
+/// layout is for the formats that have one ([`Export::has_layouts`]); the `&str` is the folder Markdown's pictures go
+/// to, relative to the document.
+pub type Exporter = Arc<dyn Fn(&Job, Export, Option<ExportLayout>, &str) -> Result<Exported, String> + Send + Sync>;
 
 /// Something that can build a job.
 pub trait Backend: Send {

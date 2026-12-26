@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use texcraft_compile::{Backend, Export, Job};
+use texcraft_compile::{Backend, Export, ExportLayout, Job};
 use texcraft_project::ProjectPath;
 
 #[test]
@@ -23,10 +23,13 @@ fn retex_exports_a_document_to_html_with_its_text() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let html = export(&job, Export::Html, "media")?;
-    let text = String::from_utf8_lossy(&html.data);
+    let html = |layout| export(&job, Export::Html, Some(layout), "media").map(|html| String::from_utf8_lossy(&html.data).into_owned());
+    let (simple, accurate) = (html(ExportLayout::Simple), html(ExportLayout::Accurate));
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(text.contains("exported"), "the text is not in the HTML");
+    let (simple, accurate) = (simple?, accurate?);
+    assert!(simple.contains("exported") && accurate.contains("exported"), "the text is not in the HTML");
+    // The document's fonts are in the faithful page only.
+    assert!(accurate.contains("@font-face") && !simple.contains("@font-face"), "both layouts give the same page");
     Ok(())
 }
 
@@ -49,7 +52,7 @@ fn retex_exports_a_document_to_an_epub_book() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let book = export(&job, Export::Epub, "media");
+    let book = export(&job, Export::Epub, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     let book = book?.data;
     let has = |what: &[u8]| book.windows(what.len()).any(|w| w == what);
@@ -75,7 +78,7 @@ fn a_document_that_does_not_build_is_not_exported() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let result = export(&job, Export::Odt, "media");
+    let result = export(&job, Export::Odt, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     assert!(result.is_err(), "a failed build was exported");
     Ok(())
@@ -129,28 +132,9 @@ fn warm_up_then_export() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let result = export(&job, Export::Pptx, "media");
+    let result = export(&job, Export::Pptx, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     result.map(|_| ())
-}
-
-/// The browser's worker gives retex its exports' support code under the name retex looks for, with
-/// retex's version in it: with another name or text, every export in the browser fails.
-#[test]
-fn the_browsers_export_support_is_of_the_pinned_retex() -> Result<(), String> {
-    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).map_err(|e| e.to_string())?;
-    let version = |name: &str| {
-        let (_, rest) = lock.split_once(&format!("name = \"{name}\"\nversion = \""))?;
-        rest.split_once('"').map(|(v, _)| v.to_owned())
-    };
-    let retex = version("retex").ok_or("no retex in Cargo.lock")?;
-    assert_eq!(version("retex-odf").as_ref(), Some(&retex), "retex-odf's text is not this retex's");
-    assert_eq!(
-        texcraft_compile::RETEX_EXPORT_SUPPORT,
-        format!("/cache/odf/retex-odf-{retex}.lua"),
-        "retex changed: see whether it still needs RETEX_EXPORT_SUPPORT, and export in the browser"
-    );
-    Ok(())
 }
 
 /// In the browser, the exports of a visit are written in one folder: a second one was downloaded

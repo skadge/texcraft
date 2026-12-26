@@ -438,6 +438,7 @@ fn write_output(s: &mut Session, kind: &'static str, data: &[u8], path: std::pat
 fn export_schema() -> Value {
     json!({"type": "object", "properties": {
         "format": {"enum": ["pdf", "odt", "docx", "odp", "pptx", "html", "epub", "markdown", "svg"], "description": "The format: PDF is the last build's; the others build the project again and convert it."},
+        "layout": {"enum": ["simple", "accurate"], "description": "For HTML and EPUB: `simple` (the default) leaves out some of the PDF's layout for a cleaner file, `accurate` keeps as close to it as it can."},
         "path": {"type": "string", "description": "Where to write the file. Markdown's pictures go to a folder beside it, named after it with `_media`."},
         "background": {"type": "boolean", "description": "Convert on a thread and return at once; the outcome comes from `Session::poll_export` (the window's status line). Default: wait for it."}
     }, "required": ["format", "path"], "additionalProperties": false})
@@ -459,27 +460,52 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     let name = p.get("format").and_then(Value::as_str).ok_or("the parameter `format` (a string) is missing")?;
     let format = texcraft_compile::Export::parse(name)
         .ok_or_else(|| format!("unknown format `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown or svg"))?;
+    let layout = export_layout(p, format)?;
     let path = std::path::PathBuf::from(p.get("path").and_then(Value::as_str).ok_or("the parameter `path` (a string) is missing")?);
-    export_to(s, p, format, path)
+    export_to(s, p, format, layout, path)
+}
+
+/// The layout asked for, for a format that has one: the simple one by default.
+fn export_layout(p: &Value, format: texcraft_compile::Export) -> Result<Option<texcraft_compile::ExportLayout>> {
+    use texcraft_compile::ExportLayout;
+    let asked = p.get("layout").filter(|l| !l.is_null());
+    if !format.has_layouts() {
+        return if asked.is_some() { Err("Only HTML and EPUB exports have a layout to choose.".to_owned()) } else { Ok(None) };
+    }
+    let Some(asked) = asked else { return Ok(Some(ExportLayout::Simple)) };
+    let layout = asked.as_str().and_then(ExportLayout::parse).ok_or_else(|| format!("unknown layout {asked}: simple or accurate"))?;
+    Ok(Some(layout))
 }
 
 /// In the browser: the last build's PDF is handed to the shell, the other formats are made by the
 /// engine's worker; the shell downloads the files (`Session::take_exported_files`). `path` is only
 /// the file's name.
 #[cfg(target_arch = "wasm32")]
-fn export_to(s: &mut Session, _: &Value, format: texcraft_compile::Export, path: std::path::PathBuf) -> Result<Value> {
+fn export_to(
+    s: &mut Session,
+    _: &Value,
+    format: texcraft_compile::Export,
+    layout: Option<texcraft_compile::ExportLayout>,
+    path: std::path::PathBuf,
+) -> Result<Value> {
     let name = path.file_name().map_or_else(|| format!("document.{}", format.extension()), |n| n.to_string_lossy().into_owned());
     if format == texcraft_compile::Export::Pdf {
         let (pdf, kind) = s.pdf_to_save()?;
         s.hand_out(name.clone(), pdf.to_vec());
         return Ok(json!({"format": "pdf", "path": name, "bytes": pdf.len(), "kind": kind}));
     }
-    s.start_web_export(format, name)?;
-    Ok(json!({"format": format, "started": true}))
+    s.start_web_export(format, layout, name)?;
+    Ok(json!({"format": format, "layout": layout, "started": true}))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn export_to(s: &mut Session, p: &Value, format: texcraft_compile::Export, path: std::path::PathBuf) -> Result<Value> {
+fn export_to(
+    s: &mut Session,
+    p: &Value,
+    format: texcraft_compile::Export,
+    layout: Option<texcraft_compile::ExportLayout>,
+    path: std::path::PathBuf,
+) -> Result<Value> {
     if format == texcraft_compile::Export::Pdf {
         let mut written = save_pdf(s, p)?;
         written["format"] = json!("pdf");
@@ -494,7 +520,7 @@ fn export_to(s: &mut Session, p: &Value, format: texcraft_compile::Export, path:
     let stem = path.file_stem().map_or_else(|| "document".to_owned(), |s| s.to_string_lossy().into_owned());
     let media = format!("{stem}_media");
     let convert = move || -> Result<Value> {
-        let exported = exporter(&job, format, &media).map_err(|e| format!("Export to {} failed: {e}", format.extension()))?;
+        let exported = exporter(&job, format, layout, &media).map_err(|e| format!("Export to {} failed: {e}", format.extension()))?;
         write_export(format, &path, &exported)
     };
     if p.get("background").and_then(Value::as_bool).unwrap_or(false) {
@@ -509,7 +535,7 @@ fn export_to(s: &mut Session, p: &Value, format: texcraft_compile::Export, path:
             })
             .map_err(|e| format!("The export could not start: {e}"))?;
         s.export = Some(rx);
-        return Ok(json!({"format": format, "started": true}));
+        return Ok(json!({"format": format, "layout": layout, "started": true}));
     }
     convert()
 }
