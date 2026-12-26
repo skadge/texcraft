@@ -221,7 +221,7 @@
 	Ctrl+click to go to it.	Ctrl+clique para ir até lá.
 	Cut	Cortar
 	Czech	Checo
-	DOCX Document (.docx)	Documento DOCX (.docx)
+	DOCX document (.docx)	Documento DOCX (.docx)
 	Danish	Dinamarquês
 	Dark	Escuro
 	Delete	Eliminar
@@ -608,8 +608,8 @@
 	Open the Page Again	Abrir a página de novo
 	Open the merge request on GitLab	Abrir o merge request no GitLab
 	Open the pull request on GitHub	Abrir o pull request no GitHub
-	OpenDocument Presentation (.odp)	Apresentação OpenDocument (.odp)
-	OpenDocument Text (.odt)	Texto OpenDocument (.odt)
+	OpenDocument presentation (.odp)	Apresentação OpenDocument (.odp)
+	OpenDocument text (.odt)	Texto OpenDocument (.odt)
 	Opened {project} from GitHub: {files}, branch {branch}.	{project} aberto a partir do GitHub: {files}, ramo {branch}.
 	Opened {project} from GitLab: {files}, branch {branch}.	{project} aberto a partir do GitLab: {files}, ramo {branch}.
 	Opening the project from GitHub…	A abrir o projeto a partir do GitHub…
@@ -637,7 +637,7 @@
 	PDF for the screen	PDF para ecrã
 	PDF/X standard	Norma PDF/X
 	PDF/X-4 keeps colour profiles and transparency; PDF/X-1a is CMYK only, for older print workflows.	PDF/X-4 mantém perfis de cor e transparência; PDF/X-1a é apenas CMYK, para fluxos de impressão mais antigos.
-	PPTX Presentation (.pptx)	Apresentação PPTX (.pptx)
+	PPTX presentation (.pptx)	Apresentação PPTX (.pptx)
 	Page {n}	Página {n}
 	Page {n} of {count}	Página {n} de {count}
 	Page {n} of {count}. Escape leaves the presentation.	Página {n} de {count}. Escape sai da apresentação.
@@ -759,7 +759,7 @@
 	Russian	Russo
 	Save automatically	Guardar automaticamente
 	Saving…	A guardar…
-	SVG Image (.svg)	Imagem SVG (.svg)
+	SVG image (.svg)	Imagem SVG (.svg)
 	Save	Guardar
 	Save As…	Guardar como…
 	Save Build Output As	Guardar resultado da compilação como
@@ -1111,7 +1111,7 @@
 	Vim's keys work in the source; here the standard keys edit the text.	As teclas do Vim funcionam no código-fonte; aqui, as teclas padrão editam o texto.
 	Warning	Aviso
 	Warnings	Avisos
-	Web Page (.html)	Página web (.html)
+	Web page (.html)	Página web (.html)
 	Weierstrass p	p de Weierstrass
 	What each kind of request tells the model. Names in braces are replaced by what the request sends. Whatever a prompt says, what comes back is checked the same way: a rewrite keeps the selection's LaTeX, made LaTeX is typeset first, and every change is a suggestion.	O que cada tipo de pedido diz ao modelo. Os nomes entre chavetas são substituídos pelo que o pedido envia. Diga o prompt o que disser, a resposta é verificada da mesma forma: uma reescrita mantém o LaTeX da seleção, o LaTeX criado é composto primeiro e cada alteração é uma sugestão.
 	What may be sent	O que pode ser enviado
@@ -4108,7 +4108,7 @@ unit	{n} GB	{n} GB
 	Colour-Blind Friendly	Adequado a daltónicos
 	Connect to {host}	Ligar a {host}
 	Dark theme	Tema escuro
-	E-Book (.epub)	Livro eletrónico (.epub)
+	E-book (.epub)	Livro eletrónico (.epub)
 	Each time they are compiled, its documents will be able to run any program on this computer, as you: read, change or delete your files, and send them over the network. TeXCraft cannot check what they run.\n\nAllow it only if you trust every file of the project and everyone who changes it: what collaborators, a sync, another program or an AI write in it is run too.\n\nThis is for this folder on this computer, not for its copies: {folder}	Sempre que forem compilados, os documentos poderão executar qualquer programa neste computador, em seu nome: ler, alterar ou eliminar os seus ficheiros e enviá-los pela rede. O TeXCraft não pode verificar o que executam.\n\nPermita-o apenas se confiar em todos os ficheiros do projeto e em todas as pessoas que o alteram: também é executado o que nele escrevam colaboradores, uma sincronização, outro programa ou uma IA.\n\nIsto vale para esta pasta neste computador, não para as suas cópias: {folder}
 	Every syntax colour of the dark theme as the colour scheme has it.	Todas as cores de sintaxe do tema escuro, tal como o esquema de cores as define.
 	Every syntax colour of the light theme as the colour scheme has it.	Todas as cores de sintaxe do tema claro, tal como o esquema de cores as define.

@@ -42,7 +42,7 @@ fn menu_for(main: &str) -> Result<(f32, f32), String> {
     h.run();
     h.get_by_label("Export").click();
     h.run();
-    Ok((top(&h, "PPTX Presentation (.pptx)"), top(&h, "DOCX Document (.docx)")))
+    Ok((top(&h, "PPTX presentation (.pptx)"), top(&h, "DOCX document (.docx)")))
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn the_export_pill_turns_while_a_file_is_exported_and_the_status_says_when_it_is
     assert!(pill.width() > h.get_by_label("Build Log").rect().width() * 2.0, "Export is not a pill with its name");
     h.get_by_label("Export").click();
     h.run();
-    h.get_by_label("DOCX Document (.docx)").click();
+    h.get_by_label("DOCX document (.docx)").click();
     h.run();
     let out = std::env::temp_dir().join(format!("texcraft-export-pill-{}.docx", std::process::id()));
     h.get_by_label("The file to write the export to").type_text(&out.to_string_lossy());
@@ -103,7 +103,7 @@ fn the_export_pill_turns_while_a_file_is_exported_and_the_status_says_when_it_is
         h.step();
     }
     assert!(h.query_by_label("Exporting…").is_some(), "the pill does not say an export is running");
-    assert!(h.query_all_by_label_contains("Exporting as DOCX Document").next().is_some(), "the status line does not say the export started");
+    assert!(h.query_all_by_label_contains("Exporting as DOCX document").next().is_some(), "the status line does not say the export started");
     go.store(true, std::sync::atomic::Ordering::SeqCst);
     for _ in 0..400 {
         h.step();
@@ -184,13 +184,13 @@ fn layouts_menu(both: bool) -> Result<Harness<'static, App>, String> {
 
 #[test]
 fn web_pages_and_books_are_offered_laid_out_like_the_pdf_by_an_engine_that_can() -> Result<(), String> {
-    let like_pdf = "Web Page, Laid Out Like the PDF (.html)";
+    let like_pdf = "Web page (.html, faithful layout)";
     let h = layouts_menu(false)?;
     assert!(h.query_by_label(like_pdf).is_none(), "a layout this engine lacks is offered");
-    assert!(h.query_by_label("Web Page (.html)").is_some());
+    assert!(h.query_by_label("Web page (.html)").is_some());
     let written = |label: &str| -> Result<String, String> {
         let mut h = layouts_menu(true)?;
-        assert!(h.query_by_label("E-Book, Laid Out Like the PDF (.epub)").is_some(), "the book has one layout");
+        assert!(h.query_by_label("E-book (.epub, faithful layout)").is_some(), "the book has one layout");
         h.get_by_label(label).click();
         h.run();
         let out = std::env::temp_dir().join(format!("texcraft-export-layout-{}.html", std::process::id()));
@@ -208,7 +208,7 @@ fn web_pages_and_books_are_offered_laid_out_like_the_pdf_by_an_engine_that_can()
         let _ = std::fs::remove_file(&out);
         text
     };
-    assert_eq!(written("Web Page (.html)")?, "simple");
+    assert_eq!(written("Web page (.html)")?, "simple");
     assert_eq!(written(like_pdf)?, "accurate");
     Ok(())
 }

@@ -206,7 +206,7 @@
 	Cross-Reference	Querverweis
 	Ctrl+click to go to it.	Ctrl+Klick, um dorthin zu gehen.
 	Czech	Tschechisch
-	DOCX Document (.docx)	DOCX-Dokument (.docx)
+	DOCX document (.docx)	DOCX-Dokument (.docx)
 	Danish	Dänisch
 	Delete Build Files	Build-Dateien löschen
 	Delete Thread	Thread löschen
@@ -549,8 +549,8 @@
 	Open the Page Again	Seite erneut öffnen
 	Open the merge request on GitLab	Merge-Request auf GitLab öffnen
 	Open the pull request on GitHub	Pull-Request auf GitHub öffnen
-	OpenDocument Presentation (.odp)	OpenDocument-Präsentation (.odp)
-	OpenDocument Text (.odt)	OpenDocument-Text (.odt)
+	OpenDocument presentation (.odp)	OpenDocument-Präsentation (.odp)
+	OpenDocument text (.odt)	OpenDocument-Text (.odt)
 	Opened {project} from GitHub: {files}, branch {branch}.	{project} von GitHub geöffnet: {files}, Branch {branch}.
 	Opened {project} from GitLab: {files}, branch {branch}.	{project} von GitLab geöffnet: {files}, Branch {branch}.
 	Opening the project from GitHub…	Projekt wird von GitHub geöffnet…
@@ -578,7 +578,7 @@
 	PDF for the screen	PDF für den Bildschirm
 	PDF/X standard	PDF/X-Standard
 	PDF/X-4 keeps colour profiles and transparency; PDF/X-1a is CMYK only, for older print workflows.	PDF/X-4 behält Farbprofile und Transparenz; PDF/X-1a ist nur CMYK, für ältere Druckabläufe.
-	PPTX Presentation (.pptx)	PPTX-Präsentation (.pptx)
+	PPTX presentation (.pptx)	PPTX-Präsentation (.pptx)
 	Page {n}	Seite {n}
 	Page {n} of {count}	Seite {n} von {count}
 	Page {n} of {count}. Escape leaves the presentation.	Seite {n} von {count}. Escape beendet die Präsentation.
@@ -690,7 +690,7 @@
 	Row below	Zeile unterhalb
 	Save automatically	Automatisch speichern
 	Saving…	Wird gespeichert…
-	SVG Image (.svg)	SVG-Bild (.svg)
+	SVG image (.svg)	SVG-Bild (.svg)
 	Save Build Output As	Build-Ausgabe speichern unter
 	Save PDF As	PDF speichern unter
 	Save Project As	Projekt speichern unter
@@ -1026,7 +1026,7 @@
 	Vim	Vim
 	Vim's keys work in the source; here the standard keys edit the text.	Vim-Tasten wirken im Quelltext; hier bearbeiten die üblichen Tasten den Text.
 	Warning	Warnung
-	Web Page (.html)	Webseite (.html)
+	Web page (.html)	Webseite (.html)
 	Weierstrass p	Weierstraß-p
 	What each kind of request tells the model. Names in braces are replaced by what the request sends. Whatever a prompt says, what comes back is checked the same way: a rewrite keeps the selection's LaTeX, made LaTeX is typeset first, and every change is a suggestion.	Was jede Anfrageart dem Modell mitteilt. Namen in geschweiften Klammern werden durch das ersetzt, was die Anfrage sendet. Was ein Prompt auch sagt, die Antwort wird gleich geprüft: Eine Umformulierung behält das LaTeX der Auswahl, erstelltes LaTeX wird zuerst gesetzt, und jede Änderung ist ein Vorschlag.
 	What may be sent	Was gesendet werden darf
@@ -3956,7 +3956,7 @@ unit	{n} GB	{n} GB
 	Colour-Blind Friendly	Farbenblindfreundlich
 	Connect to {host}	Mit {host} verbinden
 	Dark theme	Dunkles Design
-	E-Book (.epub)	E-Book (.epub)
+	E-book (.epub)	E-book (.epub)
 	Each time they are compiled, its documents will be able to run any program on this computer, as you: read, change or delete your files, and send them over the network. TeXCraft cannot check what they run.\n\nAllow it only if you trust every file of the project and everyone who changes it: what collaborators, a sync, another program or an AI write in it is run too.\n\nThis is for this folder on this computer, not for its copies: {folder}	Bei jedem Kompilieren können die Dokumente des Projekts dann jedes Programm auf diesem Computer ausführen, mit Ihren Rechten: Ihre Dateien lesen, ändern oder löschen und über das Netzwerk versenden. TeXCraft kann nicht prüfen, was sie ausführen.\n\nErlauben Sie es nur, wenn Sie jeder Datei des Projekts und allen vertrauen, die es ändern: Auch was Mitwirkende, eine Synchronisierung, ein anderes Programm oder eine KI hineinschreibt, wird ausgeführt.\n\nDies gilt für diesen Ordner auf diesem Computer, nicht für seine Kopien: {folder}
 	Every syntax colour of the dark theme as the colour scheme has it.	Alle Syntaxfarben des dunklen Designs so, wie das Farbschema sie vorgibt.
 	Every syntax colour of the light theme as the colour scheme has it.	Alle Syntaxfarben des hellen Designs so, wie das Farbschema sie vorgibt.

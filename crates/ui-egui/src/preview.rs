@@ -583,17 +583,17 @@ pub(crate) fn export_layouts(format: Export, both: bool) -> &'static [Option<Exp
 /// A format's name in the Export menu, translated.
 pub(crate) fn export_label(format: Export, layout: Option<ExportLayout>) -> &'static str {
     match format {
-        Export::Html if layout == Some(ExportLayout::Accurate) => tl!("Web Page, Laid Out Like the PDF (.html)"),
-        Export::Epub if layout == Some(ExportLayout::Accurate) => tl!("E-Book, Laid Out Like the PDF (.epub)"),
+        Export::Html if layout == Some(ExportLayout::Accurate) => tl!("Web page (.html, faithful layout)"),
+        Export::Epub if layout == Some(ExportLayout::Accurate) => tl!("E-book (.epub, faithful layout)"),
         Export::Pdf => tl!("PDF"),
-        Export::Odt => tl!("OpenDocument Text (.odt)"),
-        Export::Docx => tl!("DOCX Document (.docx)"),
-        Export::Odp => tl!("OpenDocument Presentation (.odp)"),
-        Export::Pptx => tl!("PPTX Presentation (.pptx)"),
-        Export::Html => tl!("Web Page (.html)"),
-        Export::Epub => tl!("E-Book (.epub)"),
+        Export::Odt => tl!("OpenDocument text (.odt)"),
+        Export::Docx => tl!("DOCX document (.docx)"),
+        Export::Odp => tl!("OpenDocument presentation (.odp)"),
+        Export::Pptx => tl!("PPTX presentation (.pptx)"),
+        Export::Html => tl!("Web page (.html)"),
+        Export::Epub => tl!("E-book (.epub)"),
         Export::Markdown => tl!("Markdown (.md)"),
-        Export::Svg => tl!("SVG Image (.svg)"),
+        Export::Svg => tl!("SVG image (.svg)"),
     }
 }
 

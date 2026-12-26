@@ -205,7 +205,7 @@
 	Cross-Reference	Referencia cruzada
 	Ctrl+click to go to it.	Ctrl+clic para ir allí.
 	Czech	Checo
-	DOCX Document (.docx)	Documento DOCX (.docx)
+	DOCX document (.docx)	Documento DOCX (.docx)
 	Danish	Danés
 	Delete Build Files	Eliminar archivos de compilación
 	Delete Thread	Eliminar hilo
@@ -549,8 +549,8 @@
 	Open the Page Again	Abrir de nuevo la página
 	Open the merge request on GitLab	Abrir la merge request en GitLab
 	Open the pull request on GitHub	Abrir la pull request en GitHub
-	OpenDocument Presentation (.odp)	Presentación OpenDocument (.odp)
-	OpenDocument Text (.odt)	Texto OpenDocument (.odt)
+	OpenDocument presentation (.odp)	Presentación OpenDocument (.odp)
+	OpenDocument text (.odt)	Texto OpenDocument (.odt)
 	Opened {project} from GitHub: {files}, branch {branch}.	{project} abierto desde GitHub: {files}, rama {branch}.
 	Opened {project} from GitLab: {files}, branch {branch}.	{project} abierto desde GitLab: {files}, rama {branch}.
 	Opening the project from GitHub…	Abriendo el proyecto desde GitHub…
@@ -578,7 +578,7 @@
 	PDF for the screen	PDF para pantalla
 	PDF/X standard	Estándar PDF/X
 	PDF/X-4 keeps colour profiles and transparency; PDF/X-1a is CMYK only, for older print workflows.	PDF/X-4 conserva los perfiles de color y la transparencia; PDF/X-1a es solo CMYK, para flujos de impresión más antiguos.
-	PPTX Presentation (.pptx)	Presentación PPTX (.pptx)
+	PPTX presentation (.pptx)	Presentación PPTX (.pptx)
 	Page {n}	Página {n}
 	Page {n} of {count}	Página {n} de {count}
 	Page {n} of {count}. Escape leaves the presentation.	Página {n} de {count}. Escape sale de la presentación.
@@ -689,7 +689,7 @@
 	Row below	Fila abajo
 	Save automatically	Guardar automáticamente
 	Saving…	Guardando…
-	SVG Image (.svg)	Imagen SVG (.svg)
+	SVG image (.svg)	Imagen SVG (.svg)
 	Save Build Output As	Guardar salida de compilación como
 	Save PDF As	Guardar PDF como
 	Save Project As	Guardar proyecto como
@@ -1024,7 +1024,7 @@
 	Version named.	Versión nombrada.
 	Vim	Vim
 	Vim's keys work in the source; here the standard keys edit the text.	Las teclas de Vim funcionan en el código fuente; aquí las teclas estándar editan el texto.
-	Web Page (.html)	Página web (.html)
+	Web page (.html)	Página web (.html)
 	Weierstrass p	p de Weierstrass
 	What each kind of request tells the model. Names in braces are replaced by what the request sends. Whatever a prompt says, what comes back is checked the same way: a rewrite keeps the selection's LaTeX, made LaTeX is typeset first, and every change is a suggestion.	Lo que cada tipo de petición indica al modelo. Los nombres entre llaves se sustituyen por lo que envía la petición. Diga lo que diga una instrucción, lo que vuelve se comprueba igual: una reescritura conserva el LaTeX de la selección, el LaTeX creado se compone primero y cada cambio es una sugerencia.
 	What may be sent	Qué se puede enviar
@@ -3956,7 +3956,7 @@ unit	{n} GB	{n} GB
 	Colour-Blind Friendly	Apto para daltónicos
 	Connect to {host}	Conectar con {host}
 	Dark theme	Tema oscuro
-	E-Book (.epub)	Libro electrónico (.epub)
+	E-book (.epub)	Libro electrónico (.epub)
 	Each time they are compiled, its documents will be able to run any program on this computer, as you: read, change or delete your files, and send them over the network. TeXCraft cannot check what they run.\n\nAllow it only if you trust every file of the project and everyone who changes it: what collaborators, a sync, another program or an AI write in it is run too.\n\nThis is for this folder on this computer, not for its copies: {folder}	Cada vez que se compilen, sus documentos podrán ejecutar cualquier programa en este ordenador, en su nombre: leer, cambiar o eliminar sus archivos y enviarlos por la red. TeXCraft no puede comprobar qué ejecutan.\n\nPermítalo solo si confía en todos los archivos del proyecto y en todas las personas que lo modifican: también se ejecuta lo que escriban en él los colaboradores, una sincronización, otro programa o una IA.\n\nEsto vale para esta carpeta en este ordenador, no para sus copias: {folder}
 	Every syntax colour of the dark theme as the colour scheme has it.	Todos los colores de sintaxis del tema oscuro, tal como los tiene el esquema de colores.
 	Every syntax colour of the light theme as the colour scheme has it.	Todos los colores de sintaxis del tema claro, tal como los tiene el esquema de colores.

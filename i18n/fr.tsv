@@ -207,7 +207,7 @@
 	Ctrl+click to go to it.	Ctrl+clic pour y aller.
 	Czech	Tchèque
 	Desktop app only	Application de bureau uniquement
-	DOCX Document (.docx)	Document DOCX (.docx)
+	DOCX document (.docx)	Document DOCX (.docx)
 	Danish	Danois
 	Delete Build Files	Supprimer les fichiers de compilation
 	Delete Thread	Supprimer le fil
@@ -547,8 +547,8 @@
 	Open the Page Again	Rouvrir la page
 	Open the merge request on GitLab	Ouvrir la merge request sur GitLab
 	Open the pull request on GitHub	Ouvrir la pull request sur GitHub
-	OpenDocument Presentation (.odp)	Présentation OpenDocument (.odp)
-	OpenDocument Text (.odt)	Texte OpenDocument (.odt)
+	OpenDocument presentation (.odp)	Présentation OpenDocument (.odp)
+	OpenDocument text (.odt)	Texte OpenDocument (.odt)
 	Opened {project} from GitHub: {files}, branch {branch}.	{project} ouvert depuis GitHub : {files}, branche {branch}.
 	Opened {project} from GitLab: {files}, branch {branch}.	{project} ouvert depuis GitLab : {files}, branche {branch}.
 	Opening the project from GitHub…	Ouverture du projet depuis GitHub…
@@ -577,7 +577,7 @@
 	PDF for the screen	PDF pour l'écran
 	PDF/X standard	Norme PDF/X
 	PDF/X-4 keeps colour profiles and transparency; PDF/X-1a is CMYK only, for older print workflows.	PDF/X-4 conserve les profils de couleur et la transparence ; PDF/X-1a est uniquement CMJN, pour les chaînes d'impression plus anciennes.
-	PPTX Presentation (.pptx)	Présentation PPTX (.pptx)
+	PPTX presentation (.pptx)	Présentation PPTX (.pptx)
 	Page {n}	Page {n}
 	Page {n} of {count}	Page {n} sur {count}
 	Page {n} of {count}. Escape leaves the presentation.	Page {n} sur {count}. Échap quitte la présentation.
@@ -689,7 +689,7 @@
 	Saving…	Enregistrement…
 	Sign in or use a token	Connectez-vous ou utilisez un jeton
 	Signed in as {username}	Connecté en tant que {username}
-	SVG Image (.svg)	Image SVG (.svg)
+	SVG image (.svg)	Image SVG (.svg)
 	Save Build Output As	Enregistrer la sortie de compilation sous
 	Save PDF As	Enregistrer le PDF sous
 	Save Project As	Enregistrer le projet sous
@@ -1020,7 +1020,7 @@
 	Version named.	Version nommée.
 	Vim	Vim
 	Vim's keys work in the source; here the standard keys edit the text.	Les touches de Vim fonctionnent dans la source ; ici, les touches standard modifient le texte.
-	Web Page (.html)	Page web (.html)
+	Web page (.html)	Page web (.html)
 	Weierstrass p	p de Weierstrass
 	What each kind of request tells the model. Names in braces are replaced by what the request sends. Whatever a prompt says, what comes back is checked the same way: a rewrite keeps the selection's LaTeX, made LaTeX is typeset first, and every change is a suggestion.	Ce que chaque type de requête indique au modèle. Les noms entre accolades sont remplacés par ce que la requête envoie. Quoi que dise une consigne, ce qui revient est vérifié de la même façon : une réécriture conserve le LaTeX de la sélection, le LaTeX créé est d'abord composé, et chaque modification est une suggestion.
 	What may be sent	Ce qui peut être envoyé
@@ -3949,7 +3949,7 @@ unit	{n} kB	{n} ko
 	Colour-Blind Friendly	Adapté au daltonisme
 	Connect to {host}	Se connecter à {host}
 	Dark theme	Thème sombre
-	E-Book (.epub)	Livre numérique (.epub)
+	E-book (.epub)	Livre numérique (.epub)
 	Each time they are compiled, its documents will be able to run any program on this computer, as you: read, change or delete your files, and send them over the network. TeXCraft cannot check what they run.\n\nAllow it only if you trust every file of the project and everyone who changes it: what collaborators, a sync, another program or an AI write in it is run too.\n\nThis is for this folder on this computer, not for its copies: {folder}	À chaque compilation, ses documents pourront exécuter n'importe quel programme sur cet ordinateur, en votre nom : lire, modifier ou supprimer vos fichiers, et les envoyer sur le réseau. TeXCraft ne peut pas vérifier ce qu'ils exécutent.\n\nNe l'autorisez que si vous faites confiance à tous les fichiers du projet et à toutes les personnes qui le modifient : ce qu'y écrivent des collaborateurs, une synchronisation, un autre programme ou une IA est exécuté aussi.\n\nCela vaut pour ce dossier sur cet ordinateur, pas pour ses copies : {folder}
 	Every syntax colour of the dark theme as the colour scheme has it.	Toutes les couleurs de syntaxe du thème sombre, telles que les définit le jeu de couleurs.
 	Every syntax colour of the light theme as the colour scheme has it.	Toutes les couleurs de syntaxe du thème clair, telles que les définit le jeu de couleurs.
