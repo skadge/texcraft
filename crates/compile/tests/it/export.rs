@@ -152,3 +152,15 @@ fn the_browsers_export_support_is_of_the_pinned_retex() -> Result<(), String> {
     );
     Ok(())
 }
+
+/// In the browser, the exports of a visit are written in one folder: a second one was downloaded
+/// with the first.
+#[test]
+fn an_export_goes_with_its_own_files_only() {
+    let goes = |ext, path| texcraft_compile::goes_with_export("paper", ext, path);
+    assert!(goes("md", "paper_files/picture1.png"), "Markdown's pictures are left behind");
+    for other in ["paper.odt", "paper.html", "paper.idx", "paper-notes.txt", "paper_files.txt"] {
+        assert!(!goes("md", other), "{other} goes with the Markdown document");
+    }
+    assert!(!goes("html", "paper_files/picture1.png"), "Markdown's pictures go with the HTML document");
+}

@@ -1113,17 +1113,21 @@ impl Engine {
             contents.push(&arr.into());
         };
         add(output.rsplit('/').next().unwrap_or(output), &data);
-        // Markdown's pictures: the files retex wrote beside it, under a name of the job's.
-        const BUILD_FILES: &[&str] = &["aux", "log", "fls", "toc", "out", "synctex", "pdf", "nav", "snm", "bbl", "blg", "bcf", "xml"];
+        let ext = output.rsplit('.').next().unwrap_or_default();
+        let mut sent = vec![output.to_owned()];
         for (path, _) in self.fs.files(cwd) {
             let Some(rel) = path.strip_prefix(&format!("{cwd}/")) else { continue };
-            let ext = rel.rsplit('.').next().unwrap_or_default();
-            if path == output || project.contains(&path) || !rel.starts_with(job) || rel.starts_with(".retex") || BUILD_FILES.contains(&ext) {
+            if project.contains(&path) || !crate::goes_with_export(job, ext, rel) {
                 continue;
             }
             if let Some(bytes) = self.fs.read(&path) {
                 add(rel, &bytes);
+                sent.push(path);
             }
+        }
+        // They are the user's download now, no file of the project a later run could find.
+        for path in &sent {
+            self.fs.remove(path);
         }
         post("exported", id, &[("names", names.into()), ("contents", contents.into())], &transfer);
     }
