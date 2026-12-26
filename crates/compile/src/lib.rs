@@ -642,7 +642,7 @@ impl Export {
         matches!(self, Export::Odp | Export::Pptx)
     }
 
-    /// Whether an engine with layouts makes it in either ([`ExportLayout`]).
+    /// Whether it is made in either layout ([`ExportLayout`]).
     pub fn has_layouts(self) -> bool {
         matches!(self, Export::Html | Export::Epub)
     }
@@ -680,11 +680,6 @@ impl ExportLayout {
     }
 }
 
-/// Whether the pinned retex has `--layout`: the release after 2.12.1 will. With it, set this to
-/// true and give the layout to retex in `retex_backend::export` (the browser's worker passes the
-/// flag already).
-pub const RETEX_HAS_LAYOUTS: bool = false;
-
 /// An exported document: its file, and the files it refers to (Markdown's pictures, by their
 /// path relative to the document's folder).
 #[derive(Debug, Clone, Default)]
@@ -694,7 +689,7 @@ pub struct Exported {
 }
 
 /// Builds a job again and converts it to a format (from any thread; it blocks until done). The
-/// layout is `None` for the engine's own choice; the `&str` is the folder Markdown's pictures go
+/// layout is for the formats that have one ([`Export::has_layouts`]); the `&str` is the folder Markdown's pictures go
 /// to, relative to the document.
 pub type Exporter = Arc<dyn Fn(&Job, Export, Option<ExportLayout>, &str) -> Result<Exported, String> + Send + Sync>;
 
@@ -721,10 +716,6 @@ pub trait Backend: Send {
     /// Deletes the build files, for a backend that keeps some.
     fn cleaner(&self) -> Option<Cleaner> {
         None
-    }
-    /// Whether its exporter takes a layout ([`ExportLayout`]).
-    fn export_layouts(&self) -> bool {
-        false
     }
     /// Exports a job to other formats, for a backend that can.
     fn exporter(&self) -> Option<Exporter> {

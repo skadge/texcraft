@@ -247,10 +247,6 @@ impl Backend for Retex {
         }))
     }
 
-    fn export_layouts(&self) -> bool {
-        crate::RETEX_HAS_LAYOUTS
-    }
-
     fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
         let started = Instant::now();
         // A Stop for an earlier build does not reach this one.
@@ -401,7 +397,7 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
 /// and converts it to `format`.
 fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str) -> Result<crate::Exported, String> {
     use crate::Export;
-    // Never another layout than the one asked for (see [`crate::RETEX_HAS_LAYOUTS`]).
+    // To replace with the next retex, whose `to_html` and `to_epub` take the layout.
     if let Some(layout) = layout {
         return Err(format!("this version of retex has no {} layout", layout.name()));
     }

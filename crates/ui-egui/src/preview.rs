@@ -574,10 +574,10 @@ pub(crate) fn export_order(presentation: bool) -> [Export; 9] {
     if presentation { [Pdf, Pptx, Odp, Docx, Odt, Html, Epub, Markdown, Svg] } else { [Pdf, Docx, Odt, Pptx, Odp, Html, Epub, Markdown, Svg] }
 }
 
-/// The layouts the Export menu lists `format` in, an entry each: both for HTML and EPUB when the
-/// engine has them (`both`), the simple one first; else the engine's own.
-pub(crate) fn export_layouts(format: Export, both: bool) -> &'static [Option<ExportLayout>] {
-    if both && format.has_layouts() { &[Some(ExportLayout::Simple), Some(ExportLayout::Accurate)] } else { &[None] }
+/// The layouts the Export menu lists `format` in, an entry each: for HTML and EPUB the simple one,
+/// then the accurate one.
+pub(crate) fn export_layouts(format: Export) -> &'static [Option<ExportLayout>] {
+    if format.has_layouts() { &[Some(ExportLayout::Simple), Some(ExportLayout::Accurate)] } else { &[None] }
 }
 
 /// A format's name in the Export menu, translated.
@@ -606,7 +606,7 @@ fn export_menu(app: &mut App, ui: &mut egui::Ui) {
         if i == 1 || i == 5 {
             ui.separator();
         }
-        for &layout in export_layouts(format, app.session.export_layouts()) {
+        for &layout in export_layouts(format) {
             let (enabled, label, shortcut) = if format == Export::Pdf {
                 (cmd_enabled(app, "build.save_pdf"), ui_cmd::menu_entry(app, "build.save_pdf").0, app.keys.shortcut_text("build.save_pdf"))
             } else {

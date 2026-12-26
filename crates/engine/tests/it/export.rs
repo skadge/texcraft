@@ -191,8 +191,8 @@ fn a_failed_build_offers_its_log_and_nothing_it_did_not_make() -> R {
     Ok(())
 }
 
-/// Writes the layout it was asked for; has both layouts or not.
-struct Layouts(bool);
+/// Writes the layout it was asked for.
+struct Layouts;
 
 impl Backend for Layouts {
     fn name(&self) -> String {
@@ -206,9 +206,6 @@ impl Backend for Layouts {
             Ok(Exported { data: layout.map_or("none", ExportLayout::name).into(), media: Vec::new() })
         }))
     }
-    fn export_layouts(&self) -> bool {
-        self.0
-    }
 }
 
 #[test]
@@ -218,16 +215,16 @@ fn an_export_is_made_in_the_layout_asked_for_or_refused() -> R {
     let ask = |s: &mut Session, format: &str, layout: &str| {
         s.execute("build.export", &json!({"format": format, "layout": layout, "path": path.display().to_string()}))
     };
-    let mut both = session(Box::new(Layouts(true)), "\\documentclass{article}");
+    let mut s = session(Box::new(Layouts), "\\documentclass{article}");
     for layout in ["simple", "accurate"] {
-        ask(&mut both, "html", layout)?;
+        ask(&mut s, "html", layout)?;
         assert_eq!(std::fs::read_to_string(&path)?, layout);
     }
+    s.execute("build.export", &json!({"format": "html", "path": path.display().to_string()}))?;
+    assert_eq!(std::fs::read_to_string(&path)?, "simple", "the layout when none is asked for");
     std::fs::remove_file(&path)?;
-    assert!(ask(&mut both, "docx", "simple").is_err(), "DOCX has no layout to choose");
-    assert!(ask(&mut both, "html", "exact").is_err(), "an unknown layout was taken");
-    let mut one = session(Box::new(Layouts(false)), "\\documentclass{article}");
-    assert!(ask(&mut one, "html", "accurate").is_err(), "an engine without layouts said it made one");
+    assert!(ask(&mut s, "docx", "simple").is_err(), "DOCX has no layout to choose");
+    assert!(ask(&mut s, "html", "exact").is_err(), "an unknown layout was taken");
     assert!(!path.exists(), "a refused export wrote a file");
     Ok(())
 }

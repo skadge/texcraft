@@ -1044,18 +1044,6 @@ impl Session {
         self.exporter().is_some()
     }
 
-    /// Whether the engine makes HTML and EPUB in either layout (`build.export`'s `layout`).
-    pub fn export_layouts(&self) -> bool {
-        match &self.builder {
-            #[cfg(not(target_arch = "wasm32"))]
-            Builder::Thread(w) => w.export_layouts(),
-            #[cfg(target_arch = "wasm32")]
-            Builder::Inline(b, _) => b.export_layouts(),
-            #[cfg(target_arch = "wasm32")]
-            Builder::Web(_) => texcraft_compile::RETEX_HAS_LAYOUTS,
-        }
-    }
-
     /// Which project this is, for the engine (see [`Job::project`]): its name in the browser's
     /// library or its folder, or for a project kept nowhere yet, its main document's path.
     fn project_key(&self) -> Option<String> {

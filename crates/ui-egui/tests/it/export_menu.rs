@@ -146,8 +146,8 @@ fn in_the_browser_the_pdf_can_be_downloaded_from_the_pdf_pane() {
     assert_eq!(ready, 1, "the Export menu's PDF entry is greyed out or missing");
 }
 
-/// Converts to anything, in both layouts or not.
-struct Layouts(bool);
+/// Converts to anything: the file says in which layout.
+struct Layouts;
 
 impl Backend for Layouts {
     fn name(&self) -> String {
@@ -161,14 +161,11 @@ impl Backend for Layouts {
             Ok(Exported { data: layout.map_or("none", ExportLayout::name).into(), media: Vec::new() })
         }))
     }
-    fn export_layouts(&self) -> bool {
-        self.0
-    }
 }
 
 /// The Export menu, open.
-fn layouts_menu(both: bool) -> Result<Harness<'static, App>, String> {
-    let mut s = Session::with_backend(Box::new(Layouts(both)));
+fn layouts_menu() -> Result<Harness<'static, App>, String> {
+    let mut s = Session::with_backend(Box::new(Layouts));
     s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"}))?;
     s.execute("file.set_main", &json!({"path": "main.tex"}))?;
     let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
@@ -183,13 +180,9 @@ fn layouts_menu(both: bool) -> Result<Harness<'static, App>, String> {
 }
 
 #[test]
-fn web_pages_and_books_are_offered_laid_out_like_the_pdf_by_an_engine_that_can() -> Result<(), String> {
-    let like_pdf = "Web page (.html, faithful layout)";
-    let h = layouts_menu(false)?;
-    assert!(h.query_by_label(like_pdf).is_none(), "a layout this engine lacks is offered");
-    assert!(h.query_by_label("Web page (.html)").is_some());
+fn web_pages_and_books_are_exported_in_the_layout_chosen_in_the_menu() -> Result<(), String> {
     let written = |label: &str| -> Result<String, String> {
-        let mut h = layouts_menu(true)?;
+        let mut h = layouts_menu()?;
         assert!(h.query_by_label("E-book (.epub, faithful layout)").is_some(), "the book has one layout");
         h.get_by_label(label).click();
         h.run();
@@ -209,6 +202,6 @@ fn web_pages_and_books_are_offered_laid_out_like_the_pdf_by_an_engine_that_can()
         text
     };
     assert_eq!(written("Web page (.html)")?, "simple");
-    assert_eq!(written(like_pdf)?, "accurate");
+    assert_eq!(written("Web page (.html, faithful layout)")?, "accurate");
     Ok(())
 }
