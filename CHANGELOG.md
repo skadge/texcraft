@@ -5,6 +5,26 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.43.0 (2026-12-26)
+
+Web pages and e-books come in two layouts: a simple one that adapts to the reader, and one that stays close to the PDF. Live collaboration stays in the beta, which moves to 0.44.
+
+### Export
+
+- **Two layouts for web pages and e-books.** The PDF's Export menu lists each twice. "Web page (.html)" and "E-book (.epub)" are simple: small files with the structure of the document, in the reader's own fonts and sizes. "Web page (.html, faithful layout)" and "E-book (.epub, faithful layout)" keep the document's fonts, sizes, spacing and colours. The faithful layout is what TeXCraft 0.42 exported.
+- **More is kept in exports**: right-to-left text, Indic scripts, code listings and coloured boxes. Spaces, headings and small capitals are closer to the document.
+- **In the browser, an export downloads its own files only.** A second export in the same visit used to download a zip that also held the earlier ones.
+
+### Engine
+
+- **retex 2.13.0**, which makes these exports, and builds most documents about a tenth faster.
+
+### Known limits
+
+- EPUB export is still experimental: the files pass the EPUB checker, but have not been tried on an e-reader yet.
+- Some formulas are still pictures in web pages and e-books: arrays with rules, horizontal braces, boxed formulas, and those in less common fonts.
+- The names of the two faithful layouts are in English in every language for now.
+
 ## 0.42.0 (2026-12-26)
 
 Export a document as an e-book, better web pages and word-processor files, and the interface's translations brought up to date. Live collaboration stays in the beta, which moves to 0.43.

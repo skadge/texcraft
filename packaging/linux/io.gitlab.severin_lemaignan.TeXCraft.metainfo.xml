@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.43.0" date="2026-12-26" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.43.0</url>
+      <description>
+        <p>Web pages and e-books in two layouts: a simple one in the reader's own fonts, and one that stays close to the PDF; in the browser, an export downloads its own files only.</p>
+      </description>
+    </release>
     <release version="0.42.0" date="2026-12-26" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.42.0</url>
       <description>
