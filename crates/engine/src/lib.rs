@@ -71,8 +71,8 @@ pub use texcraft_compile::search;
 pub use texcraft_compile::texlive_bundle;
 pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
-    Diagnostic, Draft, Engine, Export, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, SilentFailure,
-    Status,
+    Diagnostic, Draft, Engine, Export, ExportLayout, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity,
+    SilentFailure, Status,
 };
 pub use texcraft_forge as forge;
 #[cfg(not(target_arch = "wasm32"))]
@@ -962,10 +962,15 @@ impl Session {
     /// In the browser: starts exporting the project as `format` in the engine's worker, the file
     /// named `name`; [`Session::poll_export`] says when it is done.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn start_web_export(&mut self, format: texcraft_compile::Export, name: String) -> Result<()> {
+    pub(crate) fn start_web_export(
+        &mut self,
+        format: texcraft_compile::Export,
+        layout: Option<texcraft_compile::ExportLayout>,
+        name: String,
+    ) -> Result<()> {
         let job = self.export_job()?;
         match &mut self.builder {
-            Builder::Web(w) => w.export(&job, format.extension())?,
+            Builder::Web(w) => w.export(&job, format.extension(), layout)?,
             Builder::Inline(..) => return Err("This build of TeXCraft cannot export to other formats than PDF.".to_owned()),
         }
         self.export_name = Some(name);
@@ -1037,6 +1042,18 @@ impl Session {
             return true;
         }
         self.exporter().is_some()
+    }
+
+    /// Whether the engine makes HTML and EPUB in either layout (`build.export`'s `layout`).
+    pub fn export_layouts(&self) -> bool {
+        match &self.builder {
+            #[cfg(not(target_arch = "wasm32"))]
+            Builder::Thread(w) => w.export_layouts(),
+            #[cfg(target_arch = "wasm32")]
+            Builder::Inline(b, _) => b.export_layouts(),
+            #[cfg(target_arch = "wasm32")]
+            Builder::Web(_) => texcraft_compile::RETEX_HAS_LAYOUTS,
+        }
     }
 
     /// Which project this is, for the engine (see [`Job::project`]): its name in the browser's

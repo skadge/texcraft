@@ -23,7 +23,7 @@ fn retex_exports_a_document_to_html_with_its_text() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let html = export(&job, Export::Html, "media")?;
+    let html = export(&job, Export::Html, None, "media")?;
     let text = String::from_utf8_lossy(&html.data);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(text.contains("exported"), "the text is not in the HTML");
@@ -49,7 +49,7 @@ fn retex_exports_a_document_to_an_epub_book() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let book = export(&job, Export::Epub, "media");
+    let book = export(&job, Export::Epub, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     let book = book?.data;
     let has = |what: &[u8]| book.windows(what.len()).any(|w| w == what);
@@ -75,7 +75,7 @@ fn a_document_that_does_not_build_is_not_exported() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let result = export(&job, Export::Odt, "media");
+    let result = export(&job, Export::Odt, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     assert!(result.is_err(), "a failed build was exported");
     Ok(())
@@ -129,7 +129,7 @@ fn warm_up_then_export() -> Result<(), String> {
         programs: false,
         folder: None,
     };
-    let result = export(&job, Export::Pptx, "media");
+    let result = export(&job, Export::Pptx, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     result.map(|_| ())
 }

@@ -4,11 +4,11 @@
 use egui::{Align, Layout, RichText, Sense, vec2};
 use serde_json::json;
 use texcraft_engine::Engine;
-use texcraft_engine::Export;
 use texcraft_engine::engine_choice::{Chosen, Why};
 use texcraft_engine::message_groups::{Category, Group};
 use texcraft_engine::project::ProjectPath;
 use texcraft_engine::{Diagnostic, Outcome, Output, PageRect, Severity, Status};
+use texcraft_engine::{Export, ExportLayout};
 
 use crate::pdf_view::Fit;
 use crate::prefs::Pages;
@@ -574,9 +574,17 @@ pub(crate) fn export_order(presentation: bool) -> [Export; 9] {
     if presentation { [Pdf, Pptx, Odp, Docx, Odt, Html, Epub, Markdown, Svg] } else { [Pdf, Docx, Odt, Pptx, Odp, Html, Epub, Markdown, Svg] }
 }
 
+/// The layouts the Export menu lists `format` in, an entry each: both for HTML and EPUB when the
+/// engine has them (`both`), the simple one first; else the engine's own.
+pub(crate) fn export_layouts(format: Export, both: bool) -> &'static [Option<ExportLayout>] {
+    if both && format.has_layouts() { &[Some(ExportLayout::Simple), Some(ExportLayout::Accurate)] } else { &[None] }
+}
+
 /// A format's name in the Export menu, translated.
-pub(crate) fn export_label(format: Export) -> &'static str {
+pub(crate) fn export_label(format: Export, layout: Option<ExportLayout>) -> &'static str {
     match format {
+        Export::Html if layout == Some(ExportLayout::Accurate) => tl!("Web Page, Laid Out Like the PDF (.html)"),
+        Export::Epub if layout == Some(ExportLayout::Accurate) => tl!("E-Book, Laid Out Like the PDF (.epub)"),
         Export::Pdf => tl!("PDF"),
         Export::Odt => tl!("OpenDocument Text (.odt)"),
         Export::Docx => tl!("DOCX Document (.docx)"),
@@ -598,14 +606,16 @@ fn export_menu(app: &mut App, ui: &mut egui::Ui) {
         if i == 1 || i == 5 {
             ui.separator();
         }
-        let (enabled, label, shortcut) = if format == Export::Pdf {
-            (cmd_enabled(app, "build.save_pdf"), ui_cmd::menu_entry(app, "build.save_pdf").0, app.keys.shortcut_text("build.save_pdf"))
-        } else {
-            (convert.clone(), export_label(format), None)
-        };
-        if top_bar::item(ui, &t, None, label, shortcut, enabled) {
-            ui.close();
-            ui_cmd::export(app, format);
+        for &layout in export_layouts(format, app.session.export_layouts()) {
+            let (enabled, label, shortcut) = if format == Export::Pdf {
+                (cmd_enabled(app, "build.save_pdf"), ui_cmd::menu_entry(app, "build.save_pdf").0, app.keys.shortcut_text("build.save_pdf"))
+            } else {
+                (convert.clone(), export_label(format, layout), None)
+            };
+            if top_bar::item(ui, &t, None, label, shortcut, enabled) {
+                ui.close();
+                ui_cmd::export(app, format, layout);
+            }
         }
     }
     ui.separator();

@@ -1336,20 +1336,20 @@ fn download_zip(app: &mut App, params: &serde_json::Value) {
 
 /// Exports to `format`: asks where (a native picker, or a typed path), then runs `build.export`.
 /// The PDF is the last build's (`build.save_pdf`).
-pub(crate) fn export(app: &mut App, format: texcraft_engine::Export) {
+pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>) {
     if format == texcraft_engine::Export::Pdf {
         return run(app, "build.save_pdf");
     }
     // In the browser there is no file to choose: the shell downloads what the export makes.
     if app.session.library().is_some() {
         let name = format!("{}.{}", app.main_stem(), format.extension());
-        if let Some(done) = app.run("build.export", json!({"format": format, "path": name, "background": true})) {
+        if let Some(done) = app.run("build.export", json!({"format": format, "layout": layout, "path": name, "background": true})) {
             export_started(app, &done);
         }
         return;
     }
     if app.native_pickers {
-        return app.request_pick(Pick::Export(format));
+        return app.request_pick(Pick::Export(format, layout));
     }
     let prompt = Prompt {
         title: tl!("Export As"),
@@ -1358,7 +1358,7 @@ pub(crate) fn export(app: &mut App, format: texcraft_engine::Export) {
         action: tl!("Export"),
         command: "build.export",
         // On its thread, as from the system's file dialog: the window shows the export running.
-        params: Box::new(move |v| json!({"format": format, "path": v, "background": true})),
+        params: Box::new(move |v| json!({"format": format, "layout": layout, "path": v, "background": true})),
         focus: true,
     };
     app.view.dialog = Some(Dialog::Prompt(prompt));
@@ -1371,7 +1371,7 @@ pub(crate) fn export_started(app: &mut App, done: &serde_json::Value) {
         return;
     }
     let Ok(format) = serde_json::from_value::<texcraft_engine::Export>(done["format"].clone()) else { return };
-    let label = crate::preview::export_label(format);
+    let label = crate::preview::export_label(format, serde_json::from_value(done["layout"].clone()).unwrap_or_default());
     app.view.status = Some((tl!("Exporting as {format}…").replace("{format}", label), false));
 }
 

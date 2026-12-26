@@ -423,7 +423,7 @@ impl WebWorker {
 
     /// Exports `job` as `format` (retex's `-output-format` name: odt, docx, odp, pptx, html,
     /// epub, md, svg); [`WebWorker::poll_export`] gives the files.
-    pub fn export(&mut self, job: &Job, format: &str) -> Result<(), String> {
+    pub fn export(&mut self, job: &Job, format: &str, layout: Option<crate::ExportLayout>) -> Result<(), String> {
         if let Some(error) = self.error.as_ref().or(self.crashed.as_ref()) {
             return Err(error.clone());
         }
@@ -435,6 +435,9 @@ impl WebWorker {
         self.next_export -= 1.0;
         let msg = message("export", self.next_export, job);
         let _ = Reflect::set(&msg, &"format".into(), &format.into());
+        if let Some(layout) = layout {
+            let _ = Reflect::set(&msg, &"layout".into(), &layout.name().into());
+        }
         self.export = Some((self.next_export, None));
         self.needed();
         self.send(msg.into());

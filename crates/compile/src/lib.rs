@@ -642,6 +642,11 @@ impl Export {
         matches!(self, Export::Odp | Export::Pptx)
     }
 
+    /// Whether an engine with layouts makes it in either ([`ExportLayout`]).
+    pub fn has_layouts(self) -> bool {
+        matches!(self, Export::Html | Export::Epub)
+    }
+
     /// The format of a name or extension (`docx`, `md`, `markdown`).
     pub fn parse(name: &str) -> Option<Export> {
         let name = name.to_ascii_lowercase();
@@ -650,6 +655,35 @@ impl Export {
             .find(|f| f.extension() == name || serde_json::to_value(f).ok().and_then(|v| v.as_str().map(|s| s == name)).unwrap_or(false))
     }
 }
+
+/// How an HTML page or an EPUB book follows the PDF's layout (retex's `--layout`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportLayout {
+    /// A cleaner file, which leaves out some of the layout.
+    Simple,
+    /// As close to the PDF's layout as the format allows.
+    Accurate,
+}
+
+impl ExportLayout {
+    /// The value of retex's `--layout`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ExportLayout::Simple => "simple",
+            ExportLayout::Accurate => "accurate",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<ExportLayout> {
+        [ExportLayout::Simple, ExportLayout::Accurate].into_iter().find(|l| l.name() == name)
+    }
+}
+
+/// Whether the pinned retex has `--layout`: the release after 2.12.1 will. With it, set this to
+/// true and give the layout to retex in `retex_backend::export` (the browser's worker passes the
+/// flag already).
+pub const RETEX_HAS_LAYOUTS: bool = false;
 
 /// An exported document: its file, and the files it refers to (Markdown's pictures, by their
 /// path relative to the document's folder).
@@ -660,8 +694,9 @@ pub struct Exported {
 }
 
 /// Builds a job again and converts it to a format (from any thread; it blocks until done). The
-/// `&str` is the folder Markdown's pictures go to, relative to the document.
-pub type Exporter = Arc<dyn Fn(&Job, Export, &str) -> Result<Exported, String> + Send + Sync>;
+/// layout is `None` for the engine's own choice; the `&str` is the folder Markdown's pictures go
+/// to, relative to the document.
+pub type Exporter = Arc<dyn Fn(&Job, Export, Option<ExportLayout>, &str) -> Result<Exported, String> + Send + Sync>;
 
 /// Something that can build a job.
 pub trait Backend: Send {
@@ -686,6 +721,10 @@ pub trait Backend: Send {
     /// Deletes the build files, for a backend that keeps some.
     fn cleaner(&self) -> Option<Cleaner> {
         None
+    }
+    /// Whether its exporter takes a layout ([`ExportLayout`]).
+    fn export_layouts(&self) -> bool {
+        false
     }
     /// Exports a job to other formats, for a backend that can.
     fn exporter(&self) -> Option<Exporter> {

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use texcraft_compile::{Backend, Export, Exported, Exporter, Job, Outcome, Unavailable};
+use texcraft_compile::{Backend, Export, ExportLayout, Exported, Exporter, Job, Outcome, Unavailable};
 use texcraft_engine::Session;
 
 type R = Result<(), Box<dyn std::error::Error>>;
@@ -43,7 +43,7 @@ impl Backend for Converting {
     }
     fn exporter(&self) -> Option<Exporter> {
         let works = self.0;
-        Some(Arc::new(move |_: &Job, format: Export, media: &str| {
+        Some(Arc::new(move |_: &Job, format: Export, _: Option<ExportLayout>, media: &str| {
             if !works {
                 return Err("Undefined control sequence".to_owned());
             }
@@ -188,5 +188,46 @@ fn a_failed_build_offers_its_log_and_nothing_it_did_not_make() -> R {
     s.wait();
     assert_eq!(kinds(&mut s)?, ["log"]);
     assert!(s.execute("build.save_output", &json!({"output": "pdf", "path": "x.pdf"})).is_err(), "a PDF the build did not write");
+    Ok(())
+}
+
+/// Writes the layout it was asked for; has both layouts or not.
+struct Layouts(bool);
+
+impl Backend for Layouts {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        Outcome::unavailable(job.id, "")
+    }
+    fn exporter(&self) -> Option<Exporter> {
+        Some(Arc::new(|_: &Job, _: Export, layout: Option<ExportLayout>, _: &str| {
+            Ok(Exported { data: layout.map_or("none", ExportLayout::name).into(), media: Vec::new() })
+        }))
+    }
+    fn export_layouts(&self) -> bool {
+        self.0
+    }
+}
+
+#[test]
+fn an_export_is_made_in_the_layout_asked_for_or_refused() -> R {
+    let dir = temp("export-layout")?;
+    let path = dir.join("paper.html");
+    let ask = |s: &mut Session, format: &str, layout: &str| {
+        s.execute("build.export", &json!({"format": format, "layout": layout, "path": path.display().to_string()}))
+    };
+    let mut both = session(Box::new(Layouts(true)), "\\documentclass{article}");
+    for layout in ["simple", "accurate"] {
+        ask(&mut both, "html", layout)?;
+        assert_eq!(std::fs::read_to_string(&path)?, layout);
+    }
+    std::fs::remove_file(&path)?;
+    assert!(ask(&mut both, "docx", "simple").is_err(), "DOCX has no layout to choose");
+    assert!(ask(&mut both, "html", "exact").is_err(), "an unknown layout was taken");
+    let mut one = session(Box::new(Layouts(false)), "\\documentclass{article}");
+    assert!(ask(&mut one, "html", "accurate").is_err(), "an engine without layouts said it made one");
+    assert!(!path.exists(), "a refused export wrote a file");
     Ok(())
 }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::json;
-use texcraft_compile::{Backend, Export, Exported, Exporter, Job, Outcome};
+use texcraft_compile::{Backend, Export, ExportLayout, Exported, Exporter, Job, Outcome};
 use texcraft_engine::Session;
 use texcraft_ui_egui::App;
 use texcraft_ui_egui::prefs::Prefs;
@@ -21,7 +21,7 @@ impl Backend for Converting {
         Outcome::unavailable(job.id, "")
     }
     fn exporter(&self) -> Option<Exporter> {
-        Some(Arc::new(|_: &Job, _: Export, _: &str| Ok(Exported::default())))
+        Some(Arc::new(|_: &Job, _: Export, _: Option<ExportLayout>, _: &str| Ok(Exported::default())))
     }
 }
 
@@ -66,7 +66,7 @@ impl Backend for Slow {
     }
     fn exporter(&self) -> Option<Exporter> {
         let go = self.0.clone();
-        Some(Arc::new(move |_: &Job, _: Export, _: &str| {
+        Some(Arc::new(move |_: &Job, _: Export, _: Option<ExportLayout>, _: &str| {
             while !go.load(std::sync::atomic::Ordering::SeqCst) {
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
@@ -144,4 +144,71 @@ fn in_the_browser_the_pdf_can_be_downloaded_from_the_pdf_pane() {
     h.run();
     let ready = h.query_all_by_label("Download PDF").filter(|n| !n.accesskit_node().is_disabled()).count();
     assert_eq!(ready, 1, "the Export menu's PDF entry is greyed out or missing");
+}
+
+/// Converts to anything, in both layouts or not.
+struct Layouts(bool);
+
+impl Backend for Layouts {
+    fn name(&self) -> String {
+        "test".into()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        Outcome::unavailable(job.id, "")
+    }
+    fn exporter(&self) -> Option<Exporter> {
+        Some(Arc::new(|_: &Job, _: Export, layout: Option<ExportLayout>, _: &str| {
+            Ok(Exported { data: layout.map_or("none", ExportLayout::name).into(), media: Vec::new() })
+        }))
+    }
+    fn export_layouts(&self) -> bool {
+        self.0
+    }
+}
+
+/// The Export menu, open.
+fn layouts_menu(both: bool) -> Result<Harness<'static, App>, String> {
+    let mut s = Session::with_backend(Box::new(Layouts(both)));
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"}))?;
+    s.execute("file.set_main", &json!({"path": "main.tex"}))?;
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 800.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    h.get_by_label("Export").click();
+    h.run();
+    Ok(h)
+}
+
+#[test]
+fn web_pages_and_books_are_offered_laid_out_like_the_pdf_by_an_engine_that_can() -> Result<(), String> {
+    let like_pdf = "Web Page, Laid Out Like the PDF (.html)";
+    let h = layouts_menu(false)?;
+    assert!(h.query_by_label(like_pdf).is_none(), "a layout this engine lacks is offered");
+    assert!(h.query_by_label("Web Page (.html)").is_some());
+    let written = |label: &str| -> Result<String, String> {
+        let mut h = layouts_menu(true)?;
+        assert!(h.query_by_label("E-Book, Laid Out Like the PDF (.epub)").is_some(), "the book has one layout");
+        h.get_by_label(label).click();
+        h.run();
+        let out = std::env::temp_dir().join(format!("texcraft-export-layout-{}.html", std::process::id()));
+        h.get_by_label("The file to write the export to").type_text(&out.to_string_lossy());
+        h.run();
+        h.key_press(egui::Key::Enter);
+        for _ in 0..400 {
+            h.step();
+            if h.query_all_by_label_contains("Exported to").next().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let text = std::fs::read_to_string(&out).map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&out);
+        text
+    };
+    assert_eq!(written("Web Page (.html)")?, "simple");
+    assert_eq!(written(like_pdf)?, "accurate");
+    Ok(())
 }

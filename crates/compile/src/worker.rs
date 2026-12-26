@@ -24,6 +24,7 @@ pub struct Worker {
     canceller: Option<crate::Canceller>,
     cleaner: Option<crate::Cleaner>,
     exporter: Option<crate::Exporter>,
+    export_layouts: bool,
 }
 
 impl Worker {
@@ -36,6 +37,7 @@ impl Worker {
         let canceller = backend.canceller();
         let cleaner = backend.cleaner();
         let exporter = backend.exporter();
+        let export_layouts = backend.export_layouts();
         let stop = canceller.clone();
         let spawned = std::thread::Builder::new().name("texcraft-compile".to_owned()).spawn(move || {
             // The pages of the last build of each project and main file that wrote a PDF: a build
@@ -95,6 +97,7 @@ impl Worker {
             canceller,
             cleaner,
             exporter,
+            export_layouts,
         }
     }
 
@@ -154,6 +157,11 @@ impl Worker {
     /// The backend's exporter, for a backend that can export.
     pub fn exporter(&self) -> Option<crate::Exporter> {
         self.exporter.clone()
+    }
+
+    /// Whether the exporter takes a layout ([`crate::ExportLayout`]).
+    pub fn export_layouts(&self) -> bool {
+        self.export_layouts
     }
 
     /// Whether the backend keeps build files that can be deleted.

@@ -242,7 +242,13 @@ impl Backend for Retex {
 
     fn exporter(&self) -> Option<crate::Exporter> {
         let dir = self.dir.join("export");
-        Some(Arc::new(move |job: &Job, format: crate::Export, media: &str| export(&dir, job, format, media)))
+        Some(Arc::new(move |job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str| {
+            export(&dir, job, format, layout, media)
+        }))
+    }
+
+    fn export_layouts(&self) -> bool {
+        crate::RETEX_HAS_LAYOUTS
     }
 
     fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
@@ -393,8 +399,12 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
 
 /// Builds `job` in process in `dir` (its own copy of the project, apart from the shown build's)
 /// and converts it to `format`.
-fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<crate::Exported, String> {
+fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str) -> Result<crate::Exported, String> {
     use crate::Export;
+    // Never another layout than the one asked for (see [`crate::RETEX_HAS_LAYOUTS`]).
+    if let Some(layout) = layout {
+        return Err(format!("this version of retex has no {} layout", layout.name()));
+    }
     let src = dir.join("src");
     // A fresh copy: files gone from the project are gone from it.
     match std::fs::remove_dir_all(&src) {
