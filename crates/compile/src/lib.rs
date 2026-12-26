@@ -60,6 +60,14 @@ pub use worker::Worker;
 /// once retex uses its own `retex_kpath::process_id` there.
 pub const RETEX_EXPORT_SUPPORT: &str = "/cache/odf/retex-odf-2.12.1.lua";
 
+/// Whether the file `path` (from the main document's folder) goes with the export to `ext` of the
+/// document `job` (its name without `.tex`): Markdown's pictures, which retex writes in
+/// `<job>_files/`. The other formats are one file. Another export's or a build's file never does,
+/// though its name starts with the document's too.
+pub fn goes_with_export(job: &str, ext: &str, path: &str) -> bool {
+    ext == "md" && path.strip_prefix(job).is_some_and(|rest| rest.starts_with("_files/"))
+}
+
 /// What to build: every file of the project, and which one is the main document.
 #[derive(Debug, Clone)]
 pub struct Job {

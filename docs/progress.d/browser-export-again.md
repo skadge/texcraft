@@ -1,0 +1,1 @@
+- Browser: an export downloads its own files only. A second export in the same visit downloaded a zip that also held the earlier ones, and files a build made beside the document could be in it too.
