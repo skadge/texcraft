@@ -5,7 +5,7 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.43.0 (2026-12-26)
+## 0.43.0 (2026-12-27)
 
 Web pages and e-books come in two layouts: a simple one that adapts to the reader, and one that stays close to the PDF. Live collaboration stays in the beta, which moves to 0.44.
 
