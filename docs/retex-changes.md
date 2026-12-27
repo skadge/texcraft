@@ -23,6 +23,7 @@ TeXCraft asked retex for twelve changes, R1 to R12, a thirteenth since (R13), an
 | 2.12.1 | EPUB output (`Document::to_epub`, `--output-format=epub`, experimental); ODT, DOCX, HTML and Markdown rewritten over one document model, formulas in HTML as MathML | **In use:** E-Book (.epub) in the Export menu and `build.export`, on the desktop and in the browser. |
 | 2.13.0 | `--layout=simple\|accurate` and `--css` for HTML and EPUB (`Document::to_html_with`, `to_epub_with`, `WebOptions`); exports in the WebAssembly module with an empty cache (#117) | **In use:** both layouts in the Export menu and `build.export`; the browser no longer puts the support code in retex's cache itself. **Not used:** `--css`. |
 | 2.14.1 | 646 of the 647 documents of retex's corpus identical to lualatex's; the Lua libraries `pdfe`, `img`, `pdfscanner` and `zip`, and font features defined in Lua (luatexko); biblatex 3.19's bibliographies; old-style digits and small capitals copied and searched as text (#119); with `--compat`, an image that is missing or cannot be read stops the run, as in lualatex | Builds get it with no change in TeXCraft. |
+| 2.14.3 | `--message-format=json` writes its records with `--compat` too (#120, in 2.14.2); faster builds of Japanese documents (luatexja) and, on Linux, of documents that need much memory; malformed font tables read as in LuaTeX (#116) | **In use:** the browser's builds with LuaLaTeX or pdfLaTeX chosen have their errors and warnings, as those with the automatic engine |
 
 ## The build backend (2.1.0)
 
