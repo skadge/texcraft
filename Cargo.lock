@@ -1940,6 +1940,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-jsonc"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=5fa69061996d4eaf877218f322fcba4a10dff976#5fa69061996d4eaf877218f322fcba4a10dff976"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "craft-jsonrpc"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=5fa69061996d4eaf877218f322fcba4a10dff976#5fa69061996d4eaf877218f322fcba4a10dff976"
@@ -10650,11 +10658,13 @@ dependencies = [
  "craft-fonts-build",
  "craft-host",
  "craft-i18n",
+ "craft-jsonc",
  "craft-keymap",
  "craft-menu",
  "craft-theme",
  "craft-ui",
  "craft-window",
+ "craft-xml",
  "craft-zip",
  "egui",
  "egui_extras",

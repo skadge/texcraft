@@ -30,6 +30,9 @@ craft-menu = { git = "https://github.com/storytold/craft-libs", rev = "5fa690619
 # The suite's theme values and platform facts the UI runtime takes (TeXCraft hosts it).
 craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
 craft-host = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+# Readers of other editors' shortcut files (`foreign_keys`): JSON with comments, and bounded XML.
+craft-jsonc = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
 # Window placement (`placement`), moved out of craft-window.
 craft-behavior = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
 # Showing a file in the system's file manager (`process::reveal`, sandbox-aware), desktop only.

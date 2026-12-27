@@ -105,6 +105,7 @@ mod search;
 mod search_folders;
 mod selection;
 mod settings;
+mod shortcut_import;
 mod shortcuts;
 mod slide_insert;
 mod slide_overview;

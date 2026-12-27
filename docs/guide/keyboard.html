@@ -55,6 +55,17 @@
       <p><span class="ui">Help › Keyboard Shortcuts</span> (also the <span class="ui">Keyboard Shortcuts</span> button at the bottom of the rail, and <a href="settings.html#shortcuts">Settings › Shortcuts</a>) lists every command with its shortcut. Give a command a new key, or take one away. Your changes are kept with your settings.</p>
       <p>The tables below are the defaults. On macOS, <kbd>Ctrl</kbd> is <kbd>Cmd</kbd> and <kbd>Alt</kbd> is <kbd>Option</kbd>.</p>
 
+      <h2 id="import">Importing shortcuts from another editor</h2>
+      <p><span class="ui">Import Shortcuts…</span>, in <a href="settings.html#shortcuts">Settings › Shortcuts</a>, in the Keyboard Shortcuts dialog and in All Commands, reads the file another editor keeps your shortcuts in and gives them to the TeXCraft commands that do the same. It works on the desktop and in the browser. It reads:</p>
+      <ul>
+        <li><strong>VS Code</strong>: <code>keybindings.json</code>, the file its <span class="ui">Open Keyboard Shortcuts (JSON)</span> button opens. Save a copy of it where you can find it.</li>
+        <li><strong>JetBrains IDEs</strong> (IntelliJ IDEA, PyCharm and the others): the XML file of your keymap, in the <code>keymaps</code> folder of the IDE's settings: <code>~/.config/JetBrains/</code> on Linux, <code>%APPDATA%\JetBrains\</code> on Windows, <code>~/Library/Application Support/JetBrains/</code> on macOS, then the folder of the IDE and its version.</li>
+        <li><strong>TeXstudio</strong>: its settings, <code>texstudio.ini</code> (in <code>~/.config/texstudio</code> on Linux, <code>AppData\Roaming\texstudio</code> on Windows), or a <code>.txsprofile</code> file saved from them.</li>
+      </ul>
+      <p>These files have only the shortcuts you changed: the ones the editor came with are not in them, so they are not imported.</p>
+      <p>Nothing changes until you press <span class="ui">Import</span>. Before that, the dialog lists each command with its new shortcuts and those they replace (untick it to leave the command as it is), the TeXCraft commands that lose a shortcut to one of the file's, and every shortcut left out, with the reason: TeXCraft has no equivalent command, the shortcut is several keys pressed in a row, it works only under a condition TeXCraft does not have, the key types in the text, or the system keeps it. If the file comes from another kind of computer, <span class="ui">Keyboard it was made for</span> says whether its <kbd>Ctrl</kbd> is a Mac's or a PC's; <kbd>Cmd</kbd> on a Mac becomes <kbd>Ctrl</kbd> elsewhere, and the other way round.</p>
+      <p><span class="ui">Undo Import</span>, or <span class="ui">Undo Shortcut Import</span> in All Commands, puts all your shortcuts back as they were, until you change one or close TeXCraft.</p>
+
       <h2 id="shortcuts">Default shortcuts</h2>
       <div class="table-wrap" role="region" aria-label="Shortcuts of the File menu and building" tabindex="0">
       <table>

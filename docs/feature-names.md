@@ -14,6 +14,7 @@ User-visible names are checked under standards/naming.md before they ship. Other
 | DOCX Document (.docx), PPTX Presentation (.pptx) | Export formats in the PDF pane's Export menu | File format names (standards/naming.md rule 3 and its "name the file it writes" row); the word-processor and slide products those files open in are not named (UX review, 2026-11-26) |
 | Import a Project, Import… | The dialog that brings a project in from elsewhere (File › Import a Project…, the start page) | Plain descriptive words |
 | GitLab, GitHub, Overleaf (on Import a Project's cards) | The services a project is imported from | The services' names, as the services and protocols we connect to once the integration works (standards/naming.md rule 3). Our own labels beside them: Git Address, GitLab Server, Folder, Zip File, Remember on this computer |
+| Import Shortcuts…, Undo Shortcut Import | Reading the shortcuts a user set in another editor from that editor's file (#86) | Plain descriptive words. VS Code, JetBrains IDE and TeXstudio are named only to say whose files are read (standards/naming.md) |
 
 ## Services' logos
 

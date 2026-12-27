@@ -56,6 +56,12 @@ impl App {
             crate::editor::say_tab_moved(self, id, &result);
             return Ok(result);
         }
+        // These answer what they did.
+        match id {
+            "shortcuts.import" => return crate::shortcut_import::command(self, &args),
+            "shortcuts.undo_import" => return crate::shortcut_import::undo(self),
+            _ => {}
+        }
         if UI_COMMANDS.iter().any(|c| c.id == id) {
             self.view.status = None;
             crate::ui_cmd::run_with(self, id, &args);

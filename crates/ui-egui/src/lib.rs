@@ -36,6 +36,7 @@ mod figure_dialog;
 mod figure_view;
 mod find_bar;
 pub mod fonts;
+mod foreign_keys;
 mod forge;
 mod forge_pick;
 mod forge_save;
@@ -84,6 +85,7 @@ mod review;
 mod search;
 mod settings;
 mod sheet;
+mod shortcut_import;
 mod side;
 mod start;
 mod status;
@@ -329,6 +331,8 @@ pub struct App {
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
+    /// The last import of shortcuts, until it is undone.
+    shortcuts_imported: Option<shortcut_import::Imported>,
     gallery: gallery::Gallery,
     /// The start page is shown in place of the project.
     start: bool,
@@ -552,6 +556,7 @@ impl App {
             updates: updates::UpdateView::default(),
             close_confirmed: false,
             native_pickers: false,
+            shortcuts_imported: None,
             browser_storage: None,
             file_manager: false,
             reveals: Vec::new(),
