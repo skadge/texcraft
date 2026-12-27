@@ -22,12 +22,14 @@ pub enum Error {
 
 pub mod figure;
 mod links;
+mod media;
 mod reading;
 mod text;
 
 /// Whether a link's URI may be opened: web and mail addresses only (craft-pdf's check).
 pub use craft_pdf::safe_url;
 pub use links::{Link, Target};
+pub use media::{EmbeddedFile, Media, MediaFile, MediaOptions, Placed};
 pub use reading::{Found, PageText, plain};
 pub use text::{Glyph, glyph_at, text_between};
 
@@ -69,6 +71,16 @@ impl Document {
     /// The links of page `index` (from 0): where each is on the page, where it goes.
     pub fn links(&self, index: usize) -> Vec<Link> {
         links::links(&self.pdf, index)
+    }
+
+    /// The videos page `index` (from 0) places, and its links that launch a file.
+    pub fn media(&self, index: usize) -> Vec<Media> {
+        media::media(&self.pdf, index)
+    }
+
+    /// The contents of a file inside the PDF.
+    pub fn embedded(&self, file: EmbeddedFile) -> Option<Vec<u8>> {
+        media::embedded(&self.pdf, file)
     }
 
     /// The glyphs of page `index` (from 0), in the order drawn, for selecting its text.
