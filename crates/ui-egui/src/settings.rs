@@ -1614,7 +1614,7 @@ fn shortcuts_page(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.horizontal_wrapped(|ui| shortcut_buttons(app, ui));
     ui.add_space(t.unit);
     let about = tl!(
-        "Import Shortcuts… reads the shortcuts you set in VS Code, a JetBrains IDE or TeXstudio from that editor's own file, and shows what would change first."
+        "Import Shortcuts… reads the shortcuts you set in VS Code, a JetBrains IDE, TeXstudio or Kile from that editor's own file, and shows what would change first."
     );
     ui.add(egui::Label::new(RichText::new(about).color(t.text_muted)).wrap());
 }

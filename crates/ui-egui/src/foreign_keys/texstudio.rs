@@ -100,7 +100,8 @@ fn unescape(value: &str) -> String {
     out
 }
 
-fn press(text: &str, keyboard: Keyboard, reader: &Reader) -> Result<craft_keymap::Chord, Unusable> {
+/// Reads a shortcut as Qt writes them, for this keyboard.
+pub(super) fn press(text: &str, keyboard: Keyboard, reader: &Reader) -> Result<craft_keymap::Chord, Unusable> {
     // `Ctrl++` and `Ctrl+,` end with their key; `Ctrl+K, L` is two presses.
     let (mods, name) = match text.strip_suffix('+') {
         Some(rest) => (rest.strip_suffix('+').unwrap_or(rest), "+"),

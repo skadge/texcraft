@@ -134,10 +134,40 @@ fn settings_give_the_current_and_the_additional_shortcut_of_an_action() {
     assert_eq!((mac[0].1.as_str(), mac[5].1.as_str()), ("Cmd+Shift+C", "Ctrl+PageDown"));
 }
 
+/// Written for these tests.
+const EXPORT: &str = "[Shortcuts]\nab=Ctrl+Shift+,\ncd=Ctrl+J; Ctrl+Esc\nef=Alt+U, Ctrl+B\ngh=Ctrl+Alt+E, +\nij=Ctrl+Alt++\nkl=Ctrl+Alt+-\nmn=none\ntag_\\x5b=PgDown\n\n[Other]\nop=F5\n";
+
+#[test]
+fn an_export_gives_alternatives_and_tells_a_comma_pressed_from_one_between_presses() {
+    let f = file(EXPORT, Platform::Linux);
+    assert_eq!(f.format, Format::Kile);
+    let expected = [
+        ("ab", "Cmd+Shift+,"),
+        ("cd", "Cmd+J"),
+        ("cd", "Cmd+Escape"),
+        ("ef", "Sequence"),
+        ("gh", "Sequence"),
+        ("ij", "Cmd+Alt++"),
+        ("kl", "Cmd+Alt+-"),
+        ("mn", "Clear"),
+        ("tag_[", "PageDown"),
+    ];
+    assert_eq!(rows(&f), pairs(&expected));
+}
+
 #[test]
 fn a_file_of_something_else_is_refused_and_a_broken_one_said_to_be() {
     let refused = |text: &str| read(text.as_bytes(), Platform::Linux, None).unwrap_err();
-    for other in ["", "hello", "{\"editor.fontSize\": 12}", "[1, 2]", "<html></html>", "<?xml version=\"1.0\"?>", "[General]\nfont=12\n"] {
+    for other in [
+        "",
+        "hello",
+        "{\"editor.fontSize\": 12}",
+        "[1, 2]",
+        "<html></html>",
+        "<?xml version=\"1.0\"?>",
+        "[General]\nfont=12\n",
+        "[Shortcuts]\nfile_new=Ctrl+N\n",
+    ] {
         assert_eq!(refused(other), ReadError::Unknown, "{other}");
     }
     assert!(matches!(refused("[{\"key\": "), ReadError::Malformed(Format::VsCode, _)));
@@ -163,7 +193,7 @@ fn hostile_files_are_read_or_refused_and_never_panic() {
         "<keymap><action><keyboard-shortcut first-keystroke=\" \"/></action><action id=\"é\"><keyboard-shortcut/></action></keymap>".to_owned(),
     ];
     // Every beginning of a good file, and it with each character spoilt.
-    for good in [VS_CODE, KEYMAP, INI] {
+    for good in [VS_CODE, KEYMAP, INI, EXPORT] {
         texts.extend((0..good.len()).map(|end| good[..end].to_owned()));
         texts.extend((0..good.len()).map(|at| format!("{}\u{0}\\\"é{}", &good[..at], &good[at + 1..])));
     }
@@ -183,7 +213,8 @@ fn rows_past_the_limit_are_counted() {
     let list = format!("[{}]", "{\"key\": \"f5\", \"command\": \"a\"},".repeat(many));
     let keymap = format!("<keymap>{}</keymap>", "<action id=\"a\"/>".repeat(many));
     let ini: String = (0..many).map(|i| format!("keysetting\\{i}\\id=a~0\nkeysetting\\{i}\\key=F5\n")).collect();
-    for text in [list, keymap, ini] {
+    let export = format!("[Shortcuts]\n{}", "tag_a=F5\n".repeat(many));
+    for text in [list, keymap, ini, export] {
         let f = file(&text, Platform::Linux);
         assert_eq!((f.rows.len(), f.truncated), (MAX_ROWS, 5), "{:?}", f.format);
     }

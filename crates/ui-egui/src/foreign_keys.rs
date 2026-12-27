@@ -1,11 +1,11 @@
-//! Reads the shortcut files other editors keep for their users: the user's own file, never an
-//! editor's default set. Each format is read as its maker documents it; the sources are in each
-//! reader's module.
+//! Reads the shortcut files other editors keep or export for their users: the user's own file, never
+//! one from an editor's install. Where each format is known from is in its reader's module.
 //!
 //! This module knows craft-keymap's chords and nothing of TeXCraft, so it can move to craft-libs
 //! beside craft-keymap's own import (`craft_keymap::plan`), which takes what it reads.
 
 mod jetbrains;
+mod kile;
 mod texstudio;
 mod vscode;
 
@@ -25,6 +25,7 @@ pub enum Format {
     VsCode,
     JetBrains,
     TexStudio,
+    Kile,
 }
 
 /// The keyboard a file was written for, which says what its modifiers are.
@@ -125,6 +126,9 @@ pub fn read(bytes: &[u8], platform: Platform, keyboard: Option<Keyboard>) -> Res
     }
     if texstudio::is(text) {
         return texstudio::read(text, &readers);
+    }
+    if kile::is(text) {
+        return Ok(kile::read(text, &readers));
     }
     vscode::read(text, &readers)
 }

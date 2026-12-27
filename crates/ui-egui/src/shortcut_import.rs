@@ -119,6 +119,8 @@ pub(crate) struct Change {
     pub from_file: Vec<(String, usize)>,
     pub before: Vec<String>,
     pub after: Vec<String>,
+    /// The file's shortcuts for it are those the editor came with.
+    pub default_there: bool,
 }
 
 impl Change {
@@ -227,7 +229,17 @@ fn review(file: &File, keymap: &Keymap, leave_out: &BTreeSet<String>) -> Review 
     let mut leave = |row: &Row, reason: Reason| left.push(Left { action: row.action.clone(), keys: row.keys.clone(), line: row.line, reason });
     let mut set: Vec<(&Row, &'static str, Chord)> = Vec::new();
     let mut removed: BTreeMap<&'static str, Vec<(&Row, Chord)>> = BTreeMap::new();
+    // An export of Kile's lists every command. One without a shortcut is a change only where Kile
+    // came with one.
+    let defaults: BTreeMap<&str, Vec<Chord>> = if file.format == Format::Kile { Scheme::Kile.keys(platform).collect() } else { BTreeMap::new() };
     for row in &file.rows {
+        if file.format == Format::Kile && row.does == Does::Clear {
+            let command = commands::command(file.format, &row.action).filter(|c| !leave_out.contains(*c));
+            if let Some((command, keys)) = command.and_then(|c| Some((c, defaults.get(c)?))) {
+                removed.entry(command).or_default().extend(keys.iter().map(|k| (row, *k)));
+            }
+            continue;
+        }
         match usable(file.format, row, &reserved, platform) {
             Err(reason) => leave(row, reason),
             Ok((command, _)) if leave_out.contains(command) => {}
@@ -295,6 +307,10 @@ fn review(file: &File, keymap: &Keymap, leave_out: &BTreeSet<String>) -> Review 
             from_file: from_file.get(c.command.id.as_str()).cloned().unwrap_or_default(),
             before: c.from.iter().map(shown).collect(),
             after: c.to.iter().map(shown).collect(),
+            default_there: defaults.get(c.command.id.as_str()).is_some_and(|keys| {
+                let there: BTreeSet<&Chord> = set.iter().filter(|(_, command, _)| *command == c.command.id).map(|(.., chord)| chord).collect();
+                there == keys.iter().collect()
+            }),
         })
         .collect();
     let losses = report
@@ -323,6 +339,7 @@ fn editor(format: Format) -> &'static str {
         Format::VsCode => "VS Code",
         Format::JetBrains => tl!("a JetBrains IDE"),
         Format::TexStudio => "TeXstudio",
+        Format::Kile => "Kile",
     }
 }
 
@@ -331,6 +348,7 @@ fn format_name(format: Format) -> &'static str {
         Format::VsCode => "vscode",
         Format::JetBrains => "jetbrains",
         Format::TexStudio => "texstudio",
+        Format::Kile => "kile",
     }
 }
 
@@ -347,7 +365,7 @@ fn refusal(e: &ReadError) -> String {
         ReadError::TooLarge => tf!("The file is larger than {size}: it is not an editor's shortcuts.", size = crate::i18n::file_size(MAX_BYTES as u64)),
         ReadError::NotText => tl!("The file is not text (UTF-8).").to_owned(),
         ReadError::Unknown => tl!(
-            "TeXCraft does not know this kind of file. It reads VS Code's keybindings.json, the XML file of a keymap of a JetBrains IDE, and TeXstudio's texstudio.ini or a profile saved from it."
+            "TeXCraft does not know this kind of file. It reads VS Code's keybindings.json, the XML file of a keymap of a JetBrains IDE, TeXstudio's texstudio.ini or a profile saved from it, and the shortcuts exported from Kile."
         )
         .to_owned(),
         ReadError::Malformed(format, why) => tf!("The file looks like the shortcuts of {editor}, but it is broken: {why}", editor = editor(*format), why = why),
@@ -383,6 +401,7 @@ fn scheme_of(format: Format) -> Scheme {
         Format::VsCode => Scheme::VsCode,
         Format::JetBrains => Scheme::JetBrains,
         Format::TexStudio => Scheme::TexStudio,
+        Format::Kile => Scheme::Kile,
     }
 }
 
@@ -470,7 +489,7 @@ pub(crate) fn command(app: &mut App, params: &Value) -> Result<Value, String> {
 fn answer(file: &File, review: &Review, imported: bool) -> Value {
     let changes = |c: &Change| {
         let from: Vec<Value> = c.from_file.iter().map(|(action, line)| json!({"action": action, "line": line})).collect();
-        json!({"command": c.command, "label": c.name, "before": c.before, "after": c.after, "from": from})
+        json!({"command": c.command, "label": c.name, "before": c.before, "after": c.after, "from": from, "editor_default": c.default_there})
     };
     let left = |l: &Left| json!({"action": l.action, "keys": l.keys, "line": l.line, "reason": l.reason.name(), "explanation": l.reason.text(), "detail": l.reason.detail()});
     json!({
@@ -485,7 +504,7 @@ fn answer(file: &File, review: &Review, imported: bool) -> Value {
         "already_set": review.same,
         "left_out": review.left.iter().map(left).collect::<Vec<_>>(),
         "not_read": review.truncated,
-        "editor_defaults_included": false,
+        "editor_defaults_included": file.format == Format::Kile,
     })
 }
 
@@ -752,7 +771,13 @@ fn review_body(
     ui.label(RichText::new(from).font(t.strong()));
     muted(
         ui,
-        tl!("The file has only the shortcuts you changed there: the ones the editor came with are not in it, and are not imported.").to_owned(),
+        match file.format {
+            Format::Kile => {
+                tl!("The file has all of Kile's shortcuts, changed or not: those Kile came with say so below, where TeXCraft knows them.")
+            }
+            _ => tl!("The file has only the shortcuts you changed there: the ones the editor came with are not in it, and are not imported."),
+        }
+        .to_owned(),
     );
     if let Some(parent) = &file.parent {
         muted(ui, tf!("It is based on the keymap “{parent}”, whose shortcuts are not in the file either.", parent = parent));
@@ -838,7 +863,10 @@ fn changes(ui: &mut Ui, t: &Tokens, all: &Review, now: &Review, leave_out: &BTre
     heading(ui, t, tl!("Shortcuts to set"));
     for c in rows.iter().take(SHOWN) {
         let mut on = !leave_out.contains(&c.command);
-        let from: Vec<String> = c.from_file.iter().map(|(action, line)| tf!("{action} (line {line})", action = action, line = line)).collect();
+        let mut from: Vec<String> = c.from_file.iter().map(|(action, line)| tf!("{action} (line {line})", action = action, line = line)).collect();
+        if c.default_there {
+            from.push(tl!("a shortcut the editor came with").to_owned());
+        }
         // The row's two lines close together.
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

@@ -1,6 +1,7 @@
 //! The keys of each shortcut scheme: our own table of key and TeXCraft command, written from the
-//! editors' public documentation only. A command is here when the page shows a default shortcut of
-//! something that does the same; what no page shows is not here. Read on 27 December 2026:
+//! editors' public documentation and, for Kile, from an export of its defaults. A command is here when
+//! the source shows a default shortcut of something that does the same; what none shows is not here.
+//! Read on 27 December 2026:
 //!
 //! - VS Code: <https://code.visualstudio.com/docs/reference/default-keybindings> (dated 15 December
 //!   2026), which gives macOS, Windows and Linux. For LaTeX, the wiki of the LaTeX Workshop
@@ -14,8 +15,10 @@
 //!   `getting_started`, `editing`, `compiling` and `viewing`. It gives no Mac keys, so the scheme is
 //!   not offered on a Mac.
 //!
-//! Kile has none: its handbook (<https://docs.kde.org/trunk_kf6/en/kile/kile/index.html>, revision
-//! 2.1 of 2011) shows a single-press shortcut for five TeXCraft commands only.
+//! - Kile: observed in a default export made by the maintainer, 27 December 2026, on Linux. It says
+//!   nothing of building, viewing the PDF or deleting a line: those three are from the handbook
+//!   (<https://docs.kde.org/trunk_kf6/en/kile/kile/>, revision 2.1 of 2011, "PDFLaTeX" and
+//!   "Delete"). Neither gives Mac keys, so the scheme is not offered on a Mac.
 //!
 //! No scheme takes the keys that reach the parts of the window without a mouse (F6, Shift+F6, F10,
 //! Tab, Escape): those are in [`MISSING`], with what they would have been for.
@@ -87,6 +90,7 @@ pub(super) fn entries(scheme: Scheme) -> &'static [Entry] {
         Scheme::VsCode => VS_CODE,
         Scheme::JetBrains => JETBRAINS,
         Scheme::TexStudio => TEXSTUDIO,
+        Scheme::Kile => KILE,
     }
 }
 
@@ -96,6 +100,7 @@ pub(super) fn missing(scheme: Scheme) -> &'static [Missing] {
         Scheme::VsCode => VS_CODE_MISSING,
         Scheme::JetBrains => JETBRAINS_MISSING,
         Scheme::TexStudio => TEXSTUDIO_MISSING,
+        Scheme::Kile => KILE_MISSING,
     }
 }
 
@@ -214,3 +219,29 @@ const TEXSTUDIO: &[Entry] = &[
 ];
 
 const TEXSTUDIO_MISSING: &[Missing] = &[kept("build.compile", "", "F6")];
+
+const KILE: &[Entry] = &[
+    key("file.new", &[], &["Ctrl+N"]),
+    // Windows keeps Ctrl+Esc for itself.
+    each("file.close", &[], &["Ctrl+W"], &["Ctrl+W", "Ctrl+Escape"]),
+    key("app.settings", &[], &["Ctrl+Shift+,"]),
+    key("help.shortcuts", &[], &["Ctrl+Alt+,"]),
+    key("help.guide", &[], &["F1"]),
+    key("view.commands", &[], &["Ctrl+Alt+I"]),
+    key("edit.bold", &[], &["Alt+Shift+B"]),
+    key("edit.italic", &[], &["Alt+Shift+I"]),
+    key("edit.code", &[], &["Alt+Shift+T"]),
+    key("edit.small_caps", &[], &["Alt+Shift+C"]),
+    key("edit.slanted", &[], &["Alt+Shift+A"]),
+    key("edit.math_inline", &[], &["Alt+Shift+M"]),
+    key("view.logs", &[], &["Alt+0"]),
+    key("view.zoom_in", &[], &["Ctrl+Alt++"]),
+    key("view.zoom_out", &[], &["Ctrl+Alt+-"]),
+    key("view.actual_size", &[], &["Ctrl+0"]),
+    // The handbook's.
+    key("build.compile", &[], &["Alt+6"]),
+    key("view.pane.pdf", &[], &["Alt+7"]),
+    key("edit.delete_line", &[], &["Ctrl+K"]),
+];
+
+const KILE_MISSING: &[Missing] = &[kept("build.stop", "", "Esc")];

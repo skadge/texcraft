@@ -316,7 +316,7 @@ impl App {
                 PickKind::OpenFiles,
                 tl!("Import Shortcuts from Another Editor's File"),
                 None,
-                Some((tl!("Files of shortcuts").to_owned(), vec!["json", "xml", "ini", "txsprofile"])),
+                Some((tl!("Files of shortcuts").to_owned(), vec!["json", "xml", "ini", "txsprofile", "shortcuts"])),
             ),
             Pick::ImportProjectFolder => (PickKind::Folder, tl!("Import a Folder as a Project"), None, None),
         };

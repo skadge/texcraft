@@ -25,7 +25,7 @@ fn imported(text: &str, before: &Keymap) -> Keymap {
 #[test]
 fn every_command_mapped_to_can_have_a_shortcut_and_no_action_is_mapped_twice() {
     let keymap = keymap();
-    for format in [Format::VsCode, Format::JetBrains, Format::TexStudio] {
+    for format in [Format::VsCode, Format::JetBrains, Format::TexStudio, Format::Kile] {
         let table = commands::table(format);
         for (i, (theirs, ours)) in table.iter().enumerate() {
             assert!(keymap.bindable(&CommandRef::new(*ours)).is_some(), "{theirs} goes to {ours}");
@@ -142,4 +142,25 @@ fn a_condition_that_only_says_the_text_or_latex_is_none() {
     for when in ["editorLangId == markdown", "editorTextFocus || panelFocus", "!editorTextFocus", "suggestWidgetVisible && textInputFocus", "&&"] {
         assert!(!harmless(when), "{when}");
     }
+}
+
+/// An export lists every command: what was not changed is marked, and a shortcut taken away there
+/// goes here too where it is the same.
+#[test]
+fn an_export_marks_the_editors_defaults_and_takes_away_what_was_taken_away_there() {
+    let before = keymap();
+    let scheme = crate::keys::keymap(before.platform(), &[], Scheme::Kile, Overrides::default());
+    let key = |command: &str| bound(&scheme, command).remove(0).replace("Cmd", "Ctrl");
+    let text =
+        format!("[Shortcuts]\nhelp_contents=none\nCleanAll=none\nNextError=none\ntag_textbf={}\ntag_textit=Ctrl+Alt+Shift+9\n", key("edit.bold"));
+    let r = reviewed(&text, &before);
+    let default = |command: &str| r.changes.iter().find(|c| c.command == command).map(|c| c.default_there);
+    assert_eq!((default("edit.bold"), default("edit.italic")), (Some(true), Some(false)));
+    assert!(r.left.is_empty(), "{:?}", r.left);
+    let after = imported(&text, &before);
+    assert!(!bound(&before, "help.guide").is_empty() && bound(&after, "help.guide").is_empty());
+    // On the editor's own scheme, only what was changed there.
+    let mut changed: Vec<String> = reviewed(&text, &scheme).changes.into_iter().map(|c| c.command).collect();
+    changed.sort_unstable();
+    assert_eq!(changed, ["edit.italic", "help.guide"]);
 }

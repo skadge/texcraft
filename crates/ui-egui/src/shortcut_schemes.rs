@@ -30,6 +30,7 @@ pub(crate) enum Scheme {
     VsCode,
     JetBrains,
     TexStudio,
+    Kile,
 }
 
 /// Why a documented shortcut is not in the scheme.
@@ -66,7 +67,7 @@ impl Why {
 }
 
 impl Scheme {
-    pub const ALL: [Scheme; 4] = [Scheme::TexCraft, Scheme::VsCode, Scheme::JetBrains, Scheme::TexStudio];
+    pub const ALL: [Scheme; 5] = [Scheme::TexCraft, Scheme::VsCode, Scheme::JetBrains, Scheme::TexStudio, Scheme::Kile];
 
     /// As the preferences and the command write it.
     pub fn id(self) -> &'static str {
@@ -75,6 +76,7 @@ impl Scheme {
             Scheme::VsCode => "vscode",
             Scheme::JetBrains => "jetbrains",
             Scheme::TexStudio => "texstudio",
+            Scheme::Kile => "kile",
         }
     }
 
@@ -95,15 +97,16 @@ impl Scheme {
             Scheme::VsCode => tl!("Compatible with VS Code"),
             Scheme::JetBrains => tl!("Compatible with JetBrains IDEs"),
             Scheme::TexStudio => tl!("Compatible with TeXstudio"),
+            Scheme::Kile => tl!("Compatible with Kile"),
         }
     }
 
-    /// Whether the editor's documentation gives its shortcuts on `platform`.
+    /// Whether the editor's shortcuts on `platform` are known.
     pub fn available(self, platform: Platform) -> bool {
-        self != Scheme::TexStudio || platform != Platform::Mac
+        platform != Platform::Mac || !matches!(self, Scheme::TexStudio | Scheme::Kile)
     }
 
-    /// The pages the scheme was written from.
+    /// What the scheme was written from.
     fn sources(self) -> &'static [&'static str] {
         match self {
             Scheme::TexCraft => &[],
@@ -118,11 +121,12 @@ impl Scheme {
                 "https://www.jetbrains.com/help/idea/reference-keymap-mac-default.html",
             ],
             Scheme::TexStudio => &["https://texstudio-org.github.io/"],
+            Scheme::Kile => &["a default export made by the maintainer, 27 December 2026", "https://docs.kde.org/trunk_kf6/en/kile/kile/"],
         }
     }
 
     /// The commands the scheme gives shortcuts to on `platform`.
-    fn keys(self, platform: Platform) -> impl Iterator<Item = (&'static str, Vec<Chord>)> {
+    pub fn keys(self, platform: Platform) -> impl Iterator<Item = (&'static str, Vec<Chord>)> {
         tables::entries(self).iter().filter_map(move |e| {
             let keys: Vec<Chord> = e.keys(platform).iter().filter_map(|k| Chord::parse(k).ok()).map(|c| c.effective(platform)).collect();
             (!keys.is_empty()).then_some((e.command, keys))
@@ -218,7 +222,7 @@ pub(crate) fn review(scheme: Scheme, now: &Keymap, next: &Keymap) -> Review {
         if after.iter().any(|k| !before.contains(k)) {
             let kept = next.bindings(command).into_iter().filter_map(|b| b.trigger.chord()).filter(|c| browser_keeps(c, platform));
             browser.extend(kept.map(|c| c.display(platform)));
-            changes.push(Change { command: command.key(), name, from_file: Vec::new(), before, after });
+            changes.push(Change { command: command.key(), name, from_file: Vec::new(), before, after, default_there: false });
             continue;
         }
         let gone = now.bindings(command).into_iter().filter(|b| !after.contains(&b.trigger.effective(platform).display(platform)));
@@ -315,7 +319,7 @@ pub(crate) fn command(app: &mut App, params: &Value) -> Result<Value, String> {
 }
 
 pub(crate) fn no_mac_keys() -> &'static str {
-    tl!("TeXstudio's manual does not give its shortcuts on a Mac, so there is no scheme for it here.")
+    tl!("TeXstudio's and Kile's shortcuts on a Mac are not documented, so there are no schemes for them here.")
 }
 
 fn ids(platform: Platform) -> String {

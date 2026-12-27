@@ -18,6 +18,10 @@
 //!   <https://github.com/cuberhaus/dotfiles>, <https://github.com/donghaiwang/AI>,
 //!   <https://github.com/Preimtime/Project_CRT>, and
 //!   <https://tex.stackexchange.com/questions/497302> (`flushright`).
+//! - Kile: the names in an export the maintainer made on 27 December 2026. One is here when its name
+//!   says what it does, or the handbook does (<https://docs.kde.org/trunk_kf6/en/kile/kile/>, "The
+//!   Toolbar" and "Document Statistics"). `tag_equation`, `tag_superscript` and `tag_subscript` are
+//!   not: neither says whether they are the formula's or the text's.
 //!
 //! Only the ids were taken from those files, not anyone's shortcuts.
 
@@ -33,6 +37,7 @@ pub(super) fn table(format: Format) -> &'static [(&'static str, &'static str)] {
         Format::VsCode => VS_CODE,
         Format::JetBrains => JETBRAINS,
         Format::TexStudio => TEXSTUDIO,
+        Format::Kile => KILE,
     }
 }
 
@@ -179,4 +184,71 @@ const TEXSTUDIO: &[(&str, &str)] = &[
     ("main/view/expand/block", "edit.unfold"),
     ("main/view/editorZoom/zoomIn", "view.text_larger"),
     ("main/view/editorZoom/zoomOut", "view.text_smaller"),
+];
+
+const KILE: &[(&str, &str)] = &[
+    ("CleanAll", "build.clean"),
+    ("FindInFiles", "view.find_in_project"),
+    ("Statistics", "view.word_count"),
+    ("Stop", "build.stop"),
+    ("StructureView", "view.side.outline"),
+    ("ViewLog", "view.logs"),
+    ("edit_find", "edit.find"),
+    ("file_close", "file.close"),
+    ("file_close_all", "file.close_all"),
+    ("file_close_all_others", "file.close_others"),
+    ("file_new", "file.new"),
+    ("file_save_all", "project.save"),
+    ("file_save_compiled_document", "build.save_pdf"),
+    ("help_contents", "help.guide"),
+    ("move_view_tab_left", "file.move_tab_left"),
+    ("move_view_tab_right", "file.move_tab_right"),
+    ("open_kcommand_bar", "view.commands"),
+    ("options_configure", "app.settings"),
+    ("options_configure_keybinding", "help.shortcuts"),
+    ("options_configure_toolbars", "view.toolbar.customize"),
+    ("project_new", "project.new"),
+    ("project_open", "project.open"),
+    ("project_options", "view.project_settings"),
+    ("tag_center", "edit.env.center"),
+    ("tag_chapter", "edit.chapter"),
+    ("tag_cite", "edit.cite"),
+    ("tag_env_description", "edit.env.description"),
+    ("tag_env_displaymath", "edit.math_display"),
+    ("tag_env_enumerate", "edit.enumerate"),
+    ("tag_env_equation", "edit.equation"),
+    ("tag_env_itemize", "edit.itemize"),
+    ("tag_env_tabular", "edit.env.tabular"),
+    ("tag_figure", "edit.env.figure"),
+    ("tag_flushleft", "edit.env.flushleft"),
+    ("tag_flushright", "edit.env.flushright"),
+    ("tag_footnote", "edit.footnote"),
+    ("tag_mathmode", "edit.math_inline"),
+    ("tag_paragraph", "edit.paragraph"),
+    ("tag_part", "edit.part"),
+    ("tag_quotation", "edit.env.quotation"),
+    ("tag_quote", "edit.env.quote"),
+    ("tag_ref", "edit.ref"),
+    ("tag_section", "edit.section"),
+    ("tag_subparagraph", "edit.subparagraph"),
+    ("tag_subsection", "edit.subsection"),
+    ("tag_subsubsection", "edit.subsubsection"),
+    ("tag_table", "edit.env.table"),
+    ("tag_textbf", "edit.bold"),
+    ("tag_textit", "edit.italic"),
+    ("tag_textsc", "edit.small_caps"),
+    ("tag_textsl", "edit.slanted"),
+    ("tag_texttt", "edit.code"),
+    ("tag_verbatim", "edit.env.verbatim"),
+    ("tag_verse", "edit.env.verse"),
+    ("view_actual_size", "view.actual_size"),
+    ("view_continuous", "view.continuous"),
+    ("view_fit_to_page", "view.fit_page"),
+    ("view_fit_to_width", "view.fit_width"),
+    ("view_render_mode_facing", "view.pages.facing"),
+    ("view_render_mode_overview", "view.pages.overview"),
+    ("view_render_mode_single", "view.pages.single"),
+    ("view_zoom_in", "view.zoom_in"),
+    ("view_zoom_out", "view.zoom_out"),
+    ("wizard_tabular", "edit.table"),
 ];
