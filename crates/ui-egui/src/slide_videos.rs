@@ -455,6 +455,7 @@ pub(crate) fn inspect(app: &App) -> Value {
             "position": status.as_ref().map(|s| s.position),
             "length": status.as_ref().and_then(|s| s.length),
             "sound": sound,
+            "dropped": status.as_ref().map(|s| s.dropped),
             "repeats": v.media.options.repeat,
         })
     };

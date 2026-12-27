@@ -36,6 +36,8 @@ mod linux {
 
     /// Two channels of four bytes.
     const FRAME: usize = 8;
+    /// The length of the protocol's cookie, in bytes.
+    const COOKIE: usize = 256;
     /// The sound the server holds, in seconds: enough for a busy computer, little enough that a
     /// pause is heard at once.
     const BUFFER: f64 = 0.1;
@@ -84,7 +86,12 @@ mod linux {
     type Connected = (Client, pulseaudio::PlaybackStream, Arc<AtomicU64>);
 
     fn connect(rate: u32, mut fill: Fill, ended: Arc<AtomicBool>) -> Result<Connected, String> {
-        let client = Client::from_env(c"TeXCraft").map_err(|e| e.to_string())?;
+        let socket = pulseaudio::socket_path_from_env().ok_or_else(|| "no sound server is running".to_owned())?;
+        let socket = std::os::unix::net::UnixStream::connect(socket).map_err(|e| e.to_string())?;
+        // For a server that answers this user without a cookie (PipeWire, or in a sandbox), which
+        // still wants one of the right length.
+        let cookie = pulseaudio::cookie_path_from_env().and_then(|p| std::fs::read(p).ok()).filter(|c| c.len() == COOKIE);
+        let client = Client::new_unix(c"TeXCraft", socket, Some(cookie.unwrap_or_else(|| vec![0; COOKIE]))).map_err(|e| e.to_string())?;
         let target = (f64::from(rate) * BUFFER) as usize * FRAME;
         let latency = Arc::new(AtomicU64::new(0));
         let device = Arc::clone(&latency);
