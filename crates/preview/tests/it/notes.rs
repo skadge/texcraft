@@ -17,8 +17,7 @@ const PAGES: [(usize, Option<&str>); 3] = [(1, Some("Say hello")), (2, None), (2
 fn the_labels_tell_two_pages_on_one_and_the_pages_of_notes() {
     let of = |notes| {
         let doc = open(talk_pdf(&PAGES, notes));
-        let (labels, n) = (doc.labels(), doc.page_count());
-        (labels.doubled(n), (0..n).filter(|i| labels.numbered(*i)).collect::<Vec<_>>())
+        (doc.labels().doubled(doc.page_count()), doc.note_pages())
     };
     assert_eq!(of(Notes::Hidden), (false, vec![]));
     assert_eq!(of(Notes::Between), (false, vec![1, 4]));
@@ -30,8 +29,26 @@ fn the_labels_tell_two_pages_on_one_and_the_pages_of_notes() {
         "<< /Type /Page /Parent 2 0 R >>".to_owned(),
     ]);
     for doc in [open(wide), open(links_pdf())] {
-        assert!(!doc.labels().doubled(doc.page_count()) && !doc.labels().numbered(0));
+        assert!(!doc.labels().doubled(doc.page_count()) && doc.note_pages().is_empty());
     }
+}
+
+/// `\includepdf` puts a page in without a label, as notes are: it is not one.
+#[test]
+fn a_page_of_another_pdf_is_not_taken_for_notes() {
+    let page = |n: usize| format!("<< /Type /Page /Parent 2 0 R /Contents {n} 0 R >>");
+    let content = |text: &str| format!("<< /Length {} >>\nstream\n{text}\nendstream", text.len() + 1);
+    let doc = open(pdf(&[
+        "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /P (1) >> 1 << /S /D >>] >> >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 320 180] >>".to_owned(),
+        page(6),
+        page(7),
+        page(8),
+        content("BT ET"),
+        content("0 g BT ET"),
+        content("q /Im1 Do Q"),
+    ]));
+    assert_eq!(doc.note_pages(), [1]);
 }
 
 #[test]

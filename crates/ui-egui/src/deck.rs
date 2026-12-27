@@ -50,8 +50,8 @@ pub(crate) fn half(size: [f32; 2], side: Side, slide: bool) -> Area {
 
 /// The slides' pages of a PDF of `count` pages whose notes are on pages between them.
 pub(crate) fn between(doc: &Document) -> Vec<usize> {
-    let labels = doc.labels();
-    (0..doc.page_count()).filter(|i| !labels.numbered(*i)).collect()
+    let notes = doc.note_pages();
+    (0..doc.page_count()).filter(|i| notes.binary_search(i).is_err()).collect()
 }
 
 impl Deck {

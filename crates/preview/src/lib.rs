@@ -144,6 +144,15 @@ impl Document {
         notes::labels(&self.pdf)
     }
 
+    /// The pages of speaker's notes between the slides of a presentation that shows them there. One
+    /// that writes no text itself is a page of another PDF put in whole, which is labelled as they
+    /// are: a slide.
+    pub fn note_pages(&self) -> Vec<usize> {
+        let (labels, pages) = (self.labels(), self.pdf.pages());
+        let writes = |page: &craft_pdf::syntax::page::Page<'_>| page.page_stream().is_some_and(|s| s.windows(2).any(|w| w == b"BT"));
+        pages.iter().enumerate().filter(|(i, page)| labels.numbered(*i) && writes(page)).map(|(i, _)| i).collect()
+    }
+
     /// The speaker's note in the part `area` of page `index`, a page or half a page of notes; `None`
     /// when there is none.
     pub fn note(&self, index: usize, area: [f32; 4]) -> Result<Option<Note>, Error> {

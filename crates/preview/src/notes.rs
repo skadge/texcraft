@@ -36,8 +36,8 @@ impl Labels {
     }
 
     /// Whether page `index` has a plain number for a label, in a PDF whose other pages have
-    /// labels of their own: a page of notes, when the document shows them between its slides.
-    pub fn numbered(&self, index: usize) -> bool {
+    /// labels of their own.
+    pub(crate) fn numbered(&self, index: usize) -> bool {
         let at = self.ranges.partition_point(|(first, _)| *first <= index);
         at.checked_sub(1).is_some_and(|i| self.ranges[i].1) && self.ranges.iter().any(|(_, numbered)| !numbered)
     }

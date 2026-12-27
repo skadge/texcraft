@@ -43,7 +43,8 @@ pub const NOTE_RULE: f32 = 1.0;
 pub const NOTE_GAP: f32 = 4.0;
 
 /// What is added to the preamble for the second PDF: the notes shown, black on white, with nothing
-/// else on their pages.
+/// else to see on their pages. A white dot at the top is text on the page of a note that is a picture
+/// alone: a page without any is one of another PDF, put in whole.
 fn preamble() -> String {
     format!(
         r"
@@ -55,7 +56,7 @@ fn preamble() -> String {
 \setbeamertemplate{{note page}}{{%
   \setbox\texcraftnote\hbox{{\begin{{minipage}}{{{NOTE_WIDTH}pt}}\raggedright\color{{black}}\insertnote\par\end{{minipage}}}}%
   \texcraftroom=\dimexpr\ht\texcraftnote+\dp\texcraftnote\relax
-  \nointerlineskip\vbox to\paperheight{{\hsize\paperwidth\vskip10pt\hbox to\paperwidth{{\hskip10pt
+  \nointerlineskip\vbox to\paperheight{{\hsize\paperwidth\vbox to10pt{{\color{{white}}\tiny.\vss}}\hbox to\paperwidth{{\hskip10pt
     \ifdim\texcraftroom>\dimexpr\paperheight-30pt\relax
       \resizebox{{!}}{{\dimexpr\paperheight-30pt\relax}}{{\vbox{{\box\texcraftnote\vskip{NOTE_GAP}pt\hrule width{NOTE_WIDTH}pt height{NOTE_RULE}pt}}}}%
     \else\vbox{{\box\texcraftnote\vskip{NOTE_GAP}pt\hrule width{NOTE_WIDTH}pt height{NOTE_RULE}pt}}\fi\hss}}\vss}}}}
