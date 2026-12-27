@@ -49,7 +49,7 @@
             <div class="bird" aria-hidden="true"><div class="bird-rise"><div class="bird-body"><div class="bird-wings"><img src="img/bird-sprite.webp" alt="" width="558" height="110" decoding="async"></div></div></div></div>
           </div>
         </div>
-        <p class="lede">The new <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor for the desktop and the browser. 2.5&times; faster than LuaLaTeX, with a visual editing mode, many output formats, and support for professional printing and accessibility. <strong><span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> made fun again</strong>.</p>
+        <p class="lede">The new <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> editor for the desktop and the browser. 2.7&times; faster than LuaLaTeX, with a visual editing mode, many output formats, and support for professional printing and accessibility. <strong><span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> made fun again</strong>.</p>
         <div class="actions">
           <a class="button primary" href="https://app.texcraft.online/">Open the editor in your browser</a>
           <a class="button" href="https://github.com/skadge/texcraft/releases">Download for Linux, Windows, macOS</a>
@@ -139,7 +139,7 @@
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p class="with-logo"><img class="retex-logo" src="img/retex.svg" alt="retex logo" width="56" height="56">TeXCraft typesets with <a href="https://gitlab.com/severin-lemaignan/retex">retex</a>, a reimplementation of LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> in Rust that runs inside the editor. It reads the same packages and fonts as <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live. On retex’s test corpus, 640 of the 647 LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> documents come out identical on every page, and a full build is <strong>2.5 times faster</strong> (median). The pdfLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> mode is newer and doesn’t match as closely yet.</p>
+          <p class="with-logo"><img class="retex-logo" src="img/retex.svg" alt="retex logo" width="56" height="56">TeXCraft typesets with <a href="https://gitlab.com/severin-lemaignan/retex">retex</a>, a reimplementation of LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> in Rust that runs inside the editor. It reads the same packages and fonts as <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live. On retex’s test corpus, 646 of the 647 LuaLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> documents come out identical on every page, and a full build is <strong>2.7 times faster</strong> (median). The pdfLa<span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> mode is newer and doesn’t match as closely yet.</p>
           <p>You don’t need to install <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live. The desktop app comes with the packages most documents use, and can download the others when a document needs them; it asks the first time. If you already have a recent <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> Live, TeXCraft uses it.</p>
           <p>BibTeX, biber, makeindex and minted are built in, so there are no extra programs to install and no passes to run by hand.</p>
           <p>Error messages say what went wrong, on which line, and often how to fix it. For common mistakes, the editor can apply the fix for you.</p>
@@ -151,10 +151,10 @@
               <tr><th scope="col">Document</th><th scope="col" class="num">LuaLaTeX</th><th scope="col" class="num">retex</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row">One-page article, one pass</th><td class="num">0.62&thinsp;s</td><td class="num">0.16&thinsp;s</td></tr>
-              <tr><th scope="row">3-page <abbr>ACM</abbr> article with BibTeX, full build</th><td class="num">19.2&thinsp;s</td><td class="num">2.9&thinsp;s</td></tr>
-              <tr><th scope="row">30-page proposal with biblatex, full build</th><td class="num">25.8&thinsp;s</td><td class="num">8.3&thinsp;s</td></tr>
-              <tr><th scope="row">The pgf/Ti<i>k</i>Z manual (1323 pages), one pass</th><td class="num">260&thinsp;s</td><td class="num">122&thinsp;s</td></tr>
+              <tr><th scope="row">One-page article, one pass</th><td class="num">0.31&thinsp;s</td><td class="num">0.09&thinsp;s</td></tr>
+              <tr><th scope="row">9-page <abbr>ACM</abbr> article with BibTeX, full build</th><td class="num">8.7&thinsp;s</td><td class="num">1.4&thinsp;s</td></tr>
+              <tr><th scope="row">26-page article with biblatex, full build</th><td class="num">5.3&thinsp;s</td><td class="num">1.7&thinsp;s</td></tr>
+              <tr><th scope="row">The pgf/Ti<i>k</i>Z manual (1323 pages), one pass</th><td class="num">116&thinsp;s</td><td class="num">53&thinsp;s</td></tr>
             </tbody>
           </table>
           <figcaption>More figures, and how they were measured, in <a href="https://gitlab.com/severin-lemaignan/retex#test-corpus">retex’s README</a>.</figcaption>
