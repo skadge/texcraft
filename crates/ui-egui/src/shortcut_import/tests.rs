@@ -2,7 +2,7 @@ use super::*;
 use crate::keys::Keys;
 
 fn keymap() -> Keymap {
-    Keys::new(Overrides::default(), &[]).keymap
+    Keys::new(Overrides::default(), "", &[]).keymap
 }
 
 fn reviewed(text: &str, keymap: &Keymap) -> Review {

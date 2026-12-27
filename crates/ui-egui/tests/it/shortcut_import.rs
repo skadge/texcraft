@@ -54,9 +54,9 @@ fn the_command_says_what_it_did_and_undo_puts_the_shortcuts_back() {
     assert_eq!(result["set"], json!([preview["result"]["set"][0]]), "{done}");
     assert_eq!(result["left_out"][0]["reason"], "no_command");
     assert_ne!(shortcut(&mut app, "view.focus_mode"), before);
-    assert_eq!(run(&mut app, "shortcuts.undo_import", &json!({}))["ok"], true);
+    assert_eq!(run(&mut app, "shortcuts.undo", &json!({}))["ok"], true);
     assert_eq!(shortcut(&mut app, "view.focus_mode"), before);
-    assert_eq!(run(&mut app, "shortcuts.undo_import", &json!({}))["ok"], false, "undone twice");
+    assert_eq!(run(&mut app, "shortcuts.undo", &json!({}))["ok"], false, "undone twice");
 }
 
 #[test]
@@ -87,6 +87,14 @@ fn the_review_is_worked_by_keyboard_and_changes_nothing_until_import() {
     assert!(h.query_by_label_contains("loses").is_some(), "Next Region's loss is not shown");
     assert!(h.query_by_label_contains("TeXCraft has no equivalent command (1)").is_some());
     assert_eq!(shortcut(h.state_mut(), "view.focus_mode"), focus, "changed before Import");
+
+    // The editor's scheme too, and not after all.
+    for on in [true, false] {
+        assert!(tab_to(&mut h, "Also use the shortcut scheme"));
+        h.key_press(egui::Key::Space);
+        h.run();
+        assert_eq!(h.query_by_label("What the shortcut scheme changes").is_some(), on);
+    }
 
     assert!(tab_to(&mut h, "Project Files:"));
     h.key_press(egui::Key::Space);
@@ -128,5 +136,65 @@ fn a_file_that_is_not_shortcuts_says_so_and_cancel_goes_back_to_settings() {
     assert!(h.query_by_label_contains("does not know this kind of file").is_some());
     h.get_by_label("Cancel").click();
     h.run();
+    assert_eq!(h.state_mut().control("ui.inspect", &json!({}))["result"]["dialog"], "settings");
+}
+
+/// A shortcut of the user's own, set through an import, stays through a scheme and back.
+#[test]
+fn a_scheme_goes_under_the_users_shortcuts_and_undo_goes_back() {
+    let mut app = crate::support::app(session());
+    let listed = run(&mut app, "shortcuts.scheme", &json!({"mode": "list"}));
+    assert_eq!(listed["result"]["current"], "texcraft", "{listed}");
+    run(&mut app, "shortcuts.import", &json!({"text": FILE, "keyboard": "pc", "leave_out": ["view.side.files"]}));
+    let (mine, logs) = (shortcut(&mut app, "view.focus_mode"), shortcut(&mut app, "view.logs"));
+
+    let preview = run(&mut app, "shortcuts.scheme", &json!({"scheme": "vscode", "mode": "preview"}));
+    assert_eq!(preview["result"]["chosen"], false, "{preview}");
+    assert_eq!(shortcut(&mut app, "view.logs"), logs, "a preview changed something");
+    let done = run(&mut app, "shortcuts.scheme", &json!({"scheme": "vscode"}));
+    assert_eq!(done["result"]["set"], preview["result"]["set"]);
+    assert_eq!(done["result"]["your_own"][0]["command"], "view.focus_mode", "{done}");
+    assert_ne!(shortcut(&mut app, "view.logs"), logs);
+    assert_eq!(shortcut(&mut app, "view.focus_mode"), mine);
+
+    assert_eq!(run(&mut app, "shortcuts.undo", &json!({}))["ok"], true);
+    assert_eq!(shortcut(&mut app, "view.logs"), logs);
+    assert_eq!(shortcut(&mut app, "view.focus_mode"), mine);
+    assert_eq!(run(&mut app, "shortcuts.scheme", &json!({"scheme": "emacs"}))["ok"], false);
+}
+
+#[test]
+fn an_import_can_take_the_editors_scheme_too_and_undo_takes_both_back() {
+    let mut app = crate::support::app(session());
+    let before = (shortcut(&mut app, "view.logs"), shortcut(&mut app, "view.focus_mode"));
+    let done = run(&mut app, "shortcuts.import", &json!({"text": FILE, "keyboard": "pc", "with_scheme": true}));
+    assert_eq!(done["result"]["scheme"]["scheme"], "vscode", "{done}");
+    assert_ne!(shortcut(&mut app, "view.logs"), before.0, "the scheme's");
+    assert_ne!(shortcut(&mut app, "view.focus_mode"), before.1, "the file's");
+    run(&mut app, "shortcuts.undo", &json!({}));
+    assert_eq!((shortcut(&mut app, "view.logs"), shortcut(&mut app, "view.focus_mode")), before);
+}
+
+/// By keyboard: another scheme picked, looked at, used, then undone.
+#[test]
+fn a_scheme_is_chosen_by_keyboard_and_changes_nothing_until_then() {
+    let mut h = harness(session());
+    run(h.state_mut(), "app.settings", &json!({}));
+    let logs = shortcut(h.state_mut(), "view.logs");
+    run(h.state_mut(), "shortcuts.scheme", &json!({}));
+    h.run();
+    assert!(tab_to(&mut h, "Compatible with VS Code"));
+    h.key_press(egui::Key::Space);
+    h.run();
+    assert!(h.query_by_label_contains("Several keys pressed in a row").is_some());
+    assert_eq!(shortcut(h.state_mut(), "view.logs"), logs, "changed before it was chosen");
+    assert!(tab_to(&mut h, "Use This Scheme"));
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_ne!(shortcut(h.state_mut(), "view.logs"), logs);
+    assert!(tab_to(&mut h, "Undo"));
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(shortcut(h.state_mut(), "view.logs"), logs);
     assert_eq!(h.state_mut().control("ui.inspect", &json!({}))["result"]["dialog"], "settings");
 }

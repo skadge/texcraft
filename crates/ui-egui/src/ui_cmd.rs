@@ -341,7 +341,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The shortcuts set in another editor, from its file (`shortcut_import`): `{"path": …}` or
     // `{"text": …}`, and `{"mode": "preview"}` to change nothing (docs/control-protocol.md).
     ui("shortcuts.import", "Import Shortcuts…", "Help", None),
-    ui("shortcuts.undo_import", "Undo Shortcut Import", "Help", None),
+    // The shortcuts the commands start from (`shortcut_schemes`): `{"scheme": "vscode"}`, and
+    // `{"mode": "list"}` for those there are (docs/control-protocol.md).
+    ui("shortcuts.scheme", "Shortcut Scheme…", "Help", None),
+    ui("shortcuts.undo", "Undo Shortcut Change", "Help", None),
     ui("help.manual", "retex User Manual", "Help", None),
     // A short paper of TeXCraft's to explore (`templates/builtin/example`), made a project as a
     // template is: in a folder the user picks, or in the browser under a name.
@@ -777,7 +780,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("This window cannot open the system's file manager.").to_owned())
         }
         "view.open_terminal" => terminal_enabled(app),
-        "shortcuts.undo_import" => crate::shortcut_import::undo_enabled(app),
+        "shortcuts.undo" => crate::shortcut_undo::enabled(app),
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
@@ -1067,7 +1070,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.toolbar.reset" => crate::toolbar::reset(app, params),
         "view.checks" => crate::preflight::open(app),
         "view.word_count" => crate::word_count::open(app),
-        "shortcuts.import" | "shortcuts.undo_import" => crate::shortcut_import::run(app, id, params),
+        "shortcuts.import" | "shortcuts.scheme" | "shortcuts.undo" => crate::shortcut_undo::run(app, id, params),
         "view.show_output" => show_output(app, params),
         "view.open_terminal" => open_terminal(app, params),
         "build.save_output" => save_output(app, params),

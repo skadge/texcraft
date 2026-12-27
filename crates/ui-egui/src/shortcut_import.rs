@@ -2,7 +2,7 @@
 //! from that editor's own file ([`crate::foreign_keys`]), given to the TeXCraft commands that do
 //! the same ([`commands`]). Nothing changes before the user has seen what would: each shortcut to
 //! set and what it replaces, the commands that lose one, and every shortcut left out with the
-//! reason. `shortcuts.undo_import` puts the shortcuts back.
+//! reason. `shortcuts.undo` puts the shortcuts back.
 //!
 //! craft-keymap's import does the matching and the conflicts: what is shown is its report on a
 //! copy of the keymap, and importing takes that copy's shortcuts.
@@ -20,11 +20,12 @@ use crate::App;
 use crate::dialogs::{Dialog, Prompt, actions, primary, secondary, title};
 use crate::foreign_keys::{self, Does, File, Format, Keyboard, MAX_BYTES, ReadError, Row, Unusable};
 use crate::picks::Pick;
+use crate::shortcut_schemes::{self, Scheme};
 use crate::theme::Tokens;
 use crate::widgets;
 
 /// Most rows of one kind the dialog lists; it says how many more there are.
-const SHOWN: usize = 200;
+pub(crate) const SHOWN: usize = 200;
 
 /// Why a shortcut of the file is left out.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -111,23 +112,35 @@ struct Left {
 
 /// A command whose shortcuts change. Shortcuts are written as this platform shows them.
 #[derive(Debug, Clone)]
-struct Change {
-    command: String,
-    name: String,
+pub(crate) struct Change {
+    pub command: String,
+    pub name: String,
     /// The editor's actions it comes from, and their lines.
-    from_file: Vec<(String, usize)>,
-    before: Vec<String>,
-    after: Vec<String>,
+    pub from_file: Vec<(String, usize)>,
+    pub before: Vec<String>,
+    pub after: Vec<String>,
+}
+
+impl Change {
+    /// The change in a sentence.
+    pub(crate) fn text(&self) -> String {
+        let (before, after) = (self.before.join(", "), self.after.join(", "));
+        match (self.before.is_empty(), self.after.is_empty()) {
+            (true, _) => tf!("{name}: {after}, where it had none", name = self.name, after = after),
+            (false, true) => tf!("{name}: no shortcut, instead of {before}", name = self.name, before = before),
+            (false, false) => tf!("{name}: {after}, instead of {before}", name = self.name, after = after, before = before),
+        }
+    }
 }
 
 /// A command that loses a shortcut to one of the file's.
 #[derive(Debug, Clone)]
-struct Loss {
-    name: String,
-    command: String,
-    shortcut: String,
-    /// The command that has it now.
-    to: String,
+pub(crate) struct Loss {
+    pub name: String,
+    pub command: String,
+    pub shortcut: String,
+    /// The command that has it now, if one does.
+    pub to: String,
 }
 
 /// What importing a file does, before it is done.
@@ -135,6 +148,8 @@ struct Loss {
 struct Review {
     changes: Vec<Change>,
     losses: Vec<Loss>,
+    /// Of the shortcuts set, those a browser keeps for itself.
+    browser: Vec<String>,
     /// Shortcuts of the file TeXCraft has already.
     same: usize,
     left: Vec<Left>,
@@ -147,7 +162,7 @@ struct Review {
 }
 
 /// `command`'s name as the menus write it; a snippet's is in `keymap`.
-fn name_of(keymap: &Keymap, command: &CommandRef) -> String {
+pub(crate) fn name_of(keymap: &Keymap, command: &CommandRef) -> String {
     let label = texcraft_engine::cmd::find(&command.id)
         .map(|c| c.label)
         .or_else(|| crate::ui_cmd::UI_COMMANDS.iter().find(|c| c.id == command.id).map(|c| c.label))
@@ -291,13 +306,15 @@ fn review(file: &File, keymap: &Keymap, leave_out: &BTreeSet<String>) -> Review 
             Loss { name: name_of(keymap, &c.command), command: c.command.id.clone(), shortcut, to }
         })
         .collect();
+    let set_now = report.changed.iter().flat_map(|c| after.bindings(&c.command)).filter_map(|b| b.trigger.chord());
+    let browser = set_now.filter(|c| shortcut_schemes::browser_keeps(c, platform)).map(|c| c.display(platform)).collect();
     let unchanged = |command: &str| !changes.iter().any(|c| c.command == command);
     let dropped = |row: &Row, chord: &Chord| report.skipped.iter().any(|s| is(s, row, chord));
     let failed = |command: &str| report.failed.iter().any(|f| f.command.id == command);
     let same = set.iter().filter(|(row, command, chord)| unchanged(command) && !dropped(row, chord) && !failed(command)).count();
     let widened = set.iter().any(|(row, ..)| row.when.is_some());
     left.sort_by(|a, b| a.reason.name().cmp(b.reason.name()).then(a.line.cmp(&b.line)));
-    Review { changes, losses, same, left, truncated: file.truncated + report.truncated, widened, overrides: after.overrides().clone() }
+    Review { changes, losses, browser, same, left, truncated: file.truncated + report.truncated, widened, overrides: after.overrides().clone() }
 }
 
 /// The editor whose file it is, for a sentence.
@@ -355,51 +372,23 @@ fn load(app: &App, path: &str) -> Result<(String, Vec<u8>), String> {
     Ok((name, bytes))
 }
 
-/// The shortcuts before the last import and after it, for `shortcuts.undo_import`.
-pub(crate) struct Imported {
-    before: Overrides,
-    after: Overrides,
+/// Takes the shortcuts of `review`, on top of `scheme`.
+fn import(app: &mut App, review: &Review, scheme: Scheme) {
+    crate::shortcut_undo::change(app, scheme, review.overrides.clone());
 }
 
-/// Whether the last import can be undone: the shortcuts are still as it left them.
-pub(crate) fn undo_enabled(app: &App) -> Result<(), String> {
-    match &app.shortcuts_imported {
-        None => Err(tl!("No shortcuts were imported since TeXCraft started.").to_owned()),
-        Some(i) if i.after != *app.keys.keymap.overrides() => Err(tl!("The shortcuts were changed after the import.").to_owned()),
-        Some(_) => Ok(()),
+/// The scheme with the shortcuts the editor of `format` came with.
+fn scheme_of(format: Format) -> Scheme {
+    match format {
+        Format::VsCode => Scheme::VsCode,
+        Format::JetBrains => Scheme::JetBrains,
+        Format::TexStudio => Scheme::TexStudio,
     }
 }
 
-fn set_overrides(app: &mut App, overrides: Overrides) {
-    app.keys.keymap.set_overrides(overrides.clone());
-    app.prefs.shortcuts = overrides;
-    app.prefs_changed = true;
-}
-
-fn import(app: &mut App, review: &Review) {
-    let before = app.keys.keymap.overrides().clone();
-    set_overrides(app, review.overrides.clone());
-    app.shortcuts_imported = Some(Imported { before, after: app.keys.keymap.overrides().clone() });
-}
-
-/// Runs either command as a menu entry does: a failure goes to the status line.
-pub(crate) fn run(app: &mut App, id: &str, params: &Value) {
-    let done = if id == "shortcuts.undo_import" { undo(app) } else { command(app, params) };
-    if let Err(e) = done {
-        app.view.status = Some((e, true));
-    }
-}
-
-/// `shortcuts.undo_import`.
-pub(crate) fn undo(app: &mut App) -> Result<Value, String> {
-    undo_enabled(app)?;
-    if let Some(imported) = app.shortcuts_imported.take() {
-        set_overrides(app, imported.before);
-        // The Keyboard Shortcuts dialog's own Undo and Cancel would bring the import back.
-        app.keys.dialog = None;
-    }
-    app.view.status = Some((tl!("The shortcuts are as they were before the import.").to_owned(), false));
-    Ok(json!({}))
+/// That editor's scheme, when it is another than the one in use and there is one here.
+fn offered(app: &App, format: Format) -> Option<Scheme> {
+    Some(scheme_of(format)).filter(|s| *s != app.keys.scheme() && s.available(app.keys.keymap.platform()))
 }
 
 /// How many shortcuts an import set, and how many it left out.
@@ -418,7 +407,7 @@ fn outcome(review: &Review) -> String {
 /// `shortcuts.import`: without a file, asks for one; with `path` or `text`, imports it and answers
 /// what it did. `mode` `preview` only answers, and `review` shows the window's user the review.
 /// `keyboard` (`mac` or `pc`) says where the file comes from, and `leave_out` lists commands to
-/// keep as they are.
+/// keep as they are; `with_scheme` uses that editor's shortcut scheme under the file's shortcuts.
 pub(crate) fn command(app: &mut App, params: &Value) -> Result<Value, String> {
     let text = |name: &str| match params.get(name) {
         None | Some(Value::Null) => Ok(None),
@@ -443,6 +432,11 @@ pub(crate) fn command(app: &mut App, params: &Value) -> Result<Value, String> {
             None => return must_be("leave_out", tl!("a list of command ids")),
         },
     };
+    let with_scheme = match params.get("with_scheme") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return must_be("with_scheme", "true, false"),
+    };
     let (name, bytes) = match (text("path")?, text("text")?) {
         (None, None) => {
             choose(app);
@@ -457,12 +451,20 @@ pub(crate) fn command(app: &mut App, params: &Value) -> Result<Value, String> {
         return Ok(json!({}));
     }
     let file = foreign_keys::read(&bytes, app.keys.keymap.platform(), keyboard).map_err(|e| refusal(&e))?;
-    let review = review(&file, &app.keys.keymap, &leave_out);
+    let scheme = scheme_of(file.format);
+    if with_scheme && !scheme.available(app.keys.keymap.platform()) {
+        return Err(shortcut_schemes::no_mac_keys().to_owned());
+    }
+    let under = if with_scheme { app.with_scheme(scheme) } else { app.keys.keymap.clone() };
+    let chosen = with_scheme.then(|| shortcut_schemes::answer(&shortcut_schemes::review(scheme, &app.keys.keymap, &under)));
+    let review = review(&file, &under, &leave_out);
     if mode == "import" {
-        import(app, &review);
+        import(app, &review, if with_scheme { scheme } else { app.keys.scheme() });
         app.view.status = Some((outcome(&review), false));
     }
-    Ok(answer(&file, &review, mode == "import"))
+    let mut answer = answer(&file, &review, mode == "import");
+    answer["scheme"] = json!(chosen);
+    Ok(answer)
 }
 
 fn answer(file: &File, review: &Review, imported: bool) -> Value {
@@ -521,7 +523,7 @@ impl App {
 
 /// What the dialog goes back to.
 #[derive(Clone, Copy)]
-enum Back {
+pub(crate) enum Back {
     Nothing,
     Settings,
     /// The Keyboard Shortcuts dialog, over Settings or not.
@@ -541,6 +543,10 @@ enum Stage {
         /// Without those unticked: what Import does.
         now: Box<Review>,
         leave_out: BTreeSet<String>,
+        /// The scheme of the file's editor, when it can be used too, and what it changes.
+        offer: Option<Box<shortcut_schemes::Review>>,
+        /// The file's shortcuts go on top of that scheme.
+        with_scheme: bool,
     },
     Done(String),
 }
@@ -560,33 +566,49 @@ enum Act {
     Another,
     Keyboard(Keyboard),
     Toggle(String),
+    Scheme(bool),
     Import,
     Undo,
 }
 
-/// Opens the review of `bytes`, the file `name`, or says why it was not read.
-fn open(app: &mut App, name: String, bytes: Result<Vec<u8>, String>) {
+/// Where a dialog of the shortcuts opened now goes back to.
+pub(crate) fn back_to(app: &App) -> Back {
     let settings = matches!(app.view.dialog, Some(Dialog::Settings));
-    let back = match &app.view.dialog {
+    match &app.view.dialog {
         Some(Dialog::ImportShortcuts(form)) => form.back,
+        Some(Dialog::ShortcutScheme(form)) => form.back,
         _ if app.keys.dialog.is_some() => Back::Shortcuts { settings },
         _ if settings => Back::Settings,
         _ => Back::Nothing,
-    };
+    }
+}
+
+/// Opens the review of `bytes`, the file `name`, or says why it was not read.
+fn open(app: &mut App, name: String, bytes: Result<Vec<u8>, String>) {
+    let back = back_to(app);
     // Its changes are kept already; its table would not know of the import.
     app.keys.dialog = None;
     let stage = match bytes {
-        Ok(bytes) => read(app, bytes, None),
+        Ok(bytes) => read(app, bytes, None, false),
         Err(e) => Stage::Refused(e),
     };
     app.view.dialog = Some(Dialog::ImportShortcuts(Box::new(Form { name, stage, back, focus: false })));
 }
 
-fn read(app: &App, bytes: Vec<u8>, keyboard: Option<Keyboard>) -> Stage {
+/// The shortcuts the file's go on top of.
+fn under(app: &App, offer: Option<&shortcut_schemes::Review>, with_scheme: bool) -> Keymap {
+    match offer.filter(|_| with_scheme) {
+        Some(o) => app.with_scheme(o.scheme),
+        None => app.keys.keymap.clone(),
+    }
+}
+
+fn read(app: &App, bytes: Vec<u8>, keyboard: Option<Keyboard>, with_scheme: bool) -> Stage {
     match foreign_keys::read(&bytes, app.keys.keymap.platform(), keyboard) {
         Ok(file) => {
-            let all = Box::new(review(&file, &app.keys.keymap, &BTreeSet::new()));
-            Stage::Review { bytes, file: Box::new(file), now: all.clone(), all, leave_out: BTreeSet::new() }
+            let offer = offered(app, file.format).map(|s| Box::new(shortcut_schemes::review(s, &app.keys.keymap, &app.with_scheme(s))));
+            let all = Box::new(review(&file, &under(app, offer.as_deref(), with_scheme), &BTreeSet::new()));
+            Stage::Review { bytes, file: Box::new(file), now: all.clone(), all, leave_out: BTreeSet::new(), offer, with_scheme }
         }
         Err(e) => Stage::Refused(refusal(&e)),
     }
@@ -613,28 +635,41 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
             return app.request_pick(Pick::Shortcuts);
         }
         Act::Undo => {
-            if let Err(e) = undo(app) {
+            if let Err(e) = crate::shortcut_undo::undo(app) {
                 app.view.status = Some((e, true));
             }
             return go_back(app, form.back);
         }
         Act::Keyboard(keyboard) => {
-            if let Stage::Review { bytes, .. } = &mut form.stage {
-                form.stage = read(app, std::mem::take(bytes), Some(keyboard));
+            if let Stage::Review { bytes, with_scheme, .. } = &mut form.stage {
+                form.stage = read(app, std::mem::take(bytes), Some(keyboard), *with_scheme);
             }
         }
         Act::Toggle(command) => {
-            if let Stage::Review { file, now, leave_out, .. } = &mut form.stage {
+            if let Stage::Review { file, now, leave_out, offer, with_scheme, .. } = &mut form.stage {
                 if !leave_out.remove(&command) {
                     leave_out.insert(command);
                 }
-                **now = review(file, &app.keys.keymap, leave_out);
+                **now = review(file, &under(app, offer.as_deref(), *with_scheme), leave_out);
+            }
+        }
+        Act::Scheme(on) => {
+            if let Stage::Review { file, all, now, leave_out, offer, with_scheme, .. } = &mut form.stage {
+                *with_scheme = on;
+                let under = under(app, offer.as_deref(), on);
+                **all = review(file, &under, &BTreeSet::new());
+                **now = review(file, &under, leave_out);
             }
         }
         Act::Import => {
-            if let Stage::Review { now, .. } = &form.stage {
-                import(app, now);
-                let said = outcome(now);
+            if let Stage::Review { now, offer, with_scheme, .. } = &form.stage {
+                let scheme = offer.as_ref().filter(|_| *with_scheme).map_or(app.keys.scheme(), |o| o.scheme);
+                import(app, now, scheme);
+                let said = if offer.is_some() && *with_scheme {
+                    format!("{} {}", tf!("Shortcut scheme: {name}.", name = scheme.label()), outcome(now))
+                } else {
+                    outcome(now)
+                };
                 app.view.status = Some((said.clone(), false));
                 form.stage = Stage::Done(said);
                 form.focus = true;
@@ -644,7 +679,7 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     app.view.dialog = Some(Dialog::ImportShortcuts(form));
 }
 
-fn go_back(app: &mut App, back: Back) {
+pub(crate) fn go_back(app: &mut App, back: Back) {
     if matches!(back, Back::Settings | Back::Shortcuts { settings: true }) {
         app.view.dialog = Some(Dialog::Settings);
     }
@@ -692,12 +727,21 @@ fn body(ui: &mut Ui, t: &Tokens, form: &mut Form) -> Option<Act> {
                 }
             });
         }
-        Stage::Review { file, all, now, leave_out, .. } => act = review_body(ui, t, &form.name, file, all, now, leave_out),
+        Stage::Review { file, all, now, leave_out, offer, with_scheme, .. } => {
+            act = review_body(ui, t, &form.name, file, (all, now, leave_out), offer.as_deref().map(|o| (o, *with_scheme)));
+        }
     }
     act
 }
 
-fn review_body(ui: &mut Ui, t: &Tokens, name: &str, file: &File, all: &Review, now: &Review, leave_out: &BTreeSet<String>) -> Option<Act> {
+fn review_body(
+    ui: &mut Ui,
+    t: &Tokens,
+    name: &str,
+    file: &File,
+    (all, now, leave_out): (&Review, &Review, &BTreeSet<String>),
+    offer: Option<(&shortcut_schemes::Review, bool)>,
+) -> Option<Act> {
     let mut act = None;
     let muted = |ui: &mut Ui, text: String| ui.add(egui::Label::new(RichText::new(text).color(t.text_muted)).wrap());
     let from = match (&file.name, name) {
@@ -722,6 +766,13 @@ fn review_body(ui: &mut Ui, t: &Tokens, name: &str, file: &File, all: &Review, n
             act = Some(Act::Keyboard(if i == 1 { Keyboard::Mac } else { Keyboard::Pc }));
         }
     });
+    let with_scheme = offer.is_some_and(|(_, on)| on);
+    if let Some((scheme, mut on)) = offer {
+        let label = tf!("Also use the shortcut scheme “{name}”", name = scheme.scheme.label());
+        if ui.checkbox(&mut on, label).changed() {
+            act = Some(Act::Scheme(on));
+        }
+    }
     ui.add_space(2.0 * t.unit);
     let left = now.left.len() + now.truncated;
     let summary = tf!("{set} to import, {left} left out, {same} already the same.", set = now.changes.len(), left = left, same = now.same);
@@ -733,8 +784,13 @@ fn review_body(ui: &mut Ui, t: &Tokens, name: &str, file: &File, all: &Review, n
         if let Some(a) = changes(ui, t, all, now, leave_out) {
             act = Some(a);
         }
-        losses(ui, t, now);
+        losses(ui, t, &now.losses);
         left_out(ui, t, now);
+        if let Some((scheme, true)) = offer {
+            egui::CollapsingHeader::new(tl!("What the shortcut scheme changes"))
+                .id_salt("import-scheme")
+                .show(ui, |ui| shortcut_schemes::scheme_changes(ui, t, scheme));
+        }
     };
     // A narrow window's sheet scrolls as a whole.
     if crate::sheet::narrow(ui.ctx(), t) {
@@ -745,7 +801,7 @@ fn review_body(ui: &mut Ui, t: &Tokens, name: &str, file: &File, all: &Review, n
     }
     ui.add_space(4.0 * t.unit);
     actions(ui, |ui| {
-        if primary(ui, t, tl!("Import"), !now.changes.is_empty(), false).clicked() {
+        if primary(ui, t, tl!("Import"), !now.changes.is_empty() || with_scheme, false).clicked() {
             act = Some(Act::Import);
         }
         if secondary(ui, tl!("Choose Another File…"), true).clicked() {
@@ -758,13 +814,13 @@ fn review_body(ui: &mut Ui, t: &Tokens, name: &str, file: &File, all: &Review, n
     act
 }
 
-fn heading(ui: &mut Ui, t: &Tokens, text: &str) {
+pub(crate) fn heading(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add_space(2.0 * t.unit);
     let r = ui.label(RichText::new(text).font(t.strong()).color(t.text));
     ui.ctx().accesskit_node_builder(r.id, |node| node.set_role(egui::accesskit::Role::Heading));
 }
 
-fn more(ui: &mut Ui, t: &Tokens, total: usize) {
+pub(crate) fn more(ui: &mut Ui, t: &Tokens, total: usize) {
     if total > SHOWN {
         ui.label(RichText::new(tf!("…and {n} more.", n = total - SHOWN)).color(t.text_muted));
     }
@@ -782,17 +838,11 @@ fn changes(ui: &mut Ui, t: &Tokens, all: &Review, now: &Review, leave_out: &BTre
     heading(ui, t, tl!("Shortcuts to set"));
     for c in rows.iter().take(SHOWN) {
         let mut on = !leave_out.contains(&c.command);
-        let (before, after) = (c.before.join(", "), c.after.join(", "));
-        let text = match (c.before.is_empty(), c.after.is_empty()) {
-            (true, _) => tf!("{name}: {after}, where it had none", name = c.name, after = after),
-            (false, true) => tf!("{name}: no shortcut, instead of {before}", name = c.name, before = before),
-            (false, false) => tf!("{name}: {after}, instead of {before}", name = c.name, after = after, before = before),
-        };
         let from: Vec<String> = c.from_file.iter().map(|(action, line)| tf!("{action} (line {line})", action = action, line = line)).collect();
         // The row's two lines close together.
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if ui.checkbox(&mut on, text).changed() {
+            if ui.checkbox(&mut on, c.text()).changed() {
                 act = Some(Act::Toggle(c.command.clone()));
             }
             ui.spacing_mut().interact_size.y = 0.0;
@@ -803,21 +853,28 @@ fn changes(ui: &mut Ui, t: &Tokens, all: &Review, now: &Review, leave_out: &BTre
         });
     }
     more(ui, t, rows.len());
+    let set = now.changes.iter().filter(|c| !leave_out.contains(&c.command)).flat_map(|c| &c.after);
+    let kept: Vec<String> = set.filter(|k| now.browser.contains(k)).cloned().collect();
+    shortcut_schemes::browser_note(ui, t, &kept);
     if now.widened {
         ui.label(RichText::new(tl!("Some of these work only in the text there; in TeXCraft they work in the whole window.")).color(t.text_muted));
     }
     act
 }
 
-fn losses(ui: &mut Ui, t: &Tokens, now: &Review) {
-    if now.losses.is_empty() {
+pub(crate) fn losses(ui: &mut Ui, t: &Tokens, losses: &[Loss]) {
+    if losses.is_empty() {
         return;
     }
     heading(ui, t, tl!("TeXCraft commands that lose a shortcut"));
-    for l in now.losses.iter().take(SHOWN) {
-        ui.label(tf!("{name} loses {shortcut}, which goes to {to}", name = l.name, shortcut = l.shortcut, to = l.to));
+    for l in losses.iter().take(SHOWN) {
+        ui.label(if l.to.is_empty() {
+            tf!("{name} loses {shortcut}", name = l.name, shortcut = l.shortcut)
+        } else {
+            tf!("{name} loses {shortcut}, which goes to {to}", name = l.name, shortcut = l.shortcut, to = l.to)
+        });
     }
-    more(ui, t, now.losses.len());
+    more(ui, t, losses.len());
 }
 
 /// The shortcuts left out, under each reason.

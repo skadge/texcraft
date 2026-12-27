@@ -86,6 +86,8 @@ mod search;
 mod settings;
 mod sheet;
 mod shortcut_import;
+mod shortcut_schemes;
+mod shortcut_undo;
 mod side;
 mod start;
 mod status;
@@ -331,8 +333,8 @@ pub struct App {
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
-    /// The last import of shortcuts, until it is undone.
-    shortcuts_imported: Option<shortcut_import::Imported>,
+    /// The last import of shortcuts or choice of a scheme, until it is undone.
+    shortcuts_changed: Option<shortcut_undo::Changed>,
     gallery: gallery::Gallery,
     /// The start page is shown in place of the project.
     start: bool,
@@ -471,7 +473,7 @@ impl App {
         session.set_user_words(&prefs.words);
         session.set_snippets(prefs.snippets.clone().unwrap_or_else(texcraft_engine::snippets::starters));
         let (layout, side) = (prefs.layout(), prefs.side());
-        let keys = keys::Keys::new(prefs.shortcuts.clone(), session.snippets());
+        let keys = keys::Keys::new(prefs.shortcuts.clone(), &prefs.shortcut_scheme, session.snippets());
         i18n::set_language(&prefs.language);
         session.set_interface_language(&i18n::spelling_fallback());
         let mut app = Self {
@@ -556,7 +558,7 @@ impl App {
             updates: updates::UpdateView::default(),
             close_confirmed: false,
             native_pickers: false,
-            shortcuts_imported: None,
+            shortcuts_changed: None,
             browser_storage: None,
             file_manager: false,
             reveals: Vec::new(),

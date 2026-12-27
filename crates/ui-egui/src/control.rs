@@ -57,10 +57,8 @@ impl App {
             return Ok(result);
         }
         // These answer what they did.
-        match id {
-            "shortcuts.import" => return crate::shortcut_import::command(self, &args),
-            "shortcuts.undo_import" => return crate::shortcut_import::undo(self),
-            _ => {}
+        if matches!(id, "shortcuts.import" | "shortcuts.scheme" | "shortcuts.undo") {
+            return crate::shortcut_undo::command(self, id, &args);
         }
         if UI_COMMANDS.iter().any(|c| c.id == id) {
             self.view.status = None;

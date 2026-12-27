@@ -110,6 +110,8 @@ pub(crate) enum Dialog {
     ProjectSettings(Box<crate::project_settings::Form>),
     /// Import Shortcuts…: what another editor's file would change, then what it did (#86).
     ImportShortcuts(Box<crate::shortcut_import::Form>),
+    /// Shortcut Scheme…: the schemes, and what one changes (#86).
+    ShortcutScheme(Box<crate::shortcut_schemes::Form>),
 }
 
 impl Dialog {
@@ -151,6 +153,7 @@ impl Dialog {
             Dialog::Toolbar(_) => "toolbar",
             Dialog::ProjectSettings(_) => "project_settings",
             Dialog::ImportShortcuts(_) => "import_shortcuts",
+            Dialog::ShortcutScheme(_) => "shortcut_scheme",
         }
     }
 }
@@ -172,6 +175,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::Toolbar(_)) => crate::toolbar_dialog::dialog,
         Some(Dialog::ProjectSettings(_)) => crate::project_settings::dialog,
         Some(Dialog::ImportShortcuts(_)) => crate::shortcut_import::dialog,
+        Some(Dialog::ShortcutScheme(_)) => crate::shortcut_schemes::dialog,
         Some(Dialog::BibRegenerate(_)) => crate::bib_tools::regenerate_dialog,
         Some(Dialog::BibAdd(_)) => crate::bib_tools::add_dialog,
         Some(Dialog::GoToFile(_)) => crate::goto_file::show,
@@ -246,6 +250,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::Toolbar(_)
         | Dialog::ProjectSettings(_)
         | Dialog::ImportShortcuts(_)
+        | Dialog::ShortcutScheme(_)
         | Dialog::BibRegenerate(_)
         | Dialog::BibAdd(_)
         | Dialog::Updates => {}
@@ -724,22 +729,28 @@ pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
     let options = shortcut_options(app);
     let t = app.tokens;
     let mut outcome = None;
-    let mut import = false;
+    let mut run = None;
+    let scheme = tf!("Shortcut scheme: {name}…", name = app.keys.scheme().label());
     // The dialog opens its own modal layer; the area only hands it a `Ui`.
     egui::Area::new(egui::Id::unique("texcraft-shortcuts")).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
         if let Some(state) = app.keys.dialog.as_mut() {
             outcome = craft_menu::shortcuts::ShortcutsDialog::new(&mut app.keys.keymap)
                 .options(&options)
                 .under_sets(|ui| {
-                    let label = tl!("Import Shortcuts…");
-                    import |= crate::widgets::framed_button(ui, &t, None, label, label, true).clicked();
+                    ui.horizontal_wrapped(|ui| {
+                        for (id, label) in [("shortcuts.scheme", scheme.as_str()), ("shortcuts.import", tl!("Import Shortcuts…"))] {
+                            if crate::widgets::framed_button(ui, &t, None, label, label, true).clicked() {
+                                run = Some(id);
+                            }
+                        }
+                    });
                 })
                 .show(ui, state)
                 .outcome;
         }
     });
-    if import {
-        crate::ui_cmd::run(app, "shortcuts.import");
+    if let Some(id) = run {
+        crate::ui_cmd::run(app, id);
     }
     use craft_menu::shortcuts::Outcome;
     if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
@@ -748,6 +759,7 @@ pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
     }
     if !app.keys.dialog.as_ref().is_some_and(craft_menu::shortcuts::DialogState::is_open) {
         app.keys.dialog = None;
+        app.keys.refresh();
         if matches!(app.view.dialog, Some(Dialog::Shortcuts)) {
             app.view.dialog = None;
         }

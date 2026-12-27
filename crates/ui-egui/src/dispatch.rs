@@ -318,7 +318,7 @@ mod tests {
 
     /// TeXCraft's own keymap, with no changes.
     fn keymap() -> Keymap {
-        crate::keys::Keys::new(craft_keymap::Overrides::default(), &[]).keymap
+        crate::keys::Keys::new(craft_keymap::Overrides::default(), "", &[]).keymap
     }
 
     fn press(key: EguiKey, modifiers: Modifiers) -> Event {
