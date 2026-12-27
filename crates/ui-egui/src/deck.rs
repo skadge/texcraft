@@ -106,6 +106,12 @@ impl Deck {
         self.slides.iter().position(|s| s.contains(&at))
     }
 
+    /// The page of the first step of page `page`'s slide; the page itself when the slides are not known.
+    pub fn first_step(&self, page: usize) -> usize {
+        let at = self.position(page);
+        self.page(self.slides.iter().find(|s| s.contains(&at)).map_or(at, |s| s.start))
+    }
+
     /// The part of page `page` that its slide takes, of a page of `size`.
     pub fn slide_area(&self, size: [f32; 2]) -> Area {
         match self.notes {

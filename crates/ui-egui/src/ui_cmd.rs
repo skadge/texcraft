@@ -314,6 +314,14 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The laser pointer in the place of the mouse on the slide: switched, or set by `{"on": true}`;
     // `{"x": 0.5, "y": 0.2}` puts it there, from 0 to 1 across and down the slide.
     ui("view.present.pointer", "Laser Pointer", "View", None),
+    // The marker: switched or set likewise, with `{"color": "red" | "blue" | "green" | "yellow",
+    // "width": "thin" | "thick"}`. A line on the slide, `{"points": [[0.1, 0.2], [0.4, 0.2]]}` in the
+    // pointer's measures and with a colour and width of its own; the slide's last line taken back,
+    // or those just cleared; all of them cleared.
+    ui("view.present.marker", "Drawing Marker", "View", None),
+    ui("view.present.draw", "Draw on the Slide", "View", None),
+    ui("view.present.undo_drawing", "Undo the Last Drawing on the Slide", "View", None),
+    ui("view.present.clear_drawing", "Clear the Drawings on the Slide", "View", None),
     // The speaker's notes in the presenter view: their size, kept for the next talks, and scrolled
     // by `{"by": 3}` lines, up when negative.
     ui("view.present.notes_larger", "Larger Notes", "View", None),
@@ -1147,7 +1155,11 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         | "view.present.swap_screens"
         | "view.present.overview"
         | "view.present.go_to"
-        | "view.present.pointer" => {
+        | "view.present.pointer"
+        | "view.present.marker"
+        | "view.present.draw"
+        | "view.present.undo_drawing"
+        | "view.present.clear_drawing" => {
             crate::presenter::command(app, id, params);
         }
         "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::command(app, id, params),

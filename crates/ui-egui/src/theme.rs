@@ -79,6 +79,8 @@ pub struct Tokens {
     /// The laser pointer of a presentation, and the light around it.
     pub laser: Color32,
     pub laser_edge: Color32,
+    /// The drawing marker's colours: red, blue, green and yellow.
+    pub markers: [Color32; 4],
     // Syntax
     pub syntax_command: Color32,
     pub syntax_comment: Color32,
@@ -157,6 +159,8 @@ const fn alpha(c: Color32, a: u8) -> Color32 {
 
 /// The laser pointer's red, on slides of any theme.
 const LASER: Color32 = rgb(0xE8001C);
+/// The marker's colours, likewise.
+const MARKERS: [Color32; 4] = [rgb(0xE8001C), rgb(0x1769E0), rgb(0x0E9A4B), rgb(0xFFC400)];
 
 impl Tokens {
     pub fn light() -> Self {
@@ -200,6 +204,7 @@ impl Tokens {
             page_mark: Color32::from_black_alpha(210),
             laser: LASER,
             laser_edge: Color32::WHITE,
+            markers: MARKERS,
             syntax_command: rgb(0x2050C0),
             syntax_comment: rgb(0x5A6B4E),
             syntax_group: rgb(0x6A3FA0),
@@ -252,6 +257,7 @@ impl Tokens {
             page_mark: Color32::from_black_alpha(210),
             laser: LASER,
             laser_edge: Color32::WHITE,
+            markers: MARKERS,
             syntax_command: rgb(0x82AEFF),
             syntax_comment: rgb(0x93A38D),
             syntax_group: rgb(0xC3A6F0),

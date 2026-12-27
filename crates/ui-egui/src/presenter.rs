@@ -358,8 +358,15 @@ enum Ask {
     /// Chooses another slide in it, or goes to the one chosen.
     Choose(Move),
     Chosen,
-    /// Takes up the laser pointer, or puts it away.
+    /// Takes up the laser pointer or the marker, or puts it away.
     Pointer,
+    Marker,
+    /// The marker's colour, from 0, and its other width.
+    Color(usize),
+    Width,
+    /// Takes back the last line drawn on the slide, or all of them.
+    Undo,
+    Clear,
     /// Puts away what is open, or leaves the presentation.
     Escape,
     End,
@@ -372,11 +379,17 @@ struct Mode {
     two_screens: bool,
     /// The overview is open: the keys are for it.
     overview: bool,
+    /// The marker is in hand: it has keys of its own.
+    marker: bool,
 }
 
 impl Mode {
     fn of(app: &App) -> Self {
-        Mode { two_screens: app.presenter.on_two_screens(), overview: app.presenter.grid.is_some() }
+        Mode {
+            two_screens: app.presenter.on_two_screens(),
+            overview: app.presenter.grid.is_some(),
+            marker: slide_tools::lock(&app.pdf.tools).tool() == Tool::Marker,
+        }
     }
 }
 
@@ -393,6 +406,14 @@ impl Ask {
             Self::Chosen => slide_grid::choose(app),
             Self::Escape if app.presenter.grid.is_some() => app.presenter.grid = None,
             Self::Pointer => ui_cmd::run(app, "view.present.pointer"),
+            Self::Marker => ui_cmd::run(app, "view.present.marker"),
+            Self::Color(n) => ui_cmd::run_with(app, "view.present.marker", &json!({"color": n + 1})),
+            Self::Width => {
+                let other = 1 - slide_tools::lock(&app.pdf.tools).width().min(1);
+                ui_cmd::run_with(app, "view.present.marker", &json!({"width": other + 1}));
+            }
+            Self::Undo => ui_cmd::run(app, "view.present.undo_drawing"),
+            Self::Clear => ui_cmd::run(app, "view.present.clear_drawing"),
             Self::Escape if slide_tools::put_away(app) => {}
             Self::Escape | Self::End => ui_cmd::run(app, "view.present.end"),
             // Their keys do nothing on a slide without a video.
@@ -420,7 +441,8 @@ pub(crate) fn video_clicked(app: &mut App) {
 /// The keys of a presentation pressed in the window being drawn: the arrows, Space, Enter, Page Up
 /// and Page Down, Home and End move through the pages; Escape leaves. P plays or pauses the slide's
 /// videos, Shift+Left and Shift+Right move in them, M mutes them. + and - make the speaker's notes
-/// larger and smaller, Shift+Up and Shift+Down scroll them. L is the laser pointer.
+/// larger and smaller, Shift+Up and Shift+Down scroll them. L is the laser
+/// pointer and D the marker, with which 1 to 4 are its colours, W its width, U undoes and C clears.
 ///
 /// With two screens Tab opens the overview, whose keys are its own until it closes; Shift+Tab goes
 /// to the presenter's controls, from the last. A button or a link that has the keyboard keeps Space
@@ -465,6 +487,15 @@ fn pressed(ctx: &egui::Context, mode: Mode) -> Vec<Ask> {
         any(&[Key::P], Ask::Video(None));
         any(&[Key::M], Ask::Mute);
         any(&[Key::L], Ask::Pointer);
+        any(&[Key::D], Ask::Marker);
+        if mode.marker {
+            for (n, key) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4].into_iter().enumerate() {
+                any(&[key], Ask::Color(n));
+            }
+            any(&[Key::W], Ask::Width);
+            any(&[Key::U], Ask::Undo);
+            any(&[Key::C], Ask::Clear);
+        }
         any(&[Key::Minus], Ask::Notes(false));
     });
     asks
@@ -559,6 +590,8 @@ struct Stage {
     asked: Vec<Ask>,
     focused: bool,
     mode: Mode,
+    /// The changes to the tools it was drawn with ([`slide_tools::Tools::changes`]).
+    changes: u64,
     /// Whether the window is on its screen ([`is_on`]); none until the system says, which it never
     /// does for a window opened behind another.
     on: Option<bool>,
@@ -614,7 +647,9 @@ fn exchange(app: &mut App, ctx: &egui::Context) {
     let Some(id) = app.slides_window() else { return };
     let mut stage = lock(&stage);
     stage.mode = Mode::of(app);
-    if stage.pdf.present_as(&app.pdf) {
+    let changes = slide_tools::lock(&app.pdf.tools).changes;
+    let changed = std::mem::replace(&mut stage.changes, changes) != changes;
+    if stage.pdf.present_as(&app.pdf) || changed {
         ctx.request_repaint_of(id);
     }
 }
@@ -639,6 +674,7 @@ fn slides_window(app: &mut App, ctx: &egui::Context) {
             asked: Vec::new(),
             focused: false,
             mode: Mode::default(),
+            changes: 0,
             on: None,
         }))
     });
@@ -810,11 +846,13 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
             let key = match id {
                 "view.present.overview" => Some("Tab".to_owned()),
                 "view.present.pointer" => Some("L".to_owned()),
+                "view.present.marker" => Some("D".to_owned()),
                 _ => app.keys.shortcut_text(id),
             };
             let name = key.map_or_else(|| text.to_owned(), |k| format!("{text} ({k})"));
             let used = match id {
                 "view.present.pointer" => Some(tool == Tool::Pointer),
+                "view.present.marker" => Some(tool == Tool::Marker),
                 _ => None,
             };
             let clicked = match used {
@@ -830,6 +868,7 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
         let text = if app.presenter.grid.is_some() { tl!("Close Overview") } else { tl!("Overview") };
         button(ui, Some("layout-grid"), text, "view.present.overview", true);
         button(ui, None, tl!("Laser Pointer"), "view.present.pointer", true);
+        button(ui, Some("pencil"), tl!("Marker"), "view.present.marker", true);
         let (icon, text) = if app.presenter.timer.paused { (Some("play"), tl!("Resume Timer")) } else { (None, tl!("Pause Timer")) };
         button(ui, icon, text, "view.present.pause_timer", true);
         button(ui, Some("rotate-ccw"), tl!("Reset Timer"), "view.present.reset_timer", true);
@@ -847,10 +886,44 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     });
+    if tool == Tool::Marker {
+        ui.add_space(2.0 * t.unit);
+        ui.horizontal(|ui| run = marker_controls(app, ui).or(run.take()));
+    }
     if let Some((id, params)) = run {
         ui_cmd::run_with(app, id, &params);
         ui.ctx().request_repaint();
     }
+}
+
+/// The marker's own controls: its width, what it drew on the slide taken back, and its colours.
+fn marker_controls(app: &App, ui: &mut egui::Ui) -> Option<(&'static str, Value)> {
+    let t = app.tokens;
+    ui.spacing_mut().item_spacing.x = 2.0 * t.unit;
+    let (color, width, (drawn, undo)) = {
+        let tools = slide_tools::lock(&app.pdf.tools);
+        (tools.color(), tools.width(), tools.drawn(slide_tools::sheet(app)))
+    };
+    let mut run = None;
+    let widths = slide_tools::width_names().map(|name| (name, None));
+    if let Some(i) = widgets::segmented(ui, &t, "marker-width", &widths, width) {
+        run = Some(("view.present.marker", json!({"width": i + 1})));
+    }
+    for (icon, text, key, id, enabled) in [
+        ("undo-2", tl!("Undo Drawing"), "U", "view.present.undo_drawing", undo),
+        ("eraser", tl!("Clear Slide"), "C", "view.present.clear_drawing", drawn),
+    ] {
+        if widgets::framed_button(ui, &t, Some(icon), text, &format!("{text} ({key})"), enabled).clicked() {
+            run = Some((id, json!({})));
+        }
+    }
+    let names: Vec<String> = slide_tools::color_names().iter().enumerate().map(|(i, name)| format!("{name} ({})", i + 1)).collect();
+    let colors: Vec<widgets::Swatch<'_>> =
+        names.iter().zip(t.markers).map(|(name, color)| widgets::Swatch { name, color: Some(color), caption: None, disabled: None }).collect();
+    if let Some(i) = widgets::swatches(ui, &t, "marker-color", &colors, color, 0) {
+        run = Some(("view.present.marker", json!({"color": i + 1})));
+    }
+    run
 }
 
 /// Why command `id` cannot run now, if it cannot.
@@ -912,6 +985,9 @@ pub(crate) fn command(app: &mut App, id: &str, params: &Value) {
         }
         "view.present.reset_timer" => app.presenter.timer.reset(now),
         "view.present.pointer" => slide_tools::command(app, params),
+        "view.present.marker" | "view.present.draw" | "view.present.undo_drawing" | "view.present.clear_drawing" => {
+            slide_tools::marker_command(app, id, params);
+        }
         "view.present.overview" | "view.present.go_to" => slide_grid::command(app, id, params),
         "view.present.swap_screens" => {
             let p = &mut app.presenter;

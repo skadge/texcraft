@@ -807,7 +807,7 @@ impl PdfView {
         self.video_clicked = self.video_clicked.or(video);
         let link = self.page_links(ui, t, p, shown.page, shown.zoom);
         ui.set_clip_rect(clip);
-        crate::slide_tools::lock(&self.tools).show(ui, t, shown.slide);
+        crate::slide_tools::lock(&self.tools).show(ui, t, self.deck.first_step(p), shown.slide);
         match link {
             Some((_, target)) => self.follow(ui.ctx(), target),
             None if r.clicked() => self.present_step(1),
