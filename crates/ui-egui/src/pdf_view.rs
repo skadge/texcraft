@@ -363,6 +363,10 @@ pub(crate) struct PdfView {
     keyboard_page: Option<egui::Id>,
     /// When the presentation started (egui time), once drawn.
     presenting_since: Option<f64>,
+    /// The videos of the slide presented, shared by the windows of a presentation, and the one
+    /// clicked, for the presentation to play or pause.
+    pub videos: crate::slide_videos::Shared,
+    pub video_clicked: Option<usize>,
     /// The comments made on the PDF, for the pages to show (set by the preview pane each frame).
     pub notes: Vec<PdfNote>,
     /// A comment's marker clicked: the preview pane selects its thread.
@@ -440,6 +444,8 @@ impl Default for PdfView {
             copied: None,
             presenting: None,
             presenting_since: None,
+            videos: crate::slide_videos::Shared::default(),
+            video_clicked: None,
             steps: Vec::new(),
             steps_known: false,
             desk: Drawings::new("presenter-page"),
@@ -627,6 +633,7 @@ impl PdfView {
             self.pages.textures.retain(|i, _| *i < other.sizes.len());
             self.links.clear();
         }
+        self.videos = Arc::clone(&other.videos);
         let same_page = std::mem::replace(&mut self.presenting, other.presenting) == other.presenting;
         !same_pdf || !same_page
     }
@@ -710,6 +717,8 @@ impl PdfView {
     fn slide_input(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, page: egui::Rect, zoom: f32, name: &str) {
         let r = ui.interact(page, ui.scope_id().with("pdf-slide"), egui::Sense::click());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, name));
+        let video = crate::slide_videos::lock(&self.videos).show(ui, t, p, page, zoom);
+        self.video_clicked = self.video_clicked.or(video);
         match self.page_links(ui, t, p, page, zoom) {
             Some((_, target)) => self.follow(ui.ctx(), target),
             None if r.clicked() => self.present_step(1),

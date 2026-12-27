@@ -10,24 +10,37 @@
 //!   and a panic in them ends the video with a message.
 //! - **Time:** the sound's, when it is heard, else the computer's clock ([`state`]). Pictures that
 //!   come too late are dropped, so a slow computer shows fewer of them and stays in time.
+//!
+//! In the browser nothing plays yet: [`Player`] is one that says so.
 
 // Files and PDFs are not to be trusted.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
-#![cfg(not(target_arch = "wasm32"))]
 
+mod kind;
+
+#[cfg(target_arch = "wasm32")]
+mod browser;
+
+#[cfg(not(target_arch = "wasm32"))]
 mod audio;
+#[cfg(not(target_arch = "wasm32"))]
 mod movie;
+#[cfg(not(target_arch = "wasm32"))]
 mod pictures;
+#[cfg(not(target_arch = "wasm32"))]
+mod player;
+#[cfg(not(target_arch = "wasm32"))]
 mod sound;
+#[cfg(not(target_arch = "wasm32"))]
 mod state;
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 
-pub use movie::looks_like_a_video;
-use state::Shared;
-pub use state::{Phase, Sound, Status};
+#[cfg(target_arch = "wasm32")]
+pub use browser::Player;
+pub use kind::is_video;
+#[cfg(not(target_arch = "wasm32"))]
+pub use player::Player;
 
 /// The pictures decoded ahead, and the seconds of sound.
 pub const FRAMES_AHEAD: usize = 6;
@@ -79,6 +92,9 @@ pub enum Problem {
     Damaged(String),
     #[error("its pictures are too large ({0} × {1})")]
     TooLarge(u32, u32),
+    /// This build plays none.
+    #[error("videos do not play in the browser")]
+    InBrowser,
     #[error("{0}")]
     Internal(String),
 }
@@ -92,70 +108,37 @@ pub struct Frame {
     pub aspect: f32,
 }
 
-/// A video being read, played or paused. Dropping it ends its threads and its sound.
-pub struct Player {
-    shared: Arc<Shared>,
+/// Where a video is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Phase {
+    /// Its file is being read, or its first picture decoded.
+    Opening,
+    Playing,
+    Paused,
+    /// Played to its end; its last picture stays.
+    Ended,
+    Failed(Problem),
 }
 
-impl Player {
-    /// Reads `source` on a thread of its own. `wake` is called, from any thread, when something
-    /// changed that a waiting interface should show.
-    pub fn open(source: Source, options: Options, wake: impl Fn() + Send + Sync + 'static) -> Self {
-        Self::open_to(source, options, sound::System, wake)
-    }
-
-    /// [`Player::open`] with its sound to `speakers`.
-    pub fn open_to(source: Source, options: Options, speakers: impl Speakers + 'static, wake: impl Fn() + Send + Sync + 'static) -> Self {
-        let shared = Arc::new(Shared::new(options, Box::new(wake)));
-        let its = Arc::clone(&shared);
-        state::start("texcraft-video", &shared, move || {
-            let movie = Arc::new(movie::Movie::open(source)?);
-            if !its.opened(&movie) {
-                return Ok(());
-            }
-            if movie.sound.is_some() {
-                let (sounds, sounding) = (Arc::clone(&its), Arc::clone(&movie));
-                state::start("texcraft-video-sound", &its, move || {
-                    audio::run(&sounds, &sounding, &speakers);
-                    Ok(())
-                });
-            }
-            pictures::run(&its, &movie)
-        });
-        Self { shared }
-    }
-
-    /// The picture to show now: the last one due, also once paused or ended.
-    pub fn frame(&self) -> Option<Arc<Frame>> {
-        self.shared.frame(Instant::now())
-    }
-
-    /// When the next picture is due, while playing: when to ask for it.
-    pub fn next_in(&self) -> Option<Duration> {
-        self.shared.next_in(Instant::now())
-    }
-
-    pub fn status(&self) -> Status {
-        self.shared.status(Instant::now())
-    }
-
-    /// Plays or pauses; one that ended plays again from its start.
-    pub fn set_playing(&self, on: bool) {
-        self.shared.set_playing(on, Instant::now());
-    }
-
-    /// Goes to `seconds` from the start of the part played, playing or paused as it was.
-    pub fn seek(&self, seconds: f64) {
-        self.shared.seek(seconds, Instant::now());
-    }
-
-    pub fn set_muted(&self, on: bool) {
-        self.shared.set_muted(on);
-    }
+/// What is heard of a video.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sound {
+    /// It has none, or that is not known yet.
+    None,
+    On,
+    Muted,
+    /// It has sound that cannot be decoded or has no device to go to; the pictures play.
+    Unavailable(String),
 }
 
-impl Drop for Player {
-    fn drop(&mut self) {
-        self.shared.quit();
-    }
+#[derive(Debug, Clone, PartialEq)]
+pub struct Status {
+    pub phase: Phase,
+    /// Seconds into the part played.
+    pub position: f64,
+    /// The length of the part played, once the file is read.
+    pub length: Option<f64>,
+    pub sound: Sound,
+    /// Pictures left out because the computer was too slow.
+    pub dropped: u64,
 }

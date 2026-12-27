@@ -189,7 +189,9 @@ pub(crate) fn present(app: &mut App, ui: &mut egui::Ui) {
     if app.pdf.presenting().is_none() {
         return;
     }
+    crate::slide_videos::follow(app, ui.ctx());
     app.pdf.show_slide(ui, &t);
+    crate::presenter::video_clicked(app);
     // Where it is, and how to leave, said once the page changes; shown for a moment at the start.
     let Some(page) = app.pdf.presenting() else { return };
     let text = tl!("Page {n} of {count}. Escape leaves the presentation.")

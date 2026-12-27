@@ -1,10 +1,9 @@
 //! A video file taken apart: which container it is, by its first bytes, its first video track and
 //! its first sound track, and their packets with their times.
 
-use std::io::Read;
-
 use craft_media::{ByteSource, CodecParams, FileReader, isobmff, matroska};
 
+use crate::kind::is_matroska;
 use crate::{Problem, Source};
 
 /// The largest picture taken: 4K cinema. A decoder keeps up to sixteen.
@@ -54,22 +53,6 @@ pub struct Movie {
 impl std::fmt::Debug for Movie {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Movie").field("shown", &self.shown).field("end", &self.end).finish_non_exhaustive()
-    }
-}
-
-/// What a file is, from its first bytes: `Ok` with whether it is Matroska.
-fn is_matroska(head: &[u8]) -> Result<bool, Problem> {
-    let kind = |at: usize| head.get(at..at + 4).unwrap_or_default();
-    match (kind(0), kind(4)) {
-        (b"\x1A\x45\xDF\xA3", _) => Ok(true),
-        // The boxes an MP4 or QuickTime file may start with.
-        (_, b"ftyp" | b"moov" | b"mdat" | b"wide" | b"free" | b"skip" | b"pnot") => Ok(false),
-        (b"RIFF", _) if kind(8) == b"AVI " => Err(Problem::Unsupported("AVI".to_owned())),
-        (b"OggS", _) => Err(Problem::Unsupported("Ogg".to_owned())),
-        (b"FLV\x01", _) => Err(Problem::Unsupported("Flash Video".to_owned())),
-        (b"\x30\x26\xB2\x75", _) => Err(Problem::Unsupported("Windows Media".to_owned())),
-        (b"\x00\x00\x01\xBA" | b"\x00\x00\x01\xB3", _) => Err(Problem::Unsupported("MPEG".to_owned())),
-        _ => Err(Problem::NotAVideo),
     }
 }
 
@@ -172,15 +155,4 @@ impl Track {
         let (first, last) = self.packets.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.at), b.max(p.at)));
         if self.packets.len() < 2 { 0.04 } else { ((last - first) / (self.packets.len() - 1) as f64).clamp(0.001, 1.0) }
     }
-}
-
-/// Whether the file at `path` starts as a video does, of a kind played or not.
-pub fn looks_like_a_video(path: &std::path::Path) -> bool {
-    // A pipe or a device is not opened: that could wait for ever.
-    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
-        return false;
-    }
-    let mut head = Vec::new();
-    let read = std::fs::File::open(path).and_then(|f| f.take(12).read_to_end(&mut head));
-    read.is_ok() && !matches!(is_matroska(&head), Err(Problem::NotAVideo))
 }

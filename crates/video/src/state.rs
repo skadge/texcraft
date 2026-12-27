@@ -10,42 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::movie::Movie;
-use crate::{FRAMES_AHEAD, Frame, Options, Problem, SOUND_AHEAD};
-
-/// Where a video is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Phase {
-    /// Its file is being read, or its first picture decoded.
-    Opening,
-    Playing,
-    Paused,
-    /// Played to its end; its last picture stays.
-    Ended,
-    Failed(Problem),
-}
-
-/// What is heard of a video.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Sound {
-    /// It has none, or that is not known yet.
-    None,
-    On,
-    Muted,
-    /// It has sound that cannot be decoded or has no device to go to; the pictures play.
-    Unavailable(String),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Status {
-    pub phase: Phase,
-    /// Seconds into the part played.
-    pub position: f64,
-    /// The length of the part played, once the file is read.
-    pub length: Option<f64>,
-    pub sound: Sound,
-    /// Pictures left out because the computer was too slow.
-    pub dropped: u64,
-}
+use crate::{FRAMES_AHEAD, Frame, Options, Phase, Problem, SOUND_AHEAD, Sound, Status};
 
 /// How far the sound may be from the clock before it jumps to it; closer, the clock follows it.
 const APART: f64 = 0.04;

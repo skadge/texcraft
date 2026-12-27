@@ -87,6 +87,7 @@ mod search;
 mod settings;
 mod sheet;
 mod side;
+mod slide_videos;
 mod start;
 mod status;
 mod suggest;

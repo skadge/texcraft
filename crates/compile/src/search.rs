@@ -147,7 +147,7 @@ fn folder(base: &str, written: &str, line: usize, folders: &HashSet<&str>) -> Se
 
 /// `rel` (`./style`, `../shared`, `.`) from folder `base`, as a project path; `None` when it leaves
 /// the project.
-fn resolve(base: &str, rel: &str) -> Option<String> {
+pub fn resolve(base: &str, rel: &str) -> Option<String> {
     let mut parts: Vec<&str> = base.split('/').filter(|p| !p.is_empty()).collect();
     for part in rel.split('/') {
         match part {

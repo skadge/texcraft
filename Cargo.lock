@@ -11126,6 +11126,7 @@ dependencies = [
  "texcraft-latex",
  "texcraft-preview",
  "texcraft-templates",
+ "texcraft-video",
  "texcraft-vim",
  "unicode-normalization",
 ]

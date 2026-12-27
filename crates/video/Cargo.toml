@@ -18,6 +18,9 @@ default = ["h264", "hevc"]
 h264 = ["craft-video/h264-decode"]
 hevc = ["craft-video/hevc-decode"]
 
+[dependencies]
+thiserror = { workspace = true }
+
 # Desktop only: the browser build has none of this (texcraft-ui-egui depends on it there only).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 craft-media = { workspace = true, features = ["matroska"] }
@@ -28,7 +31,6 @@ craft-audio-dsp = { workspace = true }
 # A decoded picture's colours to RGBA.
 craft-media-source = { workspace = true }
 craft-time = { workspace = true }
-thiserror = { workspace = true }
 log = { workspace = true }
 
 # Sound out. On Linux the PulseAudio protocol in Rust (MIT), which PipeWire speaks too: it links no
