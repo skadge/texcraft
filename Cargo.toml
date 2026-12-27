@@ -41,6 +41,13 @@ craft-proof = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061
 craft-ai-core = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
 craft-ai = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
 craft-suite-account = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+# Videos on slides (texcraft-video, desktop only): containers, decoders, and a picture's colours.
+craft-media = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+craft-video = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+craft-audio = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+craft-audio-dsp = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+craft-media-source = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
+craft-time = { git = "https://github.com/storytold/craft-libs", rev = "5fa69061996d4eaf877218f322fcba4a10dff976" }
 
 # The typesetting engine and language server (CC0-1.0), from crates.io. What later releases add for
 # TeXCraft is in retex's docs/design/embedding.md (and docs/retex-changes.md here).
@@ -68,6 +75,7 @@ texcraft-project = { path = "crates/project" }
 texcraft-latex = { path = "crates/latex" }
 texcraft-compile = { path = "crates/compile", default-features = false }
 texcraft-preview = { path = "crates/preview" }
+texcraft-video = { path = "crates/video", default-features = false }
 texcraft-engine = { path = "crates/engine", default-features = false }
 texcraft-ui-egui = { path = "crates/ui-egui" }
 texcraft-mcp = { path = "crates/mcp" }

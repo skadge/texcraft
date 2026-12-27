@@ -1,0 +1,42 @@
+[package]
+name = "texcraft-video"
+description = "Plays the videos of slides: a file in, the picture due now and its sound out (desktop)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["h264", "hevc"]
+# A feature each for the two formats whose patents a distributor may have to license (craft-libs'
+# crates/heif/README.md, "HEVC patents are a distributor's call"): a build without one says that
+# the format is not supported.
+h264 = ["craft-video/h264-decode"]
+hevc = ["craft-video/hevc-decode"]
+
+# Desktop only: the browser build has none of this (texcraft-ui-egui depends on it there only).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+craft-media = { workspace = true, features = ["matroska"] }
+craft-video = { workspace = true, features = ["vp8-decode", "vp9-decode", "av1-decode", "threads"] }
+craft-audio = { workspace = true, features = ["aac-decode", "mp3-decode", "opus-decode", "vorbis-decode"] }
+# Rates the sound device does not take.
+craft-audio-dsp = { workspace = true }
+# A decoded picture's colours to RGBA.
+craft-media-source = { workspace = true }
+craft-time = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+
+# Sound out. On Linux the PulseAudio protocol in Rust (MIT), which PipeWire speaks too: it links no
+# system library, so the program starts where there is no sound at all. cpal (Apache-2.0) links
+# libasound there, which the packages do not have.
+[target.'cfg(target_os = "linux")'.dependencies]
+pulseaudio = "0.3"
+futures = { version = "0.3", default-features = false, features = ["executor", "std"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+cpal = "0.18"
