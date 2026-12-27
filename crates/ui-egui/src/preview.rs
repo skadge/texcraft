@@ -134,35 +134,39 @@ pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
 pub(crate) fn sync(app: &mut App) {
     let draft = app.view.draft.is_some();
     if app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) && !draft {
-        let steps = slide_steps(app);
-        app.pdf.set_steps(steps);
+        let (steps, whole) = slide_steps(app);
+        app.pdf.set_steps(steps, whole);
     }
 }
 
 /// The pages of each slide of the presentation built (issue #71), by SyncTeX: from the page a
 /// slide starts on to the page the next part of the document (a slide, a section) starts on.
 /// None for an article, a presentation whose slides are in other files, or when SyncTeX does not
-/// place the parts in the document's order.
-fn slide_steps(app: &App) -> Vec<std::ops::Range<usize>> {
+/// place the parts in the document's order. And whether they are all of them, every slide found,
+/// so that the pages tell the slides' numbers.
+fn slide_steps(app: &App) -> (Vec<std::ops::Range<usize>>, bool) {
+    let unknown = (Vec::new(), false);
     if !app.session.is_presentation() {
-        return Vec::new();
+        return unknown;
     }
     let project = app.session.project();
-    let Some(main) = project.main().cloned() else { return Vec::new() };
-    let Ok(text) = project.text(&main) else { return Vec::new() };
+    let Some(main) = project.main().cloned() else { return unknown };
+    let Ok(text) = project.text(&main) else { return unknown };
     let body = text.split_once("\\begin{document}").map_or("", |(_, b)| b);
     if ["\\input", "\\include", "\\subfile", "\\import"].iter().any(|c| body.contains(c)) {
-        return Vec::new();
+        return unknown;
     }
     let line = |at: usize| text.get(..at).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
     let mut starts: Vec<(usize, bool)> = Vec::new();
+    let mut whole = true;
     for u in texcraft_latex::slides::units(text).iter().filter(|u| !u.hidden) {
         let (first, last) = (line(u.range.start), line(u.range.end));
         let Some(page) = (first..=last.min(first + 6)).find_map(|l| app.session.locate(&main, l).first().map(|r| r.page as usize)) else {
+            whole = false;
             continue;
         };
         if starts.last().is_some_and(|(p, _)| *p > page) {
-            return Vec::new();
+            return unknown;
         }
         starts.push((page, u.frame));
     }
@@ -174,32 +178,15 @@ fn slide_steps(app: &App) -> Vec<std::ops::Range<usize>> {
             steps.push(*page..end);
         }
     }
-    steps
+    (steps, whole && !starts.is_empty())
 }
 
-/// Presentation mode: the page presented takes the whole window. The arrows, Space, Enter,
-/// Page Up and Page Down, Home and End move through the pages; Escape leaves.
+/// Presentation mode in one window: the page presented takes all of it.
 pub(crate) fn present(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     sync(app);
-    let keys = ui.input_mut(|i| {
-        let mut pressed = |keys: &[egui::Key]| keys.iter().filter(|k| i.consume_key(egui::Modifiers::NONE, **k)).count() > 0;
-        let next = pressed(&[egui::Key::ArrowRight, egui::Key::ArrowDown, egui::Key::Space, egui::Key::PageDown, egui::Key::Enter]);
-        let previous = pressed(&[egui::Key::ArrowLeft, egui::Key::ArrowUp, egui::Key::PageUp, egui::Key::Backspace]);
-        let first = pressed(&[egui::Key::Home]);
-        let last = pressed(&[egui::Key::End]);
-        let end = pressed(&[egui::Key::Escape]);
-        (next, previous, first, last, end)
-    });
-    match keys {
-        (true, ..) => ui_cmd::run(app, "view.present.next"),
-        (_, true, ..) => ui_cmd::run(app, "view.present.previous"),
-        (_, _, true, ..) => app.pdf.present_step(-(app.pdf.page_count() as isize)),
-        (_, _, _, true, _) => app.pdf.present_step(app.pdf.page_count() as isize),
-        _ => {}
-    }
-    if keys.4 {
-        ui_cmd::run(app, "view.present.end");
+    crate::presenter::keys(app, ui.ctx());
+    if app.pdf.presenting().is_none() {
         return;
     }
     app.pdf.show_slide(ui, &t);
@@ -209,7 +196,10 @@ pub(crate) fn present(app: &mut App, ui: &mut egui::Ui) {
         .replace("{n}", &(page + 1).to_string())
         .replace("{count}", &app.pdf.page_count().to_string());
     let now = ui.input(|i| i.time);
-    let shown = now - app.pdf.presented_since(now) < 3.0;
+    // A screen unplugged, or a window the system did not open: said here too.
+    let notice = app.presenter.notice().map(|n| format!("{n} {text}"));
+    let shown = notice.is_some() || now - app.pdf.presented_since(now) < 3.0;
+    let text = notice.unwrap_or(text);
     let strip = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.max_rect().bottom() - t.unit * 14.0), ui.max_rect().max);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(strip).layout(egui::Layout::bottom_up(egui::Align::Center)));
     child.add_space(t.unit * 3.0);
@@ -714,7 +704,11 @@ fn zoom_menu(app: &mut App, ui: &mut egui::Ui) {
         if let Some(k) = app.keys.shortcut_text("view.present") {
             present = present.shortcut_text(k);
         }
-        if ui.add(present).on_hover_text(tl!("Show the PDF a page at a time, in the whole window.")).clicked() {
+        if ui
+            .add(present)
+            .on_hover_text(tl!("Show the PDF a page at a time, on the whole screen; with a second screen, the slides go there."))
+            .clicked()
+        {
             ui.close();
             ui_cmd::run(app, "view.present");
         }

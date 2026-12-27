@@ -89,6 +89,7 @@ mod pdf_window;
 mod pdf_zoom;
 mod phone_dialogs;
 mod preflight;
+mod presenter;
 mod programs;
 mod progress;
 mod project_settings;

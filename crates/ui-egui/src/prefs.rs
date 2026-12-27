@@ -145,6 +145,8 @@ pub struct Prefs {
     pub show_tips: bool,
     /// The PDF's pages are dimmed in the dark theme (Settings › Appearance).
     pub dim_pdf: bool,
+    /// With two screens, a presentation's slides go to one and the presenter view to the other.
+    pub presenter_view: bool,
     /// The PDF's page layout beside the editor (in the main window), and in its own window: each
     /// kept apart, so the own window's thumbnails do not follow the PDF back (issue #59).
     pub pdf_pane: PdfLayout,
@@ -398,6 +400,7 @@ impl Default for Prefs {
             ai_instructions: Vec::new(),
             show_tips: true,
             dim_pdf: false,
+            presenter_view: true,
             pdf_pane: PdfLayout::PANE,
             pdf_window: PdfLayout::WINDOW,
             clone_folder: None,

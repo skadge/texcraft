@@ -34,7 +34,7 @@ impl Backend for Deck {
 }
 
 /// The talk's PDF beside its text, in a window tall enough for its pages at Fit Page.
-fn shown() -> Harness<'static, App> {
+pub(crate) fn shown() -> Harness<'static, App> {
     let mut s = Session::with_backend(Box::new(Deck));
     assert!(s.execute("file.write", &json!({"path": "main.tex", "text": TALK})).is_ok());
     assert!(s.execute("file.set_main", &json!({"path": "main.tex"})).is_ok());
