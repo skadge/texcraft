@@ -14,7 +14,12 @@ use texcraft_engine::Session;
 use texcraft_ui_egui::prefs::Prefs;
 use texcraft_ui_egui::{App, Screen, ui_cmd};
 
-use super::pdf_preview::sample::{launch, media_pdf, movie, rich_media};
+use super::pdf_preview::sample::pdf;
+
+#[path = "../../../preview/tests/it/media_sample.rs"]
+mod media_sample;
+
+use media_sample::{launch, media_objects, movie, rich_media};
 
 const CLIP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../video/tests/fixtures/silent.mp4");
 
@@ -50,7 +55,7 @@ fn talk(name: &str, pages: &[&[String]], screens: usize) -> Talk {
     let clip = std::fs::read(Path::new(CLIP)).unwrap_or_default();
     assert!(std::fs::write(dir.join("clip.mp4"), &clip).is_ok() && std::fs::write(dir.join("run.sh"), "#!/bin/sh\n").is_ok());
     let slides: Vec<usize> = (1..=pages.len()).collect();
-    let mut s = Session::with_backend(Box::new(Slides(Arc::new(media_pdf(pages, &slides, &clip)))));
+    let mut s = Session::with_backend(Box::new(Slides(Arc::new(pdf(&media_objects(pages, &slides, &clip))))));
     assert!(s.execute("project.open", &json!({"path": dir})).is_ok());
     assert!(s.execute("build.compile", &json!({"wait": true})).is_ok());
     let mut h = Harness::builder()
@@ -86,11 +91,11 @@ impl Talk {
         loop {
             self.h.step();
             let videos = self.videos();
-            match videos.first() {
-                Some(v) if v["state"] == state => return v.clone(),
-                _ if begun.elapsed() > Duration::from_secs(60) => panic!("no video is {state}: {videos:?}"),
-                _ => std::thread::sleep(Duration::from_millis(5)),
+            if let Some(v) = videos.first().filter(|v| v["state"] == state) {
+                return v.clone();
             }
+            assert!(begun.elapsed() < Duration::from_secs(60), "no video is {state}: {videos:?}");
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
 
