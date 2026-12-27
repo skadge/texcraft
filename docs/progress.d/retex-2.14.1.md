@@ -1,0 +1,1 @@
+- retex 2.14.1: documents closer to lualatex's (646 of the 647 of its test corpus are identical), Lua libraries that more packages need, bibliographies with biblatex 3.19, and old-style digits and small capitals that can be searched and copied. The website has the timings retex measured with 2.14.
