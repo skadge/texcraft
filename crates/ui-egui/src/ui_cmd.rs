@@ -292,6 +292,14 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.present.next", "Next Page", "View", None),
     ui("view.present.previous", "Previous Page", "View", None),
     ui("view.present.end", "Leave Presentation", "View", None),
+    // With two screens, the slides on one and the presenter view on the other (issue #76):
+    // switched, or set by `{"on": true}`. While presenting: the time paused or resumed (`{"on":
+    // true}` pauses), or counted from now; the two screens exchanged, or the slides on the screen
+    // `{"slides": 2}` (`ui.inspect` lists them, in `presentation`).
+    ui("view.presenter_view", "Presenter View", "View", None),
+    ui("view.present.pause_timer", "Pause or Resume the Presentation Timer", "View", None),
+    ui("view.present.reset_timer", "Reset the Presentation Timer", "View", None),
+    ui("view.present.swap_screens", "Swap the Slides' and the Presenter's Screens", "View", None),
     // Alt pressed and released alone does it too (not on a Mac, whose menus are the system's).
     ui("view.menu_bar", "Go to the Menu Bar", "View", Some("F10")),
     ui("view.next_region", "Next Region", "View", Some("F6")),
@@ -613,6 +621,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("view.present"),
             C("view.present_start"),
+            C("view.presenter_view"),
             Sub(
                 tn!("Page Layout"),
                 &[
@@ -709,6 +718,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.layout.editor" => app.view.layout == Layout::EditorOnly && !app.view.pdf_window,
         "view.layout.preview" => app.view.layout == Layout::PreviewOnly && !app.view.pdf_window,
         "view.pdf_window" => app.view.pdf_window,
+        "view.presenter_view" => app.prefs.presenter_view && enabled(app, id).is_ok(),
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
         "view.file_map" => app.prefs.file_map,
@@ -759,6 +769,9 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.find_in_pdf" | "view.find_in_pdf.next" | "view.find_in_pdf.previous" => crate::pdf_find::enabled(app, id),
         "view.continuous" if app.pdf_layout().pages == crate::prefs::Pages::Overview => {
             Err(tl!("The page overview always shows the pages one after the other.").to_owned())
+        }
+        "view.presenter_view" | "view.present.pause_timer" | "view.present.reset_timer" | "view.present.swap_screens" => {
+            crate::presenter::enabled(app, id)
         }
         "view.pdf_window" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser the PDF stays in the page: a web page cannot open a second window of the app.").to_owned())
@@ -941,9 +954,15 @@ fn comment_on_pdf(app: &mut App, params: &serde_json::Value) {
     crate::review::start_on_pdf(app, place);
 }
 
-/// Presentation mode from the slide in view, or from the first (`view.present_start`).
+/// Presentation mode from the slide in view, or from the first (`view.present_start`). While
+/// presenting, F5 again (a presenter's remote sends it) changes nothing: the talk and its time go
+/// on.
 fn present(app: &mut App, id: &str) {
     crate::preview::sync(app);
+    if id == "view.present" && app.pdf.presenting().is_some() {
+        return;
+    }
+    app.presenter.start();
     if id == "view.present_start" {
         app.pdf.present_from(0);
     } else {
@@ -1098,6 +1117,9 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.present.next" => app.pdf.present_step(1),
         "view.present.previous" => app.pdf.present_step(-1),
         "view.present.end" => app.pdf.present_end(),
+        "view.presenter_view" | "view.present.pause_timer" | "view.present.reset_timer" | "view.present.swap_screens" => {
+            crate::presenter::command(app, id, params);
+        }
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),

@@ -122,7 +122,7 @@ impl Control {
         for request in self.requests.try_iter().take(PER_FRAME) {
             request.started.store(true, Ordering::SeqCst);
             if request.method == "ui.screenshot" {
-                screenshot(request, ctx);
+                screenshot(request, app.slides_window(), ctx);
                 continue;
             }
             let reply = match texcraft_engine::guard::catch_panic(|| app.control(&request.method, &request.params)) {
@@ -145,9 +145,23 @@ impl Control {
     }
 }
 
-/// `ui.screenshot {path?}`: the window's next frame as a PNG, written to `path`, or returned as
-/// base64 in `data`. The reply is sent when the frame has been drawn.
-fn screenshot(request: ControlRequest, ctx: &egui::Context) {
+/// `ui.screenshot {path?, window?}`: the window's next frame as a PNG, written to `path`, or
+/// returned as base64 in `data`. The reply is sent when the frame has been drawn. With `window`
+/// "slides", the window of a presentation's slides (`slides`) in place of the main one.
+fn screenshot(request: ControlRequest, slides: Option<egui::ViewportId>, ctx: &egui::Context) {
+    let window = match (request.params.get("window").and_then(Value::as_str), slides) {
+        (None | Some("main"), _) => egui::ViewportId::ROOT,
+        (Some("slides"), Some(id)) => id,
+        (Some("slides"), None) => {
+            let error = "no presentation has its slides in a window of their own: that takes two screens and `view.present`";
+            let _ = request.reply.send(json!({"ok": false, "error": error}));
+            return;
+        }
+        (Some(other), _) => {
+            let _ = request.reply.send(json!({"ok": false, "error": format!("unknown window `{other}`: main or slides")}));
+            return;
+        }
+    };
     let path = request.params.get("path").and_then(Value::as_str).map(PathBuf::from);
     let reply = request.reply;
     let callback = egui::ScreenshotCallback::new(move |image| {
@@ -165,7 +179,7 @@ fn screenshot(request: ControlRequest, ctx: &egui::Context) {
         };
         let _ = reply.send(answer);
     });
-    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(callback));
+    ctx.send_viewport_cmd_to(window, egui::ViewportCommand::Screenshot(callback));
     ctx.request_repaint();
 }
 

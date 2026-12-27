@@ -50,6 +50,8 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # through the keychain and the accessibility bridge.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
+# The screens plugged in and out on X11 (`x11_screens.rs`); already in the build through winit.
+x11rb = { version = "0.13", default-features = false, features = ["randr"] }
 
 # The desktop's accent colour (`accent.rs`); already in the build through wgpu and the trash.
 [target.'cfg(windows)'.dependencies]

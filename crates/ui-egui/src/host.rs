@@ -93,7 +93,12 @@ impl egui::Plugin for Feed {
         "texcraft runtime input"
     }
 
-    fn input_hook(&mut self, ctx: &egui::Context, _input: &mut egui::RawInput) {
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        // Once a frame, before the main window's pass: the windows shown inside it (the PDF's own,
+        // a presentation's slides) are drawn during it, when the runtime takes no input.
+        if input.viewport_id != egui::ViewportId::ROOT {
+            return;
+        }
         let wanted = ctx.data(|d| d.get_temp::<Wanted>(wanted_id())).unwrap_or_default();
         let overrides = Arc::clone(&self.overrides);
         craft_ui::shell::embed::before_input(ctx, |output| {

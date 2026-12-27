@@ -127,6 +127,8 @@ impl App {
                 // The PDF's find bar (`view.find_in_pdf`), null when it is closed.
                 "find": self.pdf.find.as_ref().map(crate::pdf_find::PdfFind::inspect),
             },
+            // The presentation running and its screens (issue #76), or null.
+            "presentation": crate::presenter::inspect(self),
             "building": self.session.is_building(),
             // The editor toolbars' buttons, in order (#128; `view.toolbar.set` changes them).
             "toolbar": {

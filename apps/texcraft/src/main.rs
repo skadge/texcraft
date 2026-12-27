@@ -11,8 +11,11 @@ mod desktop_theme;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod placement;
+mod screens;
 mod terminal;
 mod thumbnails;
+#[cfg(target_os = "linux")]
+mod x11_screens;
 
 use std::sync::Arc;
 
@@ -46,6 +49,8 @@ struct Shell {
     accent: accent::DesktopAccent,
     /// The main window's size and place, kept for the next start.
     placement: placement::Remembered,
+    /// The screens connected, for a presentation.
+    screens: screens::Screens,
     terminals: terminal::Terminals,
 }
 
@@ -147,7 +152,10 @@ impl eframe::App for Shell {
     /// the window staying and coming forward meanwhile. A close the app lets through quits the
     /// platform's own way where closing the window is not safe (the craft-ui runtime's close path,
     /// through craft-quit: on macOS the window stays for the quit to close).
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let screens = self.screens.list(ctx, frame);
+        self.app.set_screens(screens);
+        self.app.presentation_logic(ctx);
         let app = &mut self.app;
         craft_ui::shell::embed::logic(ctx, || if app.close_requested() { CloseDecision::Hold } else { CloseDecision::Close });
         if self.app.take_quit() {
@@ -403,7 +411,17 @@ fn run() -> eframe::Result {
                 app.set_system_theme(desktop.theme);
                 app.set_button_layout(desktop.button_layout);
             }
-            Ok(Box::new(Shell { app, settings, dialogs, control, save_failed: false, accent, placement, terminals: terminal::Terminals::new() }))
+            Ok(Box::new(Shell {
+                app,
+                settings,
+                dialogs,
+                control,
+                save_failed: false,
+                accent,
+                placement,
+                screens: screens::Screens::default(),
+                terminals: terminal::Terminals::new(),
+            }))
         }),
     )
 }

@@ -10451,6 +10451,7 @@ dependencies = [
  "texcraft-project",
  "texcraft-ui-egui",
  "windows 0.62.2",
+ "x11rb",
  "zbus",
 ]
 
