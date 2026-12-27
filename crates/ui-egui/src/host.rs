@@ -99,6 +99,7 @@ impl egui::Plugin for Feed {
         if input.viewport_id != egui::ViewportId::ROOT {
             return;
         }
+        take_tabs(ctx, input);
         let wanted = ctx.data(|d| d.get_temp::<Wanted>(wanted_id())).unwrap_or_default();
         let overrides = Arc::clone(&self.overrides);
         craft_ui::shell::embed::before_input(ctx, |output| {
@@ -209,6 +210,55 @@ fn give_back_clipboard(ctx: &egui::Context) {
             }
         }
     });
+}
+
+/// Tab as a key of the presenter view, not the one that moves the keyboard on: the runtime and egui
+/// each act on it before the window is drawn, so it is taken out of the input before both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum TabClaim {
+    /// It moves the keyboard on, as everywhere.
+    #[default]
+    No,
+    /// It is the view's when no control has the keyboard.
+    Unfocused,
+    Always,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Tabs {
+    claim: TabClaim,
+    pressed: usize,
+}
+
+fn tabs_id() -> egui::Id {
+    egui::Id::unique("texcraft-claimed-tabs")
+}
+
+/// Who takes Tab from the next frame on, in the main window.
+pub(crate) fn claim_tab(ctx: &egui::Context, claim: TabClaim) {
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Tabs>(tabs_id()).claim = claim);
+}
+
+/// How many times the Tab claimed was pressed since last asked.
+pub(crate) fn claimed_tabs(ctx: &egui::Context) -> usize {
+    ctx.data_mut(|d| std::mem::take(&mut d.get_temp_mut_or_default::<Tabs>(tabs_id()).pressed))
+}
+
+fn take_tabs(ctx: &egui::Context, input: &mut egui::RawInput) {
+    let claim = ctx.data(|d| d.get_temp::<Tabs>(tabs_id())).unwrap_or_default().claim;
+    let focused = ctx.memory(|m| m.focused().is_some());
+    if claim == TabClaim::No || (claim == TabClaim::Unfocused && focused) {
+        return;
+    }
+    let mut taken = 0;
+    input.events.retain(|e| match e {
+        egui::Event::Key { key: egui::Key::Tab, pressed, modifiers, .. } if modifiers.is_none() => {
+            taken += usize::from(*pressed);
+            false
+        }
+        _ => true,
+    });
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Tabs>(tabs_id()).pressed += taken);
 }
 
 /// The Ctrl chords Vim uses in Normal, Visual and on its command line (`source::vim_claims`), on

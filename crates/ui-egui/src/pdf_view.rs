@@ -77,7 +77,7 @@ struct Shown {
 }
 
 /// A slide's paper at `page`, and its drawing once there is one.
-fn paint_slide(ui: &egui::Ui, page: egui::Rect, texture: Option<&egui::TextureHandle>) {
+pub(crate) fn paint_slide(ui: &egui::Ui, page: egui::Rect, texture: Option<&egui::TextureHandle>) {
     ui.painter().rect_filled(page, 0.0, egui::Color32::WHITE);
     if let Some(texture) = texture {
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
@@ -810,12 +810,13 @@ impl PdfView {
     }
 
     /// The slides of `pages` drawn small for the presenter's overview, at `scale` pixels per point:
-    /// those drawn, by page. The others are asked for, in that order, and all are kept.
+    /// those drawn, by page. The others are asked for, in that order.
     pub(crate) fn slide_miniatures(&mut self, ctx: &egui::Context, pages: &[usize], scale: f32) -> HashMap<usize, egui::TextureHandle> {
         self.grid.receive(ctx, self.generation);
         let Some(doc) = self.doc.clone() else { return HashMap::new() };
         let keys: Vec<SlideKey> = pages.iter().map(|p| self.slide_key(*p)).collect();
         self.grid.request(ctx, &doc, self.generation, &keys, scale);
+        self.grid.keep_near(pages.get(..1).unwrap_or_default(), PRESENTER_KEPT_BYTES);
         keys.iter().filter_map(|k| Some((k.page, self.grid.texture(*k)?.clone()))).collect()
     }
 

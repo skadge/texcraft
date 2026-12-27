@@ -23,6 +23,7 @@ use egui::{Align, Layout, RichText, Sense, ViewportCommand, ViewportId, vec2};
 use serde_json::{Value, json};
 
 use crate::pdf_view::PdfView;
+use crate::slide_grid::{self, Move};
 use crate::theme::Tokens;
 use crate::{App, preview, slide_videos, speaker_notes, ui_cmd, widgets};
 
@@ -148,6 +149,8 @@ pub(crate) struct Presenter {
     undrawn: u32,
     /// The slides' window is seen to be on another screen than asked.
     misplaced: bool,
+    /// The overview of the slides, while it is open.
+    pub grid: Option<slide_grid::Grid>,
 }
 
 impl Presenter {
@@ -265,6 +268,10 @@ pub(crate) fn follow(app: &mut App, ctx: &egui::Context) {
     if app.pdf.presenting().is_none() {
         app.notes.ended();
     }
+    if !app.presenter.on_two_screens() {
+        app.presenter.grid = None;
+    }
+    claim_tab(app, ctx);
     if !app.desktop_window {
         return;
     }
@@ -345,7 +352,29 @@ enum Ask {
     Notes(bool),
     /// Scrolls them, by so many lines.
     ScrollNotes(i32),
+    /// Opens the overview, or closes it.
+    Overview,
+    /// Chooses another slide in it, or goes to the one chosen.
+    Choose(Move),
+    Chosen,
+    /// Puts away what is open, or leaves the presentation.
+    Escape,
     End,
+}
+
+/// What the presentation's keys mean now, in both windows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Mode {
+    /// There are two windows: Tab opens the overview.
+    two_screens: bool,
+    /// The overview is open: the keys are for it.
+    overview: bool,
+}
+
+impl Mode {
+    fn of(app: &App) -> Self {
+        Mode { two_screens: app.presenter.on_two_screens(), overview: app.presenter.grid.is_some() }
+    }
 }
 
 impl Ask {
@@ -356,7 +385,11 @@ impl Ask {
             Self::First => app.pdf.present_page(0),
             Self::Last => app.pdf.present_page(usize::MAX),
             Self::Page(page) => app.pdf.present_page(page),
-            Self::End => ui_cmd::run(app, "view.present.end"),
+            Self::Overview => ui_cmd::run(app, "view.present.overview"),
+            Self::Choose(to) => slide_grid::key(app, to),
+            Self::Chosen => slide_grid::choose(app),
+            Self::Escape if app.presenter.grid.is_some() => app.presenter.grid = None,
+            Self::Escape | Self::End => ui_cmd::run(app, "view.present.end"),
             // Their keys do nothing on a slide without a video.
             Self::Video(_) | Self::Seek(_) | Self::Mute if !slide_videos::any(app) => {}
             Self::Video(None) => ui_cmd::run(app, "view.present.video_play"),
@@ -382,12 +415,23 @@ pub(crate) fn video_clicked(app: &mut App) {
 /// The keys of a presentation pressed in the window being drawn: the arrows, Space, Enter, Page Up
 /// and Page Down, Home and End move through the pages; Escape leaves. P plays or pauses the slide's
 /// videos, Shift+Left and Shift+Right move in them, M mutes them. + and - make the speaker's notes
-/// larger and smaller, Shift+Up and Shift+Down scroll them. A button or a link reached with Tab keeps
-/// Space and Enter.
-fn pressed(ctx: &egui::Context) -> Vec<Ask> {
+/// larger and smaller, Shift+Up and Shift+Down scroll them.
+///
+/// With two screens Tab opens the overview, whose keys are its own until it closes; Shift+Tab goes
+/// to the presenter's controls, from the last. A button or a link that has the keyboard keeps Space
+/// and Enter, and there Tab and Shift+Tab move on as everywhere, out of them after the last.
+fn pressed(ctx: &egui::Context, mode: Mode) -> Vec<Ask> {
     use egui::Key;
+    if mode.overview {
+        return overview_keys(ctx);
+    }
     let on_control = ctx.memory(egui::Memory::focused).is_some();
     let mut asks = Vec::new();
+    if mode.two_screens && !on_control && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab)) {
+        // egui saw the key before this, and would give the keyboard to the first control.
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        asks.push(Ask::Overview);
+    }
     ctx.input_mut(|i| {
         // Before the plain arrows, which take them with Shift too.
         for (key, by) in [(Key::ArrowLeft, -SEEK), (Key::ArrowRight, SEEK)] {
@@ -416,7 +460,7 @@ fn pressed(ctx: &egui::Context) -> Vec<Ask> {
         any(&[Key::ArrowLeft, Key::ArrowUp, Key::PageUp, Key::Backspace], Ask::Previous);
         any(&[Key::Home], Ask::First);
         any(&[Key::End], Ask::Last);
-        any(&[Key::Escape], Ask::End);
+        any(&[Key::Escape], Ask::Escape);
         any(&[Key::P], Ask::Video(None));
         any(&[Key::M], Ask::Mute);
         any(&[Key::Minus], Ask::Notes(false));
@@ -424,14 +468,55 @@ fn pressed(ctx: &egui::Context) -> Vec<Ask> {
     asks
 }
 
+/// The keys of the overview: the arrows, Page Up and Page Down, Home and End choose a slide, Enter
+/// or Space goes to it, Tab and Escape close the overview.
+fn overview_keys(ctx: &egui::Context) -> Vec<Ask> {
+    use egui::Key;
+    let keys = [
+        (Key::ArrowLeft, Ask::Choose(Move::Left)),
+        (Key::ArrowRight, Ask::Choose(Move::Right)),
+        (Key::ArrowUp, Ask::Choose(Move::Up)),
+        (Key::ArrowDown, Ask::Choose(Move::Down)),
+        (Key::PageUp, Ask::Choose(Move::PageUp)),
+        (Key::PageDown, Ask::Choose(Move::PageDown)),
+        (Key::Home, Ask::Choose(Move::First)),
+        (Key::End, Ask::Choose(Move::Last)),
+        (Key::Enter, Ask::Chosen),
+        (Key::Space, Ask::Chosen),
+        (Key::Tab, Ask::Overview),
+        (Key::Escape, Ask::Escape),
+    ];
+    let asks: Vec<Ask> = ctx.input_mut(|i| {
+        keys.into_iter().flat_map(|(key, ask)| std::iter::repeat_n(ask, i.count_and_consume_key(egui::Modifiers::NONE, key))).collect()
+    });
+    if asks.contains(&Ask::Overview) {
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+    asks
+}
+
+/// Makes Tab the overview's key in the main window, while there is one to open or to close.
+fn claim_tab(app: &App, ctx: &egui::Context) {
+    use crate::host::TabClaim;
+    let claim = match Mode::of(app) {
+        _ if app.pdf.presenting().is_none() || app.view.dialog.is_some() || app.keys.dialog.is_some() => TabClaim::No,
+        Mode { overview: true, .. } => TabClaim::Always,
+        Mode { two_screens: true, .. } => TabClaim::Unfocused,
+        _ => TabClaim::No,
+    };
+    crate::host::claim_tab(ctx, claim);
+}
+
 /// Runs the presentation's keys pressed in the main window. An open list or dialog keeps them.
 pub(crate) fn keys(app: &mut App, ctx: &egui::Context) {
     if app.view.dialog.is_some() || app.keys.dialog.is_some() || !craft_ui::runtime::overlay::open_popups(ctx).is_empty() {
         return;
     }
-    for ask in pressed(ctx) {
+    let tabs = std::iter::repeat_n(Ask::Overview, crate::host::claimed_tabs(ctx));
+    for ask in tabs.chain(pressed(ctx, Mode::of(app))).collect::<Vec<_>>() {
         ask.run(app);
     }
+    claim_tab(app, ctx);
 }
 
 /// The presenter view in the main window, and the slides' window on the other screen.
@@ -451,7 +536,13 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         .resizable(false)
         .frame(egui::Frame::new().fill(t.frame).inner_margin(margin))
         .show(ui, |ui| controls(app, ui));
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas).inner_margin(margin)).show(ui, |ui| slides(app, ui));
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas).inner_margin(margin)).show(ui, |ui| {
+        if app.presenter.grid.is_some() {
+            slide_grid::show(app, ui);
+        } else {
+            slides(app, ui);
+        }
+    });
     // The time's next second; paused, a look at the screens now and then.
     let elapsed = app.presenter.timer.elapsed(app.presenter.now);
     let wait = if app.presenter.timer.paused { 1.0 } else { 1.0 - elapsed.fract() };
@@ -473,6 +564,7 @@ struct Stage {
     /// What was asked in the slides' window, for the main one to run.
     asked: Vec<Ask>,
     focused: bool,
+    mode: Mode,
     /// Whether the window is on its screen ([`is_on`]); none until the system says, which it never
     /// does for a window opened behind another.
     on: Option<bool>,
@@ -491,7 +583,7 @@ impl Stage {
         let ctx = ui.ctx().clone();
         if own_window {
             crate::host::give_back_window_keys(&ctx, false);
-            self.asked.extend(pressed(&ctx));
+            self.asked.extend(pressed(&ctx, self.mode));
             self.on = is_on(&ctx, &self.screen, &self.screens);
         } else {
             self.on = Some(true);
@@ -524,6 +616,7 @@ fn exchange(app: &mut App, ctx: &egui::Context) {
     }
     let Some(id) = app.slides_window() else { return };
     let mut stage = lock(&stage);
+    stage.mode = Mode::of(app);
     if stage.pdf.present_as(&app.pdf) {
         ctx.request_repaint_of(id);
     }
@@ -548,6 +641,7 @@ fn slides_window(app: &mut App, ctx: &egui::Context) {
             screens: Vec::new(),
             asked: Vec::new(),
             focused: false,
+            mode: Mode::default(),
             on: None,
         }))
     });
@@ -715,13 +809,16 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
         let mut button = |ui: &mut egui::Ui, icon: Option<&str>, text: &str, id: &'static str, enabled: bool| {
-            let name = app.keys.shortcut_text(id).map_or_else(|| text.to_owned(), |k| format!("{text} ({k})"));
+            let key = if id == "view.present.overview" { Some("Tab".to_owned()) } else { app.keys.shortcut_text(id) };
+            let name = key.map_or_else(|| text.to_owned(), |k| format!("{text} ({k})"));
             if widgets::framed_button(ui, &t, icon, text, &name, enabled).clicked() {
                 run = Some((id, json!({})));
             }
         };
         button(ui, Some("chevron-left"), tl!("Previous"), "view.present.previous", page > 0);
         button(ui, Some("chevron-right"), tl!("Next"), "view.present.next", page + 1 < count);
+        let text = if app.presenter.grid.is_some() { tl!("Close Overview") } else { tl!("Overview") };
+        button(ui, Some("layout-grid"), text, "view.present.overview", true);
         let (icon, text) = if app.presenter.timer.paused { (Some("play"), tl!("Resume Timer")) } else { (None, tl!("Pause Timer")) };
         button(ui, icon, text, "view.present.pause_timer", true);
         button(ui, Some("rotate-ccw"), tl!("Reset Timer"), "view.present.reset_timer", true);
@@ -759,6 +856,11 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
     }
     if app.pdf.presenting().is_none() {
         return Err(tl!("No presentation is running: start one with Present the PDF.").to_owned());
+    }
+    if id == "view.present.overview" && !app.presenter.on_two_screens() {
+        return Err(
+            tl!("The overview is in the presenter view, which a presentation has on two screens: on one, the audience would see it.").to_owned()
+        );
     }
     if id == "view.present.swap_screens" && !app.presenter.on_two_screens() {
         let why = match app.presenter.screens.len() {
@@ -798,6 +900,7 @@ pub(crate) fn command(app: &mut App, id: &str, params: &Value) {
             app.presenter.timer.pause(now, on);
         }
         "view.present.reset_timer" => app.presenter.timer.reset(now),
+        "view.present.overview" | "view.present.go_to" => slide_grid::command(app, id, params),
         "view.present.swap_screens" => {
             let p = &mut app.presenter;
             let Some(placed) = p.placed.clone() else { return };
@@ -849,6 +952,7 @@ pub(crate) fn inspect(app: &App) -> Value {
         "notice": p.notice(),
         "videos": slide_videos::inspect(app),
         "notes": speaker_notes::inspect(app),
+        "overview": slide_grid::inspect(app),
     })
 }
 

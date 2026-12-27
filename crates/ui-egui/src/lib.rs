@@ -88,6 +88,7 @@ mod search;
 mod settings;
 mod sheet;
 mod side;
+mod slide_grid;
 mod slide_videos;
 mod speaker_notes;
 mod start;

@@ -307,6 +307,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.present.video_play", "Play or Pause the Slide's Video", "View", None),
     ui("view.present.video_seek", "Go to a Time in the Slide's Video", "View", None),
     ui("view.present.video_mute", "Mute or Unmute the Slides' Videos", "View", None),
+    // Every slide in the presenter view, to go to one: switched, or set by `{"on": true}`. Without it,
+    // to the slide `{"slide": 7}`, or the page `{"page": 19}` of the presentation.
+    ui("view.present.overview", "Overview of the Slides", "View", None),
+    ui("view.present.go_to", "Go to a Slide", "View", None),
     // The speaker's notes in the presenter view: their size, kept for the next talks, and scrolled
     // by `{"by": 3}` lines, up when negative.
     ui("view.present.notes_larger", "Larger Notes", "View", None),
@@ -783,9 +787,12 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("The page overview always shows the pages one after the other.").to_owned())
         }
         "view.present.notes_larger" | "view.present.notes_smaller" | "view.present.notes_scroll" => crate::speaker_notes::enabled(app),
-        "view.presenter_view" | "view.present.pause_timer" | "view.present.reset_timer" | "view.present.swap_screens" => {
-            crate::presenter::enabled(app, id)
-        }
+        "view.presenter_view"
+        | "view.present.pause_timer"
+        | "view.present.reset_timer"
+        | "view.present.swap_screens"
+        | "view.present.overview"
+        | "view.present.go_to" => crate::presenter::enabled(app, id),
         "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::enabled(app),
         "view.pdf_window" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser the PDF stays in the page: a web page cannot open a second window of the app.").to_owned())
@@ -1131,7 +1138,12 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.present.next" => app.pdf.present_step(1),
         "view.present.previous" => app.pdf.present_step(-1),
         "view.present.end" => app.pdf.present_end(),
-        "view.presenter_view" | "view.present.pause_timer" | "view.present.reset_timer" | "view.present.swap_screens" => {
+        "view.presenter_view"
+        | "view.present.pause_timer"
+        | "view.present.reset_timer"
+        | "view.present.swap_screens"
+        | "view.present.overview"
+        | "view.present.go_to" => {
             crate::presenter::command(app, id, params);
         }
         "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::command(app, id, params),
