@@ -37,6 +37,8 @@ pub enum Pick {
     /// Import a Project's Folder in the browser: a folder whose files become a project kept in
     /// the browser (the desktop opens a folder where it is, with `OpenProject`).
     ImportProjectFolder,
+    /// The file another editor keeps its shortcuts in (Import Shortcuts…).
+    Shortcuts,
 }
 
 /// The kind of native dialog.
@@ -108,6 +110,7 @@ impl App {
             Pick::ImportZip => self.unzip_items(paths.into_iter().map(Item::Path).collect()),
             Pick::CloneFolder => crate::import::parent_chosen(self, std::path::Path::new(&first)),
             Pick::ImportProjectZip => crate::import::zip_chosen(self, std::path::Path::new(&first)),
+            Pick::Shortcuts => crate::shortcut_import::chosen(self, &first),
             // The browser hands its files over with `import_folder_project`.
             Pick::ImportProjectFolder => {}
         }
@@ -309,11 +312,19 @@ impl App {
             Pick::ImportProjectZip => {
                 (PickKind::OpenFiles, tl!("Import a Zip File as a Project"), None, Some((tl!("Zip files").to_owned(), vec!["zip"])))
             }
+            Pick::Shortcuts => (
+                PickKind::OpenFiles,
+                tl!("Import Shortcuts from Another Editor's File"),
+                None,
+                Some((tl!("Files of shortcuts").to_owned(), vec!["json", "xml", "ini", "txsprofile", "shortcuts"])),
+            ),
             Pick::ImportProjectFolder => (PickKind::Folder, tl!("Import a Folder as a Project"), None, None),
         };
         let directory = match pick {
             // Where new projects go.
             Pick::CloneFolder => self.prefs.clone_folder.as_ref().map(PathBuf::from).or_else(|| self.documents.clone()).or(directory),
+            // Not among the project's files.
+            Pick::Shortcuts => None,
             _ => directory,
         };
         self.picks.push(PickRequest { pick, kind, title: title.to_owned(), directory, file_name, filter });

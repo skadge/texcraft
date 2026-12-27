@@ -6,14 +6,19 @@
 
 use craft_keymap::{Active, Binding, Chord, CommandDef, Key, Keymap, Overrides, Platform, Scope, Scopes};
 use texcraft_engine::cmd;
+use texcraft_engine::snippets::Snippet;
 
 use crate::dispatch::Dispatcher;
+use crate::shortcut_schemes::{self, Scheme};
 use crate::ui_cmd::{ALSO, FIRST_OFF_MAC, UI_COMMANDS};
 
 pub(crate) struct Keys {
     pub keymap: Keymap,
     dispatcher: Dispatcher,
     platform: Platform,
+    /// What the commands' shortcuts start from, under the user's changes.
+    scheme: Scheme,
+    snippets: Vec<Snippet>,
     /// The Keyboard Shortcuts dialog's state while it is open (craft-menu's).
     pub dialog: Option<craft_menu::shortcuts::DialogState>,
 }
@@ -28,7 +33,7 @@ fn bindable<'a>(id: &'static str, label: &'static str, menu: &[&str], shortcuts:
 
 /// Every command a shortcut can run on `platform`, the user's snippets last (`snippet.insert`
 /// with each one's id).
-fn catalog(platform: Platform, snippets: &[texcraft_engine::snippets::Snippet]) -> Vec<CommandDef> {
+fn catalog(platform: Platform, snippets: &[Snippet]) -> Vec<CommandDef> {
     let engine = cmd::all().iter().filter(|c| !c.menu.is_empty() || c.shortcut.is_some()).map(|c| bindable(c.id, c.label, c.menu, c.shortcut));
     // `view.zoom` needs its percentage, and `edit.rewrite` its way of rewriting, which a key
     // cannot give.
@@ -45,9 +50,33 @@ fn catalog(platform: Platform, snippets: &[texcraft_engine::snippets::Snippet]) 
 }
 
 impl Keys {
-    pub fn new(overrides: Overrides, snippets: &[texcraft_engine::snippets::Snippet]) -> Self {
+    /// The user's changes and scheme, as the preferences have them.
+    pub fn new(overrides: Overrides, scheme: &str, snippets: &[Snippet]) -> Self {
         let platform = Platform::current();
-        Self { keymap: keymap(platform, snippets).with_overrides(overrides), dispatcher: Dispatcher::new(), platform, dialog: None }
+        let scheme = Scheme::saved(scheme, platform);
+        let keymap = keymap(platform, snippets, scheme, overrides);
+        Self { keymap, dispatcher: Dispatcher::new(), platform, scheme, snippets: snippets.to_vec(), dialog: None }
+    }
+
+    pub fn scheme(&self) -> Scheme {
+        self.scheme
+    }
+
+    /// The keymap of `scheme` with the user's changes `overrides`, for a look at it.
+    pub fn with(&self, scheme: Scheme, overrides: Overrides) -> Keymap {
+        keymap(self.platform, &self.snippets, scheme, overrides)
+    }
+
+    /// Uses `scheme` and the user's changes `overrides`.
+    pub fn set(&mut self, scheme: Scheme, overrides: Overrides) {
+        self.scheme = scheme;
+        self.keymap = self.with(scheme, overrides);
+    }
+
+    /// The scheme again for the user's changes as they are now: a shortcut they gave up goes back to
+    /// the scheme's command.
+    pub fn refresh(&mut self) {
+        self.set(self.scheme, self.keymap.overrides().clone());
     }
 
     /// The commands the frame's key presses run, removing those presses from the input.
@@ -75,9 +104,9 @@ impl Keys {
     }
 
     /// The catalog again with `snippets`, keeping the user's changes.
-    pub fn set_snippets(&mut self, snippets: &[texcraft_engine::snippets::Snippet]) {
-        let overrides = self.keymap.overrides().clone();
-        self.keymap = keymap(self.platform, snippets).with_overrides(overrides);
+    pub fn set_snippets(&mut self, snippets: &[Snippet]) {
+        self.snippets = snippets.to_vec();
+        self.refresh();
     }
 
     /// The first shortcut of `id`, as this platform writes it.
@@ -90,8 +119,10 @@ impl Keys {
 /// chord with a modifier runs its command: Alt+Up and Alt+Down move a slide or a snippet from the
 /// text. craft-keymap's default since late 2026 holds Alt and Shift chords back for typing (Option
 /// types characters on the Mac); TeXCraft keeps its own rule, as before.
-fn keymap(platform: Platform, snippets: &[texcraft_engine::snippets::Snippet]) -> Keymap {
-    Keymap::new(catalog(platform, snippets), Scopes::new(), platform).with_typing_rule(craft_keymap::TypingRule::PlainKeysWait)
+pub(crate) fn keymap(platform: Platform, snippets: &[Snippet], scheme: Scheme, overrides: Overrides) -> Keymap {
+    let mut catalog = catalog(platform, snippets);
+    shortcut_schemes::apply(&mut catalog, scheme, platform, &overrides);
+    Keymap::new(catalog, Scopes::new(), platform).with_typing_rule(craft_keymap::TypingRule::PlainKeysWait).with_overrides(overrides)
 }
 
 /// Whether the browser's own action for `chord` may be withheld: a chord with Ctrl or ⌘ (plain keys
@@ -122,7 +153,7 @@ mod tests {
     use super::*;
 
     fn keys() -> CommandKeys {
-        Keys::new(Overrides::default(), &[]).command_keys()
+        Keys::new(Overrides::default(), "", &[]).command_keys()
     }
 
     fn ctrl() -> egui::Modifiers {

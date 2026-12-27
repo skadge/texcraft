@@ -21,6 +21,8 @@ texcraft-vim = { workspace = true }
 craft-i18n = { workspace = true }
 craft-ui = { workspace = true }
 craft-keymap = { workspace = true }
+craft-jsonc = { workspace = true }
+craft-xml = { workspace = true }
 # The UI runtime's root mode and platform facts (`host`).
 craft-theme = { workspace = true }
 craft-host = { workspace = true }
