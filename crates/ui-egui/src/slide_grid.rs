@@ -116,6 +116,8 @@ pub(crate) fn command(app: &mut App, id: &str, params: &Value) {
     } else if app.presenter.grid.is_none() {
         let now = app.pdf.deck().position(app.pdf.presenting().unwrap_or_default());
         let at = slides(app).iter().position(|s| s.contains(&now)).unwrap_or_default();
+        // The slide is not under the mouse any more.
+        crate::slide_tools::lock(&app.pdf.tools).leave();
         app.presenter.grid = Some(Grid { at, follow: true, ..Grid::default() });
     }
 }

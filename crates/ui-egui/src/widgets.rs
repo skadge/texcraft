@@ -132,15 +132,34 @@ pub fn text_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Respon
 /// an icon before its text when given, and `name` as its accessible name and tooltip when it says
 /// more than the text (counts, what it does).
 pub fn framed_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, name: &str, enabled: bool) -> Response {
+    framed(ui, t, icon, (text, name), (enabled, false), |enabled| WidgetInfo::labeled(Role::Button, enabled, name))
+}
+
+/// A [`framed_button`] that stays down while what it does is `on`: filled, with a check mark for an
+/// icon, and said as pressed.
+pub fn framed_toggle(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, name: &str, on: bool) -> Response {
+    let icon = if on { Some("check") } else { icon };
+    framed(ui, t, icon, (text, name), (true, on), |enabled| WidgetInfo::selected(Role::Button, enabled, on, name))
+}
+
+fn framed(
+    ui: &mut Ui,
+    t: &Tokens,
+    icon: Option<&str>,
+    (text, name): (&str, &str),
+    (enabled, on): (bool, bool),
+    info: impl Fn(bool) -> WidgetInfo,
+) -> Response {
     let font = t.body();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), t.text);
     let icon_room = if icon.is_some() { t.icon_size + t.unit } else { 0.0 };
     let size = vec2(framed_button_width(t, galley.size().x, icon.is_some()), t.toolbar_height - 3.0 * t.unit);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(size, sense);
-    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
+    r.widget_info(|| info(enabled));
     if ui.is_rect_visible(rect) {
-        let fill = if enabled { state_fill(t, &r, t.frame) } else { t.frame };
+        let base = if on { blend(t.frame, t.accent_soft) } else { t.frame };
+        let fill = if enabled { state_fill(t, &r, base) } else { t.frame };
         ui.painter().rect_filled(rect, t.corner(), fill);
         let border = if enabled { t.control_border } else { t.control_border.gamma_multiply(0.55) };
         ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, border), StrokeKind::Inside);

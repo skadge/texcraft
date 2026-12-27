@@ -76,6 +76,9 @@ pub struct Tokens {
     /// The outline of a mark drawn over a PDF page (a comment's marker): dark on the paper in
     /// every theme, as the paper is light in every theme.
     pub page_mark: Color32,
+    /// The laser pointer of a presentation, and the light around it.
+    pub laser: Color32,
+    pub laser_edge: Color32,
     // Syntax
     pub syntax_command: Color32,
     pub syntax_comment: Color32,
@@ -152,6 +155,9 @@ const fn alpha(c: Color32, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied_const(c.r(), c.g(), c.b(), a)
 }
 
+/// The laser pointer's red, on slides of any theme.
+const LASER: Color32 = rgb(0xE8001C);
+
 impl Tokens {
     pub fn light() -> Self {
         let accent = rgb(0x2557D6);
@@ -192,6 +198,8 @@ impl Tokens {
             page_dim: Color32::WHITE,
             page_fold: Color32::from_black_alpha(140),
             page_mark: Color32::from_black_alpha(210),
+            laser: LASER,
+            laser_edge: Color32::WHITE,
             syntax_command: rgb(0x2050C0),
             syntax_comment: rgb(0x5A6B4E),
             syntax_group: rgb(0x6A3FA0),
@@ -242,6 +250,8 @@ impl Tokens {
             page_dim: rgb(0xC4C6CA),
             page_fold: Color32::from_black_alpha(140),
             page_mark: Color32::from_black_alpha(210),
+            laser: LASER,
+            laser_edge: Color32::WHITE,
             syntax_command: rgb(0x82AEFF),
             syntax_comment: rgb(0x93A38D),
             syntax_group: rgb(0xC3A6F0),

@@ -397,6 +397,8 @@ pub(crate) struct PdfView {
     /// The videos of the slide presented, shared by the windows of a presentation, and the one
     /// clicked, for the presentation to play or pause.
     pub videos: crate::slide_videos::Shared,
+    /// The laser pointer and the marker, shared likewise.
+    pub tools: crate::slide_tools::Shared,
     pub video_clicked: Option<usize>,
     /// The comments made on the PDF, for the pages to show (set by the preview pane each frame).
     pub notes: Vec<PdfNote>,
@@ -482,6 +484,7 @@ impl Default for PdfView {
             presenting: None,
             presenting_since: None,
             videos: crate::slide_videos::Shared::default(),
+            tools: crate::slide_tools::Shared::default(),
             video_clicked: None,
             steps: Vec::new(),
             steps_known: false,
@@ -686,6 +689,7 @@ impl PdfView {
         let same_deck = Arc::ptr_eq(&self.deck, &other.deck);
         self.deck = Arc::clone(&other.deck);
         self.videos = Arc::clone(&other.videos);
+        self.tools = Arc::clone(&other.tools);
         let same_page = std::mem::replace(&mut self.presenting, other.presenting) == other.presenting;
         !same_pdf || !same_page || !same_deck
     }
@@ -699,6 +703,7 @@ impl PdfView {
             self.upcoming = Drawings::new("presenter-next");
             self.stage = Drawings::new("presented-page");
             self.grid = Drawings::new("presenter-overview");
+            self.tools = Arc::default();
         }
     }
 
@@ -802,6 +807,7 @@ impl PdfView {
         self.video_clicked = self.video_clicked.or(video);
         let link = self.page_links(ui, t, p, shown.page, shown.zoom);
         ui.set_clip_rect(clip);
+        crate::slide_tools::lock(&self.tools).show(ui, t, shown.slide);
         match link {
             Some((_, target)) => self.follow(ui.ctx(), target),
             None if r.clicked() => self.present_step(1),

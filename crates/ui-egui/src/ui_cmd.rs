@@ -311,6 +311,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // to the slide `{"slide": 7}`, or the page `{"page": 19}` of the presentation.
     ui("view.present.overview", "Overview of the Slides", "View", None),
     ui("view.present.go_to", "Go to a Slide", "View", None),
+    // The laser pointer in the place of the mouse on the slide: switched, or set by `{"on": true}`;
+    // `{"x": 0.5, "y": 0.2}` puts it there, from 0 to 1 across and down the slide.
+    ui("view.present.pointer", "Laser Pointer", "View", None),
     // The speaker's notes in the presenter view: their size, kept for the next talks, and scrolled
     // by `{"by": 3}` lines, up when negative.
     ui("view.present.notes_larger", "Larger Notes", "View", None),
@@ -1143,7 +1146,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         | "view.present.reset_timer"
         | "view.present.swap_screens"
         | "view.present.overview"
-        | "view.present.go_to" => {
+        | "view.present.go_to"
+        | "view.present.pointer" => {
             crate::presenter::command(app, id, params);
         }
         "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::command(app, id, params),
