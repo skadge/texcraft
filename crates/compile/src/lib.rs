@@ -40,6 +40,7 @@ pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod scratch;
 pub mod search;
+pub mod slide_notes;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 mod texinputs;
 pub mod texlive_bundle;
@@ -397,6 +398,9 @@ pub struct Outcome {
     /// The `.aux` files the build wrote, one after another (the main document's first): what it
     /// numbered and how it cites, for the formatted view.
     pub aux: Option<Arc<str>>,
+    /// A beamer presentation's `.nav` file, which says the pages of each frame
+    /// ([`slide_notes::frames`]).
+    pub nav: Option<Arc<str>>,
     /// The kind of PDF the build was asked for.
     pub output: Output,
     /// A print build's PDF/X and checks.
@@ -421,6 +425,7 @@ impl Outcome {
             symbols: None,
             synctex: None,
             aux: None,
+            nav: None,
             output: Output::Screen,
             preflight: None,
             checks: Vec::new(),

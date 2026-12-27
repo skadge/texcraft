@@ -795,6 +795,10 @@ impl Engine {
                 }
             }
             fields.push(("aux", text.into()));
+            // A presentation's frames.
+            if let Some(nav) = self.fs.read(&format!("{folder}{job}.nav")) {
+                fields.push(("nav", String::from_utf8_lossy(&nav).into_owned().into()));
+            }
         }
         let mut transfer = Vec::new();
         let pdfx = pdfx.iter().find(|p| self.fs.read(p).is_some()).cloned().unwrap_or_default();

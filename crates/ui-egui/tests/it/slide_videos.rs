@@ -121,6 +121,14 @@ fn videos_start_with_their_slide_go_on_through_its_steps_and_end_with_it() {
     for n in [1, 2] {
         assert_eq!(t.execute("view.present.video_play", &json!({"video": n, "on": false}))["ok"], true);
     }
+    // P is for all of the slide's videos: it plays both, and pauses both when one plays.
+    for state in ["playing", "paused"] {
+        t.h.key_press(Key::P);
+        t.until(state);
+        assert!(t.videos().iter().all(|v| v["state"] == state), "{state}: {:?}", t.videos());
+        assert_eq!(t.execute("view.present.video_play", &json!({"video": 2, "on": false}))["ok"], true);
+        t.steps(1);
+    }
     let before = t.videos();
     t.h.key_press(Key::ArrowRight);
     t.steps(2);

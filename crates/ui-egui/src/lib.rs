@@ -27,6 +27,7 @@ mod combo;
 pub mod commands;
 mod conflicts;
 pub mod control;
+mod deck;
 mod dialogs;
 mod dispatch;
 mod drop;
@@ -88,6 +89,7 @@ mod settings;
 mod sheet;
 mod side;
 mod slide_videos;
+mod speaker_notes;
 mod start;
 mod status;
 mod suggest;
@@ -380,6 +382,7 @@ pub struct App {
     decorations: Option<bool>,
     /// The screens, and a presentation's use of them (#170, #76).
     presenter: presenter::Presenter,
+    notes: speaker_notes::SpeakerNotes,
     /// Files dropped in the browser, waiting for the shell to read them; and whether the files
     /// the shell reads next were dropped (one image then makes a figure in the formatted view).
     dropped: Vec<egui::DroppedFileHandle>,
@@ -566,6 +569,7 @@ impl App {
             desktop_window: false,
             decorations: None,
             presenter: presenter::Presenter::default(),
+            notes: speaker_notes::SpeakerNotes::default(),
             dropped: Vec::new(),
             reading_drop: false,
             drop_at: None,

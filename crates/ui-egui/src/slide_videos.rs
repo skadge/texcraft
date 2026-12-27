@@ -39,8 +39,6 @@ pub(crate) struct SlideVideos {
     at: Option<(u64, usize)>,
     slide: Option<usize>,
     list: Vec<Video>,
-    /// The one played or paused last: the one meant when none is named.
-    current: usize,
     /// The presenter turned the sound off, for the whole presentation.
     muted: bool,
     /// The windows that drew them, to draw them again when something changes.
@@ -158,14 +156,21 @@ pub(crate) fn follow(app: &mut App, ctx: &egui::Context) {
     // Without the slides, a page next to the last one with the same video may be its next step.
     let same_slide = videos.at.is_some_and(|(_, old)| match (videos.slide, slide) {
         (Some(a), Some(b)) => a == b,
-        _ => old.abs_diff(page) <= 1,
+        _ => app.pdf.deck().position(old).abs_diff(app.pdf.deck().position(page)) <= 1,
     });
     let mut before = if same_slide { std::mem::take(&mut videos.list) } else { Vec::new() };
     tell_failures(app, &videos.list);
     videos.list.clear();
-    (videos.at, videos.slide, videos.current) = (Some((generation, page)), slide, 0);
+    (videos.at, videos.slide) = (Some((generation, page)), slide);
     let (windows, muted) = (Arc::clone(&videos.windows), videos.muted);
+    let size = doc.page_sizes().get(page).copied().unwrap_or_default();
+    let [left, top, right, bottom] = app.pdf.deck().slide_area(size);
     for media in doc.media(page) {
+        // Not one in the notes beside the slide.
+        let [l, t, r, b] = media.rect;
+        if r <= left || l >= right || b <= top || t >= bottom {
+            continue;
+        }
         if let Some(i) = before.iter().position(|v| v.is(&media)) {
             let kept = before.swap_remove(i);
             videos.list.push(Video { media, ..kept });
@@ -190,7 +195,6 @@ pub(crate) fn follow(app: &mut App, ctx: &egui::Context) {
         });
         videos.list.push(Video { begun: media.options.autostart, media, player, drawn: None });
     }
-    videos.current = videos.list.iter().position(|v| v.begun).unwrap_or(0);
     ctx.request_repaint();
 }
 
@@ -239,13 +243,6 @@ impl SlideVideos {
             }
         }
         clicked
-    }
-
-    fn change(&mut self, i: usize, what: impl FnOnce(&mut Video)) {
-        if let Some(video) = self.list.get_mut(i) {
-            what(video);
-            self.current = i;
-        }
     }
 }
 
@@ -381,7 +378,7 @@ pub(crate) fn enabled(app: &App) -> Result<(), String> {
 /// `view.present.video_play` (`{on}`, or switched), `view.present.video_seek` (`{seconds}` from the
 /// start of the part played, or `{by}` from where it is) and `view.present.video_mute` (`{on}`, or
 /// switched: every video of the presentation). `{video}` is its number on the slide, from 1;
-/// without it, the one played or paused last.
+/// without it all of the slide's are meant: they pause when one plays, and play when none does.
 pub(crate) fn command(app: &mut App, id: &str, params: &Value) {
     let shared = Arc::clone(&app.pdf.videos);
     let done = enabled(app).and_then(|()| run(&mut lock(&shared), id, params));
@@ -401,30 +398,35 @@ fn run(videos: &mut SlideVideos, id: &str, params: &Value) -> Result<(), String>
         }
         return Ok(());
     }
-    let i = match params.get("video") {
-        None => videos.current,
+    let meant = match params.get("video") {
+        None => 0..videos.list.len(),
         Some(n) => {
             let n = n.as_u64().and_then(|n| usize::try_from(n).ok()?.checked_sub(1)).filter(|n| *n < videos.list.len());
-            n.ok_or_else(|| tf!("Give the video as a number from 1 to {count}.", count = videos.list.len()))?
+            let i = n.ok_or_else(|| tf!("Give the video as a number from 1 to {count}.", count = videos.list.len()))?;
+            i..i + 1
         }
     };
-    let Some(video) = videos.list.get(i) else { return Err(tl!("The slide has no video.").to_owned()) };
-    if let Some(why) = video.failure() {
-        return Err(format!("{}: {why}", video.media.name));
-    }
-    let Ok(player) = &video.player else { return Ok(()) };
-    if id == "view.present.video_play" {
-        let on = on.unwrap_or(!video.playing());
-        player.set_playing(on);
-        videos.change(i, |v| v.begun |= on);
-        return Ok(());
+    let list = videos.list.get_mut(meant).unwrap_or_default();
+    // One that does not play does not keep the others from it.
+    if let Some(why) = list.iter().map(|v| v.failure().map(|why| format!("{}: {why}", v.media.name))).collect::<Option<Vec<_>>>() {
+        return Err(why.into_iter().next().unwrap_or_else(|| tl!("The slide has no video.").to_owned()));
     }
     let number = |key: &str| params.get(key).and_then(Value::as_f64);
-    let to = number("seconds").or_else(|| number("by").map(|by| player.status().position + by));
-    let to = to.ok_or_else(|| tl!("Give the time to go to, in seconds.").to_owned())?;
-    player.seek(to.max(0.0));
-    // Its picture there is shown, though it was not played yet.
-    videos.change(i, |v| v.begun = true);
+    if id == "view.present.video_seek" && number("seconds").or(number("by")).is_none() {
+        return Err(tl!("Give the time to go to, in seconds.").to_owned());
+    }
+    let on = on.unwrap_or(!list.iter().any(Video::playing));
+    for video in list.iter_mut().filter(|v| v.failure().is_none()) {
+        let Ok(player) = &video.player else { continue };
+        if id == "view.present.video_play" {
+            player.set_playing(on);
+            video.begun |= on;
+        } else if let Some(to) = number("seconds").or_else(|| number("by").map(|by| player.status().position + by)) {
+            player.seek(to.max(0.0));
+            // Its picture there is shown, though it was not played yet.
+            video.begun = true;
+        }
+    }
     Ok(())
 }
 

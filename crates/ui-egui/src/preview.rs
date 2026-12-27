@@ -136,6 +136,7 @@ pub(crate) fn sync(app: &mut App) {
     if app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) && !draft {
         let (steps, whole) = slide_steps(app);
         app.pdf.set_steps(steps, whole);
+        app.pdf.set_deck(app.session.slide_notes(), app.session.slide_frames());
     }
 }
 
@@ -195,8 +196,8 @@ pub(crate) fn present(app: &mut App, ui: &mut egui::Ui) {
     // Where it is, and how to leave, said once the page changes; shown for a moment at the start.
     let Some(page) = app.pdf.presenting() else { return };
     let text = tl!("Page {n} of {count}. Escape leaves the presentation.")
-        .replace("{n}", &(page + 1).to_string())
-        .replace("{count}", &app.pdf.page_count().to_string());
+        .replace("{n}", &(app.pdf.deck().position(page) + 1).to_string())
+        .replace("{count}", &app.pdf.deck().len().to_string());
     let now = ui.input(|i| i.time);
     // A screen unplugged, or a window the system did not open: said here too.
     let notice = app.presenter.notice().map(|n| format!("{n} {text}"));

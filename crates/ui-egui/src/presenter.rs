@@ -24,12 +24,14 @@ use serde_json::{Value, json};
 
 use crate::pdf_view::PdfView;
 use crate::theme::Tokens;
-use crate::{App, preview, slide_videos, ui_cmd, widgets};
+use crate::{App, preview, slide_videos, speaker_notes, ui_cmd, widgets};
 
 /// How long a message about the screens stays, in seconds.
 const NOTICE: f64 = 8.0;
 /// How far Shift+Left and Shift+Right move in a video, in seconds.
 const SEEK: i32 = 5;
+/// How many lines Shift+Up and Shift+Down scroll the speaker's notes.
+const LINES: i32 = 3;
 /// How long the system has to place the windows before what it did is judged, in seconds.
 const SETTLE: f64 = 2.0;
 /// How long the screens must have stayed as they are before a presentation takes a second one just
@@ -260,6 +262,9 @@ pub(crate) fn follow(app: &mut App, ctx: &egui::Context) {
     app.presenter.undrawn = 0;
     exchange(app, ctx);
     slide_videos::follow(app, ctx);
+    if app.pdf.presenting().is_none() {
+        app.notes.ended();
+    }
     if !app.desktop_window {
         return;
     }
@@ -336,6 +341,10 @@ enum Ask {
     /// Moves in it, by so many seconds.
     Seek(i32),
     Mute,
+    /// The speaker's notes larger, or smaller.
+    Notes(bool),
+    /// Scrolls them, by so many lines.
+    ScrollNotes(i32),
     End,
 }
 
@@ -354,6 +363,11 @@ impl Ask {
             Self::Video(Some(i)) => ui_cmd::run_with(app, "view.present.video_play", &json!({"video": i + 1})),
             Self::Seek(by) => ui_cmd::run_with(app, "view.present.video_seek", &json!({"by": by})),
             Self::Mute => ui_cmd::run(app, "view.present.video_mute"),
+            // Nor these without notes.
+            Self::Notes(_) | Self::ScrollNotes(_) if !speaker_notes::any(app) => {}
+            Self::Notes(true) => ui_cmd::run(app, "view.present.notes_larger"),
+            Self::Notes(false) => ui_cmd::run(app, "view.present.notes_smaller"),
+            Self::ScrollNotes(by) => ui_cmd::run_with(app, "view.present.notes_scroll", &json!({"by": by})),
         }
     }
 }
@@ -367,8 +381,9 @@ pub(crate) fn video_clicked(app: &mut App) {
 
 /// The keys of a presentation pressed in the window being drawn: the arrows, Space, Enter, Page Up
 /// and Page Down, Home and End move through the pages; Escape leaves. P plays or pauses the slide's
-/// video, Shift+Left and Shift+Right move in it, M mutes it. A button or a link reached with Tab
-/// keeps Space and Enter.
+/// videos, Shift+Left and Shift+Right move in them, M mutes them. + and - make the speaker's notes
+/// larger and smaller, Shift+Up and Shift+Down scroll them. A button or a link reached with Tab keeps
+/// Space and Enter.
 fn pressed(ctx: &egui::Context) -> Vec<Ask> {
     use egui::Key;
     let on_control = ctx.memory(egui::Memory::focused).is_some();
@@ -379,6 +394,15 @@ fn pressed(ctx: &egui::Context) -> Vec<Ask> {
             if i.consume_key(egui::Modifiers::SHIFT, key) {
                 asks.push(Ask::Seek(by));
             }
+        }
+        for (key, by) in [(Key::ArrowUp, -LINES), (Key::ArrowDown, LINES)] {
+            if i.consume_key(egui::Modifiers::SHIFT, key) {
+                asks.push(Ask::ScrollNotes(by));
+            }
+        }
+        // + is a shifted key on some keyboards.
+        if [Key::Plus, Key::Equals].iter().any(|k| i.consume_key(egui::Modifiers::SHIFT, *k) || i.consume_key(egui::Modifiers::NONE, *k)) {
+            asks.push(Ask::Notes(true));
         }
         let mut any = |keys: &[Key], ask: Ask| {
             if keys.iter().filter(|k| i.consume_key(egui::Modifiers::NONE, **k)).count() > 0 {
@@ -395,6 +419,7 @@ fn pressed(ctx: &egui::Context) -> Vec<Ask> {
         any(&[Key::Escape], Ask::End);
         any(&[Key::P], Ask::Video(None));
         any(&[Key::M], Ask::Mute);
+        any(&[Key::Minus], Ask::Notes(false));
     });
     asks
 }
@@ -418,6 +443,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     slide_videos::follow(app, ui.ctx());
+    speaker_notes::follow(app, ui.ctx());
     slides_window(app, ui.ctx());
     let t = app.tokens;
     let margin = egui::Margin::same((3.0 * t.unit) as i8);
@@ -581,7 +607,8 @@ fn is_on(ctx: &egui::Context, screen: &Screen, screens: &[Screen]) -> Option<boo
 }
 
 /// The current slide, and beside it (below it in a tall window) the next one, its number and the
-/// elapsed time.
+/// elapsed time; and when the presentation has speaker's notes, the slide's under them, in most of
+/// that side.
 fn slides(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     let Some(page) = app.pdf.presenting() else { return };
@@ -603,11 +630,27 @@ fn slides(app: &mut App, ui: &mut egui::Ui) {
         video_clicked(app);
     });
     ui.scope_builder(column(side), |ui| {
-        let last = page + 1 >= app.pdf.page_count();
+        let deck = app.pdf.deck();
+        let last = deck.position(page) + 1 >= deck.len();
         let step = app.pdf.slide_place(page).is_some_and(|p| p.step < p.steps);
         let title = if step { tl!("Next step") } else { tl!("Next slide") };
         heading(ui, title);
         let mut room = ui.available_rect_before_wrap();
+        if speaker_notes::any(app) {
+            // The number and the time go beside a smaller next slide, and the notes have the rest.
+            let (left, right) = room.split_left_right_at_fraction(0.55);
+            let next = egui::Rect::from_min_size(left.min, vec2(left.width(), left.height() * 0.4));
+            let drawn = if last {
+                let text = RichText::new(tl!("This is the last slide.")).font(t.body()).color(t.text_muted);
+                ui.put(next.with_max_y(next.top() + 10.0 * t.unit), egui::Label::new(text)).rect
+            } else {
+                app.pdf.show_next(ui, &t, next, title)
+            };
+            let beside = ui.scope_builder(column(right.with_min_x(right.left() + gap)), |ui| place_and_time(app, ui, page, 2.0 * t.unit));
+            let below = drawn.bottom().max(beside.response.rect.bottom()) + gap;
+            ui.scope_builder(column(room.with_min_y(below.min(room.bottom()))), |ui| speaker_notes::show(app, ui));
+            return;
+        }
         // The number and the time under it, as tall as their text.
         let below = 24.0 * t.unit + t.heading_sizes[0] + t.page_title_size;
         room.max.y = (room.max.y - below).max(room.min.y + 1.0);
@@ -620,18 +663,24 @@ fn slides(app: &mut App, ui: &mut egui::Ui) {
             ui.advance_cursor_after_rect(drawn);
         }
         ui.add_space(gap);
-        let text = place_text(app, page);
-        let number = ui.label(RichText::new(&text).font(t.page_title()).color(t.text));
-        crate::status::announce(ui, &number, &text);
-        ui.add_space(gap);
-        ui.label(RichText::new(tl!("Elapsed time")).font(t.small()).color(t.text_muted));
-        let time = clock(app.presenter.timer.elapsed(app.presenter.now));
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(&time).font(egui::FontId::new(t.heading_sizes[0], crate::fonts::semibold())).color(t.text));
-            if app.presenter.timer.paused {
-                ui.label(RichText::new(tl!("Paused")).font(t.body()).color(t.warning));
-            }
-        });
+        place_and_time(app, ui, page, gap);
+    });
+}
+
+/// The slide's number, and the elapsed time under it.
+fn place_and_time(app: &App, ui: &mut egui::Ui, page: usize, gap: f32) {
+    let t = app.tokens;
+    let text = place_text(app, page);
+    let number = ui.label(RichText::new(&text).font(t.page_title()).color(t.text));
+    crate::status::announce(ui, &number, &text);
+    ui.add_space(gap);
+    ui.label(RichText::new(tl!("Elapsed time")).font(t.small()).color(t.text_muted));
+    let time = clock(app.presenter.timer.elapsed(app.presenter.now));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(&time).font(egui::FontId::new(t.heading_sizes[0], crate::fonts::semibold())).color(t.text));
+        if app.presenter.timer.paused {
+            ui.label(RichText::new(tl!("Paused")).font(t.body()).color(t.warning));
+        }
     });
 }
 
@@ -642,7 +691,7 @@ fn place_text(app: &App, page: usize) -> String {
             tf!("Slide {n} of {count}, step {step} of {steps}", n = p.slide, count = p.slides, step = p.step, steps = p.steps)
         }
         Some(p) => tf!("Slide {n} of {count}", n = p.slide, count = p.slides),
-        None => tf!("Page {n} of {count}", n = page + 1, count = app.pdf.page_count()),
+        None => tf!("Page {n} of {count}", n = app.pdf.deck().position(page) + 1, count = app.pdf.deck().len()),
     }
 }
 
@@ -661,7 +710,7 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(2.0 * t.unit);
     }
     slide_videos::rows(app, ui);
-    let (page, count) = (app.pdf.presenting().unwrap_or_default(), app.pdf.page_count());
+    let (page, count) = (app.pdf.deck().position(app.pdf.presenting().unwrap_or_default()), app.pdf.deck().len());
     let mut run: Option<(&str, Value)> = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
@@ -788,8 +837,9 @@ pub(crate) fn inspect(app: &App) -> Value {
         .map(|s| json!({"name": s.name, "size": s.size, "slides": is(s, |p| &p.slides), "presenter": is(s, |p| &p.presenter)}))
         .collect();
     json!({
-        "page": page + 1,
-        "pages": app.pdf.page_count(),
+        "page": app.pdf.deck().position(page) + 1,
+        "pages": app.pdf.deck().len(),
+        "pdf_page": page + 1,
         "place": place_text(app, page),
         "presenter_view": p.on_two_screens(),
         "elapsed_seconds": p.timer.elapsed(p.now) as u64,
@@ -798,6 +848,7 @@ pub(crate) fn inspect(app: &App) -> Value {
         "misplaced": p.misplaced,
         "notice": p.notice(),
         "videos": slide_videos::inspect(app),
+        "notes": speaker_notes::inspect(app),
     })
 }
 
