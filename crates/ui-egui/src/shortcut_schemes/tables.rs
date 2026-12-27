@@ -19,6 +19,7 @@
 //!   nothing of building, viewing the PDF or deleting a line: those three are from the handbook
 //!   (<https://docs.kde.org/trunk_kf6/en/kile/kile/>, revision 2.1 of 2011, "PDFLaTeX" and
 //!   "Delete"). Neither gives Mac keys, so the scheme is not offered on a Mac.
+//!   The maintainer confirmed these three in a current Kile on 27 December 2026.
 //!
 //! No scheme takes the keys that reach the parts of the window without a mouse (F6, Shift+F6, F10,
 //! Tab, Escape): those are in [`MISSING`], with what they would have been for.
@@ -238,7 +239,7 @@ const KILE: &[Entry] = &[
     key("view.zoom_in", &[], &["Ctrl+Alt++"]),
     key("view.zoom_out", &[], &["Ctrl+Alt+-"]),
     key("view.actual_size", &[], &["Ctrl+0"]),
-    // The handbook's.
+    // The handbook's, confirmed in a current Kile.
     key("build.compile", &[], &["Alt+6"]),
     key("view.pane.pdf", &[], &["Alt+7"]),
     key("edit.delete_line", &[], &["Ctrl+K"]),
