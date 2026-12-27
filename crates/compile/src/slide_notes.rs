@@ -228,6 +228,7 @@ mod tests {
         assert_eq!(frames(nav), [0..1, 2..5]);
         let damaged = "\\beamer@framepages {0}{2} \\beamer@framepages {4}{3} \\beamer@framepages {x}{99999999999999999999999} \\beamer@framepages";
         assert!(frames(damaged).is_empty());
-        assert_eq!(frames("\\beamer@framepages {2}{4}\\beamer@framepages {3}{5}"), [1..4]);
+        let overlapping = "\\beamer@framepages {2}{4}\\beamer@framepages {3}{5}";
+        assert_eq!(frames(overlapping), vec![1..4; 1]);
     }
 }

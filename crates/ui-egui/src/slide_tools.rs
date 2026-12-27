@@ -153,9 +153,10 @@ impl Tools {
         self.drawing = None;
     }
 
-    /// Draws every window that shows the slide again.
+    /// Draws the other windows that show the slide again; this one is being drawn.
     fn repaint(&self, ctx: &egui::Context) {
-        for window in &self.windows {
+        let this = ctx.viewport_id();
+        for window in self.windows.iter().filter(|w| **w != this) {
             ctx.request_repaint_of(*window);
         }
     }

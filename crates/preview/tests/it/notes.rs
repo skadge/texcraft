@@ -7,8 +7,8 @@ use texcraft_preview::Document;
 use crate::notes_sample::{Notes, talk_pdf};
 use crate::sample::{links_pdf, pdf};
 
-fn open(bytes: Vec<u8>) -> Document {
-    Document::open(Arc::new(bytes)).unwrap()
+fn open(bytes: Vec<u8>) -> Option<Document> {
+    Document::open(Arc::new(bytes)).ok()
 }
 
 const PAGES: [(usize, Option<&str>); 3] = [(1, Some("Say hello")), (2, None), (2, Some("Last one"))];
@@ -16,7 +16,7 @@ const PAGES: [(usize, Option<&str>); 3] = [(1, Some("Say hello")), (2, None), (2
 #[test]
 fn the_labels_tell_two_pages_on_one_and_the_pages_of_notes() {
     let of = |notes| {
-        let doc = open(talk_pdf(&PAGES, notes));
+        let doc = open(talk_pdf(&PAGES, notes)).unwrap();
         (doc.labels().doubled(doc.page_count()), doc.note_pages())
     };
     assert_eq!(of(Notes::Hidden), (false, vec![]));
@@ -28,7 +28,7 @@ fn the_labels_tell_two_pages_on_one_and_the_pages_of_notes() {
         "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 3000 300] >>".to_owned(),
         "<< /Type /Page /Parent 2 0 R >>".to_owned(),
     ]);
-    for doc in [open(wide), open(links_pdf())] {
+    for doc in [open(wide).unwrap(), open(links_pdf()).unwrap()] {
         assert!(!doc.labels().doubled(doc.page_count()) && doc.note_pages().is_empty());
     }
 }
@@ -47,13 +47,14 @@ fn a_page_of_another_pdf_is_not_taken_for_notes() {
         content("BT ET"),
         content("0 g BT ET"),
         content("q /Im1 Do Q"),
-    ]));
+    ]))
+    .unwrap();
     assert_eq!(doc.note_pages(), [1]);
 }
 
 #[test]
 fn a_note_is_found_under_its_page_s_heading_and_a_page_without_one_has_none() {
-    let doc = open(talk_pdf(&PAGES, Notes::Right));
+    let doc = open(talk_pdf(&PAGES, Notes::Right)).unwrap();
     let half = [320.0, 0.0, 640.0, 180.0];
     let note = doc.note(0, half).unwrap().unwrap();
     assert_eq!(note.text, "Say hello");

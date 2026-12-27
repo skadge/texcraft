@@ -133,7 +133,13 @@ pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
 /// Shows the PDF to show: the running build's draft, or the last build's.
 pub(crate) fn sync(app: &mut App) {
     let draft = app.view.draft.is_some();
-    if app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) && !draft {
+    if !app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) {
+        return;
+    }
+    if draft {
+        // Its slides are not known yet; where the notes are is, and the audience never sees them.
+        app.pdf.set_deck(app.session.slide_notes(), &[]);
+    } else {
         let (steps, whole) = slide_steps(app);
         app.pdf.set_steps(steps, whole);
         app.pdf.set_deck(app.session.slide_notes(), app.session.slide_frames());

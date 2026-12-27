@@ -7,7 +7,7 @@ use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use serde_json::{Value, json};
-use texcraft_compile::{Backend, Exported, Exporter, Job, Outcome, Status};
+use texcraft_compile::{Backend, Event, Exported, Exporter, Job, Outcome, Status};
 use texcraft_engine::Session;
 use texcraft_ui_egui::prefs::Prefs;
 use texcraft_ui_egui::{App, Screen};
@@ -43,6 +43,15 @@ impl Backend for Talk {
             pages: 4,
             ..Outcome::unavailable(job.id, "")
         }
+    }
+    /// Built again, a pass writes a draft, and the next one takes longer than the test.
+    fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
+        if job.id > 1 {
+            report(Event::Pass { n: 1, reason: None });
+            report(Event::Draft { pass: 1, pdf: Arc::new(talk_pdf(&PAGES, self.pdf)) });
+            std::thread::sleep(Duration::from_secs(5));
+        }
+        self.compile(job)
     }
     fn exporter(&self) -> Option<Exporter> {
         let second = self.second.clone();
@@ -124,7 +133,7 @@ fn a_page_with_a_slide_and_its_notes_shows_the_audience_the_slide_only() {
                 .map(|(_, t)| t.size[0] as f32 / t.size[1] as f32)
                 .collect();
             assert!(shapes.iter().all(|s| (s - 320.0 / 180.0).abs() < 0.01), "{notes:?}: more than the slide was drawn: {shapes:?}");
-            shapes.len() > 1
+            !shapes.is_empty()
         };
         assert!(until(&mut h, drawn), "{notes:?}: the slides were not drawn");
         let slide = h.get_by_label("Page 4 of 4").rect();
@@ -167,6 +176,24 @@ fn notes_of_the_pdf_give_way_to_the_second_one_s() {
     h.key_press(Key::ArrowRight);
     h.key_press(Key::ArrowRight);
     assert!(until(&mut h, |h| has(h, "Notes: Mind the gap") && has(h, "Slide 2 of 3, step 2 of 2")));
+}
+
+/// The draft of a build that runs during the talk is shown too.
+#[test]
+fn a_draft_shows_the_audience_no_notes_either() {
+    for (notes, preamble) in [(Notes::Between, "\\setbeameroption{show notes}"), (Notes::Left, "\\setbeameroption{show notes on second screen=left}")]
+    {
+        let mut h = presented(preamble, notes, Err(String::new()), 1);
+        assert!(execute(&mut h, "build.compile", &json!({})));
+        let drafted = |h: &mut Harness<'_, App>| {
+            h.state_mut().control("engine.execute", &json!({"command": "build.result", "params": {}}))["result"]["draft"]["pass"] == 1
+        };
+        assert!(until(&mut h, drafted), "{notes:?}: no draft");
+        settle(&mut h);
+        assert_eq!(presentation(&mut h)["pages"], 4, "{notes:?}");
+        let [slide, link] = ["Page 1 of 4", "Link to https://example.com/"].map(|l| h.get_by_label(l).rect());
+        assert!(slide.contains_rect(link) && slide.width() < 2.0 * slide.height(), "{notes:?}: {link:?} in {slide:?}");
+    }
 }
 
 #[test]

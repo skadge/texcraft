@@ -9,3 +9,4 @@ mod programs;
 mod progress;
 mod scratch;
 mod silent;
+mod slide_notes;
