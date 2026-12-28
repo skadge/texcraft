@@ -89,7 +89,7 @@
         <div class="prose">
           <p>The <abbr>PDF</abbr> is rebuilt as you type. <kbd>Ctrl</kbd>+click a word in the <abbr>PDF</abbr> to jump to its source, or in the source to find it in the <abbr>PDF</abbr>.</p>
           <h3>Source</h3>
-          <p>The source editor completes citations, labels and macros, and marks errors where they are, with quick fixes. It has folding, multiple cursors, search and replace across the project, colour schemes, and Vim key bindings if you want them.</p>
+          <p>The source editor completes citations, labels and macros, and marks errors where they are, with quick fixes. It has folding, multiple cursors, search and replace across the project, and colour schemes. You can keep the shortcuts you know from VS&nbsp;Code, a JetBrains <abbr>IDE</abbr>, TeXstudio, Kile or Vim.</p>
           <h3>Formatted</h3>
           <p>The Formatted view shows the same file as a document: headings, lists, figures and formulas as they read, and tables you edit as tables. You can switch between the two at any time. Your <span class="latex" role="img" aria-label="LaTeX">L<span class="a">a</span>T<span class="e">e</span>X</span> stays as you wrote it, apart from what you change.</p>
           <h3><abbr>PDF</abbr></h3>
@@ -201,6 +201,22 @@
           <figcaption>A deck made from the <em>Dark slides for a talk</em> template.</figcaption>
         </figure>
       </div>
+      <div class="chapter-body wide-figure">
+        <div class="prose">
+          <h3>Giving the talk</h3>
+          <p>Connect the projector and press Play. Your audience sees the slides. On your own screen you have the current slide with your notes under it, the next slide, and a timer.</p>
+          <p>Videos play on the slides, whether you added them with <code>\movie</code>, <code>\includemedia</code> or a link for pdfpc.</p>
+          <p>Press <kbd>Tab</kbd> to find a slide, <kbd>L</kbd> for a laser pointer, or <kbd>D</kbd> to draw on the slide. Spotted a typo? Press <kbd>Esc</kbd>, fix it, and carry on.</p>
+          <p>The presenter view and the videos need the desktop app.</p>
+        </div>
+        <figure class="shot">
+          <video controls muted playsinline preload="none" width="1920" height="1080" poster="img/presenting-poster.webp" aria-label="Film without sound: Play is pressed in the editor, the slides change on the projector, all the slides are shown on the speaker’s screen, two videos of birds play on one slide, a laser pointer and a marker point at the birds, and the speaker goes back to the editor.">
+            <source src="img/presenting.mp4" type="video/mp4">
+            <a href="img/presenting.mp4">Download the film</a>
+          </video>
+          <figcaption>A talk on two screens (38 seconds, no sound). The birds are from <a href="https://archive.org/details/0051BiographyOfARedwingedBlackbirdThe03410119"><em>Biography of a Redwinged Blackbird</em></a> (Coronet, 1940s).</figcaption>
+        </figure>
+      </div>
     </section>
 
     <section class="chapter" id="output" aria-labelledby="output-h">
@@ -209,7 +225,7 @@
       </div>
       <div class="chapter-body">
         <div class="prose">
-          <p>Besides <abbr>PDF</abbr>, TeXCraft exports articles to Word (<abbr>DOCX</abbr>) and OpenDocument (<abbr>ODT</abbr>), beamer slides to <abbr>PPTX</abbr> and <abbr>ODP</abbr>, and either to <abbr>HTML</abbr>, <abbr>EPUB</abbr> or Markdown. A single equation or Ti<i>k</i>Z figure can be saved as <abbr>SVG</abbr>.</p>
+          <p>Besides <abbr>PDF</abbr>, TeXCraft exports articles to Word (<abbr>DOCX</abbr>) and OpenDocument (<abbr>ODT</abbr>), beamer slides to <abbr>PPTX</abbr> and <abbr>ODP</abbr>, and either to <abbr>HTML</abbr>, <abbr>EPUB</abbr> or Markdown. A single equation or Ti<i>k</i>Z figure can be saved as <abbr>SVG</abbr>. To send the project itself, export its sources as a zip.</p>
           <p>The exports come from the <span class="tex" role="img" aria-label="TeX">T<span class="e">e</span>X</span> engine itself, not from a separate converter reading your source, so your own macros, glossaries and indexes are handled.</p>
           <h3>Professional printing</h3>
           <p>TeXCraft writes <abbr>PDF/X</abbr>-4 and <abbr>PDF/X</abbr>-1a files, with bleed and crop marks, and no need for <code>pdfx</code>. Its pre-flight checks list what a printer might refuse, such as a low-resolution image, and where to find it in your source.</p>

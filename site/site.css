@@ -114,7 +114,7 @@ body {
   overflow-x: clip;
 }
 
-img, picture { display: block; max-width: 100%; height: auto; }
+img, picture, video { display: block; max-width: 100%; height: auto; }
 
 p, li, dd, figcaption { text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; }
@@ -387,7 +387,7 @@ h1 {
 .facts abbr, .bar abbr, figcaption abbr, caption abbr { font-variant-caps: normal; letter-spacing: 0; }
 
 .hero-shot { margin: clamp(2.5rem, 1.5rem + 3vw, 4rem) 0 0; }
-.hero-shot img, .shot img {
+.hero-shot img, .shot img, .shot video {
   border-radius: 8px;
   border: 1px solid var(--rule-strong);
   box-shadow: var(--shot-shadow);
@@ -448,13 +448,13 @@ main { --ornament: 0.3; }
   background: url("img/ornament-linebreaks.svg") center bottom 1.5rem / 94% auto no-repeat;
   opacity: calc(var(--ornament) * 1.5);
 }
-/* Beside the slides' picture, under the text; there is room for it in a wide window only. */
+/* Beside the slides' first picture, under the text; there is room for it in a wide window only. */
 @media (min-width: 60rem) and (max-width: 75rem) { #slides::after { display: none; } }
 @media (min-width: 75rem) {
   #slides::after {
-    top: auto;
+    top: 35rem;
     left: var(--gutter);
-    bottom: clamp(5rem, 4rem + 3vw, 8rem);
+    bottom: auto;
     width: 23rem;
     aspect-ratio: 960 / 430;
     transform: none;
