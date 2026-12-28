@@ -38,8 +38,18 @@ pub fn mdns() -> MakeDiscovery {
 
 use crate::{Result, Session};
 
-/// How long to wait before asking again for updates yrs is missing, in seconds.
+/// How long to wait before asking again for updates yrs is missing, in seconds: at first, then
+/// twice as long each time none came, up to [`HEARTBEAT`].
 const RESYNC_EVERY: f64 = 1.0;
+
+/// How often at most a copy says hello again as relays come back, in seconds.
+const GREET_EVERY: f64 = 2.0;
+
+/// How often a Sync asked of the copy that saves for all is asked again, in seconds.
+const SAVE_ASK_EVERY: f64 = 3.0;
+
+/// How long that copy may take before the one that asked saves by itself, in seconds.
+const SAVE_PATIENCE: f64 = 20.0;
 
 /// Online: how often each copy says it is still here and asks for what it lacks (frames a relay
 /// dropped), in seconds.
@@ -47,6 +57,12 @@ const HEARTBEAT: f64 = 20.0;
 
 /// Online: how long a copy may stay silent before it is taken to have left, in seconds.
 pub const GONE_AFTER: f64 = 60.0;
+
+/// Why nothing can be saved yet: the person has no name. The window asks for it.
+pub const NAME_NEEDED: &str = "Choose your name first (Settings › General).";
+
+/// How a copy reaches a room through relays: the relays, and the room's public name.
+pub type ConnectRelays = std::sync::Arc<dyn Fn(&[String], &str) -> Result<Box<dyn Transport>> + Send + Sync>;
 
 /// The relays a live project's copies meet on when its room names none (public relays that pass
 /// ephemeral events of 16 KiB from anyone on; docs/collaboration.md §5.2).
@@ -114,8 +130,27 @@ pub(crate) struct Live {
     sent: Option<Presence>,
     wanted: Presence,
     asked_at: f64,
+    /// How long to wait before asking again for what is missing, in seconds.
+    ask_wait: f64,
+    /// Whose turn it is to be asked, when only one of the others is.
+    ask_turn: usize,
     /// Online: when this copy last said it is still here.
     beat: f64,
+    /// When this copy last had a turn: after a long pause (a hidden browser tab, a computer
+    /// asleep) nobody has left, it just did not listen.
+    stepped: f64,
+    /// Say hello again (a relay is back), and when it was last said.
+    greet: bool,
+    greeted: f64,
+    /// The peer id this copy last had, when it ended without a goodbye.
+    was: Option<u64>,
+    /// A Sync asked of the copy that saves for all: since when, when last asked, and as what.
+    save_asked: Option<(f64, f64, Option<String>)>,
+    /// The room key its frames are sealed with, online.
+    room_key: Option<String>,
+    /// The project's revision the conflicts were last looked at.
+    conflicts_at: u64,
+    clock: Clock,
 }
 
 impl std::fmt::Debug for Live {
@@ -124,13 +159,17 @@ impl std::fmt::Debug for Live {
     }
 }
 
-fn now() -> f64 {
+/// What the time is, in seconds: the system's clock, or one a test moves by hand.
+pub type Clock = std::sync::Arc<dyn Fn() -> f64 + Send + Sync>;
+
+fn system_now() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64 / 1000.0
 }
 
 impl Live {
-    fn new(me: u64, link: Box<dyn Transport>, name: String, role: Role, state: State) -> Self {
+    fn new(me: u64, link: Box<dyn Transport>, name: String, role: Role, state: State, clock: Clock) -> Self {
         let wanted = Presence { peer: me, name: name.clone(), ..Presence::default() };
+        let t = clock();
         Self {
             link,
             me,
@@ -144,18 +183,31 @@ impl Live {
             sent: None,
             wanted,
             asked_at: 0.0,
-            beat: now(),
+            ask_wait: RESYNC_EVERY,
+            ask_turn: 0,
+            beat: t,
+            stepped: t,
+            greet: false,
+            greeted: f64::NEG_INFINITY,
+            was: None,
+            save_asked: None,
+            room_key: None,
+            conflicts_at: 0,
+            clock,
         }
     }
 
     /// Whether this copy commits for the session: the host; online, the copy with the smallest
-    /// peer id here; anyone cut off from the others.
+    /// peer id here; anyone cut off from the others. Never one who only watches: they cannot.
     fn commits(&self) -> bool {
+        if self.wanted.watcher {
+            return false;
+        }
         match self.role {
             Role::Host { .. } => true,
             _ if self.state != State::Connected => true,
             Role::Guest { .. } => false,
-            Role::Online { .. } => self.peers.keys().all(|p| *p > self.me),
+            Role::Online { .. } => self.peers.iter().all(|(p, k)| k.presence.watcher || *p > self.me),
         }
     }
 
@@ -166,7 +218,7 @@ impl Live {
     /// Something came from `peer`.
     fn heard(&mut self, peer: u64) {
         if let Some(k) = self.peers.get_mut(&peer) {
-            k.heard = now();
+            k.heard = (self.clock)();
         }
     }
 
@@ -175,7 +227,39 @@ impl Live {
     }
 
     fn hello(&self, project: Option<String>) {
-        self.link.send(&Msg::Hello { peer: self.me, name: self.name.clone(), project });
+        self.link.send(&Msg::Hello { peer: self.me, name: self.name.clone(), project, was: self.was, watcher: self.wanted.watcher });
+    }
+
+    /// Asks for what this copy lacks: everyone, or one of the others, each in turn (they all hold
+    /// the document, and it can be large).
+    fn ask(&mut self, doc: &Kept, everyone: bool) {
+        let to = if everyone || !self.online() { None } else { self.peers.keys().nth(self.ask_turn % self.peers.len().max(1)).copied() };
+        self.ask_turn = self.ask_turn.wrapping_add(1);
+        self.link.send(&Msg::Sync1 { peer: self.me, to, sv: doc.shared.state_vector() });
+    }
+
+    /// The messages this copy wrote.
+    fn own_messages(&self) -> Vec<Message> {
+        self.messages.iter().filter(|m| m.peer == self.me).cloned().collect()
+    }
+
+    /// Takes in `messages`, those not here yet, in the order they were written.
+    fn take_messages(&mut self, messages: Vec<Message>) {
+        let first = self.messages.is_empty();
+        let before = self.messages.len();
+        for m in messages {
+            if !self.messages.contains(&m) {
+                self.messages.push(m);
+            }
+        }
+        if self.messages.len() > before {
+            // Everyone writes the time in UTC; copies' clocks differ, so ties keep their order.
+            self.messages.sort_by_key(|m| chrono::DateTime::parse_from_rfc3339(&m.time).map(|t| t.timestamp_millis()).unwrap_or_default());
+            // What was said before this copy came is not news.
+            if !first {
+                self.unread += self.messages.len() - before;
+            }
+        }
     }
 }
 
@@ -191,8 +275,8 @@ impl Session {
         // Anything typed before the session is in the document, not news to the others.
         self.doc_take_local();
         let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
-        let link = self.live_seal(link, me)?;
-        let live = Live::new(me, link, name.to_owned(), Role::Host { port }, State::Connected);
+        let link = self.live_seal_hosted(link, me)?;
+        let live = Live::new(me, link, name.to_owned(), Role::Host { port }, State::Connected, self.live_clock());
         live.hello(self.live_project_id());
         self.live = Some(live);
         // Others with the project on this network find the session by itself.
@@ -219,7 +303,7 @@ impl Session {
         self.replace_project(Project::new(), Some(folder));
         self.doc = Some(Kept::empty()?);
         let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
-        let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Joining);
+        let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Joining, self.live_clock());
         live.hello(None);
         self.live = Some(live);
         self.live_ask();
@@ -237,8 +321,8 @@ impl Session {
         }
         self.doc_take_local();
         let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
-        let link = self.live_seal(link, me)?;
-        let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Connected);
+        let link = self.live_seal_hosted(link, me)?;
+        let live = Live::new(me, link, name.to_owned(), Role::Guest { address: address.to_owned() }, State::Connected, self.live_clock());
         live.hello(self.live_project_id());
         self.live = Some(live);
         self.live_ask();
@@ -258,11 +342,60 @@ impl Session {
         self.doc_take_local();
         let me = self.doc.as_ref().map(|d| d.shared.client()).unwrap_or_default();
         let link = self.live_seal(link, me)?;
-        let live = Live::new(me, link, name.to_owned(), Role::Online { relays }, State::Connected);
+        let mut live = Live::new(me, link, name.to_owned(), Role::Online { relays }, State::Connected, self.live_clock());
+        live.wanted.watcher = self.live_watching();
+        live.room_key = self.repo.as_ref().and_then(|r| r.room.as_ref()).map(|r| r.key.clone());
+        live.was = self.live_was(Some(me)).filter(|was| *was != me);
         live.hello(self.live_project_id());
         self.live = Some(live);
         self.live_ask();
         Ok(())
+    }
+
+    /// How this copy reaches the others through relays, instead of over the internet (tests): the
+    /// relays and the room's public name.
+    pub fn set_live_relays(&mut self, connect: ConnectRelays) {
+        self.live_connect = Some(connect);
+    }
+
+    /// A link to the room named `room` through `relays`.
+    pub(crate) fn live_connect(&self, relays: &[String], room: &str) -> Result<Box<dyn Transport>> {
+        match &self.live_connect {
+            Some(connect) => connect(relays, room),
+            None => Ok(Box::new(texcraft_collab::relay::Relays::join(relays, room, self.live_waker())?)),
+        }
+    }
+
+    /// The project moved to a new room key while this copy was online (someone was removed): it
+    /// meets the others in the new room.
+    fn live_change_rooms(&mut self) {
+        let Some(live) = &self.live else { return };
+        let (Role::Online { relays }, Some(old)) = (&live.role, &live.room_key) else { return };
+        let Some(key) = self.repo.as_ref().and_then(|r| r.room.as_ref()).map(|r| r.key.clone()) else { return };
+        if *old == key {
+            return;
+        }
+        let relays = relays.clone();
+        let moved = texcraft_collab::seal::room_id(&key)
+            .and_then(|room| self.live_connect(&relays, &room))
+            .and_then(|link| texcraft_collab::seal::Sealed::new(link, &key, live.me));
+        match moved {
+            Ok(link) => {
+                if let Some(live) = &mut self.live {
+                    // Those still in the old room look for this copy in the new one.
+                    live.link.send(&Msg::Moved { peer: live.me });
+                    live.link = Box::new(link);
+                    live.room_key = Some(key);
+                    live.greet = true;
+                    live.greeted = f64::NEG_INFINITY;
+                }
+            }
+            Err(e) => {
+                if let Some(live) = &mut self.live {
+                    live.state = State::Lost(e);
+                }
+            }
+        }
     }
 
     /// The relays this live project's copies meet on: its room's, or [`DEFAULT_RELAYS`].
@@ -283,6 +416,24 @@ impl Session {
             Some(room) => Ok(Box::new(texcraft_collab::seal::Sealed::new(link, &room.key, me)?)),
             None => Ok(link),
         }
+    }
+
+    /// [`Session::live_seal`], for a session that goes through a host.
+    fn live_seal_hosted(&self, link: Box<dyn Transport>, me: u64) -> Result<Box<dyn Transport>> {
+        match self.repo.as_ref().and_then(|r| r.room.as_ref()) {
+            Some(room) => Ok(Box::new(texcraft_collab::seal::Sealed::new(link, &room.key, me)?.hosted())),
+            None => Ok(link),
+        }
+    }
+
+    /// The clock the live session and the live project go by, instead of the system's (tests, which
+    /// move it by hand).
+    pub fn set_live_clock(&mut self, clock: Clock) {
+        self.live_clock = Some(clock);
+    }
+
+    pub(crate) fn live_clock(&self) -> Clock {
+        self.live_clock.clone().unwrap_or_else(|| std::sync::Arc::new(system_now))
     }
 
     /// How this copy finds live projects' sessions on the local network (the desktop: mDNS).
@@ -332,7 +483,7 @@ impl Session {
     /// Sync step 1: asks the others for what this copy's document lacks.
     fn live_ask(&self) {
         if let (Some(live), Some(doc)) = (&self.live, &self.doc) {
-            live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+            live.link.send(&Msg::Sync1 { peer: live.me, to: None, sv: doc.shared.state_vector() });
         }
     }
 
@@ -348,6 +499,7 @@ impl Session {
     /// Leaves the live session; the project stays as it is. The committer publishes what the
     /// session did (docs/collaboration.md §5.8: a checkpoint when someone leaves).
     pub fn live_leave(&mut self) {
+        self.live_send_edits();
         let was_committer = self.live_is_committer();
         if let Some(live) = self.live.take() {
             live.link.send(&Msg::Bye { peer: live.me });
@@ -360,9 +512,79 @@ impl Session {
         if was_committer {
             self.live_checkpoint_soon();
         }
+        // They know this copy left.
+        self.live_was(None);
         // A document made for the session alone goes with it.
         if self.repo.is_none() {
             self.doc = None;
+        }
+    }
+
+    /// The edits made here since the last frame go to the others now.
+    fn live_send_edits(&mut self) {
+        if self.live.as_ref().is_none_or(|l| l.state == State::Joining) || self.live_watching() {
+            return;
+        }
+        let updates = self.doc_take_local();
+        if let Some(live) = &self.live {
+            for update in updates {
+                live.send_update(update);
+            }
+        }
+    }
+
+    /// The page may be about to go (reloaded, closed, or put aside by the browser): the others get
+    /// the last edits and a goodbye, and the document is kept as it is. If the page comes back
+    /// after all, the next frame says hello again.
+    pub fn live_going_away(&mut self) {
+        self.live_send_edits();
+        if let Some(live) = &mut self.live {
+            live.link.send(&Msg::Bye { peer: live.me });
+            live.greet = true;
+            live.greeted = f64::NEG_INFINITY;
+        } else if self.repo.is_some() {
+            self.doc_take_local();
+        }
+        self.save_kept();
+    }
+
+    /// The person's name changed: the others see it in the session.
+    pub(crate) fn live_renamed(&mut self, name: &str) {
+        if let Some(live) = &mut self.live {
+            live.name = name.to_owned();
+            live.wanted.name = name.to_owned();
+        }
+    }
+
+    /// Saves the project to its repository now (Sync): this copy, or, in a session, the one that
+    /// saves for everyone, who is asked. `message` names the version.
+    pub fn live_save_now(&mut self, message: Option<String>) -> Result<()> {
+        if self.live_watching() {
+            return Err("You may watch this project but not edit it.".to_owned());
+        }
+        self.live_send_edits();
+        if self.live_is_committer() {
+            self.live_checkpoint_as(message);
+            return Ok(());
+        }
+        if let Some(live) = &mut self.live {
+            let t = (live.clock)();
+            live.link.send(&Msg::SaveAsk { peer: live.me, message: message.clone() });
+            live.save_asked = Some((t, t, message));
+        }
+        Ok(())
+    }
+
+    /// Whether a Sync asked of the copy that saves for all is not answered yet.
+    pub fn live_save_asked(&self) -> bool {
+        self.live.as_ref().is_some_and(|l| l.save_asked.is_some())
+    }
+
+    /// The repository holds the project as of `digest`: the others in the session know.
+    pub(crate) fn live_tell_saved(&mut self, digest: u64, sources: Option<String>) {
+        if let Some(live) = &mut self.live {
+            live.save_asked = None;
+            live.link.send(&Msg::Saved { peer: live.me, digest, sources });
         }
     }
 
@@ -394,7 +616,7 @@ impl Session {
     pub fn live_peers(&self) -> Vec<Peer> {
         let Some(live) = &self.live else { return Vec::new() };
         let Some(doc) = &self.doc else { return Vec::new() };
-        let t = now();
+        let t = (live.clock)();
         live.peers
             .iter()
             .map(|(id, k)| {
@@ -439,6 +661,7 @@ impl Session {
         let message = Message { peer: live.me, name: live.name.clone(), time: chrono::Utc::now().to_rfc3339(), text: text.to_owned() };
         live.link.send(&Msg::Say { message: message.clone() });
         live.messages.push(message);
+        live.wanted.said = live.own_messages().len();
         Ok(())
     }
 
@@ -466,6 +689,7 @@ impl Session {
     /// frontends call it each frame; it says whether anything arrived.
     pub fn live_step(&mut self) -> bool {
         let mut arrived = self.repo_step();
+        self.live_change_rooms();
         let Some(mut live) = self.live.take() else {
             // Alone: what is typed goes into the kept document too.
             if self.repo.is_some() {
@@ -474,21 +698,43 @@ impl Session {
             self.doc_save_soon();
             return arrived;
         };
+        live.wanted.watcher = self.live_watching();
         // A watcher's own changes (files added or removed) stay here.
         if live.state != State::Joining && !self.live_watching() {
             for update in self.doc_take_local() {
                 live.send_update(update);
             }
         }
-        arrived |= self.receive(&mut live);
-        let t = now();
+        if self.receive(&mut live) {
+            arrived = true;
+            self.threads_follow_document();
+        }
+        let t = (live.clock)();
         if live.online() {
+            // A turn after a long pause: the others were not heard because this copy did not
+            // listen, and they may have taken it for gone.
+            if t - live.stepped >= GONE_AFTER / 2.0 {
+                for k in live.peers.values_mut() {
+                    k.heard = t;
+                }
+                live.greet = true;
+            }
+            if live.greet && t - live.greeted >= GREET_EVERY {
+                live.greet = false;
+                live.greeted = t;
+                live.beat = t;
+                live.hello(self.live_project_id());
+                live.sent = None;
+                if let Some(doc) = &self.doc {
+                    live.ask(doc, true);
+                }
+            }
             // Still here, and what did a relay drop?
             if t - live.beat >= HEARTBEAT {
                 live.beat = t;
                 live.sent = None;
                 if let Some(doc) = &self.doc {
-                    live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+                    live.ask(doc, false);
                 }
             }
             let gone: Vec<u64> = live.peers.iter().filter(|(_, k)| t - k.heard >= GONE_AFTER).map(|(p, _)| *p).collect();
@@ -497,16 +743,34 @@ impl Session {
                 arrived = true;
             }
         }
+        // A file settled by what someone typed is in conflict no more.
+        if self.revision != live.conflicts_at {
+            live.conflicts_at = self.revision;
+            self.refresh_live_conflicts();
+        }
+        live.stepped = t;
         if live.sent.as_ref() != Some(&live.wanted) {
             live.link.send(&Msg::Presence(live.wanted.clone()));
             live.sent = Some(live.wanted.clone());
         }
-        if let Some(doc) = &self.doc
-            && doc.shared.waiting()
-            && t - live.asked_at >= RESYNC_EVERY
-        {
-            live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
-            live.asked_at = t;
+        if let Some(doc) = &self.doc {
+            if !doc.shared.waiting() {
+                live.ask_wait = RESYNC_EVERY;
+            } else if t - live.asked_at >= live.ask_wait {
+                live.ask(doc, false);
+                live.asked_at = t;
+                live.ask_wait = (live.ask_wait * 2.0).min(HEARTBEAT);
+            }
+        }
+        // A Sync asked of the one who saves: asked again, and done here when they do not answer.
+        if let Some((since, last, message)) = live.save_asked.clone() {
+            if live.commits() || t - since >= SAVE_PATIENCE {
+                live.save_asked = None;
+                self.live_checkpoint_here(message);
+            } else if t - last >= SAVE_ASK_EVERY {
+                live.link.send(&Msg::SaveAsk { peer: live.me, message: message.clone() });
+                live.save_asked = Some((since, t, message));
+            }
         }
         self.live = Some(live);
         self.doc_save_soon();
@@ -535,11 +799,7 @@ impl Session {
                     if matches!(live.state, State::Lost(_)) {
                         live.state = State::Connected;
                     }
-                    live.hello(self.live_project_id());
-                    live.sent = None;
-                    if let Some(doc) = &self.doc {
-                        live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
-                    }
+                    live.greet = true;
                 }
                 Event::Message(msg) => self.take(live, msg),
             }
@@ -549,7 +809,7 @@ impl Session {
 
     fn take(&mut self, live: &mut Live, msg: Msg) {
         match msg {
-            Msg::Hello { peer, name, project } if peer != live.me => {
+            Msg::Hello { peer, name, project, was, watcher } if peer != live.me => {
                 let ours = self.live_project_id();
                 if let (Some(ours), Some(theirs)) = (&ours, &project)
                     && ours != theirs
@@ -557,8 +817,24 @@ impl Session {
                     live.state = State::Lost("that session is for another project".to_owned());
                     return;
                 }
-                let t = now();
-                live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, name, ..Presence::default() }, changed: t, heard: t });
+                // The same person, whose page was loaded again: who they were is gone. (A page
+                // opened twice says so too: the first, still here, says hello again.)
+                match was {
+                    Some(was) if was == live.me => {
+                        live.greet = true;
+                        live.greeted = f64::NEG_INFINITY;
+                    }
+                    Some(was) if was != peer => {
+                        live.peers.remove(&was);
+                        live.order.retain(|p| *p != was);
+                    }
+                    _ => {}
+                }
+                let t = (live.clock)();
+                let known =
+                    live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, ..Presence::default() }, changed: t, heard: t });
+                known.presence.name = name;
+                known.presence.watcher = watcher;
                 live.heard(peer);
                 if !live.order.contains(&peer) {
                     live.order.push(peer);
@@ -572,18 +848,19 @@ impl Session {
                 if live.online()
                     && let Some(doc) = &self.doc
                 {
-                    live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+                    live.link.send(&Msg::Sync1 { peer: live.me, to: Some(peer), sv: doc.shared.state_vector() });
                 }
             }
-            Msg::Sync1 { peer, sv } if peer != live.me && live.state != State::Joining => {
+            Msg::Sync1 { peer, to, sv } if peer != live.me && live.state != State::Joining => {
                 live.heard(peer);
-                if let Some(doc) = &self.doc
+                if to.is_none_or(|to| to == live.me)
+                    && let Some(doc) = &self.doc
                     && let Ok(update) = doc.shared.missing(&sv)
                 {
                     live.link.send(&Msg::Sync2 { to: peer, update });
                     // And what the newcomer has that this copy lacks (work done while apart).
                     if matches!(live.role, Role::Host { .. }) {
-                        live.link.send(&Msg::Sync1 { peer: live.me, sv: doc.shared.state_vector() });
+                        live.link.send(&Msg::Sync1 { peer: live.me, to: Some(peer), sv: doc.shared.state_vector() });
                     }
                 }
             }
@@ -605,7 +882,11 @@ impl Session {
                 }
             }
             Msg::Presence(p) if p.peer != live.me => {
-                let t = now();
+                // Some of what they wrote in the chat did not arrive.
+                if p.said > live.messages.iter().filter(|m| m.peer == p.peer).count() {
+                    live.link.send(&Msg::ChatAsk { peer: live.me, to: p.peer });
+                }
+                let t = (live.clock)();
                 match live.peers.get_mut(&p.peer) {
                     Some(k) if k.presence == p => k.heard = t,
                     _ => {
@@ -618,12 +899,29 @@ impl Session {
             }
             Msg::Say { message } if message.peer != live.me => {
                 live.heard(message.peer);
-                live.messages.push(message);
-                live.unread += 1;
+                if !live.messages.contains(&message) {
+                    live.messages.push(message);
+                    live.unread += 1;
+                }
             }
-            Msg::Chat { to, messages } if to == live.me && live.messages.is_empty() => {
-                live.messages = messages;
+            Msg::Chat { to, messages } if to == live.me => live.take_messages(messages),
+            Msg::ChatAsk { peer, to } if to == live.me => {
+                live.heard(peer);
+                live.link.send(&Msg::Chat { to: peer, messages: live.own_messages() });
             }
+            Msg::SaveAsk { peer, message } if peer != live.me => {
+                live.heard(peer);
+                if live.commits() {
+                    self.live_checkpoint_as(message);
+                }
+            }
+            Msg::Saved { peer, digest, sources } if peer != live.me => {
+                live.heard(peer);
+                live.save_asked = None;
+                self.live_saved_as(digest, sources);
+            }
+            // The new key is in the repository, for those who may still read it.
+            Msg::Moved { peer } if peer != live.me => self.live_fetch(),
             // Sealed frames reaching a copy without the room key: a live project's session, which
             // only its members can join.
             Msg::Sealed { .. } if live.state == State::Joining => {
@@ -670,6 +968,6 @@ impl Session {
             })
             .collect();
         json!({"state": state, "role": role, "address": address, "me": live.me.to_string(), "name": live.name,
-               "peers": peers, "messages": live.messages.len(), "unread": live.unread, "encrypted": self.live_sealed()})
+               "syncAsked": live.save_asked.is_some(), "peers": peers, "messages": live.messages.len(), "unread": live.unread, "encrypted": self.live_sealed()})
     }
 }

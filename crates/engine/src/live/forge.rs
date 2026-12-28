@@ -196,6 +196,8 @@ impl ForgeLive {
     /// The sources' commits made outside TeXCraft since the newest checkpoint before `head`.
     async fn outside(&mut self, c: &Client, head: &str, named: &[String]) -> Result<Option<Outside>> {
         let mut at = head.to_owned();
+        // The commits on the way, newest first.
+        let mut made: Vec<String> = Vec::new();
         for _ in 0..WALK {
             let info = c.commit_info(&at).await.map_err(text)?;
             if named.contains(&at) || is_checkpoint(&info.message) {
@@ -203,9 +205,17 @@ impl ForgeLive {
                     return Ok(None);
                 }
                 let before = self.sources_at(c, &at).await?;
-                let after = self.sources_at(c, head).await?;
-                return Ok(Some(Outside { id: head.to_owned(), before, after }));
+                if made.len() > texcraft_collab::backend::ONE_BY_ONE {
+                    made.truncate(1);
+                }
+                let mut commits = Vec::new();
+                for id in made.into_iter().rev() {
+                    let files = self.sources_at(c, &id).await?;
+                    commits.push((id, files));
+                }
+                return Ok(Some(Outside { before, commits }));
             }
+            made.push(at.clone());
             match info.parents.first() {
                 Some(p) => at = p.clone(),
                 None => return Ok(None),
@@ -344,11 +354,8 @@ impl Backend for ForgeLive {
             }
             let c = self.reach.client().await?;
             let live = Self::head(&c, LIVE_BRANCH).await?.ok_or("The project is not live.")?;
-            let tree = c.tree(&live).await.map_err(text)?;
+            // Written only when it is not there as it is.
             let mine = format!("members/{}.json", me.id());
-            if tree.iter().any(|e| e.path == mine) {
-                return Ok(());
-            }
             let id = self.commit_live(&c, live, &[(mine, to_json(me))], &[], &format!("{} joins", me.name)).await?;
             self.seen.1 = Some(id);
             Ok(())
@@ -422,6 +429,10 @@ impl Backend for ForgeLive {
 
     fn describe(&self) -> String {
         self.reach.address.web_url().replace("https://", "")
+    }
+
+    fn place(&self) -> String {
+        format!("{}#{}", self.describe(), self.branch)
     }
 }
 

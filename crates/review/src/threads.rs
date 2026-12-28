@@ -78,6 +78,35 @@ impl Review {
         Ok(())
     }
 
+    /// Puts the name of `now` on everything the person of that key wrote, closed or suggested; says
+    /// which threads that changed.
+    pub fn rename_author(&mut self, now: &Author) -> Vec<Id> {
+        let rename = |a: &mut Author| {
+            let other = !now.key.is_empty() && a.key == now.key && a.name != now.name;
+            if other {
+                a.name.clone_from(&now.name);
+            }
+            other
+        };
+        let mut changed = Vec::new();
+        for t in &mut self.threads {
+            let mut any = false;
+            for m in &mut t.messages {
+                any |= rename(&mut m.author);
+            }
+            if let Some(s) = &mut t.suggestion {
+                any |= rename(&mut s.author);
+            }
+            if let State::Resolved { by, .. } | State::Accepted { by, .. } | State::Rejected { by, .. } = &mut t.state {
+                any |= rename(by);
+            }
+            if any {
+                changed.push(t.id);
+            }
+        }
+        changed
+    }
+
     pub fn reply(&mut self, thread: Id, message: Message) -> Result<()> {
         if message.text.trim().is_empty() {
             return Err(Error::Empty);

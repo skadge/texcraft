@@ -38,6 +38,7 @@ mod library;
 mod link;
 mod live;
 mod live_project;
+mod live_storm;
 mod missing_bib;
 mod missing_packages;
 mod new_project;

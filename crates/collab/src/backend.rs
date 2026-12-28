@@ -85,14 +85,33 @@ pub struct Sources {
     pub owned_dirs: Vec<String>,
 }
 
+/// The sources' files: paths and bytes.
+pub type Files = Vec<(String, Vec<u8>)>;
+
 /// Commits of the sources made outside TeXCraft: the sources at the last checkpoint before
-/// them, and after them.
+/// them, and after each, oldest first. One at a time, so that a copy that took in the first ones
+/// before and another that takes them all in now make the same of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outside {
-    /// The newest of them (a commit id): what to remember as taken.
-    pub id: String,
-    pub before: Vec<(String, Vec<u8>)>,
-    pub after: Vec<(String, Vec<u8>)>,
+    pub before: Files,
+    /// Each commit's id, and the sources after it; never empty.
+    pub commits: Vec<(String, Files)>,
+}
+
+/// How many commits made outside TeXCraft are taken in one by one; when there are more, the last
+/// alone is, with all their changes.
+pub const ONE_BY_ONE: usize = 20;
+
+impl Outside {
+    /// The newest commit's id: what to remember as taken.
+    pub fn id(&self) -> &str {
+        self.commits.last().map_or("", |(id, _)| id)
+    }
+
+    /// The sources after them all.
+    pub fn after(&self) -> &[(String, Vec<u8>)] {
+        self.commits.last().map_or(&[], |(_, files)| files)
+    }
 }
 
 /// What a fetch found.
@@ -290,7 +309,8 @@ pub trait Backend: Send {
     fn fetch(&mut self) -> Fut<'_, State>;
     /// Makes the project live: its room, the first member, and the document's first state.
     fn create<'a>(&'a mut self, room: &'a Room, me: &'a Member, first: &'a Update) -> Fut<'a, ()>;
-    /// Adds this person's member entry, on first joining.
+    /// Adds this person's member entry, on first joining; writes it again when it changed (their
+    /// name).
     fn join<'a>(&'a mut self, me: &'a Member) -> Fut<'a, ()>;
     /// Who may take part, when this backend can say and change it.
     fn directory(&mut self) -> Option<&mut dyn Directory> {
@@ -303,6 +323,11 @@ pub trait Backend: Send {
     fn publish<'a>(&'a mut self, checkpoint: &'a Publish) -> Fut<'a, Published>;
     /// Says in words where the project is, for the interface ("gitlab.com/ada/paper").
     fn describe(&self) -> String;
+    /// What tells this project from any other, with no network: a document kept on this
+    /// computer is found again by it.
+    fn place(&self) -> String {
+        self.describe()
+    }
 }
 
 /// What a [`Memory`] backend holds; shared by every handle to it.
@@ -314,7 +339,7 @@ pub struct Store {
     /// Every checkpoint of the sources, oldest first, with the version it made.
     pub checkpoints: Vec<(u64, Sources, String)>,
     /// Sources written outside TeXCraft since the last checkpoint.
-    pub outside: Option<(u64, Sources)>,
+    pub outside: Vec<(u64, Sources)>,
     pub version: u64,
 }
 
@@ -335,7 +360,7 @@ impl Memory {
         if let Ok(mut s) = self.store.lock() {
             s.version += 1;
             let v = s.version;
-            s.outside = Some((v, sources));
+            s.outside.push((v, sources));
         }
     }
 }
@@ -377,10 +402,9 @@ impl Backend for Memory {
 impl Memory {
     fn fetch_now(&mut self) -> Result<State> {
         let s = self.store.lock().map_err(|_| "the store is poisoned".to_owned())?;
-        let outside = s.outside.as_ref().map(|(v, after)| Outside {
-            id: v.to_string(),
+        let outside = (!s.outside.is_empty()).then(|| Outside {
             before: s.checkpoints.last().map(|(_, src, _)| src.files.clone()).unwrap_or_default(),
-            after: after.files.clone(),
+            commits: s.outside.iter().map(|(v, after)| (v.to_string(), after.files.clone())).collect(),
         });
         Ok(State { room: s.room.clone(), members: s.members.clone(), updates: s.updates.clone(), outside, version: Some(s.version.to_string()) })
     }
@@ -402,7 +426,8 @@ impl Memory {
             return Err("You may watch this project but not edit it.".to_owned());
         }
         let mut s = self.store.lock().map_err(|_| "the store is poisoned".to_owned())?;
-        if !s.members.iter().any(|m| m.key == me.key) {
+        if !s.members.contains(me) {
+            s.members.retain(|m| m.key != me.key);
             s.members.push(me.clone());
             s.version += 1;
         }
@@ -432,7 +457,7 @@ impl Memory {
         u.sources = Some(v.to_string());
         s.updates.push(u);
         s.checkpoints.push((v, p.sources.clone(), p.message.clone()));
-        s.outside = None;
+        s.outside.clear();
         Ok(Published::Done { version: Some(v.to_string()) })
     }
 }

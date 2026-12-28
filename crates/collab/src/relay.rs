@@ -261,12 +261,11 @@ impl Inbox {
 
     pub(crate) fn connected(&mut self) {
         self.up += 1;
-        if self.up == 1 {
-            self.down_since = None;
-            self.said_lost = false;
-            // Whatever went out while no relay was reached is resent by the session.
-            self.events.push_back(Event::Back);
-        }
+        self.down_since = None;
+        self.said_lost = false;
+        // Whatever went out while this relay was not reached is resent by the session: some of
+        // the others may be on this one only.
+        self.events.push_back(Event::Back);
     }
 
     pub(crate) fn disconnected(&mut self, why: String) {

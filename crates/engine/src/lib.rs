@@ -33,6 +33,7 @@ mod slide_file;
 mod slide_notes;
 pub mod snippets;
 pub mod spelling;
+mod text_diff;
 pub mod update;
 pub use grammar::{GrammarOptions, GrammarProblem};
 pub use spelling::{Misspelling, SpellingOptions};
@@ -375,6 +376,10 @@ pub struct Session {
     discovery_room: Option<String>,
     /// What wakes the window when something arrives from the session.
     live_waker: Option<texcraft_collab::Waker>,
+    /// What the live session's time is; the system's clock when none is set.
+    live_clock: Option<live::Clock>,
+    /// How copies meet through relays, when not over the internet.
+    live_connect: Option<live::ConnectRelays>,
     /// The people invited to, or met in, live projects (issue #109).
     collaborators: live::collaborators::Remembered,
     /// Loading the engine as a host reports it ([`Session::report_engine_load`]).
@@ -495,6 +500,8 @@ impl Session {
             discovery: None,
             discovery_room: None,
             live_waker: None,
+            live_clock: None,
+            live_connect: None,
             collaborators: Default::default(),
             engine_load: None,
         }
@@ -1184,7 +1191,8 @@ impl Session {
     /// Replaces the text of `path` as the smallest edit that makes it (`file.write`).
     fn write_text(&mut self, path: &ProjectPath, text: String, origin: Origin) -> Result<()> {
         let old = self.project.text(path).map_err(|e| e.to_string())?;
-        let tx = Transaction::diff(old, &text);
+        // In a live project, what did not change is the others' to edit meanwhile.
+        let tx = if self.doc.is_some() { text_diff::edit_between_anywhere(old, &text) } else { Transaction::diff(old, &text) };
         self.apply_edit(path, &tx, origin)
     }
 
@@ -1238,8 +1246,30 @@ impl Session {
     }
 
     /// Who comments from now on (the preferences' name and key).
+    ///
+    /// The same person under a new name is so everywhere: in the live session, and on the
+    /// comments they wrote in this project.
     pub fn set_author(&mut self, author: Option<review::Author>) {
+        let changed = self.author != author;
         self.author = author;
+        if changed {
+            self.author_renamed();
+        }
+    }
+
+    /// Puts the person's name as it is now where an older one is: their own comments (by their
+    /// key), and the live project and its session.
+    pub(crate) fn author_renamed(&mut self) {
+        let Some(me) = self.author.clone().filter(|a| !a.key.is_empty()) else { return };
+        if !self.live_watching() {
+            for id in self.review.review.rename_author(&me) {
+                if let Err(e) = self.review_changed(id) {
+                    self.review.problems.push(e);
+                }
+            }
+        }
+        self.live_member_renamed(&me);
+        self.live_renamed(&me.name);
     }
 
     pub fn author(&self) -> Option<&review::Author> {

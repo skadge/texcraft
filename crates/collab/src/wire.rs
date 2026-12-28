@@ -28,6 +28,9 @@ pub struct Presence {
     /// Watching only: their edits are not taken.
     #[serde(default)]
     pub watcher: bool,
+    /// How many messages this copy wrote in the chat, so that the others see one is missing.
+    #[serde(default)]
+    pub said: usize,
 }
 
 /// One message of the session's protocol.
@@ -42,10 +45,20 @@ pub enum Msg {
         /// project is told apart.
         #[serde(default)]
         project: Option<String>,
+        /// The peer id this copy last had, when it ended without a goodbye (a page reloaded, a
+        /// crash): the others see one person, not two.
+        #[serde(default)]
+        was: Option<u64>,
+        /// Watching only ([`Presence::watcher`]).
+        #[serde(default)]
+        watcher: bool,
     },
     /// Sync step 1: the sender's state vector.
     Sync1 {
         peer: u64,
+        /// Who is asked; everyone when none is named.
+        #[serde(default)]
+        to: Option<u64>,
         #[serde(with = "bytes")]
         sv: Vec<u8>,
     },
@@ -66,10 +79,33 @@ pub enum Msg {
     Say {
         message: Message,
     },
-    /// The chat so far, for `to`, who just arrived (sent by the host).
+    /// The chat so far, for `to`, who just arrived or lacks some of it.
     Chat {
         to: u64,
         messages: Vec<Message>,
+    },
+    /// Asks `to` for the chat messages it wrote: some did not arrive.
+    ChatAsk {
+        peer: u64,
+        to: u64,
+    },
+    /// Asks whoever saves for the session to save to the repository now (a Sync), as `message`.
+    SaveAsk {
+        peer: u64,
+        #[serde(default)]
+        message: Option<String>,
+    },
+    /// The repository holds the project as of `digest` ([`crate::Shared::digest`]), committed as
+    /// `sources`.
+    Saved {
+        peer: u64,
+        digest: u64,
+        #[serde(default)]
+        sources: Option<String>,
+    },
+    /// The project moved to a new room key: read it from the repository, and meet there.
+    Moved {
+        peer: u64,
     },
     /// Any of the others, sealed with the room's frame key ([`crate::seal`]): only the sender's
     /// peer id is in the clear.

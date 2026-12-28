@@ -63,9 +63,11 @@ fn thread_of(id: Id, shared: &SharedThread, text: Option<&str>) -> Option<Thread
     v["messages"] = Value::from(messages);
     let mut thread: Thread = serde_json::from_value(v).ok()?;
     match (shared.anchor.as_ref().and_then(|(_, at)| *at), text) {
-        (Some((start, end)), Some(_)) if thread.anchor.placement != Placement::Unanchored => {
+        // Where the document has it, whatever a copy that could not find it said.
+        (Some((start, end)), Some(_)) => {
             thread.anchor.start = start;
             thread.anchor.end = end;
+            thread.anchor.placement = placement_at(&thread.anchor.quote.exact, start, end);
         }
         // No sticky ends here: found again by its quote, as when a file is read.
         (_, Some(text)) => thread.anchor.place(text),
@@ -74,7 +76,57 @@ fn thread_of(id: Id, shared: &SharedThread, text: Option<&str>) -> Option<Thread
     Some(thread)
 }
 
+/// How a passage quoted `exact`, now at `start..end`, is placed.
+fn placement_at(exact: &str, start: usize, end: usize) -> Placement {
+    if start < end || exact.is_empty() { Placement::Anchored } else { Placement::Removed }
+}
+
 impl Session {
+    /// Opening the project again with its kept document: each thread as the document has it (its
+    /// passage follows the text's edits, which the thread's file does not), with what its file
+    /// has and the document does not yet: a reply written just before the page went.
+    pub(crate) fn adopt_threads(&mut self, doc: &mut Kept) -> Result<()> {
+        for id in doc.shared.thread_ids() {
+            let (Some(tid), Some(shared)) = (Id::parse(&id), doc.shared.thread(&id)) else { continue };
+            let Some(filed) = self.review.review.get(tid).cloned() else { continue };
+            let text = texcraft_project::ProjectPath::new(&filed.anchor.path).ok().and_then(|p| self.project.text(&p).ok().map(str::to_owned));
+            let Some(kept) = thread_of(tid, &shared, text.as_deref()) else { continue };
+            let (mut thread, other) =
+                if filed.updated() > kept.updated() { (Thread { anchor: kept.anchor.clone(), ..filed }, kept) } else { (kept, filed) };
+            for m in other.messages {
+                if !thread.messages.iter().any(|t| t.id == m.id) {
+                    let at = thread.messages.iter().position(|t| t.id > m.id).unwrap_or(thread.messages.len()).max(1).min(thread.messages.len());
+                    thread.messages.insert(at, m);
+                }
+            }
+            if self.review.review.get(tid) != Some(&thread) {
+                self.review.review.insert(thread);
+                self.review_changed(tid)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts every comment where the document has it: each copy moves its comments with the edits it
+    /// sees, in the order it sees them, which can end a word apart; the document's positions are the
+    /// same for all.
+    pub(crate) fn threads_follow_document(&mut self) {
+        let Some(doc) = &self.doc else { return };
+        let mut moved = Vec::new();
+        for t in self.review.review.threads() {
+            let a = &t.anchor;
+            let Some((start, end)) = doc.shared.thread_place(&t.id.to_string(), &a.path) else { continue };
+            let placement = placement_at(&a.quote.exact, start, end);
+            if (a.start, a.end, a.placement) != (start, end, placement) {
+                let anchor = texcraft_review::Anchor { start, end, placement, ..a.clone() };
+                moved.push(Thread { anchor, ..t.clone() });
+            }
+        }
+        for t in moved {
+            self.review.review.insert(t);
+        }
+    }
+
     /// Brings the review's changes since the last bridging into the document (`doc`); returns the
     /// updates that made. The first time, threads only the document has come into the review.
     pub(crate) fn doc_take_review(&mut self, doc: &mut Kept) -> Vec<Vec<u8>> {

@@ -170,7 +170,21 @@ impl Git {
         // The newest: no other base comes after it.
         let base = bases.iter().find(|b| !bases.iter().any(|o| o != *b && h.is_ancestor(b, o).unwrap_or(false)));
         let Some(base) = base else { return Ok(None) };
-        Ok(Some(Outside { id: head.to_owned(), before: h.files_at(base)?, after: h.files_at(head)? }))
+        // From the head back to it, first parent first; a base on a merged branch is not on the way.
+        let mut ids = vec![head.to_owned()];
+        while let Some(parent) = ids.last().and_then(|id| h.parent_of(id).ok().flatten()).filter(|p| p != *base) {
+            ids.push(parent);
+            if ids.len() > crate::backend::ONE_BY_ONE {
+                ids.truncate(1);
+                break;
+            }
+        }
+        // It ended at a first commit, not at the base.
+        if ids.last().is_some_and(|id| ids.len() > 1 && h.parent_of(id).ok().flatten().is_none()) {
+            ids.truncate(1);
+        }
+        let commits = ids.into_iter().rev().map(|id| Ok((id.clone(), h.files_at(&id)?))).collect::<Result<Vec<_>>>()?;
+        Ok(Some(Outside { before: h.files_at(base)?, commits }))
     }
 
     /// Commits `files` on the live branch over its last fetched commit, as `message`.
@@ -337,7 +351,7 @@ impl Git {
         for _ in 0..3 {
             let Some(live) = self.fetch_branch(&remote, &h, LIVE_BRANCH)? else { return Err("The project is not live.".to_owned()) };
             let (_, members, _) = Self::read_live(&h, &live)?;
-            if members.iter().any(|m| m.key == me.key) {
+            if members.contains(me) {
                 return Ok(());
             }
             let commit = self.commit_live(&h, vec![(format!("members/{}.json", me.id()), json(me))], &format!("{} joins", me.name))?;

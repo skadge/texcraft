@@ -8,11 +8,12 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use texcraft_buffer::{Origin, Transaction};
+use texcraft_buffer::Origin;
 use texcraft_forge::merge::{Passage, Piece, merge_pieces, two_way_pieces};
 use texcraft_forge::{Choice, Choices};
 use texcraft_project::{Contents, ProjectPath};
 
+use crate::text_diff::edit_between;
 use crate::{Result, Session};
 
 /// How many lines of the merged text are shown before and after a passage.
@@ -106,9 +107,9 @@ pub struct FileConflict {
     pub source: Source,
     /// Why it does not merge, in English (`overlap`, `binary`, `deleted on the branch`…).
     pub why: &'static str,
-    base: Option<String>,
+    pub(crate) base: Option<String>,
     /// Theirs, when both sides are text; none for a file deleted there or not text.
-    theirs: Option<String>,
+    pub(crate) theirs: Option<String>,
     /// The blob id of theirs (a remote's).
     theirs_id: Option<String>,
     /// The session's text the pieces were made from.
@@ -415,6 +416,15 @@ impl Session {
             if done && let Err(e) = self.finish_conflict(&path) {
                 log::warn!("{path} merges now, but could not be resolved: {e}");
             }
+        }
+    }
+    /// [`Session::refresh_conflicts`], when a live project's file is in conflict; one whose file
+    /// was deleted is not any more.
+    pub(crate) fn refresh_live_conflicts(&mut self) {
+        if self.conflicts.files.values().any(|c| c.source == Source::Live) {
+            let project = &self.project;
+            self.conflicts.files.retain(|p, c| c.source != Source::Live || project.get(p).is_some());
+            self.refresh_conflicts();
         }
     }
 
@@ -751,14 +761,6 @@ fn version_said(made: Result<Option<String>>) -> Value {
         Ok(id) => json!(id),
         Err(e) => json!({"error": e}),
     }
-}
-
-/// The smallest edit from `old` to `new`.
-fn edit_between(old: &str, new: &str) -> Transaction {
-    #[cfg(not(target_arch = "wasm32"))]
-    return crate::outside::edit_between(old, new);
-    #[cfg(target_arch = "wasm32")]
-    Transaction::diff(old, new)
 }
 
 /// How a word of a side of a passage differs from what it is compared with.

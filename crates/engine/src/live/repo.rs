@@ -22,8 +22,10 @@ use super::collaborators::Collaborator;
 use super::doc::Kept;
 use crate::{Result, Session};
 
-/// How long after a failed exchange (offline) the backend is tried again, in seconds.
-const RETRY_AFTER: f64 = 120.0;
+/// How long after a failed exchange (offline) the backend is tried again, in seconds: at first,
+/// and at most, twice as long after each failure.
+const RETRY_AFTER: f64 = 15.0;
+const RETRY_AT_MOST: f64 = 240.0;
 
 /// How many times a publish refused as stale is tried again before giving up for now.
 const STALE_TRIES: u32 = 3;
@@ -38,10 +40,6 @@ fn b64(bytes: &[u8]) -> String {
 
 fn unb64(text: &str) -> Vec<u8> {
     base64::engine::general_purpose::STANDARD.decode(text).unwrap_or_default()
-}
-
-fn now() -> f64 {
-    chrono::Utc::now().timestamp_millis() as f64 / 1000.0
 }
 
 /// Where live projects' documents are kept between runs: a folder of the user's data (the
@@ -73,6 +71,16 @@ impl LiveStore {
             }
             LiveStore::Memory { docs, .. } => docs.get(&id).cloned(),
         }
+    }
+
+    /// What is kept beside each document.
+    fn states(&self) -> impl Iterator<Item = Vec<u8>> + '_ {
+        let (folders, memory) = match self {
+            LiveStore::Folder(dir) => (Some(std::fs::read_dir(dir).into_iter().flatten().flatten()), None),
+            LiveStore::Memory { docs, .. } => (None, Some(docs.values().map(|(_, state)| state.clone()))),
+        };
+        let folders = folders.into_iter().flatten().filter_map(|e| std::fs::read(e.path().join("state.json")).ok());
+        folders.chain(memory.into_iter().flatten())
     }
 
     fn write(&mut self, id: &str, doc: Vec<u8>, state: Vec<u8>) -> std::result::Result<(), String> {
@@ -112,6 +120,31 @@ struct Saved {
     version: Option<String>,
     /// The newest commit made outside TeXCraft that was merged in.
     outside: Option<String>,
+    /// The project's files as last written beside the document, by path: a hash of each. One that
+    /// is still so when the project opens again was not edited elsewhere, so the document, which
+    /// may have more of the others' work, is what counts.
+    #[serde(default)]
+    files: std::collections::BTreeMap<String, u64>,
+    /// This copy's peer id in the session it is in, or was in when it ended without a goodbye.
+    #[serde(default)]
+    was: Option<u64>,
+    /// The files in conflict with a commit made outside, not settled yet.
+    #[serde(default)]
+    unsettled: Vec<Unsettled>,
+    /// Where the project is ([`Backend::place`]), and its room as last seen: it opens live with
+    /// no network.
+    #[serde(default)]
+    place: String,
+    #[serde(default)]
+    room: Option<Room>,
+}
+
+/// A file in conflict, as kept: its text before the commit made outside, and in it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Unsettled {
+    path: String,
+    base: Option<String>,
+    theirs: Option<String>,
 }
 
 enum Job {
@@ -158,7 +191,8 @@ pub struct Status {
     /// When the backend was last read and written (RFC 3339).
     pub fetched_at: Option<String>,
     pub published_at: Option<String>,
-    /// Files changed both outside TeXCraft and live, where the live text was kept.
+    /// Files changed both outside TeXCraft and live, where the live version was kept and which the
+    /// conflict view cannot show (pictures); the others are [`Session::live_conflicts`]'s.
     pub conflicts: Vec<String>,
     /// The forge said what this person may do.
     pub access_known: bool,
@@ -221,22 +255,48 @@ pub(crate) struct Repo {
     /// The last search for people: its words and what it found.
     found: Option<(String, Vec<Person>)>,
     describe: String,
+    place: String,
     saved: Saved,
-    /// The publish running: the state vector and count it publishes.
-    publishing: Option<(Vec<u8>, u64)>,
+    /// The publish running.
+    publishing: Option<Publishing>,
+    /// What the repository holds, as far as this copy knows ([`texcraft_collab::Shared::digest`]).
+    saved_digest: Option<u64>,
+    /// The document's digest now, at the project's and the review's revisions it was made at.
+    digest: Option<((u64, u64), u64)>,
+    /// The name asked for the next version.
+    message: Option<String>,
+    /// Publish even if another copy saves for the session (it did not answer).
+    alone: bool,
+    /// The next fetch is the first since the project opened.
+    opening: bool,
+    /// The project's texts as it opened, until the first fetch brings the live ones.
+    before: Vec<(ProjectPath, String)>,
     /// The first update, while sharing.
     sharing: Option<Vec<u8>>,
     want_publish: bool,
     want_fetch: bool,
     stale: u32,
     retry_at: Option<f64>,
+    retry_wait: f64,
     status: Status,
-    /// The document as last written to disk (its state vector), and when.
-    saved_doc: Option<(Vec<u8>, f64)>,
+    /// The document as last written to disk (its state vector, and the project's and the
+    /// review's revisions: what was only deleted does not show in the first), and when.
+    saved_doc: Option<(Vec<u8>, (u64, u64), f64)>,
     /// A sign-in renewed by the backend's calls, to keep.
     renewed: Option<crate::cmd::forge::Renewed>,
     /// Opened online to see whether the project is live: when it is not, say nothing.
     quiet: bool,
+    clock: super::Clock,
+}
+
+/// A publish on its way.
+struct Publishing {
+    /// The document's state vector and digest, and the count of its update.
+    sv: Vec<u8>,
+    digest: u64,
+    seq: u64,
+    /// The sources' files with their git ids, for the project's forge link.
+    files: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl std::fmt::Debug for Repo {
@@ -292,8 +352,8 @@ async fn run(backend: &mut dyn Backend, job: Job) -> Done {
 }
 
 impl Repo {
-    fn new(backend: Box<dyn Backend>, me: Member, wake: texcraft_collab::Waker) -> Result<Self> {
-        let describe = backend.describe();
+    fn new(backend: Box<dyn Backend>, me: Member, wake: texcraft_collab::Waker, clock: super::Clock) -> Result<Self> {
+        let (describe, place) = (backend.describe(), backend.place());
         Ok(Self {
             backend: Some(backend),
             pending: None,
@@ -308,17 +368,26 @@ impl Repo {
             people: Vec::new(),
             found: None,
             describe,
-            saved: Saved::default(),
+            saved: Saved { place: place.clone(), ..Saved::default() },
+            place,
             publishing: None,
+            saved_digest: None,
+            digest: None,
+            message: None,
+            alone: false,
+            opening: true,
+            before: Vec::new(),
             sharing: None,
             want_publish: false,
             want_fetch: false,
             stale: 0,
             retry_at: None,
+            retry_wait: RETRY_AFTER,
             status: Status::default(),
             saved_doc: None,
             renewed: None,
             quiet: false,
+            clock,
         })
     }
 
@@ -362,7 +431,21 @@ impl Repo {
 
     fn failed(&mut self, why: String) {
         self.status.error = Some(why);
-        self.retry_at = Some(now() + RETRY_AFTER);
+        self.retry_at = Some((self.clock)() + self.retry_wait);
+        self.retry_wait = (self.retry_wait * 2.0).min(RETRY_AT_MOST);
+    }
+
+    /// An exchange went through.
+    fn answered(&mut self) {
+        self.status.error = None;
+        self.retry_at = None;
+        self.retry_wait = RETRY_AFTER;
+    }
+
+    /// Whether a checkpoint is due from this copy, which is the one that saves (`committer`) or
+    /// was left to save by itself.
+    fn publish_due(&self, committer: bool) -> bool {
+        self.want_publish && (committer || self.alone) && self.sharing.is_none()
     }
 }
 
@@ -425,7 +508,7 @@ impl Session {
         };
         let first = Update { author: me.id(), seq: 1, bytes: doc.shared.snapshot(), sources: None };
         let sv = doc.shared.state_vector();
-        let mut repo = Repo::new(backend, me.clone(), self.live_wake())?;
+        let mut repo = Repo::new(backend, me.clone(), self.live_wake(), self.live_clock())?;
         repo.saved.project = project;
         repo.room = Some(room.clone());
         repo.sharing = Some(sv);
@@ -440,16 +523,19 @@ impl Session {
     pub fn live_open_with(&mut self, mut backend: Box<dyn Backend>) -> Result<bool> {
         let Some(room) = backend.room_here() else { return Ok(false) };
         let me = self.live_member().unwrap_or(Member { key: String::new(), name: "Guest".to_owned(), user: None });
-        let mut repo = Repo::new(backend, me, self.live_wake())?;
+        let mut repo = Repo::new(backend, me, self.live_wake(), self.live_clock())?;
         repo.saved.project = room.project.clone();
-        if let Some((kept, saved)) = self.load_kept(&room.project) {
-            self.doc = Some(kept);
-            repo.saved = saved;
-        }
+        let kept = self.load_kept(&room.project);
         repo.room = Some(room);
         repo.queue.push_back(Job::Access);
         repo.want_fetch = true;
+        if kept.is_none() {
+            repo.before = self.texts_now();
+        }
         self.repo = Some(repo);
+        if let Some((kept, saved)) = kept {
+            self.take_kept(kept, saved)?;
+        }
         Ok(true)
     }
 
@@ -462,11 +548,183 @@ impl Session {
             return Err("The project is live already.".to_owned());
         }
         let me = self.live_member().unwrap_or(Member { key: String::new(), name: "Guest".to_owned(), user: None });
-        let mut repo = Repo::new(backend, me, self.live_wake())?;
+        let mut repo = Repo::new(backend, me, self.live_wake(), self.live_clock())?;
         repo.queue.push_back(Job::Access);
         repo.want_fetch = true;
+        repo.before = self.texts_now();
         self.repo = Some(repo);
         Ok(())
+    }
+
+    /// The project's texts, to tell what is typed before the live ones arrive.
+    fn texts_now(&self) -> Vec<(ProjectPath, String)> {
+        self.project.files().filter_map(|(p, _)| Some((p.clone(), self.project.text(p).ok()?.to_owned()))).collect()
+    }
+
+    /// Goes on from the document kept on this computer.
+    fn take_kept(&mut self, mut kept: Kept, mut saved: Saved) -> Result<()> {
+        self.adopt_document(&mut kept, &saved.files)?;
+        self.doc = Some(kept);
+        for u in std::mem::take(&mut saved.unsettled) {
+            if let Ok(path) = ProjectPath::new(&u.path)
+                && self.project.get(&path).is_some()
+            {
+                self.live_conflict(&path, u.base, u.theirs);
+            }
+        }
+        self.refresh_live_conflicts();
+        if let Some(repo) = &mut self.repo {
+            saved.place.clone_from(&repo.place);
+            repo.saved = saved;
+        }
+        Ok(())
+    }
+
+    /// The room of the live project at `place`, as last seen on this computer, when it was live
+    /// here before.
+    pub(crate) fn live_room_kept(&self, place: &str) -> Option<Room> {
+        self.live_store.as_ref()?.states().filter_map(|state| serde_json::from_slice::<Saved>(&state).ok()).find(|s| s.place == place)?.room
+    }
+
+    /// The backend's calls go with the sign-in there is now (one that expired, or was refused,
+    /// was replaced): `backend` takes the place of the one there is, while no call runs.
+    pub(crate) fn live_replace_backend(&mut self, backend: Box<dyn Backend>, renewed: crate::cmd::forge::Renewed) {
+        if let Some(repo) = &mut self.repo
+            && repo.running.is_none()
+            && repo.place == backend.place()
+        {
+            repo.backend = Some(backend);
+            repo.renewed = Some(renewed);
+            repo.retry_at = None;
+            // It has not read the repository yet.
+            repo.want_fetch = true;
+            repo.queue.push_front(Job::Access);
+        }
+    }
+
+    /// The live project's last exchange with its repository failed, and it is about to be tried
+    /// again, or could be.
+    pub(crate) fn live_failing(&self) -> bool {
+        self.repo.as_ref().is_some_and(|r| r.status.error.is_some())
+    }
+
+    /// The person's name is `me`'s now: a member under that name, and who the checkpoints are by.
+    pub(crate) fn live_member_renamed(&mut self, me: &texcraft_review::Author) {
+        let Some(repo) = &mut self.repo else { return };
+        if repo.me.key == me.key && repo.me.name == me.name {
+            return;
+        }
+        repo.me.key.clone_from(&me.key);
+        repo.me.name.clone_from(&me.name);
+        // What waited for a name goes on.
+        if repo.status.error.as_deref() == Some(super::NAME_NEEDED) {
+            repo.status.error = None;
+        }
+        if repo.status.fetched_at.is_some() && repo.access == Access::Write {
+            repo.queue.push_back(Job::Join(Box::new(repo.me.clone())));
+        }
+    }
+
+    /// Remembers this copy's peer id in the session (`None`: it left); the one it had before.
+    pub(crate) fn live_was(&mut self, now: Option<u64>) -> Option<u64> {
+        let repo = self.repo.as_mut()?;
+        let before = std::mem::replace(&mut repo.saved.was, now);
+        if before != now {
+            self.save_kept();
+        }
+        before
+    }
+
+    /// Asks for a checkpoint of this copy, named `message` when given.
+    pub(crate) fn live_checkpoint_as(&mut self, message: Option<String>) {
+        if let Some(repo) = &mut self.repo {
+            repo.want_publish = true;
+            repo.retry_at = None;
+            if message.is_some() {
+                repo.message = message;
+            }
+        }
+    }
+
+    /// [`Session::live_checkpoint_as`], by this copy whoever saves for the session.
+    pub(crate) fn live_checkpoint_here(&mut self, message: Option<String>) {
+        self.live_checkpoint_as(message);
+        if let Some(repo) = &mut self.repo {
+            repo.alone = true;
+        }
+    }
+
+    /// Another copy saved the project as of `digest`, in the commit `sources`.
+    pub(crate) fn live_saved_as(&mut self, digest: u64, sources: Option<String>) {
+        let same = self.live_digest() == Some(digest);
+        if let Some(repo) = &mut self.repo {
+            repo.saved_digest = Some(digest);
+            repo.status.published_at = Some(chrono::Utc::now().to_rfc3339());
+        }
+        if same && let Some(id) = sources {
+            let files = self.link_files();
+            self.link_moves_to(&id, files);
+        }
+    }
+
+    /// What the document holds, as a number; none while something typed is not in it yet.
+    fn live_digest(&mut self) -> Option<u64> {
+        let at = (self.revision, self.review.revision);
+        let doc = self.doc.as_ref().filter(|d| d.is_at(at))?;
+        let repo = self.repo.as_mut()?;
+        if let Some((then, digest)) = repo.digest
+            && then == at
+        {
+            return Some(digest);
+        }
+        let digest = doc.digest();
+        repo.digest = Some((at, digest));
+        Some(digest)
+    }
+
+    /// Whether the live project has work its repository does not hold yet, as far as this copy
+    /// knows.
+    pub fn live_unsaved(&mut self) -> bool {
+        if self.repo.is_none() || self.live_watching() {
+            return false;
+        }
+        let now = self.live_digest();
+        self.repo.as_ref().is_some_and(|r| r.room.is_some() && (now.is_none() || r.saved_digest != now))
+    }
+
+    /// The project's files with their git ids, for its forge link; none without one.
+    fn link_files(&mut self) -> Option<std::collections::BTreeMap<String, String>> {
+        self.forge.as_ref()?;
+        let files = self.forge_files(false).ok()?;
+        files.into_iter().map(|(p, b)| Some((p, texcraft_forge::blob_id(&b).ok()?))).collect()
+    }
+
+    /// The forge link's branch is at `commit` now, holding `files`: a checkpoint, which is not
+    /// something to send again.
+    fn link_moves_to(&mut self, commit: &str, files: Option<std::collections::BTreeMap<String, String>>) {
+        if let (Some(mut link), Some(files)) = (self.forge.clone(), files) {
+            link.base = commit.to_owned();
+            link.files = files;
+            self.set_forge(Some(link));
+        }
+    }
+
+    /// The project's files were just written: the document is kept with them, so that the two
+    /// are of the same moment when the project opens again.
+    pub(crate) fn live_files_written(&mut self) {
+        if self.repo.is_none() || self.doc.is_none() || self.live_watching() {
+            return;
+        }
+        // In a session, the next frame sends what this brought into the document.
+        let updates = self.doc_take_local();
+        if let Some(doc) = &mut self.doc {
+            doc.outbox = updates;
+        }
+        let files = self.project.files().map(|(p, c)| (p.as_str().to_owned(), super::doc::hash(c.as_bytes()))).collect();
+        if let Some(repo) = &mut self.repo {
+            repo.saved.files = files;
+        }
+        self.save_kept();
     }
 
     /// A project opened online only to see whether it is live: when it is not, nothing is said.
@@ -570,16 +828,17 @@ impl Session {
     /// Waits until the backend has nothing left to do, or `seconds` pass (tests, the command
     /// line, and closing). Says whether it is idle.
     pub fn live_repo_wait(&mut self, seconds: f64) -> bool {
-        let until = now() + seconds;
+        // The caller's patience, whatever clock the session goes by.
+        let until = super::system_now() + seconds;
         loop {
             self.repo_step();
             let Some(repo) = &self.repo else { return true };
-            let idle = repo.running.is_none() && repo.queue.is_empty() && !repo.want_fetch && !(repo.want_publish && self.live_is_committer());
+            let idle = repo.running.is_none() && repo.queue.is_empty() && !repo.want_fetch && !repo.publish_due(self.live_is_committer());
             if idle || repo.status.error.is_some() && repo.running.is_none() {
                 return idle;
             }
             // A browser cannot wait: its calls end on the page's event loop, between frames.
-            if cfg!(target_arch = "wasm32") || now() >= until {
+            if cfg!(target_arch = "wasm32") || super::system_now() >= until {
                 return false;
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -624,14 +883,15 @@ impl Session {
             repo.start(job, what);
             return came;
         }
-        if repo.retry_at.is_some_and(|t| now() < t) {
+        if repo.retry_at.is_some_and(|t| (repo.clock)() < t) {
             return came;
         }
         if repo.want_fetch {
             repo.want_fetch = false;
             repo.start(Job::Fetch, "fetch");
-        } else if repo.want_publish && committer && repo.sharing.is_none() {
+        } else if repo.publish_due(committer) {
             repo.want_publish = false;
+            repo.alone = false;
             match self.prepare_publish() {
                 Ok(Some(p)) => {
                     if let Some(repo) = &mut self.repo {
@@ -660,7 +920,8 @@ impl Session {
                     repo.saved.seq = 1;
                     repo.saved.applied.push((repo.me.id(), 1));
                     repo.saved.published = repo.sharing.take().map(|sv| b64(&sv)).unwrap_or_default();
-                    repo.status.error = None;
+                    repo.opening = false;
+                    repo.answered();
                     // The sources' first checkpoint, over the backend's state as it is now.
                     repo.want_fetch = true;
                     repo.want_publish = true;
@@ -762,8 +1023,7 @@ impl Session {
             Done::Fetched(Ok(state)) => {
                 if let Some(repo) = &mut self.repo {
                     repo.status.fetched_at = Some(stamp);
-                    repo.status.error = None;
-                    repo.retry_at = None;
+                    repo.answered();
                 }
                 if let Err(e) = self.take_fetched(state)
                     && let Some(repo) = &mut self.repo
@@ -778,22 +1038,34 @@ impl Session {
             }
             Done::Fetched(Err(e)) => {
                 if let Some(repo) = &mut self.repo {
+                    repo.want_fetch = true;
                     repo.failed(format!("The project's repository could not be reached ({e}). Your work is kept here."));
                 }
             }
             Done::Published(Ok(Published::Done { version })) => {
-                if let Some(repo) = &mut self.repo {
-                    if let Some((sv, seq)) = repo.publishing.take() {
-                        repo.saved.seq = seq;
-                        repo.saved.published = b64(&sv);
-                        let me = repo.me.id();
-                        repo.saved.applied.push((me, seq));
-                    }
+                // The sources' commit, which versions of the forges' backend start with.
+                let head = version.as_deref().and_then(|v| v.split_once(':')).map(|(sources, _)| sources.to_owned());
+                let done = self.repo.as_mut().and_then(|repo| {
                     repo.saved.version = version;
                     repo.status.published_at = Some(stamp);
-                    repo.status.error = None;
+                    // What theirs could not be shown beside: the live version was kept, and is
+                    // in the repository now.
+                    repo.status.conflicts.clear();
+                    repo.answered();
                     repo.stale = 0;
-                    repo.retry_at = None;
+                    let done = repo.publishing.take()?;
+                    repo.saved.seq = done.seq;
+                    repo.saved.published = b64(&done.sv);
+                    repo.saved_digest = Some(done.digest);
+                    let me = repo.me.id();
+                    repo.saved.applied.push((me, done.seq));
+                    Some(done)
+                });
+                if let Some(done) = done {
+                    if let Some(id) = &head {
+                        self.link_moves_to(id, done.files);
+                    }
+                    self.live_tell_saved(done.digest, head);
                 }
                 self.save_kept();
             }
@@ -815,6 +1087,8 @@ impl Session {
                 if let Some(repo) = &mut self.repo {
                     repo.publishing = None;
                     repo.want_publish = true;
+                    // It may have gone through, its answer lost: what is there says.
+                    repo.want_fetch = true;
                     repo.failed(format!("The checkpoint could not be published ({e}). It is kept here and sent when the repository can be reached."));
                 }
             }
@@ -840,18 +1114,21 @@ impl Session {
             && self.repo.as_ref().is_some_and(|r| r.room.is_none())
             && let Some((kept, saved)) = self.load_kept(&room.project)
         {
-            self.doc = Some(kept);
-            if let Some(repo) = &mut self.repo {
-                repo.saved = saved;
-            }
+            self.take_kept(kept, saved)?;
         }
         if room.format > texcraft_collab::backend::FORMAT {
             return Err("This project was shared live by a newer TeXCraft: update TeXCraft to take part.".to_owned());
         }
         let Some(repo) = &mut self.repo else { return Ok(()) };
         if repo.saved.project != room.project {
-            repo.saved = Saved { project: room.project.clone(), ..Saved::default() };
+            repo.saved = Saved { project: room.project.clone(), place: repo.place.clone(), ..Saved::default() };
         }
+        // Another copy of this person's (a second tab), or a publish whose answer was lost, may
+        // have used these counts: the next one is after them all, never over one.
+        let me = repo.me.id();
+        let used = state.updates.iter().filter(|u| u.author == me).map(|u| u.seq).max().unwrap_or(0);
+        repo.saved.seq = repo.saved.seq.max(used);
+        repo.saved.room = Some(room.clone());
         repo.room = Some(room);
         repo.members = state.members.clone();
         let fresh = self.doc.is_none();
@@ -862,8 +1139,23 @@ impl Session {
                 kept.shared.apply(&u.bytes).map_err(|e| e.to_string())?;
             }
             let sv = kept.shared.state_vector();
+            // But what was typed since the project opened is this person's.
+            let before = self.repo.as_mut().map(|r| std::mem::take(&mut r.before)).unwrap_or_default();
+            let typed: Vec<(ProjectPath, String, String)> = before
+                .into_iter()
+                .filter_map(|(p, was)| Some((self.project.text(&p).ok()?.to_owned(), p, was)))
+                .filter(|(now, _, was)| now != was)
+                .map(|(now, p, was)| (p, was, now))
+                .collect();
             self.doc = Some(kept);
             self.doc_to_project()?;
+            for (path, was, typed) in typed {
+                let Ok(live) = self.project.text(&path).map(str::to_owned) else { continue };
+                match texcraft_forge::merge::merge3(was.as_bytes(), live.as_bytes(), typed.as_bytes()).and_then(|m| String::from_utf8(m).ok()) {
+                    Some(merged) => self.write_text(&path, merged, Origin::Local)?,
+                    None => self.live_conflict(&path, Some(was), Some(typed)),
+                }
+            }
             if let Some(repo) = &mut self.repo {
                 repo.saved.applied = state.updates.iter().map(|u| (u.author.clone(), u.seq)).collect();
                 repo.saved.published = b64(&sv);
@@ -890,22 +1182,45 @@ impl Session {
                 }
             }
         }
-        if let Some(o) = state.outside {
+        // What the repository's document holds, to know what it lacks of this copy's.
+        let mut there = Kept::empty()?;
+        for u in &state.updates {
+            if let Err(e) = there.shared.apply(&u.bytes) {
+                log::warn!("live project: an update could not be read: {e}");
+            }
+        }
+        let digest = there.whole_digest();
+        let opening = self.repo.as_mut().is_some_and(|r| {
+            r.saved_digest = Some(digest);
+            std::mem::take(&mut r.opening)
+        });
+        // In a session, the one that saves for all takes in what was committed outside.
+        if let Some(o) = state.outside
+            && self.live_is_committer()
+        {
             let taken = self.repo.as_ref().and_then(|r| r.saved.outside.clone());
-            if taken.as_deref() != Some(o.id.as_str()) {
-                let conflicts = self.take_outside(&o);
+            if taken.as_deref() != Some(o.id()) {
+                let conflicts = self.take_outside(&o, &there);
                 if let Some(repo) = &mut self.repo {
-                    repo.saved.outside = Some(o.id.clone());
+                    repo.saved.outside = Some(o.id().to_owned());
                     repo.status.conflicts = conflicts;
-                    // The merged text goes back as a checkpoint, so the outside commit is in
-                    // the history it publishes.
-                    repo.want_publish = true;
                 }
             }
+            if let Some(repo) = &mut self.repo {
+                // The merged text goes back as a checkpoint, so the outside commit is in the
+                // history it publishes.
+                repo.want_publish = true;
+                repo.saved_digest = None;
+            }
+        }
+        self.threads_follow_document();
+        // Work done here before the project was closed, which did not reach the repository.
+        if opening && !fresh && self.live_unsaved() {
+            self.live_checkpoint_soon();
         }
         let Some(repo) = &mut self.repo else { return Ok(()) };
         repo.saved.version = state.version;
-        let member = !repo.me.key.is_empty() && repo.members.iter().any(|m| m.key == repo.me.key);
+        let member = !repo.me.key.is_empty() && repo.members.iter().any(|m| m.key == repo.me.key && m.name == repo.me.name);
         if !member && !repo.me.key.is_empty() && repo.access == Access::Write {
             let me = repo.me.clone();
             repo.queue.push_back(Job::Join(Box::new(me)));
@@ -913,33 +1228,52 @@ impl Session {
         Ok(())
     }
 
-    /// Merges commits made outside TeXCraft into the project, three-way against the sources
-    /// before them; the edits reach the document as this copy's. Returns the files changed on
-    /// both sides that could not be merged (the live text is kept).
-    fn take_outside(&mut self, o: &Outside) -> Vec<String> {
+    /// Merges commits made outside TeXCraft into the document, file by file. `there` is the
+    /// document as the repository has it. Returns the files changed on both sides that could not
+    /// be merged (the live text is kept).
+    ///
+    /// Several copies may each take in the same commit before one of them publishes it: the
+    /// edits it made are made on the repository's document, by a replica named after the commit,
+    /// so that every copy makes the very same update, and the text is there once when they meet.
+    fn take_outside(&mut self, o: &Outside, there: &Kept) -> Vec<String> {
         let mut conflicts = Vec::new();
         let get = |files: &[(String, Vec<u8>)], path: &str| files.iter().find(|(p, _)| p == path).map(|(_, b)| b.clone());
-        let mut paths: Vec<&String> = o.before.iter().chain(o.after.iter()).map(|(p, _)| p).collect();
+        let mut paths: Vec<&String> = o.before.iter().chain(o.after()).map(|(p, _)| p).collect();
         paths.sort();
         paths.dedup();
+        // Those of the commits this copy took in before are in its text already.
+        let taken = self.repo.as_ref().and_then(|r| r.saved.outside.as_ref()).and_then(|id| o.commits.iter().find(|(c, _)| c == id));
+        let before = taken.map_or(&o.before, |(_, files)| files).clone();
         for path in paths {
             let Ok(p) = ProjectPath::new(path) else { continue };
-            let (base, theirs) = (get(&o.before, path), get(&o.after, path));
+            let (base, theirs) = (get(&before, path), get(o.after(), path));
             if base == theirs {
                 continue;
             }
             let ours = self.project.get(&p).map(|c| c.as_bytes().to_vec());
-            let outcome: std::result::Result<(), String> = match (&base, &theirs, &ours) {
-                // Changed outside only: take theirs.
-                (_, Some(t), Some(o)) if Some(o) == base.as_ref() || o == t => self.put_outside(&p, t),
-                (None, Some(t), None) => self.put_outside(&p, t),
-                (Some(b), None, Some(o)) if o == b => self.project.remove(&p).map(|_| self.touch()).map_err(|e| e.to_string()),
-                (Some(_), None, None) => Ok(()),
-                (Some(b), Some(t), Some(o)) => match texcraft_forge::merge::merge3(b, o, t) {
-                    Some(merged) => self.put_outside(&p, &merged),
-                    None => Err(String::new()),
+            if ours == theirs {
+                continue;
+            }
+            // Changed outside only, or on both sides without touching.
+            let merged = match (&base, &theirs, &ours) {
+                (_, None, Some(o)) if Some(o) == base.as_ref() => Some(None),
+                (_, Some(t), o) if *o == base => Some(Some(t.clone())),
+                (Some(b), Some(t), Some(o)) => texcraft_forge::merge::merge3(b, o, t).map(Some),
+                _ => None,
+            };
+            let outcome = match merged {
+                Some(merged) => match outside_updates(there, o, path) {
+                    Some(updates) => updates.iter().try_for_each(|update| {
+                        self.live_forward(update);
+                        self.doc_apply(update)
+                    }),
+                    // The repository's document is not what the commit was made on.
+                    None => match merged {
+                        Some(bytes) => self.put_outside(&p, &bytes),
+                        None => self.project.remove(&p).map(|_| self.touch()).map_err(|e| e.to_string()),
+                    },
                 },
-                _ => Err(String::new()),
+                None => Err(String::new()),
             };
             if let Err(e) = outcome {
                 if !e.is_empty() {
@@ -950,8 +1284,9 @@ impl Session {
                 let text = |b: &Option<Vec<u8>>| b.as_ref().and_then(|b| String::from_utf8(b.clone()).ok());
                 if matches!(self.project.get(&p), Some(Contents::Text(_))) && (theirs.is_none() || text(&theirs).is_some()) {
                     self.live_conflict(&p, text(&base), text(&theirs));
+                } else {
+                    conflicts.push(path.clone());
                 }
-                conflicts.push(path.clone());
             }
         }
         conflicts
@@ -987,12 +1322,19 @@ impl Session {
         let mut names = self.live_names();
         let Some(repo) = &mut self.repo else { return Ok(None) };
         if repo.me.key.is_empty() {
-            return Err("Choose your name first (Settings › General).".to_owned());
+            return Err(super::NAME_NEEDED.to_owned());
         }
         if repo.access != Access::Write {
             return Ok(None);
         }
-        let Some(doc) = &self.doc else { return Ok(None) };
+        // Nothing new since the last one: said so, and nothing written.
+        let Some(digest) = self.live_digest() else { return Ok(None) };
+        if self.repo.as_ref().is_some_and(|r| r.saved_digest == Some(digest)) {
+            self.live_tell_saved(digest, None);
+            return Ok(None);
+        }
+        let files = self.link_files();
+        let (Some(repo), Some(doc)) = (&mut self.repo, &self.doc) else { return Ok(None) };
         let published = unb64(&repo.saved.published);
         let bytes = doc.shared.missing(&published).map_err(|e| e.to_string())?;
         let seq = repo.saved.seq + 1;
@@ -1003,7 +1345,8 @@ impl Session {
             [rest @ .., last] => format!("Edited live by {} and {last} in TeXCraft", rest.join(", ")),
             [] => "Edited in TeXCraft".to_owned(),
         };
-        repo.publishing = Some((doc.shared.state_vector(), seq));
+        let message = repo.message.take().unwrap_or(message);
+        repo.publishing = Some(Publishing { sv: doc.shared.state_vector(), digest, seq, files });
         Ok(Some(Publish {
             author: repo.me.clone(),
             update: Update { author: repo.me.id(), seq, bytes, sources: None },
@@ -1026,15 +1369,22 @@ impl Session {
         let Some(repo) = &self.repo else { return };
         let Some(doc) = &self.doc else { return };
         let sv = doc.shared.state_vector();
-        let t = now();
+        let (t, revisions) = ((repo.clock)(), (self.revision, self.review.revision));
         match &repo.saved_doc {
-            Some((last, at)) if *last == sv || t - at < SAVE_EVERY => {}
+            Some((last, then, at)) if (*last == sv && *then == revisions) || t - at < SAVE_EVERY => {}
             _ => self.save_kept(),
         }
     }
 
-    fn save_kept(&mut self) {
-        let Some(repo) = &self.repo else { return };
+    pub(crate) fn save_kept(&mut self) {
+        let unsettled = self
+            .conflict_files()
+            .iter()
+            .filter(|(_, c)| c.source == crate::conflicts::Source::Live)
+            .map(|(p, c)| Unsettled { path: p.as_str().to_owned(), base: c.base.clone(), theirs: c.theirs.clone() })
+            .collect();
+        let Some(repo) = &mut self.repo else { return };
+        repo.saved.unsettled = unsettled;
         let Some(doc) = &self.doc else { return };
         let Some(store) = &mut self.live_store else { return };
         let saved = serde_json::to_vec_pretty(&repo.saved).unwrap_or_default();
@@ -1044,8 +1394,17 @@ impl Session {
             return;
         }
         if let Some(repo) = &mut self.repo {
-            repo.saved_doc = Some((sv, now()));
+            repo.saved_doc = Some((sv, (self.revision, self.review.revision), (repo.clock)()));
         }
+    }
+
+    /// The files changed both live and outside TeXCraft whose live text was kept, until they are
+    /// settled.
+    pub fn live_conflicts(&self) -> Vec<String> {
+        let Some(repo) = &self.repo else { return Vec::new() };
+        let mut all = repo.status.conflicts.clone();
+        all.extend(self.conflict_files().iter().filter(|(_, c)| c.source == crate::conflicts::Source::Live).map(|(p, _)| p.as_str().to_owned()));
+        all
     }
 
     /// What `live.status` answers.
@@ -1064,7 +1423,7 @@ impl Session {
             "error": repo.status.error,
             "fetchedAt": repo.status.fetched_at,
             "publishedAt": repo.status.published_at,
-            "conflicts": repo.status.conflicts,
+            "conflicts": self.live_conflicts(),
             "published": repo.saved.seq,
             "committer": self.live_is_committer(),
             "access": match repo.access { Access::Write => "write", Access::Read => "read", Access::None => "none" },
@@ -1079,6 +1438,39 @@ impl Session {
             repo.renewed = Some(slot);
         }
     }
+}
+
+/// The updates that make the commits' changes of file `path` in the repository's document `there`,
+/// the same whichever copy makes them: each by a replica named after its commit and the file. None
+/// when the changes do not fit there.
+fn outside_updates(there: &Kept, o: &Outside, path: &str) -> Option<Vec<Vec<u8>>> {
+    let get = |files: &[(String, Vec<u8>)]| files.iter().find(|(p, _)| p == path).map(|(_, b)| b.clone());
+    let (mut state, mut base) = (there.shared.snapshot(), get(&o.before));
+    let mut updates = Vec::new();
+    for (id, files) in &o.commits {
+        let theirs = get(files);
+        if theirs != base {
+            let mut doc = texcraft_collab::Shared::new(super::doc::hash(format!("{id}\n{path}").as_bytes()));
+            doc.apply(&state).ok()?;
+            updates.push(outside_update(&mut doc, path, base.as_deref(), theirs.as_deref())?);
+            state = doc.snapshot();
+            base = theirs;
+        }
+    }
+    Some(updates)
+}
+
+/// The update that makes the change from `base` to `theirs` of file `path` in `doc`.
+fn outside_update(doc: &mut texcraft_collab::Shared, path: &str, base: Option<&[u8]>, theirs: Option<&[u8]>) -> Option<Vec<u8>> {
+    let Some(theirs) = theirs else { return Some(doc.remove(path)) };
+    let Some(text) = std::str::from_utf8(theirs).ok().filter(|t| !t.contains('\0')) else { return Some(doc.put_blob(path, theirs)) };
+    let Some(now) = doc.text(path).map(str::to_owned) else { return base.is_none().then(|| doc.put_text(path, text)) };
+    let merged = if Some(now.as_bytes()) == base {
+        text.to_owned()
+    } else {
+        String::from_utf8(texcraft_forge::merge::merge3(base?, now.as_bytes(), theirs)?).ok()?
+    };
+    doc.edit(path, &crate::text_diff::edit_between_anywhere(&now, &merged)).ok()
 }
 
 /// A new project id: a random UUID (version 4).

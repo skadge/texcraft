@@ -37,14 +37,15 @@ pub fn room_id(room_key: &str) -> Result<String, String> {
 }
 
 /// A transport whose frames are sealed with a room's frame key. Frames that are not sealed, or
-/// sealed with another key, are dropped (a plain `Bye`, which a host makes for a connection that
-/// dropped, is let through).
+/// sealed with another key, are dropped. A plain `Bye` is what a host makes for a connection that
+/// dropped: it is let through only where there is a host ([`Sealed::hosted`]).
 pub struct Sealed {
     inner: Box<dyn Transport>,
     cipher: Aes256Gcm,
     me: u64,
     /// Frames refused so far: a copy of another room, or someone without the key.
     refused: std::sync::atomic::AtomicUsize,
+    hosted: bool,
 }
 
 impl Sealed {
@@ -53,7 +54,13 @@ impl Sealed {
     pub fn new(inner: Box<dyn Transport>, room_key: &str, me: u64) -> Result<Self, String> {
         let key = derive(room_key, b"frame key")?;
         let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| "the room key is not usable".to_owned())?;
-        Ok(Self { inner, cipher, me, refused: std::sync::atomic::AtomicUsize::new(0) })
+        Ok(Self { inner, cipher, me, refused: std::sync::atomic::AtomicUsize::new(0), hosted: false })
+    }
+
+    /// The frames go through a host, which says itself when a connection drops.
+    pub fn hosted(mut self) -> Self {
+        self.hosted = true;
+        self
     }
 
     /// How many frames were refused: not sealed, or not with this room's key.
@@ -92,7 +99,7 @@ impl Transport for Sealed {
                         self.refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                 },
-                Event::Message(bye @ Msg::Bye { .. }) => return Some(Event::Message(bye)),
+                Event::Message(bye @ Msg::Bye { .. }) if self.hosted => return Some(Event::Message(bye)),
                 Event::Message(_) => {
                     self.refused.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }

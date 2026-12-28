@@ -343,6 +343,50 @@ impl Shared {
         self.doc.transact().encode_state_as_update_v1(&StateVector::default())
     }
 
+    /// A number for what the document holds (its files, main document and review): the same on
+    /// two copies that hold the same. `blobs` are the binary files' lengths and hashes, which the
+    /// caller has already.
+    pub fn digest(&self, blobs: &HashMap<String, (usize, u64)>) -> u64 {
+        // FNV-1a over each part and its length, so that parts cannot run into each other.
+        let mut h = 0xcbf2_9ce4_8422_2325_u64;
+        let mut add = |bytes: &[u8]| {
+            for b in (bytes.len() as u64).to_le_bytes().iter().chain(bytes) {
+                h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        for (path, text) in self.texts() {
+            add(path.as_bytes());
+            add(text.as_bytes());
+        }
+        for (path, (len, hash)) in blobs.iter().collect::<BTreeMap<_, _>>() {
+            add(path.as_bytes());
+            add(&(*len as u64).to_le_bytes());
+            add(&hash.to_le_bytes());
+        }
+        add(self.main().unwrap_or_default().as_bytes());
+        let mut threads = self.thread_ids();
+        threads.sort();
+        for id in threads {
+            add(id.as_bytes());
+            for (key, value) in self.thread_parts(&id) {
+                add(key.as_bytes());
+                add(value.as_bytes());
+            }
+        }
+        h
+    }
+
+    /// Review thread `id`'s parts, its passage not looked up.
+    fn thread_parts(&self, id: &str) -> BTreeMap<String, String> {
+        let txn = self.doc.transact();
+        let Some(Out::YMap(map)) = self.review.get(&txn, id) else { return BTreeMap::new() };
+        let part = |(key, value): (&str, Out)| match value {
+            Out::Any(Any::String(v)) if key.starts_with(PART) => Some((key.to_owned(), v.to_string())),
+            _ => None,
+        };
+        map.iter(&txn).filter_map(part).collect()
+    }
+
     /// Applies an update from another replica, and says what it changed. Applying an update
     /// twice changes nothing the second time.
     pub fn apply(&mut self, update: &[u8]) -> Result<Vec<Change>> {
@@ -454,6 +498,25 @@ impl Shared {
             (path, at.map(|(s, e)| (s, e.max(s))))
         });
         Some(SharedThread { parts, anchor })
+    }
+
+    /// Where review thread `id`'s passage is now, in characters of text file `path`; none when it is
+    /// on another file, or not placed.
+    pub fn thread_place(&self, id: &str, path: &str) -> Option<(usize, usize)> {
+        let (start, end) = {
+            let txn = self.doc.transact();
+            let Some(Out::YMap(map)) = self.review.get(&txn, id) else { return None };
+            let bytes = |key: &str| match map.get(&txn, key) {
+                Some(Out::Any(Any::Buffer(b))) => Some(b.to_vec()),
+                _ => None,
+            };
+            if !matches!(map.get(&txn, "path"), Some(Out::Any(Any::String(p))) if &*p == path) {
+                return None;
+            }
+            (bytes("start")?, bytes("end")?)
+        };
+        let (start, end) = (self.resolve(path, &start)?, self.resolve(path, &end)?);
+        Some((start, end.max(start)))
     }
 
     /// Makes review thread `id` hold `parts` and, given one, the passage `start..end`

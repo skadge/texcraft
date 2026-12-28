@@ -356,6 +356,7 @@ pub(super) fn write_to(s: &mut Session, dir: &Path) -> Result<Value> {
     }
     s.dir = Some(dir.to_path_buf());
     s.dirty = false;
+    s.live_files_written();
     // The project's own settings go with this copy to its new folder (the library kept them
     // above). The project is saved either way; what became of them is said.
     if moved

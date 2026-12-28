@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use texcraft_buffer::{Origin, Transaction};
+use texcraft_buffer::Origin;
 use texcraft_collab::{Change, Shared};
 use texcraft_project::{Contents, ProjectPath};
 
@@ -62,16 +62,36 @@ impl Kept {
         })
     }
 
+    /// Whether everything up to the project's and the review's revisions `at` is in the document.
+    pub(crate) fn is_at(&self, at: (u64, u64)) -> bool {
+        self.seen == at.0 && self.review_rev.is_none_or(|r| r == at.1)
+    }
+
+    /// What the document holds, as a number.
+    pub(crate) fn digest(&self) -> u64 {
+        self.shared.digest(&self.blobs)
+    }
+
+    /// [`Kept::digest`] of a document whose binary files were not looked at yet.
+    pub(crate) fn whole_digest(&mut self) -> u64 {
+        self.note_blobs();
+        self.digest()
+    }
+
+    fn note_blobs(&mut self) {
+        for path in self.shared.blob_paths() {
+            if let Some(b) = self.shared.blob(&path) {
+                self.blobs.insert(path, (b.len(), hash(&b)));
+            }
+        }
+    }
+
     /// A document loaded from `state` (a snapshot or update), with a new replica id. The project
     /// is compared with it whole at the next bridging.
     pub(crate) fn load(state: &[u8]) -> Result<Self> {
         let mut kept = Self::empty()?;
         kept.shared.apply(state).map_err(|e| e.to_string())?;
-        for path in kept.shared.blob_paths() {
-            if let Some(b) = kept.shared.blob(&path) {
-                kept.blobs.insert(path, (b.len(), hash(&b)));
-            }
-        }
+        kept.note_blobs();
         Ok(kept)
     }
 }
@@ -140,7 +160,7 @@ impl Session {
                 Contents::Text(text) => match doc.shared.text(p) {
                     Some(shared) if shared == text => {}
                     Some(shared) => {
-                        let tx = Transaction::diff(shared, text);
+                        let tx = crate::text_diff::edit_between_anywhere(shared, text);
                         if let Ok(update) = doc.shared.edit(p, &tx) {
                             out.push(update);
                         }
@@ -239,6 +259,89 @@ impl Session {
             Change::Thread { id } => self.take_thread(doc, &id)?,
         }
         Ok(())
+    }
+
+    /// Opening the project again with its kept document (`doc`): which of the two counts, file by
+    /// file. `written` is what TeXCraft last wrote of the project (a hash by path). A file that is
+    /// still so was not touched since, so the document counts, which may have more of the others'
+    /// work than the file: taking the file's text for an edit would undo theirs, for everyone. In
+    /// the browser nobody else writes the files. A file edited elsewhere is merged with the
+    /// document, or, when it cannot be, is in conflict with it.
+    pub(crate) fn adopt_document(&mut self, doc: &mut Kept, written: &std::collections::BTreeMap<String, u64>) -> Result<()> {
+        let ours_only = self.library.is_some();
+        let touched = |path: &str, bytes: &[u8]| if written.is_empty() { !ours_only } else { written.get(path) != Some(&hash(bytes)) };
+        let mut head: Option<HashMap<String, Vec<u8>>> = None;
+        let mut changes = Vec::new();
+        let mut merges = Vec::new();
+        let texts: Vec<(String, String)> = doc.shared.texts().into_iter().map(|(p, t)| (p.to_owned(), t.to_owned())).collect();
+        for (path, text) in texts {
+            let here = ProjectPath::new(&path).ok().and_then(|p| self.project.get(&p)).map(|c| c.as_bytes().to_vec());
+            match here {
+                // Deleted elsewhere, or added by the others after the files were written.
+                None if written.contains_key(&path) && !ours_only => {}
+                None => changes.push(Change::Text { path, text }),
+                Some(bytes) if bytes == text.as_bytes() => {}
+                Some(bytes) if !touched(&path, &bytes) => changes.push(Change::Text { path, text }),
+                // Only the file changed since they were both written.
+                Some(_) if written.get(&path) == Some(&hash(text.as_bytes())) => {}
+                Some(bytes) if !written.is_empty() => {
+                    // As the repository's last commit has it (a pull): its edits come with the
+                    // others' updates. Otherwise edited on top of that commit.
+                    let base = head.get_or_insert_with(|| self.files_at_head()).get(&path).cloned();
+                    if base.as_deref() == Some(bytes.as_slice()) {
+                        changes.push(Change::Text { path, text });
+                    } else {
+                        merges.push((path, text, base, bytes));
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        for path in doc.shared.blob_paths() {
+            let here = ProjectPath::new(&path).ok().and_then(|p| self.project.get(&p)).map(|c| c.as_bytes().to_vec());
+            let ours = match &here {
+                None => ours_only || !written.contains_key(&path),
+                Some(bytes) => !touched(&path, bytes),
+            };
+            if ours && let Some(bytes) = doc.shared.blob(&path).filter(|b| Some(b) != here.as_ref()) {
+                changes.push(Change::Blob { path, bytes });
+            }
+        }
+        // Removed by the others after the files were written.
+        for (p, c) in self.project.files() {
+            let path = p.as_str();
+            if doc.shared.text(path).is_none() && !doc.blobs.contains_key(path) && !written.is_empty() && !touched(path, c.as_bytes()) {
+                changes.push(Change::Removed { path: path.to_owned() });
+            }
+        }
+        if let Some(main) = doc.shared.main() {
+            changes.push(Change::Main { path: main.to_owned() });
+        }
+        for change in changes {
+            self.take_change(doc, change)?;
+        }
+        for (path, text, base, theirs) in merges {
+            let path = ProjectPath::new(&path).map_err(|e| e.to_string())?;
+            let merged = base.as_ref().and_then(|b| texcraft_forge::merge::merge3(b, text.as_bytes(), &theirs));
+            let utf8 = |b: Vec<u8>| String::from_utf8(b).ok();
+            match merged.and_then(utf8) {
+                Some(merged) => self.write_text(&path, merged, Origin::External)?,
+                None => {
+                    self.write_text(&path, text, Origin::External)?;
+                    self.live_conflict(&path, base.and_then(utf8), utf8(theirs));
+                }
+            }
+        }
+        self.adopt_threads(doc)
+    }
+
+    /// The project's files at its repository's last commit; none without a repository.
+    fn files_at_head(&self) -> HashMap<String, Vec<u8>> {
+        let read = || {
+            let history = self.history.as_ref()?;
+            history.files_at(&history.head().ok()??).ok()
+        };
+        read().unwrap_or_default().into_iter().collect()
     }
 
     /// Makes the project what the document holds (starting from a live branch's document: the
