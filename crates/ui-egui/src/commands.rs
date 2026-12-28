@@ -67,6 +67,7 @@ fn listed_view_command(id: &str, menu: &str) -> bool {
             | "view.present.next"
             | "view.present.previous"
             | "view.present.end"
+            | "view.present.video_seek"
             | "view.toolbar.set"
     ) && !matches!(menu, "Spelling" | "Grammar" | "Symbols")
 }

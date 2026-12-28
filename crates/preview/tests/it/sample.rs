@@ -52,7 +52,7 @@ pub fn text_pdf(contents: &[&str], rotate: u32) -> Vec<u8> {
 }
 
 /// The file with these objects, the first its catalog.
-fn pdf(objects: &[String]) -> Vec<u8> {
+pub fn pdf(objects: &[String]) -> Vec<u8> {
     let mut pdf = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {

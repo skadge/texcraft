@@ -300,6 +300,13 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.present.pause_timer", "Pause or Resume the Presentation Timer", "View", None),
     ui("view.present.reset_timer", "Reset the Presentation Timer", "View", None),
     ui("view.present.swap_screens", "Swap the Slides' and the Presenter's Screens", "View", None),
+    // The videos of the slide presented (issue #246; `ui.inspect` lists them, in `presentation`):
+    // `{"video": 2}` is the second, without it the one played last. Played or paused (`{"on": true}`
+    // plays); moved to `{"seconds": 12.5}`, or `{"by": -5}` from where it is; the sound of all of
+    // them off or on (`{"on": true}` is off).
+    ui("view.present.video_play", "Play or Pause the Slide's Video", "View", None),
+    ui("view.present.video_seek", "Go to a Time in the Slide's Video", "View", None),
+    ui("view.present.video_mute", "Mute or Unmute the Slides' Videos", "View", None),
     // Alt pressed and released alone does it too (not on a Mac, whose menus are the system's).
     ui("view.menu_bar", "Go to the Menu Bar", "View", Some("F10")),
     ui("view.next_region", "Next Region", "View", Some("F6")),
@@ -780,6 +787,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.presenter_view" | "view.present.pause_timer" | "view.present.reset_timer" | "view.present.swap_screens" => {
             crate::presenter::enabled(app, id)
         }
+        "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::enabled(app),
         "view.pdf_window" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser the PDF stays in the page: a web page cannot open a second window of the app.").to_owned())
         }
@@ -1129,6 +1137,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.presenter_view" | "view.present.pause_timer" | "view.present.reset_timer" | "view.present.swap_screens" => {
             crate::presenter::command(app, id, params);
         }
+        "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::command(app, id, params),
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),

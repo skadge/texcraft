@@ -24,10 +24,12 @@ use serde_json::{Value, json};
 
 use crate::pdf_view::PdfView;
 use crate::theme::Tokens;
-use crate::{App, preview, ui_cmd, widgets};
+use crate::{App, preview, slide_videos, ui_cmd, widgets};
 
 /// How long a message about the screens stays, in seconds.
 const NOTICE: f64 = 8.0;
+/// How far Shift+Left and Shift+Right move in a video, in seconds.
+const SEEK: i32 = 5;
 /// How long the system has to place the windows before what it did is judged, in seconds.
 const SETTLE: f64 = 2.0;
 /// How long the screens must have stayed as they are before a presentation takes a second one just
@@ -106,7 +108,7 @@ impl Timer {
 }
 
 /// `m:ss`, or `h:mm:ss` from an hour on.
-fn clock(seconds: f64) -> String {
+pub(crate) fn clock(seconds: f64) -> String {
     let s = seconds.max(0.0) as u64;
     match s / 3600 {
         0 => format!("{}:{:02}", s / 60, s % 60),
@@ -240,6 +242,7 @@ impl App {
     pub fn presentation_logic(&mut self, ctx: &egui::Context) {
         let Some(slides) = self.slides_window() else { return };
         exchange(self, ctx);
+        slide_videos::follow(self, ctx);
         self.presenter.undrawn = self.presenter.undrawn.saturating_add(1);
         let elsewhere = self.presenter.stage.as_ref().is_some_and(|s| lock(s).on == Some(false));
         let over = self.pdf.presenting().is_none() || elsewhere || self.presenter.place() != self.presenter.placed;
@@ -256,6 +259,7 @@ pub(crate) fn follow(app: &mut App, ctx: &egui::Context) {
     app.presenter.now = ctx.input(|i| i.time);
     app.presenter.undrawn = 0;
     exchange(app, ctx);
+    slide_videos::follow(app, ctx);
     if !app.desktop_window {
         return;
     }
@@ -327,6 +331,11 @@ enum Ask {
     Last,
     /// The page a link or a click leads to, from 0.
     Page(usize),
+    /// Plays or pauses a video of the slide: the one clicked, from 0, or the one meant.
+    Video(Option<usize>),
+    /// Moves in it, by so many seconds.
+    Seek(i32),
+    Mute,
     End,
 }
 
@@ -339,18 +348,38 @@ impl Ask {
             Self::Last => app.pdf.present_page(usize::MAX),
             Self::Page(page) => app.pdf.present_page(page),
             Self::End => ui_cmd::run(app, "view.present.end"),
+            // Their keys do nothing on a slide without a video.
+            Self::Video(_) | Self::Seek(_) | Self::Mute if !slide_videos::any(app) => {}
+            Self::Video(None) => ui_cmd::run(app, "view.present.video_play"),
+            Self::Video(Some(i)) => ui_cmd::run_with(app, "view.present.video_play", &json!({"video": i + 1})),
+            Self::Seek(by) => ui_cmd::run_with(app, "view.present.video_seek", &json!({"by": by})),
+            Self::Mute => ui_cmd::run(app, "view.present.video_mute"),
         }
     }
 }
 
+/// Plays or pauses the video clicked on the slide in the main window.
+pub(crate) fn video_clicked(app: &mut App) {
+    if let Some(i) = app.pdf.video_clicked.take() {
+        Ask::Video(Some(i)).run(app);
+    }
+}
+
 /// The keys of a presentation pressed in the window being drawn: the arrows, Space, Enter, Page Up
-/// and Page Down, Home and End move through the pages; Escape leaves. A button or a link reached
-/// with Tab keeps Space and Enter.
+/// and Page Down, Home and End move through the pages; Escape leaves. P plays or pauses the slide's
+/// video, Shift+Left and Shift+Right move in it, M mutes it. A button or a link reached with Tab
+/// keeps Space and Enter.
 fn pressed(ctx: &egui::Context) -> Vec<Ask> {
     use egui::Key;
     let on_control = ctx.memory(egui::Memory::focused).is_some();
     let mut asks = Vec::new();
     ctx.input_mut(|i| {
+        // Before the plain arrows, which take them with Shift too.
+        for (key, by) in [(Key::ArrowLeft, -SEEK), (Key::ArrowRight, SEEK)] {
+            if i.consume_key(egui::Modifiers::SHIFT, key) {
+                asks.push(Ask::Seek(by));
+            }
+        }
         let mut any = |keys: &[Key], ask: Ask| {
             if keys.iter().filter(|k| i.consume_key(egui::Modifiers::NONE, **k)).count() > 0 {
                 asks.push(ask);
@@ -364,6 +393,8 @@ fn pressed(ctx: &egui::Context) -> Vec<Ask> {
         any(&[Key::Home], Ask::First);
         any(&[Key::End], Ask::Last);
         any(&[Key::Escape], Ask::End);
+        any(&[Key::P], Ask::Video(None));
+        any(&[Key::M], Ask::Mute);
     });
     asks
 }
@@ -386,6 +417,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.ctx().request_repaint();
         return;
     }
+    slide_videos::follow(app, ui.ctx());
     slides_window(app, ui.ctx());
     let t = app.tokens;
     let margin = egui::Margin::same((3.0 * t.unit) as i8);
@@ -442,6 +474,9 @@ impl Stage {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.presentation)).show(ui, |ui| self.pdf.show_slide(ui, &t));
         if let Some(page) = self.pdf.presenting().filter(|p| Some(*p) != before) {
             self.asked.push(Ask::Page(page));
+        }
+        if let Some(i) = self.pdf.video_clicked.take() {
+            self.asked.push(Ask::Video(Some(i)));
         }
         let (closed, focused) = ctx.input(|i| (i.viewport().close_requested(), i.viewport().focused == Some(true)));
         if closed {
@@ -565,6 +600,7 @@ fn slides(app: &mut App, ui: &mut egui::Ui) {
         heading(ui, tl!("Current slide"));
         let room = ui.available_rect_before_wrap();
         app.pdf.show_current(ui, &t, room);
+        video_clicked(app);
     });
     ui.scope_builder(column(side), |ui| {
         let last = page + 1 >= app.pdf.page_count();
@@ -624,6 +660,7 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
         crate::status::announce(ui, &said, &text);
         ui.add_space(2.0 * t.unit);
     }
+    slide_videos::rows(app, ui);
     let (page, count) = (app.pdf.presenting().unwrap_or_default(), app.pdf.page_count());
     let mut run: Option<(&str, Value)> = None;
     ui.horizontal_wrapped(|ui| {
@@ -760,6 +797,7 @@ pub(crate) fn inspect(app: &App) -> Value {
         "screens": screens,
         "misplaced": p.misplaced,
         "notice": p.notice(),
+        "videos": slide_videos::inspect(app),
     })
 }
 

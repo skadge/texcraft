@@ -91,6 +91,7 @@ mod shortcut_import;
 mod shortcut_schemes;
 mod shortcut_undo;
 mod side;
+mod slide_videos;
 mod start;
 mod status;
 mod suggest;

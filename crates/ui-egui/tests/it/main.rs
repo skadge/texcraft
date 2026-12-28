@@ -112,6 +112,7 @@ mod slide_insert;
 mod slide_overview;
 mod slide_steps;
 mod slide_sync;
+mod slide_videos;
 mod slides;
 mod snippets;
 mod source_hover;
