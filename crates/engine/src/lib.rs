@@ -21,6 +21,7 @@ pub mod grammar;
 pub mod hidden;
 mod language;
 pub mod message_groups;
+mod missing_bib;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
@@ -1474,6 +1475,8 @@ impl Session {
     }
 
     fn accept(&mut self, mut outcome: Outcome) -> &Outcome {
+        missing_bib::place(&self.project, &mut outcome.diagnostics);
+        texcraft_compile::repeats::drop_summaries(&mut outcome.diagnostics);
         self.search_folder_messages(&mut outcome);
         self.program_messages(&mut outcome);
         texcraft_compile::repeats::drop_repeated(&mut outcome.diagnostics);
