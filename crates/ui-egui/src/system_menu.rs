@@ -109,7 +109,7 @@ impl App {
     /// which asks where to write.
     fn export_submenu(&self) -> Node {
         let mut children: Vec<Node> = Vec::new();
-        for e in crate::preview::export_entries(self) {
+        for e in crate::preview::export_entries(self, false) {
             if e.starts_group {
                 children.push(Node::Separator);
             }

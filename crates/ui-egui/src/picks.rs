@@ -100,7 +100,7 @@ impl App {
                 }
             }
             Pick::SavePdf => {
-                self.run("build.save_pdf", json!({"path": first}));
+                crate::save_pdf::save(self, Some(first));
             }
             Pick::Export(format, layout) => self.export_to(format, layout, &first),
             Pick::SaveOutput(kind) => self.save_output(kind, &first),

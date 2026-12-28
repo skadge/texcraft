@@ -580,14 +580,15 @@ pub(crate) struct ExportEntry {
 }
 
 /// The entries of the PDF pane's Export menu and of File › Export to… (the window's and the
-/// system's): the one list, so the menus offer the same.
-pub(crate) fn export_entries(app: &App) -> Vec<ExportEntry> {
+/// system's): the one list, so the menus offer the same. The PDF only `with_pdf`: the File menu
+/// has Save PDF As… itself.
+pub(crate) fn export_entries(app: &App, with_pdf: bool) -> Vec<ExportEntry> {
     let convert = app
         .session
         .can_export(Export::Svg)
         .and_then(|()| if app.session.can_convert() { Ok(()) } else { Err(tl!("This typesetting engine exports only the PDF.").to_owned()) });
     let mut out = Vec::new();
-    for format in export_order(app.session.is_presentation()) {
+    for format in export_order(app.session.is_presentation()).into_iter().filter(|f| with_pdf || *f != Export::Pdf) {
         for (i, &layout) in export_layouts(format).iter().enumerate() {
             let (label, enabled) = match format {
                 Export::Pdf => (ui_cmd::menu_entry(app, "build.save_pdf").0, cmd_enabled(app, "build.save_pdf")),
@@ -595,7 +596,7 @@ pub(crate) fn export_entries(app: &App) -> Vec<ExportEntry> {
                 _ => (export_label(format, layout), convert.clone()),
             };
             // After the PDF and after the office formats, and before the sources.
-            let starts_group = i == 0 && (matches!(format, Export::Html | Export::Zip) || out.len() == 1);
+            let starts_group = i == 0 && (matches!(format, Export::Html | Export::Zip) || (with_pdf && out.len() == 1));
             out.push(ExportEntry { format, layout, label, starts_group, enabled });
         }
     }
@@ -627,10 +628,10 @@ pub(crate) fn export_label(format: Export, layout: Option<ExportLayout>) -> &'st
 }
 
 /// Draws [`export_entries`]; the one chosen is exported to.
-pub(crate) fn export_items(app: &mut App, ui: &mut egui::Ui) {
+pub(crate) fn export_items(app: &mut App, ui: &mut egui::Ui, with_pdf: bool) {
     let t = app.tokens;
     ui.set_min_width(260.0);
-    for e in export_entries(app) {
+    for e in export_entries(app, with_pdf) {
         if e.starts_group {
             ui.separator();
         }
@@ -643,7 +644,7 @@ pub(crate) fn export_items(app: &mut App, ui: &mut egui::Ui) {
 }
 
 fn export_menu(app: &mut App, ui: &mut egui::Ui) {
-    export_items(app, ui);
+    export_items(app, ui, true);
     let t = app.tokens;
     ui.separator();
     if top_bar::item(ui, &t, None, ui_cmd::menu_entry(app, "view.checks").0, None, Ok(())) {

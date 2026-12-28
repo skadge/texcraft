@@ -293,6 +293,7 @@ fn after(app: &mut App, outcome: Outcome, commit: bool) {
                 let params = (p.params)(p.value.trim());
                 crate::ui_cmd::run_with(app, p.command, &params);
             }
+            Some(Dialog::Prompt(p)) if p.command == "build.save_pdf" => crate::save_pdf::save(app, Some(p.value.trim().to_owned())),
             Some(Dialog::Prompt(p)) => {
                 let params = (p.params)(p.value.trim());
                 if let Some(done) = app.run(p.command, params) {

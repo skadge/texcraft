@@ -272,3 +272,44 @@ fn the_system_s_file_menu_exports_too() -> Result<(), String> {
     assert!(h.query_by_label("The file to write the export to").is_some(), "the entry does not ask where to write");
     Ok(())
 }
+
+/// Save PDF As… before the first build builds the document, then writes its PDF; one that does
+/// not compile is said, and nothing is written.
+#[test]
+fn the_pdf_is_saved_before_the_first_build_by_building() -> Result<(), String> {
+    use egui_kittest::kittest::NodeT as _;
+    for compiles in [true, false] {
+        let backend: Box<dyn Backend> = if compiles { Box::new(super::pdf_preview::Sample) } else { Box::new(Converting) };
+        let mut s = Session::with_backend(backend);
+        s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"}))?;
+        s.execute("file.set_main", &json!({"path": "main.tex"}))?;
+        let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+        let mut h = Harness::builder()
+            .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+            .with_size(egui::vec2(1400.0, 800.0))
+            .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+        h.run();
+        h.get_by_label("Export").click();
+        h.run();
+        assert!(!h.get_by_label("Save PDF As…").accesskit_node().is_disabled(), "the PDF is greyed out before the first build");
+        h.get_by_label("Save PDF As…").click();
+        h.run();
+        let out = std::env::temp_dir().join(format!("texcraft-save-unbuilt-{compiles}-{}.pdf", std::process::id()));
+        h.get_by_label("The file to write the PDF to").type_text(&out.to_string_lossy());
+        h.run();
+        h.key_press(egui::Key::Enter);
+        let said = if compiles { "Saved to" } else { "The PDF was not saved" };
+        for _ in 0..400 {
+            h.step();
+            if h.query_all_by_label_contains(said).next().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let written = out.is_file();
+        let _ = std::fs::remove_file(&out);
+        assert!(h.query_all_by_label_contains(said).next().is_some(), "the status line does not say how it ended");
+        assert_eq!(written, compiles);
+    }
+    Ok(())
+}

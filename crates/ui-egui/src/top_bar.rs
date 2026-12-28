@@ -477,7 +477,7 @@ fn entries(app: &mut App, ui: &mut egui::Ui, list: &[Entry], chosen: &mut Option
             }
             Entry::Recent => recent_menu(app, ui),
             Entry::Export => {
-                ui.menu_button(tl!("Export to…"), |ui| crate::preview::export_items(app, ui));
+                ui.menu_button(tl!("Export to…"), |ui| crate::preview::export_items(app, ui, false));
             }
             Entry::Snippets => {
                 ui.menu_button(tl!("My Snippets"), |ui| {

@@ -159,7 +159,7 @@
       <p>The checks are the engine's, not a validation by a printer's own preflight tool, which remains the reference for what a press accepts.</p>
 
       <h2 id="save-pdf">Saving the PDF</h2>
-      <p><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser) keeps the last build's PDF: the first entry of the PDF pane's <span class="ui">Export</span> menu, <span class="ui">File › Export to…</span>, or <span class="ui">File › Save PDF As…</span>. On the desktop it asks where to save; in the browser the file is downloaded. For a print build it is the PDF/X.</p>
+      <p><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser) keeps the last build's PDF: the first entry of the PDF pane's <span class="ui">Export</span> menu, or <span class="ui">File › Save PDF As…</span>. If the document is not compiled yet, TeXCraft compiles it first. On the desktop it asks where to save; in the browser the file is downloaded. For a print build it is the PDF/X.</p>
 
       <h2 id="export">Exporting to other formats</h2>
       <!-- screenshot: the Export menu open over the PDF pane -->
@@ -169,7 +169,7 @@
         <caption>The Export menus</caption>
         <thead><tr><th scope="col">Entry</th><th scope="col">What you get</th></tr></thead>
         <tbody>
-          <tr><td><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser)</td><td>The last build's PDF (the same as <span class="ui">File › Save PDF As…</span>).</td></tr>
+          <tr><td><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser)</td><td>The last build's PDF, after a build if there is none yet. In the File menu it is <span class="ui">Save PDF As…</span>, above <span class="ui">Export to…</span>.</td></tr>
           <tr><td><span class="ui">DOCX document (.docx)</span></td><td>A word-processor document of the text.</td></tr>
           <tr><td><span class="ui">OpenDocument text (.odt)</span></td><td>The same, in the OpenDocument format.</td></tr>
           <tr><td><span class="ui">PPTX presentation (.pptx)</span></td><td>Slides, one per frame of a beamer presentation.</td></tr>

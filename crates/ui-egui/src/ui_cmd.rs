@@ -1242,10 +1242,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "project.save_as" if app.native_pickers => app.request_pick(Pick::SaveProjectAs),
         // In the browser the PDF is downloaded, as the build log's output files are.
-        "build.save_pdf" if app.session.library().is_some() => {
-            let kind = if app.session.outputs().iter().any(|o| o.kind == "pdfx") { "pdfx" } else { "pdf" };
-            save_output(app, &json!({"output": kind}));
-        }
+        "build.save_pdf" if app.session.library().is_some() => crate::save_pdf::save(app, None),
         "build.save_pdf" if app.native_pickers => app.request_pick(Pick::SavePdf),
         "file.import" if app.native_pickers => app.request_pick(Pick::AddFiles),
         "file.unzip" if app.native_pickers => app.request_pick(Pick::ImportZip),
@@ -1299,15 +1296,11 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// Why engine command `id` cannot run now, if it cannot, as the window offers it: in the browser
-/// the PDF is downloaded rather than written to a file, so it needs only a PDF.
+/// Why engine command `id` cannot run now, if it cannot, as the window offers it: the PDF can be
+/// saved before the first build, which saving it runs.
 pub(crate) fn command_enabled(app: &App, id: &str) -> Result<(), String> {
-    if id == "build.save_pdf" && app.session.library().is_some() {
-        return if app.session.outputs().iter().any(|o| o.kind == "pdf") {
-            Ok(())
-        } else {
-            Err(tl!("There is no PDF yet: compile the project first.").to_owned())
-        };
+    if id == "build.save_pdf" {
+        return crate::save_pdf::enabled(app);
     }
     if matches!(id, "file.move_tab_left" | "file.move_tab_right")
         && let Some(at) = app.session.current().and_then(|c| app.session.open_files().iter().position(|o| o == c))
@@ -1371,7 +1364,7 @@ fn download_zip(app: &mut App, params: &serde_json::Value) {
 }
 
 /// Exports to `format`: asks where (a native picker, or a typed path), then runs `build.export`.
-/// The PDF is the last build's (`build.save_pdf`).
+/// The PDF is the last build's (`save_pdf`).
 pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>) {
     if format == texcraft_engine::Export::Pdf {
         return run(app, "build.save_pdf");
@@ -1447,7 +1440,7 @@ fn output_kind(app: &mut App, params: &serde_json::Value) -> Option<&'static str
 }
 
 /// Saves one of the last build's files: downloaded in the browser, else where the user chooses.
-fn save_output(app: &mut App, params: &serde_json::Value) {
+pub(crate) fn save_output(app: &mut App, params: &serde_json::Value) {
     let Some(kind) = output_kind(app, params) else { return };
     if let Some(path) = params.get("path").and_then(serde_json::Value::as_str) {
         return app.save_output(kind, path);

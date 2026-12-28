@@ -105,7 +105,9 @@ fn the_tree_has_each_menu_entry_once_with_its_shortcut_and_enabled_state() {
             let item = tree.find(&id.into()).unwrap_or_else(|| panic!("{id} is missing"));
             assert_eq!(item.shortcut, default_chord(shortcut), "{id} shortcut");
             if let Some(spec) = spec {
-                assert_eq!(item.enabled, (spec.enabled)(session).is_ok(), "{id} enabled");
+                // The PDF can be saved as soon as it can be built: saving it builds it first.
+                let rule = if id == "build.save_pdf" { cmd::find("build.compile").unwrap_or(spec) } else { spec };
+                assert_eq!(item.enabled, (rule.enabled)(session).is_ok(), "{id} enabled");
             }
         }
     }

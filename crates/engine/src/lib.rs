@@ -1352,6 +1352,11 @@ impl Session {
         Ok(id)
     }
 
+    /// Whether build `job` is of the project open now, rather than of one open before.
+    pub fn is_job_of_project(&self, job: u64) -> bool {
+        job >= self.first_job
+    }
+
     /// Takes a finished build's outcome, if one arrived. The frontends call this each frame.
     pub fn poll(&mut self) -> Option<&Outcome> {
         let outcome = match &mut self.builder {
