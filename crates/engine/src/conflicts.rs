@@ -101,6 +101,9 @@ fn both(ours: &str, theirs: &str) -> String {
     if spaced { format!("{ours}{theirs}") } else { format!("{ours} {theirs}") }
 }
 
+/// The commits a file is in conflict with ([`FileConflict::steps`]).
+pub(crate) type Steps = Vec<(u64, Option<String>)>;
+
 /// A file in conflict.
 #[derive(Debug, Clone)]
 pub struct FileConflict {
@@ -112,9 +115,10 @@ pub struct FileConflict {
     pub(crate) theirs: Option<String>,
     /// The blob id of theirs (a remote's).
     theirs_id: Option<String>,
-    /// For a commit made outside a live project: the replica that writes it in the shared
-    /// document. Once it is there, someone merged the commit, and nothing is in conflict any more.
-    pub(crate) replica: Option<u64>,
+    /// For commits made outside a live project, in order: the replica that writes each in the
+    /// shared document, and the file's text after it. Once one is there, someone merged that
+    /// commit, and what is in conflict is what came after it; after the last, nothing.
+    pub(crate) steps: Steps,
     /// The session's text the pieces were made from.
     mine: Option<String>,
     pieces: Vec<Piece>,
@@ -152,7 +156,7 @@ impl FileConflict {
             base,
             theirs,
             theirs_id,
-            replica: None,
+            steps: Steps::new(),
             mine: None,
             pieces: Vec::new(),
             settled: Vec::new(),
@@ -438,8 +442,21 @@ impl Session {
         if self.conflicts.files.values().any(|c| c.source == Source::Live) {
             let project = &self.project;
             let doc = self.doc.as_ref();
-            let merged = |c: &FileConflict| c.replica.is_some_and(|r| doc.is_some_and(|d| d.shared.holds(r)));
-            self.conflicts.files.retain(|p, c| c.source != Source::Live || (project.get(p).is_some() && !merged(c)));
+            self.conflicts.files.retain(|p, c| {
+                if c.source != Source::Live {
+                    return true;
+                }
+                if project.get(p).is_none() {
+                    return false;
+                }
+                let Some(merged) = doc.and_then(|d| c.steps.iter().rposition(|(replica, _)| d.shared.holds(*replica))) else { return true };
+                c.base = c.steps.drain(..=merged).next_back().and_then(|(_, text)| text);
+                if let (false, Ok(mine)) = (c.steps.is_empty(), project.text(p)) {
+                    *c = c.rebuilt(mine.to_owned());
+                    return true;
+                }
+                false
+            });
             self.refresh_conflicts();
         }
     }
@@ -527,15 +544,15 @@ impl Session {
 
     /// A live project's file that a commit made outside TeXCraft changed in the same passages as
     /// the live text: in conflict, the live text kept until settled.
-    /// `replica`: see [`FileConflict::replica`].
-    pub(crate) fn live_conflict(&mut self, path: &ProjectPath, base: Option<String>, theirs: Option<String>, replica: Option<u64>) {
+    /// `steps`: see [`FileConflict::steps`].
+    pub(crate) fn live_conflict(&mut self, path: &ProjectPath, base: Option<String>, theirs: Option<String>, steps: Steps) {
         let mine = match self.project.get(path) {
             Some(Contents::Text(t)) => Some(t.clone()),
             _ => None,
         };
         let why = if theirs.is_none() { "deleted" } else { "overlap" };
         let mut made = FileConflict::new(Source::Live, why, base, mine, theirs, None);
-        made.replica = replica;
+        made.steps = steps;
         self.conflicts.files.insert(path.clone(), made);
     }
 

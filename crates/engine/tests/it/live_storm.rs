@@ -562,7 +562,10 @@ impl World {
 
     /// The window's automatic version: a checkpoint, by whoever saves for all.
     fn checkpoint(&mut self, i: usize) {
-        if let Err(e) = self.people[i].s.execute("history.version", &json!({"automatic": true})) {
+        // By itself, or because someone presses Sync, whoever saves for all.
+        let (command, params) =
+            if self.rng.chance(50) { ("history.version", json!({"automatic": true})) } else { ("project.sync", json!({"background": true})) };
+        if let Err(e) = self.people[i].s.execute(command, &params) {
             self.say(i, format!("could not make a version: {e}"));
         }
         let saver = self.status(i)["committer"].clone();

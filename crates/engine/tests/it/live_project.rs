@@ -130,7 +130,7 @@ fn a_change_made_outside_texcraft_is_merged_in() {
 
 #[test]
 fn joining_a_session_with_work_done_alone_brings_it_to_the_others() {
-    let (_, mut ada, mut bob, _) = shared("session");
+    let (backend, mut ada, mut bob, _) = shared("session");
     // Bob works alone, then joins Ada's session with his copy.
     write(&mut bob, &MAIN.replace("Hello.", "Hello, written alone."));
     let hub = Loopback::new();
@@ -142,9 +142,15 @@ fn joining_a_session_with_work_done_alone_brings_it_to_the_others() {
     }
     assert_eq!(text(&mut ada), text(&mut bob));
     assert!(text(&mut ada).contains("written alone"));
-    // In the session, Ada (the host) commits for both.
-    assert!(bob.execute("live.publish", &json!({})).is_err(), "a guest may publish for the session");
-    assert!(ada.execute("live.publish", &json!({})).is_ok());
+    // In the session, Ada (the host) commits for both, whoever asks.
+    let before = backend.store.lock().unwrap().updates.len();
+    bob.execute("project.sync", &json!({"background": true})).unwrap();
+    let saved =
+        step_until(&mut ada, &mut bob, |a, b| [a, b].into_iter().all(|s| s.execute("live.status", &json!({})).unwrap()["unsaved"] == json!(false)));
+    assert!(saved, "Bob's Sync did not save the session's text");
+    let store = backend.store.lock().unwrap();
+    let new: Vec<&str> = store.updates.iter().skip(before).map(|u| u.author.as_str()).collect();
+    assert_eq!(new, ["a1a1a1a1a1a1a1a1"], "not one commit, by the one who saves for both");
 }
 
 /// Over git, as the window does it: Ada shares her project live on its forge; Bob's copy of the
@@ -374,7 +380,8 @@ fn copies_of_a_live_project_meet_online_through_a_relay() {
     assert_eq!(status["encrypted"], json!(true));
     assert!(status["peers"].to_string().contains("Bob"), "{status}");
     // Exactly one commits for the session.
-    let committers = [&mut ada, &mut bob].into_iter().map(|s| s.execute("live.publish", &json!({})).is_ok()).filter(|ok| *ok).count();
+    let committers =
+        [&mut ada, &mut bob].into_iter().filter_map(|s| s.execute("live.status", &json!({})).ok()).filter(|s| s["committer"] == json!(true)).count();
     assert_eq!(committers, 1);
     ada.execute("session.say", &json!({"text": "see you at the station"})).unwrap();
     assert!(step_until(&mut ada, &mut bob, |_, b| b.live_messages().iter().any(|m| m.text.contains("station"))));

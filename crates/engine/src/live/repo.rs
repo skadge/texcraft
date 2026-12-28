@@ -146,7 +146,7 @@ struct Unsettled {
     base: Option<String>,
     theirs: Option<String>,
     #[serde(default)]
-    replica: Option<u64>,
+    steps: crate::conflicts::Steps,
 }
 
 enum Job {
@@ -479,6 +479,12 @@ impl Session {
         self.repo.as_ref().and_then(|r| r.room.as_ref()).map(|r| r.project.clone())
     }
 
+    /// Whether the project is known to be live: one just opened from a forge is a live project
+    /// ([`Session::live_project`]) while its repository is asked, and may turn out not to be.
+    pub fn live_shared(&self) -> bool {
+        self.repo.as_ref().is_some_and(|r| r.room.is_some())
+    }
+
     /// Whether the project is live here (shared through its backend).
     pub fn live_project(&self) -> bool {
         self.repo.is_some()
@@ -574,7 +580,7 @@ impl Session {
             if let Ok(path) = ProjectPath::new(&u.path)
                 && self.project.get(&path).is_some()
             {
-                self.live_conflict(&path, u.base, u.theirs, u.replica);
+                self.live_conflict(&path, u.base, u.theirs, u.steps);
             }
         }
         self.refresh_live_conflicts();
@@ -867,6 +873,26 @@ impl Session {
             if self.repo.as_ref().is_some_and(|r| r.running.is_some()) {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
+        }
+    }
+
+    /// Runs the session until the project is saved to its repository, by this copy or by the one
+    /// asked, or `seconds` have passed. Says whether it is.
+    pub fn live_wait_saved(&mut self, seconds: f64) -> bool {
+        let until = super::system_now() + seconds;
+        loop {
+            self.live_step();
+            let Some(repo) = &self.repo else { return false };
+            let waits = repo.running.is_some() || !repo.queue.is_empty() || repo.want_fetch || repo.publish_due(self.live_is_committer());
+            if !waits && !self.live_save_asked() {
+                return repo.status.error.is_none();
+            }
+            let failed = repo.running.is_none() && repo.status.error.is_some();
+            if failed || cfg!(target_arch = "wasm32") || super::system_now() >= until {
+                return false;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 
@@ -1189,7 +1215,7 @@ impl Session {
                 let Ok(live) = self.project.text(&path).map(str::to_owned) else { continue };
                 match texcraft_forge::merge::merge3(was.as_bytes(), live.as_bytes(), typed.as_bytes()).and_then(|m| String::from_utf8(m).ok()) {
                     Some(merged) => self.write_text(&path, merged, Origin::Local)?,
-                    None => self.live_conflict(&path, Some(was), Some(typed), None),
+                    None => self.live_conflict(&path, Some(was), Some(typed), Vec::new()),
                 }
             }
             if let Some(repo) = &mut self.repo {
@@ -1286,8 +1312,8 @@ impl Session {
         paths.sort();
         paths.dedup();
         // Those of the commits this copy took in before are in its text already.
-        let taken = self.repo.as_ref().and_then(|r| r.saved.outside.as_ref()).and_then(|id| o.commits.iter().find(|(c, _)| c == id));
-        let before = taken.map_or(&o.before, |(_, files)| files).clone();
+        let taken = self.repo.as_ref().and_then(|r| r.saved.outside.clone());
+        let before = o.commits.iter().find(|(id, _)| taken.as_ref() == Some(id)).map_or(&o.before, |(_, files)| files).clone();
         for path in paths {
             let Ok(p) = ProjectPath::new(path) else { continue };
             let (base, theirs) = (get(&before, path), get(o.after(), path));
@@ -1296,6 +1322,25 @@ impl Session {
             }
             let ours = self.project.get(&p).map(|c| c.as_bytes().to_vec());
             if ours == theirs {
+                continue;
+            }
+            let text = |b: &Option<Vec<u8>>| b.as_ref().and_then(|b| String::from_utf8(b.clone()).ok());
+            // The commits that changed it, of those this copy had not taken in.
+            let mut steps = Vec::new();
+            let mut was = base.clone();
+            let since = o.commits.iter().position(|(id, _)| taken.as_ref() == Some(id)).map_or(0, |i| i + 1);
+            for (id, files) in o.commits.iter().skip(since) {
+                let now = get(files, path);
+                if now != was {
+                    steps.push((replica_of(id, path), text(&now)));
+                    was = now;
+                }
+            }
+            // In conflict with the commits before already: with these too.
+            if let Some(open) = self.conflict_files().get(&p).filter(|c| c.source == crate::conflicts::Source::Live) {
+                let before = open.base.clone();
+                steps = open.steps.iter().cloned().chain(steps).collect();
+                self.live_conflict(&p, before, text(&theirs), steps);
                 continue;
             }
             // Changed outside only, or on both sides without touching.
@@ -1325,18 +1370,8 @@ impl Session {
                 }
                 // A text file goes to the conflict view, passage by passage; the live text stays
                 // until it is settled.
-                let text = |b: &Option<Vec<u8>>| b.as_ref().and_then(|b| String::from_utf8(b.clone()).ok());
                 if matches!(self.project.get(&p), Some(Contents::Text(_))) && (theirs.is_none() || text(&theirs).is_some()) {
-                    let mut was = get(&o.before, path);
-                    let mut replica = None;
-                    for (id, files) in &o.commits {
-                        let now = get(files, path);
-                        if now != was {
-                            replica = Some(replica_of(id, path));
-                            was = now;
-                        }
-                    }
-                    self.live_conflict(&p, text(&base), text(&theirs), replica);
+                    self.live_conflict(&p, text(&base), text(&theirs), steps);
                 } else {
                     conflicts.push(path.clone());
                 }
@@ -1434,7 +1469,7 @@ impl Session {
             .conflict_files()
             .iter()
             .filter(|(_, c)| c.source == crate::conflicts::Source::Live)
-            .map(|(p, c)| Unsettled { path: p.as_str().to_owned(), base: c.base.clone(), theirs: c.theirs.clone(), replica: c.replica })
+            .map(|(p, c)| Unsettled { path: p.as_str().to_owned(), base: c.base.clone(), theirs: c.theirs.clone(), steps: c.steps.clone() })
             .collect();
         let Some(repo) = &mut self.repo else { return };
         repo.saved.unsettled = unsettled;

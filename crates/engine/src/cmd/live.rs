@@ -435,6 +435,7 @@ fn live_status(s: &mut Session, _: &Value) -> Result<Value> {
     s.repo_step();
     let mut v = s.live_repo_json();
     if s.live_project() {
+        v["unsaved"] = json!(s.live_unsaved());
         let nearby: Vec<Value> = s.live_nearby().iter().map(|f| json!({"name": f.name, "address": f.address})).collect();
         v["nearby"] = json!(nearby);
     }
@@ -450,11 +451,45 @@ fn waited(s: &mut Session, p: &Value) -> Value {
 }
 
 fn publish(s: &mut Session, p: &Value) -> Result<Value> {
-    if !s.live_is_committer() {
-        return Err("The session's host saves to the repository for everyone in it.".to_owned());
-    }
+    sign_in_again(s, p)?;
     s.live_save_now(None)?;
-    Ok(waited(s, p))
+    let seconds = p.get("wait").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 300.0);
+    let saved = seconds > 0.0 && s.live_wait_saved(seconds);
+    let mut v = s.live_repo_json();
+    v["done"] = json!(saved);
+    Ok(v)
+}
+
+/// Whether this copy can have the live project saved to its repository.
+pub(super) fn can_save(s: &Session) -> Result<()> {
+    if s.live_watching() { Err("You may watch this project but not edit it.".to_owned()) } else { Ok(()) }
+}
+
+/// How long a Sync that is waited for (not `background`) gives the repository, in seconds.
+const SAVE_PATIENCE: f64 = 60.0;
+
+/// Sync, in a live project: what everyone wrote saved to its repository, in one commit named
+/// `message` (or after who took part), with what was committed outside TeXCraft taken in. In a
+/// session one copy saves for all: it is asked. Waits for it unless `background`.
+pub(super) fn save(s: &mut Session, p: &Value, message: Option<String>) -> Result<Value> {
+    sign_in_again(s, p)?;
+    if let Some(dir) = s.dir().cloned().filter(|_| s.is_dirty()) {
+        super::project::write_to(s, &dir)?;
+    }
+    s.live_save_now(message)?;
+    s.mark_versioned();
+    let asked = s.live_save_asked();
+    if super::forge::background(p) {
+        return Ok(json!({"live": true, "started": false, "asked": asked, "saved": false}));
+    }
+    let saved = s.live_wait_saved(SAVE_PATIENCE);
+    if let Some(e) = s.live_repo_status().and_then(|r| r.error.clone()) {
+        return Err(e);
+    }
+    if !saved {
+        return Err("The project is not saved to its repository yet: it will be as soon as it can be reached. Your work is kept here.".to_owned());
+    }
+    Ok(json!({"live": true, "started": false, "asked": asked, "saved": true, "conflicts": s.live_conflicts()}))
 }
 
 fn fetch(s: &mut Session, p: &Value) -> Result<Value> {

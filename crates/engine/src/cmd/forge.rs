@@ -402,6 +402,10 @@ fn commit(s: &mut Session, p: &Value) -> Result<Value> {
     if message.is_empty() {
         return Err("Say what the commit changes: its message cannot be empty.".to_owned());
     }
+    // The person who saves for everyone in the live project makes the commit, with this message.
+    if s.live_shared() && p.get("new_branch").is_none_or(Value::is_null) {
+        return super::live::save(s, p, Some(message));
+    }
     let key = key_for(s, p, &link.address)?;
     if let Key::Grant(grant, _) = &key
         && !grant.can_commit()
@@ -455,6 +459,10 @@ pub(super) fn run_commit(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn pull(s: &mut Session, p: &Value) -> Result<Value> {
+    // What the branch has new comes into the shared text, for all.
+    if s.live_shared() {
+        return super::live::save(s, p, None);
+    }
     let link = s.forge.clone().ok_or("This project was not opened from a forge (GitLab, GitHub, or a Gitea or Forgejo server).")?;
     let key = key_for(s, p, &link.address)?;
     let choices = s.choices_with_settled(choices(p)?);

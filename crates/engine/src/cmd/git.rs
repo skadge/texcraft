@@ -411,6 +411,9 @@ impl Session {
 /// remote; and nothing else running.
 fn can_sync(s: &Session) -> Result<()> {
     idle(s)?;
+    if s.live_shared() {
+        return super::live::can_save(s);
+    }
     if s.forge.is_some() {
         return Ok(());
     }
@@ -426,7 +429,13 @@ fn can_sync(s: &Session) -> Result<()> {
 /// project linked to a forge branch, its changes committed to the branch with a message saying
 /// what changed (which takes in the branch's new commits too), or, with none, the branch's new
 /// commits taken in.
+///
+/// A live project's text is everyone's already: its Sync saves it to the repository once for all of
+/// them (`live::save`), so that two people who press it make no commits against each other (#260).
 fn sync(s: &mut Session, p: &Value) -> Result<Value> {
+    if s.live_shared() {
+        return super::live::save(s, p, None);
+    }
     if let Some(link) = s.forge.clone() {
         let version = super::history::make_version(s, None, false)?;
         let changes = s.forge_changes()?;
@@ -461,6 +470,10 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
 /// and `behind`, the versions to send and to receive as last fetched (a forge branch: none);
 /// `left_out`, the folder's files git does not track, which no version holds (#179).
 fn sync_summary(s: &mut Session, _: &Value) -> Result<Value> {
+    if s.live_shared() {
+        let unsaved = s.live_unsaved();
+        return Ok(json!({"to": "live", "send": null, "unsaved": unsaved, "ahead": null, "behind": null, "left_out": []}));
+    }
     if let Some(link) = s.forge.clone() {
         let files = s.forge_files(false)?;
         let before: Vec<(String, String)> = link.files.iter().map(|(p, id)| (p.clone(), id.clone())).collect();
