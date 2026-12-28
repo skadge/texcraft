@@ -397,6 +397,9 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
 /// and converts it to `format`.
 fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str) -> Result<crate::Exported, String> {
     use crate::Export;
+    if format == Export::Zip {
+        return Err("a zip of the sources is made without the typesetting engine".to_owned());
+    }
     let src = dir.join("src");
     // A fresh copy: files gone from the project are gone from it.
     match std::fs::remove_dir_all(&src) {
@@ -441,6 +444,8 @@ fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::Ex
         Export::Html => bytes(doc.to_html_with(&web).map(String::into_bytes)),
         Export::Epub => bytes(doc.to_epub_with(&web)),
         Export::Svg => bytes(doc.to_svg().map(String::into_bytes)),
+        // Refused above, before the build.
+        Export::Zip => Err(String::new()),
         Export::Markdown => {
             let md = doc.to_markdown(media).map_err(|e| reason(&e))?;
             Ok(crate::Exported {

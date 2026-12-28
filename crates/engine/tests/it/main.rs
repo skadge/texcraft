@@ -15,6 +15,7 @@ mod document_outline;
 mod draft;
 mod edits;
 mod export;
+mod export_zip;
 mod file_access;
 mod files;
 mod find;

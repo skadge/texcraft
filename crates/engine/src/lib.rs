@@ -12,6 +12,7 @@ mod command_help;
 pub mod conflicts;
 pub mod describe;
 mod edits;
+mod export_zip;
 pub mod file_access;
 pub mod find;
 mod formulas;
@@ -1042,6 +1043,20 @@ impl Session {
             return true;
         }
         self.exporter().is_some()
+    }
+
+    /// Whether the project can be exported to `format` now, or why not.
+    pub fn can_export(&self, format: Export) -> Result<()> {
+        if format == Export::Zip {
+            return if self.project.is_empty() { Err("The project has no files yet.".to_owned()) } else { Ok(()) };
+        }
+        if self.project.main().is_none() {
+            return Err("The project has no main document.".to_owned());
+        }
+        if !self.can_convert() && self.pdf.is_none() {
+            return Err("This typesetting engine cannot export: it has no converter to other formats.".to_owned());
+        }
+        Ok(())
     }
 
     /// Which project this is, for the engine (see [`Job::project`]): its name in the browser's

@@ -437,29 +437,28 @@ fn write_output(s: &mut Session, kind: &'static str, data: &[u8], path: std::pat
 
 fn export_schema() -> Value {
     json!({"type": "object", "properties": {
-        "format": {"enum": ["pdf", "odt", "docx", "odp", "pptx", "html", "epub", "markdown", "svg"], "description": "The format: PDF is the last build's; the others build the project again and convert it."},
+        "format": {"enum": texcraft_compile::Export::ALL, "description": "The format: `pdf` is the last build's; `zip` is the project's sources (documents, figures, styles, bibliographies; no build needed), its answer listing what was added from outside the project (`added`), what builds and exports wrote and is left out (`left_out`), and what the document needs that is not in the zip and why (`missing`); the others build the project again and convert it."},
         "layout": {"enum": ["simple", "accurate"], "description": "For HTML and EPUB: `simple` (the default) leaves out some of the PDF's layout for a cleaner file, `accurate` keeps as close to it as it can."},
         "path": {"type": "string", "description": "Where to write the file. Markdown's pictures go to a folder beside it, named after it with `_media`."},
         "background": {"type": "boolean", "description": "Convert on a thread and return at once; the outcome comes from `Session::poll_export` (the window's status line). Default: wait for it."}
     }, "required": ["format", "path"], "additionalProperties": false})
 }
 
+/// Whether some format can be exported: the sources can as soon as there is a file.
 fn can_export(s: &Session) -> Result<()> {
-    has_main(s)?;
-    if !s.can_convert() && s.pdf.is_none() {
-        return Err("This typesetting engine cannot export: it has no converter to other formats.".to_owned());
-    }
-    Ok(())
+    s.can_export(texcraft_compile::Export::Zip).or_else(|_| s.can_export(texcraft_compile::Export::Pdf))
 }
 
-/// Exports the project: the PDF is the last build's, any other format is a new build (in the
-/// engine's own folder, apart from the shown build) converted by retex. It blocks until done, or
-/// with `background` runs on a thread (the window stays responsive; `Session::poll_export`).
+/// Exports the project: the PDF is the last build's, a zip is of its sources, any other format is
+/// a new build (in the engine's own folder, apart from the shown build) converted by retex. It
+/// blocks until done, or with `background` runs on a thread (the window stays responsive;
+/// `Session::poll_export`).
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
     can_export(s)?;
     let name = p.get("format").and_then(Value::as_str).ok_or("the parameter `format` (a string) is missing")?;
     let format = texcraft_compile::Export::parse(name)
-        .ok_or_else(|| format!("unknown format `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown or svg"))?;
+        .ok_or_else(|| format!("unknown format `{name}`: pdf, odt, docx, odp, pptx, html, epub, markdown, svg or zip"))?;
+    s.can_export(format)?;
     let layout = export_layout(p, format)?;
     let path = std::path::PathBuf::from(p.get("path").and_then(Value::as_str).ok_or("the parameter `path` (a string) is missing")?);
     export_to(s, p, format, layout, path)
@@ -494,6 +493,12 @@ fn export_to(
         s.hand_out(name.clone(), pdf.to_vec());
         return Ok(json!({"format": "pdf", "path": name, "bytes": pdf.len(), "kind": kind}));
     }
+    if format == texcraft_compile::Export::Zip {
+        let zip = s.zip_sources(None).zipped()?;
+        let done = zip_result(&name, &zip);
+        s.hand_out(name, zip.data);
+        return Ok(done);
+    }
     s.start_web_export(format, layout, name)?;
     Ok(json!({"format": format, "layout": layout, "started": true}))
 }
@@ -511,33 +516,70 @@ fn export_to(
         written["format"] = json!("pdf");
         return Ok(written);
     }
+    if format == texcraft_compile::Export::Zip {
+        let path = match &s.roots {
+            Some(roots) => roots.check(&path, crate::file_access::Access::Write)?,
+            None => path,
+        };
+        let sources = s.zip_sources(Some(path.clone()));
+        return run_export(s, p, format, layout, move || {
+            let zip = sources.zipped()?;
+            texcraft_project::write_file(&path, &zip.data).map_err(|e| format!("writing {}: {e}", path.display()))?;
+            Ok(zip_result(&path.display().to_string(), &zip))
+        });
+    }
     if s.roots.is_some() {
         // As build.compile: retex cannot yet confine the files a document reads (RFC-0015).
-        return Err("Exporting is not available to agents yet: the engine cannot confine the files a document reads.".to_owned());
+        return Err("Exporting is not available to agents yet, except the PDF and the zip of the sources: the engine cannot confine the files a document reads.".to_owned());
     }
     let exporter = s.exporter().ok_or("This typesetting engine cannot export to other formats than PDF.")?;
     let job = s.export_job()?;
     let stem = path.file_stem().map_or_else(|| "document".to_owned(), |s| s.to_string_lossy().into_owned());
     let media = format!("{stem}_media");
-    let convert = move || -> Result<Value> {
+    run_export(s, p, format, layout, move || {
         let exported = exporter(&job, format, layout, &media).map_err(|e| format!("Export to {} failed: {e}", format.extension()))?;
         write_export(format, &path, &exported)
-    };
-    if p.get("background").and_then(Value::as_bool).unwrap_or(false) {
-        if s.exporting() {
-            return Err("An export is already running.".to_owned());
-        }
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::Builder::new()
-            .name("texcraft-export".to_owned())
-            .spawn(move || {
-                let _ = tx.send(crate::guard::catch_panic(convert).and_then(|r| r));
-            })
-            .map_err(|e| format!("The export could not start: {e}"))?;
-        s.export = Some(rx);
-        return Ok(json!({"format": format, "layout": layout, "started": true}));
+    })
+}
+
+/// Runs `make` and gives its result; with `background` in `p`, on a thread, for
+/// `Session::poll_export`.
+#[cfg(not(target_arch = "wasm32"))]
+fn run_export(
+    s: &mut Session,
+    p: &Value,
+    format: texcraft_compile::Export,
+    layout: Option<texcraft_compile::ExportLayout>,
+    make: impl FnOnce() -> Result<Value> + Send + 'static,
+) -> Result<Value> {
+    if !p.get("background").and_then(Value::as_bool).unwrap_or(false) {
+        return make();
     }
-    convert()
+    if s.exporting() {
+        return Err("An export is already running.".to_owned());
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("texcraft-export".to_owned())
+        .spawn(move || {
+            let _ = tx.send(crate::guard::catch_panic(make).and_then(|r| r));
+        })
+        .map_err(|e| format!("The export could not start: {e}"))?;
+    s.export = Some(rx);
+    Ok(json!({"format": format, "layout": layout, "started": true}))
+}
+
+/// The answer for a zip of the sources, written to `path` (in the browser, downloaded as it).
+fn zip_result(path: &str, zip: &crate::export_zip::Zipped) -> Value {
+    let mut done = zip.about.clone();
+    done["format"] = json!("zip");
+    done["path"] = json!(path);
+    done["bytes"] = json!(zip.data.len());
+    done["files"] = json!([path]);
+    if cfg!(target_arch = "wasm32") {
+        done["download"] = json!(true);
+    }
+    done
 }
 
 /// Writes an export's file and its media beside it; what was written, for the command's result.
