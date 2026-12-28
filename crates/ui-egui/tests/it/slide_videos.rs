@@ -112,6 +112,10 @@ fn videos_start_with_their_slide_go_on_through_its_steps_and_end_with_it() {
     let linked = [launch("run:clip.mp4?autostart&loop")];
     let mut t = talk("three-ways", &[&both, &both, &linked], 2);
     t.until("playing");
+    // The presenter has a control over each, and the audience none.
+    let slide = t.h.get_by_label("Current slide, page 1 of 3").rect();
+    let sliders: Vec<egui::Rect> = t.h.get_all_by_role(egui::accesskit::Role::Slider).map(|s| s.rect()).collect();
+    assert!(sliders.len() == 2 && sliders.iter().all(|s| slide.contains_rect(*s)), "{sliders:?} in {slide:?}");
     let begun = Instant::now();
     while !t.videos().iter().all(|v| v["position"].as_f64() > Some(0.4)) {
         assert!(begun.elapsed() < Duration::from_secs(60), "{:?}", t.videos());

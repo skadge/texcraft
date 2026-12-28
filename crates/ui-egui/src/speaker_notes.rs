@@ -9,6 +9,7 @@
 //!   presenter reads why.
 //! - **What is shown** is the note as beamer typeset it, cut out of its page and enlarged: the text
 //!   alone would lose a formula, a list's shape and a word in bold. Its text goes to screen readers.
+//!   It is drawn light on dark, as the rest of the presenter view, unless it is mostly a picture.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -21,6 +22,7 @@ use texcraft_preview::{Document, Image, Note};
 
 use crate::deck::{self, Area, Deck, NotesIn};
 use crate::pdf_view::{Drawings, Key};
+use crate::theme::Tokens;
 use crate::{App, ui_cmd, widgets};
 
 /// How far the notes' text is made larger or smaller, times its first size.
@@ -47,7 +49,32 @@ impl Key for NoteKey {
     }
 
     fn draw(self, doc: &Document, scale: f32) -> Result<Image, texcraft_preview::Error> {
-        doc.render_area(self.page, scale, self.area.map(f32::from_bits))
+        let mut image = doc.render_area(self.page, scale, self.area.map(f32::from_bits))?;
+        let (paper, ink) = (paper(), Tokens::dark().text);
+        darken(&mut image.rgba, [paper.r(), paper.g(), paper.b()], [ink.r(), ink.g(), ink.b()]);
+        Ok(image)
+    }
+}
+
+/// What the notes are on.
+fn paper() -> egui::Color32 {
+    Tokens::dark().surface
+}
+
+/// Turns a note on white paper into one on `paper`: black becomes `ink`, and a colour stays that
+/// colour, dark ones light. One that is mostly not white (a photograph) is left as it is.
+fn darken(rgba: &mut [u8], paper: [u8; 3], ink: [u8; 3]) {
+    let white = rgba.chunks_exact(4).filter(|p| p.iter().all(|c| *c > 235)).count();
+    if white * 8 < rgba.len() {
+        return;
+    }
+    for pixel in rgba.chunks_exact_mut(4) {
+        let [r, g, b, _] = pixel else { continue };
+        let turn = 255 - i32::from(*(&*r).max(g).max(b)) - i32::from(*(&*r).min(g).min(b));
+        for ((c, paper), ink) in [r, g, b].into_iter().zip(paper).zip(ink) {
+            let (light, paper, ink) = (i32::from(*c) + turn, i32::from(paper), i32::from(ink));
+            *c = (paper + light * (ink - paper) / 255).clamp(0, 255) as u8;
+        }
     }
 }
 
@@ -274,6 +301,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     let mut run = None;
     ui.horizontal(|ui| {
+        let t = t.enlarged();
+        ui.set_min_height(t.toolbar_height - 2.0 * t.unit);
         ui.label(RichText::new(tl!("Notes")).font(t.strong()).color(t.text));
         let scale = app.prefs.notes_scale;
         for (icon, text, key, id, on) in [
@@ -317,7 +346,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             let (rect, r) = ui.allocate_exact_size(*size, Sense::hover());
             let name = if text.is_empty() { tl!("Notes: a picture").to_owned() } else { tf!("Notes: {text}", text = text) };
             r.widget_info(|| WidgetInfo::labeled(egui::Role::Image, true, &name));
-            ui.painter().rect_filled(rect, 0.0, egui::Color32::WHITE);
+            ui.painter().rect_filled(rect, 0.0, paper());
             if let Some(texture) = drawings.texture(*key) {
                 let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                 ui.painter().image(texture.id(), rect, uv, egui::Color32::WHITE);
@@ -369,4 +398,25 @@ pub(crate) fn inspect(app: &App) -> Value {
         (!notes.is_empty()).then(|| notes.into_iter().map(|(_, s)| s.note.text).collect::<Vec<_>>().join("\n"))
     });
     json!({"state": state, "problem": problem, "text": text, "scale": app.prefs.notes_scale})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_is_light_on_dark_and_keeps_its_colours_and_a_photograph_is_left_alone() {
+        let (paper, ink) = ([30, 32, 36], [230, 232, 236]);
+        let (white, black, blue) = ([255; 4], [0, 0, 0, 255], [0, 0, 160, 255]);
+        let mut note = [[white; 6].as_flattened(), &black, &blue].concat();
+        darken(&mut note, paper, ink);
+        let at = |i: usize| [note[4 * i], note[4 * i + 1], note[4 * i + 2]];
+        assert_eq!((at(0), at(6)), (paper, ink));
+        let [r, g, b] = at(7);
+        assert!(b > r + 50 && r > paper[0] && g > paper[1], "{:?}", at(7));
+        let photograph = [[90, 120, 60, 255]; 8].concat();
+        let mut same = photograph.clone();
+        darken(&mut same, paper, ink);
+        assert_eq!(same, photograph);
+    }
 }

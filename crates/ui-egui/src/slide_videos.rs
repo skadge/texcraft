@@ -3,8 +3,10 @@
 //!
 //! - **One player a video**, whichever windows draw it: the slides' window and the presenter's share
 //!   this module's [`SlideVideos`], so a video is decoded once and heard once.
-//! - **Until it plays** a video is the slide's own drawing there. A click on it, `P`, or its Play
-//!   button plays or pauses it; the keys that change the slide always do.
+//! - **Until it plays** a video is the slide's own drawing there. A click on it or `P` plays or
+//!   pauses it; the keys that change the slide always do.
+//! - **The presenter's controls** are over the video, on their slide only: where it is, its time and
+//!   its sound. The audience's slide has none.
 //! - **Another slide** ends the videos. The next step of the same slide with the same video in the
 //!   same place goes on playing it.
 //! - **What does not play** is said in words to the presenter, and only marked on the slide the
@@ -43,6 +45,8 @@ pub(crate) struct SlideVideos {
     muted: bool,
     /// The windows that drew them, to draw them again when something changes.
     windows: Arc<Mutex<Vec<ViewportId>>>,
+    /// The commands the presenter's controls ask for, with their parameters.
+    asked: Vec<(&'static str, Value)>,
 }
 
 struct Video {
@@ -207,8 +211,9 @@ fn tell_failures(app: &mut App, left: &[Video]) {
 }
 
 impl SlideVideos {
-    /// Draws the videos of page `p`, itself drawn at `page`; the one clicked.
-    pub fn show(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, page: egui::Rect, zoom: f32) -> Option<usize> {
+    /// Draws the videos of page `p`, itself drawn at `page`, with their controls for the presenter;
+    /// the one clicked.
+    pub fn show(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, (page, zoom): (egui::Rect, f32), presenter: bool) -> Option<usize> {
         if self.at.is_none_or(|(_, at)| at != p) || self.list.is_empty() {
             return None;
         }
@@ -241,12 +246,100 @@ impl SlideVideos {
             if r.clicked() {
                 clicked = Some(i);
             }
+            if presenter {
+                let hovered = r.hovered() || r.has_focus();
+                self.asked.extend(video.controls(ui, t, place, (i, self.muted), hovered));
+            }
         }
         clicked
     }
 }
 
 impl Video {
+    /// The presenter's controls, over the video at `place`: what a click does, in its middle while
+    /// it does not play or the mouse is on it, and a bar along its bottom with where it is, its time
+    /// and its sound, as far as there is room. The command they ask for.
+    fn controls(&self, ui: &mut egui::Ui, t: &Tokens, place: egui::Rect, (i, muted): (usize, bool), hovered: bool) -> Option<(&'static str, Value)> {
+        let (n, name, id) = (i + 1, self.media.name.as_str(), ui.scope_id().with(("slide-video-controls", i)));
+        let status = self.player.as_ref().ok()?.status();
+        let playing = self.playing();
+        if playing {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        let state = match status.phase {
+            _ if !self.begun => tf!("{name}: not played yet", name = name),
+            Phase::Opening => tf!("{name}: opening", name = name),
+            Phase::Playing => tf!("{name}: playing", name = name),
+            Phase::Ended => tf!("{name}: ended", name = name),
+            Phase::Paused | Phase::Failed(_) => tf!("{name}: paused", name = name),
+        };
+        let said = ui.interact(place, id.with("state"), Sense::hover());
+        said.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &state));
+        crate::status::announce(ui, &said, &state);
+
+        let height = (t.presenter_icon_size + 2.0 * t.unit).min(place.height() * 0.3);
+        if !playing || hovered {
+            let radius = t.presenter_icon_size.min(place.height() * 0.2);
+            ui.painter().circle_filled(place.center(), radius, t.video_shade);
+            let icon = if playing { "pause" } else { "play" };
+            icons::paint(ui, egui::Rect::from_center_size(place.center(), vec2(radius, radius)), icon, radius * 1.1, t.text);
+        }
+        let length = status.length.filter(|_| !self.media.options.no_progress);
+        let sounds = matches!(status.sound, Sound::On | Sound::Muted) && !self.media.options.muted;
+        if length.is_none() && !sounds {
+            return None;
+        }
+        let bar = place.with_min_y(place.bottom() - height);
+        ui.painter().rect_filled(bar, 0.0, t.video_shade);
+        // A click beside its controls does not play or pause.
+        ui.interact(bar, id.with("bar"), Sense::CLICK | Sense::DRAG);
+        let mut room = bar.shrink2(vec2(2.0 * t.unit, 0.0));
+        let mut asked = None;
+        if sounds {
+            let side = height.min(room.width());
+            let button = room.with_min_x(room.right() - side);
+            room.max.x = button.left() - t.unit;
+            let (icon, text) = if muted { ("volume-off", tl!("Unmute")) } else { ("volume-2", tl!("Mute")) };
+            let label = format!("{text} (M)");
+            let r = ui.interact(button, id.with("sound"), Sense::click()).on_hover_text(&label);
+            r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &label));
+            let color = if r.hovered() { t.accent } else { t.text };
+            icons::paint(ui, button, icon, (height * 0.6).min(t.enlarged().icon_size), color);
+            widgets::focus_ring(ui, t, &r, button.shrink(3.0), t.corner());
+            if r.clicked() {
+                asked = Some(("view.present.video_mute", json!({"on": !muted})));
+            }
+        }
+        if let Some(length) = length {
+            let clock = crate::presenter::clock;
+            let time = format!("{} / {}", clock(status.position), clock(length));
+            let galley = ui.painter().layout_no_wrap(time.clone(), t.body(), t.text);
+            let taken = galley.size().x + 3.0 * t.unit;
+            // Too narrow for both, the bar goes first.
+            if room.width() > taken + 15.0 * t.unit {
+                let at = room.with_min_x(room.right() - taken + 3.0 * t.unit);
+                ui.put(at, egui::Label::new(RichText::new(time).font(t.body()).color(t.text)));
+                room.max.x -= taken;
+            }
+            let mut at = status.position;
+            let slider = ui.scope_builder(egui::UiBuilder::new().id_salt(id.with("seek")).max_rect(room), |ui| {
+                let v = ui.visuals_mut();
+                v.widgets.inactive.bg_fill = t.text_muted;
+                v.handle_shape = egui::style::HandleShape::Circle;
+                v.selection.bg_fill = t.accent;
+                ui.spacing_mut().slider_width = room.width();
+                ui.spacing_mut().interact_size.y = height;
+                ui.put(room, egui::Slider::new(&mut at, 0.0..=length).show_value(false).trailing_fill(true))
+            });
+            let slider = slider.inner;
+            slider.widget_info(|| WidgetInfo::slider(true, at, tf!("Position in {name}, in seconds", name = name)));
+            if slider.changed() {
+                asked = Some(("view.present.video_seek", json!({"video": n, "seconds": at})));
+            }
+        }
+        asked
+    }
+
     /// The picture due now, once it was played.
     fn paint(&mut self, ui: &egui::Ui, place: egui::Rect) {
         let Ok(player) = &self.player else { return };
@@ -298,72 +391,30 @@ pub(crate) fn any(app: &App) -> bool {
     !lock(&app.pdf.videos).list.is_empty()
 }
 
-/// A row for each video of the slide in the presenter view: what it is, Play or Pause, its time
-/// and where it is, its sound, or why it does not play.
-pub(crate) fn rows(app: &mut App, ui: &mut egui::Ui) {
-    let t = app.tokens;
-    let shared = Arc::clone(&app.pdf.videos);
-    let mut run: Option<(&str, Value)> = None;
-    let videos = lock(&shared);
-    for (i, video) in videos.list.iter().enumerate() {
-        let (n, name) = (i + 1, video.media.name.as_str());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
-            if let Some(why) = video.failure() {
-                let text = tf!("Video {name}: {why}", name = name, why = why);
-                let said = ui.label(RichText::new(&text).font(t.body()).color(t.warning));
-                crate::status::announce(ui, &said, &text);
-                return;
-            }
-            let Ok(player) = &video.player else { return };
-            let status = player.status();
-            let on = video.playing();
-            let (icon, text) = if on { (None, tl!("Pause Video")) } else { (Some("play"), tl!("Play Video")) };
-            if widgets::framed_button(ui, &t, icon, text, &format!("{text} (P): {name}"), true).clicked() {
-                run = Some(("view.present.video_play", json!({"video": n, "on": !on})));
-            }
-            if let Some(length) = status.length.filter(|_| !video.media.options.no_progress) {
-                let mut at = status.position;
-                ui.spacing_mut().slider_width = t.settings_field_width;
-                let slider = ui.add(egui::Slider::new(&mut at, 0.0..=length).show_value(false).trailing_fill(true));
-                slider.widget_info(|| WidgetInfo::slider(true, at, tf!("Position in {name}, in seconds", name = name)));
-                if slider.changed() {
-                    run = Some(("view.present.video_seek", json!({"video": n, "seconds": at})));
-                }
-                let time = format!("{} / {}", crate::presenter::clock(at), crate::presenter::clock(length));
-                ui.label(RichText::new(time).font(t.body()).color(t.text));
-            }
-            match &status.sound {
-                Sound::Unavailable(why) => {
-                    ui.label(RichText::new(tf!("No sound: {why}", why = why)).font(t.body()).color(t.warning));
-                }
-                Sound::On | Sound::Muted if !video.media.options.muted => {
-                    let text = if videos.muted { tl!("Unmute") } else { tl!("Mute") };
-                    if widgets::framed_button(ui, &t, None, text, &format!("{text} (M)"), true).clicked() {
-                        run = Some(("view.present.video_mute", json!({"on": !videos.muted})));
-                    }
-                }
-                _ => {}
-            }
-            let state = match status.phase {
-                _ if !video.begun => tf!("{name}: not played yet", name = name),
-                Phase::Opening => tf!("{name}: opening", name = name),
-                Phase::Playing => tf!("{name}: playing", name = name),
-                Phase::Ended => tf!("{name}: ended", name = name),
-                Phase::Paused | Phase::Failed(_) => tf!("{name}: paused", name = name),
-            };
-            let said = ui.label(RichText::new(&state).font(t.body()).color(t.text_muted));
-            crate::status::announce(ui, &said, &state);
-        });
-        ui.add_space(2.0 * t.unit);
-        if video.playing() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-        }
-    }
-    drop(videos);
-    if let Some((id, params)) = run {
+/// Runs what the controls over the videos asked for, once they are drawn.
+pub(crate) fn run_asked(app: &mut App, ctx: &egui::Context) {
+    let asked = std::mem::take(&mut lock(&app.pdf.videos).asked);
+    for (id, params) in asked {
         ui_cmd::run_with(app, id, &params);
-        ui.ctx().request_repaint();
+        ctx.request_repaint();
+    }
+}
+
+/// What is wrong with the slide's videos, in words for the presenter: one that does not play, or
+/// has no sound.
+pub(crate) fn problems(app: &App, ui: &mut egui::Ui) {
+    let t = app.tokens;
+    for video in &lock(&app.pdf.videos).list {
+        let name = video.media.name.as_str();
+        let sound = video.player.as_ref().map(|p| p.status().sound);
+        let text = match (video.failure(), sound) {
+            (Some(why), _) => tf!("Video {name}: {why}", name = name, why = why),
+            (None, Ok(Sound::Unavailable(why))) => tf!("Video {name}: {why}", name = name, why = tf!("No sound: {why}", why = why)),
+            _ => continue,
+        };
+        let said = ui.label(RichText::new(&text).font(t.body()).color(t.warning));
+        crate::status::announce(ui, &said, &text);
+        ui.add_space(t.unit);
     }
 }
 

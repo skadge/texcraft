@@ -129,10 +129,10 @@
       </ul>
 
       <h3 id="presenter">The presenter view <span class="tag">Desktop only</span></h3>
-      <p>With two screens connected, a laptop and a projector for example, presenting puts the slides, full screen, on the screen TeXCraft's window is not on, and turns the window into the presenter view, for you: the current slide, the next one (or the next step of a slide that has several), the slide's number and the elapsed time. The same keys work whichever of the two windows has the keyboard, and <kbd>Escape</kbd> leaves both.</p>
+      <p>With two screens connected, a laptop and a projector for example, presenting puts the slides, full screen, on the screen TeXCraft's window is not on, and turns the window into the presenter view, for you: the current slide with your notes under it, the next slide (or the next step of a slide that has several) beside it, and along the bottom the elapsed time, the slide's number and the buttons. It is dark in every theme, so that the slides stand out. The same keys work whichever of the two windows has the keyboard, and <kbd>Escape</kbd> leaves both.</p>
       <ul>
         <li><strong>Which screen:</strong> <span class="ui">Swap Screens</span> exchanges the two. With three screens or more, <span class="ui">Slides on</span> chooses the slides' screen.</li>
-        <li><strong>The time</strong> starts with the presentation; <span class="ui">Pause Timer</span> and <span class="ui">Reset Timer</span> are under the slides.</li>
+        <li><strong>The time</strong> starts with the presentation; <span class="ui">Pause Timer</span> and <span class="ui">Reset Timer</span> are at the bottom.</li>
         <li><strong>A screen unplugged</strong> brings the slides back to the screen left; plugged in again, or for the first time, it takes them. The page and the time are kept.</li>
         <li><strong>The last slide</strong> stays when you go on; the view tells you it is the last.</li>
         <li><strong>One screen</strong>, or two that show the same picture (mirrored): the slides take it, without a presenter view. Set your computer to extend the desktop, not to mirror it. To present on one screen though you have two, untick <span class="ui">View › Presenter View</span>.</li>
@@ -141,7 +141,7 @@
       <p>In the browser there is no presenter view: a web page cannot open a second window of the app.</p>
 
       <h3 id="speaker-notes">Speaker's notes <span class="tag">Desktop only</span></h3>
-      <p>When a beamer presentation has <code>\note</code>s, the presenter view shows those of the current slide, in large type, and the audience never sees them. You need no option for that: beamer leaves the notes out of your PDF, so when you start presenting, TeXCraft builds a second PDF with them, out of sight. The slides do not wait for it; until it is there, the presenter view says <span class="ui">Preparing the notes…</span>, and if it cannot be built, why. Nothing is written beside your document.</p>
+      <p>When a beamer presentation has <code>\note</code>s, the presenter view shows those of the current slide under it, in large type, light on dark, and the audience never sees them. You need no option for that: beamer leaves the notes out of your PDF, so when you start presenting, TeXCraft builds a second PDF with them, out of sight. The slides do not wait for it; until it is there, the presenter view says <span class="ui">Preparing the notes…</span>, and if it cannot be built, why. Nothing is written beside your document.</p>
       <ul>
         <li><strong>Their size:</strong> <kbd>+</kbd> and <kbd>-</kbd>, or the two buttons over them, make them larger and smaller; the size is kept for your next talks. <kbd>Shift</kbd>+<kbd>↓</kbd> and <kbd>Shift</kbd>+<kbd>↑</kbd>, or the mouse wheel, scroll a long note.</li>
         <li><strong>Notes in the PDF itself:</strong> with <code>\setbeameroption{show notes on second screen=right}</code> (or <code>left</code>, <code>top</code>, <code>bottom</code>), each page has the slide and its notes, and the audience sees the slide's half only. With <code>\setbeameroption{show notes}</code>, the notes are on pages between the slides: a presentation passes over them, and does not count them.</li>
@@ -157,7 +157,7 @@
       <p>Both work on the current slide in the presenter view, and the audience sees them at the same place on theirs; on one screen, or in the browser, they work on the slide itself. <kbd>Escape</kbd> puts them away, and pressed again leaves the presentation.</p>
       <ul>
         <li><strong>The laser pointer</strong>, <kbd>L</kbd> or <span class="ui">Laser Pointer</span>: a red dot takes the place of the mouse's cursor over the slide. It leaves the audience's screen when you move the mouse off the slide.</li>
-        <li><strong>The marker</strong>, <kbd>D</kbd> or <span class="ui">Marker</span>: drag to draw. <kbd>1</kbd> to <kbd>4</kbd> choose red, blue, green or yellow, <kbd>W</kbd> a thin or a thick line, <kbd>U</kbd> takes back the last line and <kbd>C</kbd> clears the slide (<kbd>U</kbd> then brings it back). With the marker a click draws; the keys still change the slide.</li>
+        <li><strong>The marker</strong>, <kbd>D</kbd> or <span class="ui">Marker</span>: drag to draw. <kbd>1</kbd> to <kbd>4</kbd> choose red, blue, green or yellow, <kbd>W</kbd> a thin or a thick line, <kbd>U</kbd> takes back the last line and <kbd>C</kbd> clears the slide (<kbd>U</kbd> then brings it back); the same are under the next slide. With the marker a click draws; the keys still change the slide.</li>
         <li><strong>Your drawings</strong> stay with their slide, on all its steps, and are there when you come back to it. They end with the presentation: neither the PDF nor your text has them.</li>
       </ul>
 
@@ -170,7 +170,7 @@
       </ul>
       <ul>
         <li><strong>Until it plays</strong>, the slide shows your poster. Click a video to play or pause it. The keys are for all the videos of the slide: <kbd>P</kbd> pauses them when one plays, and plays them when none does; <kbd>Shift</kbd>+<kbd>←</kbd> and <kbd>Shift</kbd>+<kbd>→</kbd> move 5 seconds back and on, and <kbd>M</kbd> mutes them. The keys that change the slide always do.</li>
-        <li><strong>In the presenter view</strong>, each video has a row under the slides: <span class="ui">Play Video</span>, a slider to go to any moment, the time and <span class="ui">Mute</span>. The audience does not see it.</li>
+        <li><strong>In the presenter view</strong>, each video has a bar along its bottom, over the picture: a slider to go to any moment, the time, and <span class="ui">Mute</span> when it has sound. The audience does not see it.</li>
         <li><strong>Going to another slide</strong> stops its videos; the next step of the same slide goes on with them. A video that ends stays on its last picture.</li>
         <li><strong>Files</strong> are looked for in the project, from the main document's folder, as the build looks for them: copy a video from elsewhere into the project. TeXCraft fetches none from the web.</li>
         <li><strong>Formats:</strong> MP4 and MOV with H.264 or AV1, WebM and MKV with VP8, VP9 or AV1; sound in AAC, MP3, Opus or Vorbis. HEVC (H.265), which phones often record in, does not play: convert it to H.264. When a video does not play, the presenter view says why, and the slide shows only a small mark.</li>

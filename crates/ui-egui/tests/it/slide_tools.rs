@@ -122,7 +122,7 @@ fn the_marker_draws_on_the_slide_and_its_drawings_come_back_with_it() {
     h.key_press(Key::Num2);
     h.key_press(Key::W);
     settle(&mut h);
-    let link = h.get_all_by_label("Link to https://example.com/").map(|n| n.rect()).max_by(|a, b| a.width().total_cmp(&b.width()));
+    let link = h.get_all_by_label("Link to https://example.com/").map(|n| n.rect()).min_by(|a, b| a.width().total_cmp(&b.width()));
     let link = link.unwrap_or(Rect::NOTHING).center();
     drag(&mut h, &[link]);
     let drawn = drawings(&mut h);

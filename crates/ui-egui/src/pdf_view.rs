@@ -725,15 +725,16 @@ impl PdfView {
         paint_slide(ui, shown.slide, self.stage.texture(self.slide_key(p)).or(self.pages.texture(p).filter(|_| whole)));
         let name =
             tl!("Page {n} of {count}").replace("{n}", &(self.deck.position(p) + 1).to_string()).replace("{count}", &self.deck.len().to_string());
-        self.slide_input(ui, t, p, shown, &name);
+        self.slide_input(ui, t, p, shown, &name, false);
     }
 
-    /// The page presented in the presenter view, at the top of `rect`: links work and a click goes
-    /// on, as in the slides' own window.
-    pub fn show_current(&mut self, ui: &mut egui::Ui, t: &Tokens, rect: egui::Rect) {
+    /// The page presented in the presenter view, at the top left of `rect`: links work and a click
+    /// goes on, as in the slides' own window. Where it was drawn.
+    pub fn show_current(&mut self, ui: &mut egui::Ui, t: &Tokens, rect: egui::Rect) -> egui::Rect {
         self.receive(ui.ctx());
-        let Some(p) = self.presenting else { return };
-        let Some(shown) = self.fitted(p, rect, egui::Align2::CENTER_TOP) else { return };
+        let nothing = egui::Rect::from_min_size(rect.min, egui::Vec2::ZERO);
+        let Some(p) = self.presenting else { return nothing };
+        let Some(shown) = self.fitted(p, rect, egui::Align2::LEFT_TOP) else { return nothing };
         let scale = ui.ctx().pixels_per_point() * shown.zoom;
         if let Some(doc) = self.doc.clone() {
             self.desk.request(ui.ctx(), &doc, self.generation, &self.from(p), scale);
@@ -742,7 +743,8 @@ impl PdfView {
         paint_slide(ui, shown.slide, self.desk.texture(self.slide_key(p)));
         ui.painter().rect_stroke(shown.slide, 0.0, t.hairline(), egui::StrokeKind::Outside);
         let name = tf!("Current slide, page {n} of {count}", n = self.deck.position(p) + 1, count = self.deck.len());
-        self.slide_input(ui, t, p, shown, &name);
+        self.slide_input(ui, t, p, shown, &name, true);
+        shown.slide
     }
 
     /// The page after the one presented, as large as `rect` allows, at its top; `title` is the
@@ -797,13 +799,14 @@ impl PdfView {
         Some(Shown { slide, page, zoom })
     }
 
-    /// The slide `p` drawn at `shown`, for the pointer and screen readers.
-    fn slide_input(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, shown: Shown, name: &str) {
+    /// The slide `p` drawn at `shown`, for the pointer and screen readers; for the presenter, its
+    /// videos have their controls.
+    fn slide_input(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, shown: Shown, name: &str, presenter: bool) {
         let r = ui.interact(shown.slide, ui.scope_id().with("pdf-slide"), egui::Sense::click());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, name));
         let clip = ui.clip_rect();
         ui.set_clip_rect(clip.intersect(shown.slide));
-        let video = crate::slide_videos::lock(&self.videos).show(ui, t, p, shown.page, shown.zoom);
+        let video = crate::slide_videos::lock(&self.videos).show(ui, t, p, (shown.page, shown.zoom), presenter);
         self.video_clicked = self.video_clicked.or(video);
         let link = self.page_links(ui, t, p, shown.page, shown.zoom);
         ui.set_clip_rect(clip);

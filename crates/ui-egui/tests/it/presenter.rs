@@ -91,6 +91,22 @@ fn with_two_screens_the_window_shows_the_slide_the_next_step_and_the_number_and_
     assert!(has(&h, "main.tex source"), "the editor did not come back");
 }
 
+/// In the light theme too; the editor has its own back afterwards, and the preference is kept.
+#[test]
+fn the_presenter_view_is_dark_and_the_editor_is_as_it_was_afterwards() {
+    let mut h = shown();
+    let dark = |h: &Harness<'_, App>| h.ctx.global_style().visuals.dark_mode;
+    assert!(!dark(&h));
+    h.state_mut().set_desktop_window(true);
+    h.state_mut().set_screens(two());
+    execute(&mut h, "view.present_start", &json!({}));
+    settle(&mut h);
+    assert!(dark(&h));
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    assert!(!dark(&h) && h.state_mut().take_changed_prefs().is_none());
+}
+
 #[test]
 fn a_screen_unplugged_brings_the_slides_to_the_window_and_one_plugged_in_takes_them() {
     let (mut h, _) = presented(two());

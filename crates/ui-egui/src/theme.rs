@@ -140,6 +140,13 @@ pub struct Tokens {
     pub file_map_row: f32,
     /// The grid unit; gaps are multiples of it.
     pub unit: f32,
+    /// The presenter view, read at arm's length: the time's size, the slide number's, its buttons'
+    /// icons and their height, and what is behind a video's controls, over its picture.
+    pub presenter_time_size: f32,
+    pub presenter_place_size: f32,
+    pub presenter_icon_size: f32,
+    pub presenter_button_height: f32,
+    pub video_shade: Color32,
     /// Settings: the dialog's width at most, its sidebar's, the form's column of names, a
     /// drop-down's or a field's width, and the search field's.
     pub settings_width: f32,
@@ -296,12 +303,22 @@ impl Tokens {
             file_map_width: 80.0,
             file_map_row: 2.0,
             unit: 4.0,
+            presenter_time_size: 48.0,
+            presenter_place_size: 26.0,
+            presenter_icon_size: 30.0,
+            presenter_button_height: 72.0,
+            video_shade: Color32::from_black_alpha(190),
             settings_width: 920.0,
             settings_sidebar_width: 184.0,
             settings_label_width: 184.0,
             settings_field_width: 240.0,
             settings_search_width: 280.0,
         }
+    }
+
+    /// The same with larger controls, for those of the presenter view that are not its own.
+    pub fn enlarged(self) -> Self {
+        Self { unit: 5.0, font_size: 16.0, small_size: 15.0, icon_size: 22.0, toolbar_height: 52.0, ..self }
     }
 
     pub fn for_scheme(scheme: Scheme) -> Self {

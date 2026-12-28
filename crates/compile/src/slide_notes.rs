@@ -38,7 +38,7 @@ pub struct SourceNotes {
 /// large in the presenter view. A line [`NOTE_RULE`] points high and as wide as the text is under
 /// each note, [`NOTE_GAP`] points below it: a long note is drawn smaller to fit its page, and the
 /// line tells how much.
-pub const NOTE_WIDTH: f32 = 230.0;
+pub const NOTE_WIDTH: f32 = 320.0;
 pub const NOTE_RULE: f32 = 1.0;
 pub const NOTE_GAP: f32 = 4.0;
 

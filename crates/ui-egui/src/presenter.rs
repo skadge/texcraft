@@ -19,7 +19,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use egui::{Align, Layout, RichText, Sense, ViewportCommand, ViewportId, vec2};
+use egui::{Align, Layout, RichText, ViewportCommand, ViewportId, vec2};
 use serde_json::{Value, json};
 
 use crate::pdf_view::PdfView;
@@ -558,9 +558,9 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     let margin = egui::Margin::same((3.0 * t.unit) as i8);
     egui::Panel::bottom("presenter-controls")
         .resizable(false)
-        .frame(egui::Frame::new().fill(t.frame).inner_margin(margin))
+        .frame(egui::Frame::new().fill(t.surface).inner_margin(margin))
         .show(ui, |ui| controls(app, ui));
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas).inner_margin(margin)).show(ui, |ui| {
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.frame).inner_margin(margin)).show(ui, |ui| {
         if app.presenter.grid.is_some() {
             slide_grid::show(app, ui);
         } else {
@@ -733,82 +733,82 @@ fn is_on(ctx: &egui::Context, screen: &Screen, screens: &[Screen]) -> Option<boo
     Some(same(screen) || !screens.iter().any(same))
 }
 
-/// The current slide, and beside it (below it in a tall window) the next one, its number and the
-/// elapsed time; and when the presentation has speaker's notes, the slide's under them, in most of
-/// that side.
+/// The current slide with the speaker's notes under it, and the next slide beside them; in a tall
+/// window the slide has its width, and the notes and the next slide are side by side under it.
 fn slides(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     let Some(page) = app.pdf.presenting() else { return };
     let (all, gap) = (ui.available_rect_before_wrap(), 4.0 * t.unit);
-    let (main, side) = if all.width() > all.height() {
-        let x = all.left() + (all.width() - gap) * 0.64;
-        (all.with_max_x(x), all.with_min_x(x + gap))
-    } else {
-        let y = all.top() + (all.height() - gap) * 0.55;
-        (all.with_max_y(y), all.with_min_y(y + gap))
-    };
+    let notes = speaker_notes::any(app);
+    let wide = all.width() > all.height();
     let column = |rect: egui::Rect| egui::UiBuilder::new().max_rect(rect).layout(Layout::top_down(Align::Min));
-    let heading = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).font(t.strong()).color(t.text));
+    let heading = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).font(t.strong()).color(t.text_muted));
+    let split = |rect: egui::Rect, part: f32| {
+        let x = rect.left() + (rect.width() - gap) * part;
+        (rect.with_max_x(x), rect.with_min_x(x + gap))
+    };
 
-    ui.scope_builder(column(main), |ui| {
+    let (main, side) = if wide { split(all, 0.66) } else { (all, all) };
+    // The notes keep some of the height, whatever the slide's shape.
+    let part = match (wide, notes) {
+        (true, false) => 1.0,
+        (true, true) => 0.74,
+        (false, _) => 0.55,
+    };
+    let drawn = ui.scope_builder(column(main.with_max_y(main.top() + main.height() * part)), |ui| {
         heading(ui, tl!("Current slide"));
         let room = ui.available_rect_before_wrap();
-        app.pdf.show_current(ui, &t, room);
-        video_clicked(app);
+        app.pdf.show_current(ui, &t, room)
     });
+    video_clicked(app);
+    slide_videos::run_asked(app, ui.ctx());
+    let under = main.with_min_y((drawn.inner.bottom() + gap).min(main.bottom()));
+    let (under, side) = match (wide, notes) {
+        (true, _) => (under, side),
+        (false, true) => split(under, 0.6),
+        (false, false) => (under, under),
+    };
+    if notes {
+        ui.scope_builder(column(under), |ui| speaker_notes::show(app, ui));
+    }
     ui.scope_builder(column(side), |ui| {
         let deck = app.pdf.deck();
         let last = deck.position(page) + 1 >= deck.len();
         let step = app.pdf.slide_place(page).is_some_and(|p| p.step < p.steps);
         let title = if step { tl!("Next step") } else { tl!("Next slide") };
         heading(ui, title);
-        let mut room = ui.available_rect_before_wrap();
-        if speaker_notes::any(app) {
-            // The number and the time go beside a smaller next slide, and the notes have the rest.
-            let (left, right) = room.split_left_right_at_fraction(0.55);
-            let next = egui::Rect::from_min_size(left.min, vec2(left.width(), left.height() * 0.4));
-            let drawn = if last {
-                let text = RichText::new(tl!("This is the last slide.")).font(t.body()).color(t.text_muted);
-                ui.put(next.with_max_y(next.top() + 10.0 * t.unit), egui::Label::new(text)).rect
-            } else {
-                app.pdf.show_next(ui, &t, next, title)
-            };
-            let beside = ui.scope_builder(column(right.with_min_x(right.left() + gap)), |ui| place_and_time(app, ui, page, 2.0 * t.unit));
-            let below = drawn.bottom().max(beside.response.rect.bottom()) + gap;
-            ui.scope_builder(column(room.with_min_y(below.min(room.bottom()))), |ui| speaker_notes::show(app, ui));
-            return;
-        }
-        // The number and the time under it, as tall as their text.
-        let below = 24.0 * t.unit + t.heading_sizes[0] + t.page_title_size;
-        room.max.y = (room.max.y - below).max(room.min.y + 1.0);
         if last {
-            let (rect, _) = ui.allocate_exact_size(vec2(room.width(), 10.0 * t.unit), Sense::hover());
-            let text = RichText::new(tl!("This is the last slide.")).font(t.body()).color(t.text_muted);
-            ui.put(rect, egui::Label::new(text));
+            ui.add_space(2.0 * t.unit);
+            ui.label(RichText::new(tl!("This is the last slide.")).font(t.title()).color(t.text));
         } else {
-            let drawn = app.pdf.show_next(ui, &t, room, title);
-            ui.advance_cursor_after_rect(drawn);
+            // The marker's controls come under it, so that nothing moves when it is taken up.
+            let mut room = ui.available_rect_before_wrap();
+            room.max.y = (room.max.y - t.presenter_button_height - gap).max(room.min.y + 1.0);
+            let next = app.pdf.show_next(ui, &t, room, title);
+            ui.advance_cursor_after_rect(next);
         }
-        ui.add_space(gap);
-        place_and_time(app, ui, page, gap);
+        if slide_tools::lock(&app.pdf.tools).tool() == Tool::Marker {
+            ui.add_space(gap);
+            marker_controls(app, ui);
+        }
     });
 }
 
-/// The slide's number, and the elapsed time under it.
-fn place_and_time(app: &App, ui: &mut egui::Ui, page: usize, gap: f32) {
+/// The elapsed time, and the slide's number beside it, to be read at a glance.
+fn time_and_place(app: &App, ui: &mut egui::Ui, page: usize) {
     let t = app.tokens;
-    let text = place_text(app, page);
-    let number = ui.label(RichText::new(&text).font(t.page_title()).color(t.text));
-    crate::status::announce(ui, &number, &text);
-    ui.add_space(gap);
-    ui.label(RichText::new(tl!("Elapsed time")).font(t.small()).color(t.text_muted));
+    let large = |size: f32| egui::FontId::new(size, crate::fonts::semibold());
+    let paused = app.presenter.timer.paused;
     let time = clock(app.presenter.timer.elapsed(app.presenter.now));
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(&time).font(egui::FontId::new(t.heading_sizes[0], crate::fonts::semibold())).color(t.text));
-        if app.presenter.timer.paused {
-            ui.label(RichText::new(tl!("Paused")).font(t.body()).color(t.warning));
-        }
-    });
+    let color = if paused { t.text_muted } else { t.text };
+    ui.label(RichText::new(&time).font(large(t.presenter_time_size)).color(color)).on_hover_text(tl!("Elapsed time"));
+    if paused {
+        ui.label(RichText::new(tl!("Paused")).font(t.title()).color(t.warning));
+    }
+    ui.add_space(4.0 * t.unit);
+    let text = place_text(app, page);
+    let number = ui.label(RichText::new(&text).font(large(t.presenter_place_size)).color(t.text));
+    crate::status::announce(ui, &number, &text);
 }
 
 /// "Slide 3 of 12, step 2 of 4"; its page when the PDF's slides are not known.
@@ -836,94 +836,114 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
         crate::status::announce(ui, &said, &text);
         ui.add_space(2.0 * t.unit);
     }
-    slide_videos::rows(app, ui);
-    let (page, count) = (app.pdf.deck().position(app.pdf.presenting().unwrap_or_default()), app.pdf.deck().len());
+    slide_videos::problems(app, ui);
     let tool = slide_tools::lock(&app.pdf.tools).tool();
     let mut run: Option<(&str, Value)> = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
-        let mut button = |ui: &mut egui::Ui, icon: Option<&str>, text: &str, id: &'static str, enabled: bool| {
-            let key = match id {
-                "view.present.overview" => Some("Tab".to_owned()),
-                "view.present.pointer" => Some("L".to_owned()),
-                "view.present.marker" => Some("D".to_owned()),
-                _ => app.keys.shortcut_text(id),
-            };
-            let name = key.map_or_else(|| text.to_owned(), |k| format!("{text} ({k})"));
-            let used = match id {
-                "view.present.pointer" => Some(tool == Tool::Pointer),
-                "view.present.marker" => Some(tool == Tool::Marker),
-                _ => None,
-            };
-            let clicked = match used {
-                Some(on) => widgets::framed_toggle(ui, &t, icon, text, &name, on),
-                None => widgets::framed_button(ui, &t, icon, text, &name, enabled),
-            };
-            if clicked.clicked() {
-                run = Some((id, json!({})));
-            }
-        };
-        button(ui, Some("chevron-left"), tl!("Previous"), "view.present.previous", page > 0);
-        button(ui, Some("chevron-right"), tl!("Next"), "view.present.next", page + 1 < count);
-        let text = if app.presenter.grid.is_some() { tl!("Close Overview") } else { tl!("Overview") };
-        button(ui, Some("layout-grid"), text, "view.present.overview", true);
-        button(ui, None, tl!("Laser Pointer"), "view.present.pointer", true);
-        button(ui, Some("pencil"), tl!("Marker"), "view.present.marker", true);
-        let (icon, text) = if app.presenter.timer.paused { (Some("play"), tl!("Resume Timer")) } else { (None, tl!("Pause Timer")) };
-        button(ui, icon, text, "view.present.pause_timer", true);
-        button(ui, Some("rotate-ccw"), tl!("Reset Timer"), "view.present.reset_timer", true);
-        button(ui, Some("arrow-up-down"), tl!("Swap Screens"), "view.present.swap_screens", true);
-        button(ui, Some("x"), tl!("Leave Presentation"), "view.present.end", true);
-        // With three screens or more, which one has the slides.
-        if app.presenter.screens.len() > 2
-            && let Some(placed) = &app.presenter.placed
-        {
-            let choices: Vec<(usize, String)> = app.presenter.screens.iter().enumerate().map(|(i, s)| (i + 1, s.describe(i + 1))).collect();
-            let now = app.presenter.screen(&placed.slides).map_or(0, |(n, _)| n);
+    // With three screens or more, which one has the slides.
+    if app.presenter.screens.len() > 2
+        && let Some(placed) = &app.presenter.placed
+    {
+        let choices: Vec<(usize, String)> = app.presenter.screens.iter().enumerate().map(|(i, s)| (i + 1, s.describe(i + 1))).collect();
+        let now = app.presenter.screen(&placed.slides).map_or(0, |(n, _)| n);
+        ui.horizontal(|ui| {
             ui.label(RichText::new(tl!("Slides on")).font(t.body()).color(t.text));
             if let (_, Some(n)) = widgets::select(ui, "slides-screen", tl!("Slides on"), t.settings_field_width, &now, None, &choices) {
                 run = Some(("view.present.swap_screens", json!({"slides": n})));
             }
+        });
+        ui.add_space(2.0 * t.unit);
+    }
+    let presented = app.pdf.presenting().unwrap_or_default();
+    let (page, count) = (app.pdf.deck().position(presented), app.pdf.deck().len());
+    let overview = if app.presenter.grid.is_some() { tl!("Close Overview") } else { tl!("Overview") };
+    let timer = if app.presenter.timer.paused { ("play", tl!("Resume Timer")) } else { ("pause", tl!("Pause Timer")) };
+    // Its icon, its text, its command, whether it can run, and whether it is on.
+    let groups = [
+        vec![
+            ("chevron-left", tl!("Previous"), "view.present.previous", page > 0, None),
+            ("chevron-right", tl!("Next"), "view.present.next", page + 1 < count, None),
+        ],
+        vec![
+            ("layout-grid", overview, "view.present.overview", true, None),
+            ("circle-dot", tl!("Laser Pointer"), "view.present.pointer", true, Some(tool == Tool::Pointer)),
+            ("pencil", tl!("Marker"), "view.present.marker", true, Some(tool == Tool::Marker)),
+        ],
+        vec![(timer.0, timer.1, "view.present.pause_timer", true, None), ("rotate-ccw", tl!("Reset Timer"), "view.present.reset_timer", true, None)],
+        vec![("arrow-left-right", tl!("Swap Screens"), "view.present.swap_screens", true, None), ("x", tl!("Leave"), "view.present.end", true, None)],
+    ];
+    let (between, apart) = (2.0 * t.unit, 6.0 * t.unit);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(between, between);
+        ui.set_min_height(t.presenter_button_height);
+        time_and_place(app, ui, presented);
+        // At the right end when they fit beside the time, else under it.
+        let widths: f32 = groups.iter().flatten().map(|b| widgets::large_button_width(ui, &t, b.1) + between).sum();
+        let all = widths - between + (groups.len() - 1) as f32 * (apart - between) + 1.0;
+        let left = ui.available_size_before_wrap().x;
+        if left >= all {
+            ui.add_space(left - all);
+        } else {
+            ui.end_row();
+        }
+        for (i, group) in groups.iter().enumerate() {
+            if i > 0 {
+                ui.add_space(apart - between);
+            }
+            for (icon, text, id, enabled, on) in group {
+                let key = match *id {
+                    "view.present.overview" => Some("Tab".to_owned()),
+                    "view.present.pointer" => Some("L".to_owned()),
+                    "view.present.marker" => Some("D".to_owned()),
+                    id => app.keys.shortcut_text(id),
+                };
+                let full = if *id == "view.present.end" { tl!("Leave Presentation") } else { text };
+                let name = key.map_or_else(|| full.to_owned(), |k| format!("{full} ({k})"));
+                if widgets::large_button(ui, &t, icon, (text, &name), *enabled, *on).clicked() {
+                    run = Some((id, json!({})));
+                }
+            }
         }
     });
-    if tool == Tool::Marker {
-        ui.add_space(2.0 * t.unit);
-        ui.horizontal(|ui| run = marker_controls(app, ui).or(run.take()));
-    }
     if let Some((id, params)) = run {
         ui_cmd::run_with(app, id, &params);
         ui.ctx().request_repaint();
     }
 }
 
-/// The marker's own controls: its width, what it drew on the slide taken back, and its colours.
-fn marker_controls(app: &App, ui: &mut egui::Ui) -> Option<(&'static str, Value)> {
-    let t = app.tokens;
-    ui.spacing_mut().item_spacing.x = 2.0 * t.unit;
+/// The marker's own controls: its colours, its width, and what it drew on the slide taken back.
+fn marker_controls(app: &mut App, ui: &mut egui::Ui) {
+    let t = app.tokens.enlarged();
     let (color, width, (drawn, undo)) = {
         let tools = slide_tools::lock(&app.pdf.tools);
         (tools.color(), tools.width(), tools.drawn(slide_tools::sheet(app)))
     };
     let mut run = None;
-    let widths = slide_tools::width_names().map(|name| (name, None));
-    if let Some(i) = widgets::segmented(ui, &t, "marker-width", &widths, width) {
-        run = Some(("view.present.marker", json!({"width": i + 1})));
-    }
-    for (icon, text, key, id, enabled) in [
-        ("undo-2", tl!("Undo Drawing"), "U", "view.present.undo_drawing", undo),
-        ("eraser", tl!("Clear Slide"), "C", "view.present.clear_drawing", drawn),
-    ] {
-        if widgets::framed_button(ui, &t, Some(icon), text, &format!("{text} ({key})"), enabled).clicked() {
-            run = Some((id, json!({})));
-        }
-    }
     let names: Vec<String> = slide_tools::color_names().iter().enumerate().map(|(i, name)| format!("{name} ({})", i + 1)).collect();
     let colors: Vec<widgets::Swatch<'_>> =
         names.iter().zip(t.markers).map(|(name, color)| widgets::Swatch { name, color: Some(color), caption: None, disabled: None }).collect();
     if let Some(i) = widgets::swatches(ui, &t, "marker-color", &colors, color, 0) {
         run = Some(("view.present.marker", json!({"color": i + 1})));
     }
-    run
+    ui.add_space(t.unit);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
+        let widths = slide_tools::width_names().map(|name| (name, None));
+        if let Some(i) = widgets::segmented(ui, &t, "marker-width", &widths, width) {
+            run = Some(("view.present.marker", json!({"width": i + 1})));
+        }
+        for (icon, text, key, id, enabled) in [
+            ("undo-2", tl!("Undo Drawing"), "U", "view.present.undo_drawing", undo),
+            ("eraser", tl!("Clear Slide"), "C", "view.present.clear_drawing", drawn),
+        ] {
+            if widgets::framed_button(ui, &t, Some(icon), text, &format!("{text} ({key})"), enabled).clicked() {
+                run = Some((id, json!({})));
+            }
+        }
+    });
+    if let Some((id, params)) = run {
+        ui_cmd::run_with(app, id, &params);
+        ui.ctx().request_repaint();
+    }
 }
 
 /// Why command `id` cannot run now, if it cannot.
@@ -1104,9 +1124,17 @@ mod tests {
     }
 
     #[test]
-    fn the_presenter_views_texts_are_readable_in_both_themes() {
-        for t in [Tokens::light(), Tokens::dark()] {
-            for (text, on) in [(t.text, t.canvas), (t.text_muted, t.canvas), (t.warning, t.canvas), (t.text, t.frame), (t.warning, t.frame)] {
+    fn the_presenter_views_texts_are_readable() {
+        {
+            let t = Tokens::dark();
+            for (text, on) in [
+                (t.text, t.frame),
+                (t.text_muted, t.frame),
+                (t.warning, t.frame),
+                (t.text, t.surface),
+                (t.text_muted, t.surface),
+                (t.warning, t.surface),
+            ] {
                 assert!(crate::theme::contrast(text, on) >= 4.5, "{text:?} on {on:?}");
             }
         }

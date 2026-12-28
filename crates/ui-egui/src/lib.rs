@@ -1085,13 +1085,33 @@ impl App {
     pub(crate) fn set_theme(&mut self, ctx: &egui::Context, theme: prefs::ThemePref) {
         self.prefs.theme = theme;
         self.prefs_changed = true;
-        let scheme = match theme {
+        self.tokens.scheme = self.wanted_scheme(ctx);
+        self.rebuild_tokens();
+    }
+
+    /// The theme the window is drawn in: the preference's (the system's may be known only after the
+    /// first frames, or change), but the presenter view is dark, for the slides to stand out.
+    fn wanted_scheme(&self, ctx: &egui::Context) -> Scheme {
+        match self.prefs.theme {
+            _ if self.presenter.on_two_screens() => Scheme::Dark,
             prefs::ThemePref::System => Tokens::system_scheme(self.system_theme(ctx)),
             prefs::ThemePref::Light => Scheme::Light,
             prefs::ThemePref::Dark => Scheme::Dark,
-        };
-        self.tokens.scheme = scheme;
-        self.rebuild_tokens();
+        }
+    }
+
+    /// Changes the tokens, and egui's look with them, when another theme is wanted.
+    fn follow_scheme(&mut self, ctx: &egui::Context) {
+        let wanted = self.wanted_scheme(ctx);
+        if wanted != self.tokens.scheme {
+            self.tokens.scheme = wanted;
+            self.rebuild_tokens();
+        }
+        if self.applied != Some((self.tokens.scheme, self.tokens.accent)) {
+            self.tokens.apply(ctx);
+            self.applied = Some((self.tokens.scheme, self.tokens.accent));
+            ctx.request_repaint();
+        }
     }
 
     /// Makes the tokens again for the theme in use, the accent chosen (`accent.rs`) and the syntax
@@ -1347,17 +1367,7 @@ impl App {
             self.set_theme(ctx, theme);
             self.prefs_changed = false;
         }
-        // Following the system: its theme may be known only after the first frames (the
-        // browser), or change while the app runs.
-        if self.prefs.theme == prefs::ThemePref::System && Tokens::system_scheme(self.system_theme(ctx)) != self.tokens.scheme {
-            let changed = self.prefs_changed;
-            self.set_theme(ctx, prefs::ThemePref::System);
-            self.prefs_changed = changed;
-        }
-        if self.applied != Some((self.tokens.scheme, self.tokens.accent)) {
-            self.tokens.apply(ctx);
-            self.applied = Some((self.tokens.scheme, self.tokens.accent));
-        }
+        self.follow_scheme(ctx);
         self.poll_gallery();
         match self.session.poll_export() {
             Some(Ok(done)) => {
@@ -1421,6 +1431,7 @@ impl App {
         fields::deliver(self, ctx);
         self.escape_focus_mode(ctx);
         presenter::follow(self, ctx);
+        self.follow_scheme(ctx);
         // Presentation mode: the PDF's page takes the whole window, or with a second screen that
         // one, and this window is the presenter's.
         if self.pdf.presenting().is_some() {

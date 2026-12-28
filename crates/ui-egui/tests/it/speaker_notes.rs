@@ -207,6 +207,8 @@ fn notes_left_out_of_the_pdf_come_from_a_second_one_and_can_be_enlarged() {
     let mut h = presented("", Notes::Hidden, Ok(talk_pdf(&PAGES, Notes::Between)), 2);
     assert!(has(&h, "Current slide, page 1 of 4"), "the slides wait for the notes");
     assert!(until(&mut h, |h| h.query_by_label_contains("Notes: ").is_some()), "{}", presentation(&mut h));
+    let [slide, note] = ["Current slide, page 1 of 4", "Notes: "].map(|l| h.get_by_label_contains(l).rect());
+    assert!(note.top() >= slide.bottom() && note.left() < slide.right(), "{note:?} is not under {slide:?}");
     let height = |h: &Harness<'_, App>| h.get_by_label_contains("Notes: ").rect().height();
     let first = height(&h);
     h.key_press(Key::Plus);
