@@ -10893,6 +10893,7 @@ dependencies = [
  "craft-behavior",
  "craft-control",
  "craft-dialogs",
+ "craft-host",
  "craft-menu",
  "craft-platform",
  "craft-settings",
