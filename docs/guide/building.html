@@ -165,7 +165,7 @@
       <p>A video on a slide plays in its place while you present, on the audience's screen and in the presenter view. Put it there in any of three ways:</p>
       <ul>
         <li><code>\movie[width=8cm,height=4.5cm,autostart,loop]{poster}{clip.mp4}</code>, from the <code>multimedia</code> package: the PDF has the name of the file.</li>
-        <li><code>\href{run:clip.mp4?autostart&amp;loop}{\includegraphics{poster}}</code>, a link to the file. After the <code>?</code>, separated by <code>&amp;</code>: <code>autostart</code>, <code>loop</code>, <code>noprogress</code> (no progress bar), <code>start=</code> and <code>stop=</code> in seconds.</li>
+        <li><code>\href{run:clip.mp4?autostart&amp;loop}{\includegraphics{poster}}</code>, a link to the file. After the <code>?</code>, separated by <code>&amp;</code>: <code>autostart</code>, <code>loop</code>, <code>noprogress</code> (no progress bar), <code>noaudio</code> (no sound), <code>start=</code> and <code>stop=</code> in seconds.</li>
         <li><code>\includemedia[activate=pageopen,addresource=clip.mp4,flashvars={source=clip.mp4&amp;autoPlay=true&amp;loop=true}]{poster}{VPlayer.swf}</code>, from the <code>media9</code> package: the PDF contains the video.</li>
       </ul>
       <ul>
