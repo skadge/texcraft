@@ -9547,9 +9547,9 @@ dependencies = [
 
 [[package]]
 name = "retex"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c05f0244b3ce93883579ffe160d8069af17dd69eae3b42578d946c440f4cd71"
+checksum = "d31157f0cda27fa7fae1b2b3abba79951210c8d2045c623efeda2d6198dcbfb2"
 dependencies = [
  "landlock",
  "libc",
@@ -9580,15 +9580,15 @@ dependencies = [
 
 [[package]]
 name = "retex-arith"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81c991402cbceb1d0fcf0da3c84015d1799ee5b72a2f8f61e29150dcc8a0bead"
+checksum = "ea2eb8d38296e61a5445e76d7322355da3935e41609f86c6a7be12a69418e60a"
 
 [[package]]
 name = "retex-bib"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f9d8b9bd75a9028ed65e6bdb2438c02657ab5b9b20b5b17568298e9ec6d71a2"
+checksum = "4430e9b3c7d19178333c50ff5a1815b5608b7dca27a99e054c9d5812153a0fce"
 dependencies = [
  "roxmltree 0.21.2",
  "thiserror 2.0.21",
@@ -9596,21 +9596,21 @@ dependencies = [
 
 [[package]]
 name = "retex-data"
-version = "2026.2.0"
+version = "2026.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b526f2d12b2d6b2bcea2eceb90328662af724296bf4129176593e0aaf9c489f"
+checksum = "6522153f0d9037197ddab2010e19d8340025b0e1b7ca2fd0addc5420d86bc9da"
 
 [[package]]
 name = "retex-diag"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dea3ef78930210eec7a314b425cd87266580997e078d6d8649f315c82ee48da4"
+checksum = "63d46ec1c18ba95129f23357c20dfbac429561fe618d725c6f9e9128ff2bcccd"
 
 [[package]]
 name = "retex-engine"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e71e8be53c22f2e444091e918433d1347c2d48dc4103aa7c148741c43cb509f"
+checksum = "00cecaad6fbdc26a3bf92e709b34a20caea1fae5b3e237bd0c5ccd9feac24458"
 dependencies = [
  "flate2",
  "retex-arith",
@@ -9625,18 +9625,18 @@ dependencies = [
 
 [[package]]
 name = "retex-flow"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17e59104cd4793188431721d180ab5d2a32357c77eddafbe215cc6220dda449e"
+checksum = "f7d310c7b6b4519d610817f31131352b77768e0e6a07e89347ca654e1831d129"
 dependencies = [
  "sha2 0.11.1",
 ]
 
 [[package]]
 name = "retex-font"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48cd307bb3096c35aadd6d80b1633619200cda33a9722d61ac21fcfd7efa7a79"
+checksum = "82301741fd87a6ce0662e6c7c9206207b0f63aa244e6f530fb52d7516a226184"
 dependencies = [
  "flate2",
  "harfrust 0.14.0",
@@ -9647,33 +9647,33 @@ dependencies = [
 
 [[package]]
 name = "retex-fragments"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03778aa6aa0f329d1a178adc3d471481ad4e7f4535c83ce67303568656d50c24"
+checksum = "27fa1f47a060593cccf4e58e045c2aea658058f8b5d6ad39a7a565ad13b9a27b"
 
 [[package]]
 name = "retex-highlight"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e062a221ec762340e52e7f6c70276e7862521a49a5f8b24426d42606f9fcfe5"
+checksum = "c9a5799b918ad74aa9ec68b4a69ea2bafc65520b3798d3d7d536fa7ee4f0c3c2"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-hyph"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de5790f4883ceec4f75af016408f5ea744dfae6f9c3196d3582c28db9c9eac17"
+checksum = "eaade33237b9e75f9f5d395903354ca496a8d7de9891ef0f79f895c43e99b884"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-image"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e41ef0278dcf44df5b0957296c3765c3336a3348ece58db677ad24638755339d"
+checksum = "ca4bd4e6c956f26ced65e6e9ce6521d36d0be1809b8f991227f4d1d319999f7c"
 dependencies = [
  "flate2",
  "gif",
@@ -9691,36 +9691,36 @@ dependencies = [
 
 [[package]]
 name = "retex-index"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "262d5ad627fb0bd2d99bc77de03d2b29356f7a6cbd4534b7ef5849ef29808fd3"
+checksum = "7a6fbe2050842a2ac45cffec0a89a32237d49976f1d97b9974828eaf43443f13"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-kpath"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67a8d94ecefac49e003b13f8c803fcf824a95b38a8aafa12efd661757af1cd05"
+checksum = "113813c5b5a4356724339f15a5ab6fc23ae25d0fcf3ec8b27f8da309954fa6f0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "retex-lpeg"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b7a38032fee1e083bb752c9f57023dfbf23583230162805d9c0512b61e55531"
+checksum = "4d40fe2a29d9f711d2201808a4cb77f33dcc9f12ff6c8f771d822f5f9c0ea75d"
 dependencies = [
  "mlua",
 ]
 
 [[package]]
 name = "retex-lsp"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edc8722ff4241bb34b713b8c8530a12d81c8a13573bb5fc768958d357739329f"
+checksum = "a64c6e46496a9bef5cad1f59bd4b67ca3024a75d6ed27688c9bfaf64de51bdf9"
 dependencies = [
  "retex-diag",
  "serde_json",
@@ -9728,9 +9728,9 @@ dependencies = [
 
 [[package]]
 name = "retex-lua"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec1e19e9f9c9af503a6afa11774c301242eae884bfa8e2ecc230886f398f3017"
+checksum = "723e241f3bd3077fa3118299bacd9306e1feefed59fdd0ba7d80996fce364a9c"
 dependencies = [
  "flate2",
  "mlua",
@@ -9748,15 +9748,15 @@ dependencies = [
 
 [[package]]
 name = "retex-mp"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48a9b3eb0f43e44fe23a658861c2fcc1aa7e898f09e3c01f8e0d9ec653c92298"
+checksum = "e1e3a3995d1e6e3bade5fbfff856dd71d41c8b09e2791363b7b4a1a222904e00"
 
 [[package]]
 name = "retex-odf"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2865d0d9934eb27bdf628b2089d4cc4b1b719a3a131dd399c40f3596df8da824"
+checksum = "c285157b6a0113f77ceced180a24c07fdc60aa7095cbf3df31d35be31586fa16"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -9771,9 +9771,9 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0839a10d293eb729e800f316c99e7fffdbf6cd793c13a1ef74203eec30ad215f"
+checksum = "656695575485c35cc881e20edcf34f849d5d94f606d993886ff434304c10c8bf"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -9785,9 +9785,9 @@ dependencies = [
 
 [[package]]
 name = "retex-pdf-reader"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f510dfbb63d6c070e7aa374e23348f806fe43b87c9a244655f4bf736e1151c8"
+checksum = "1114e3e600a86ba10c42690069928b844b8dda39dca68af4b79abc1723c150c4"
 dependencies = [
  "flate2",
  "thiserror 2.0.21",
@@ -9795,9 +9795,9 @@ dependencies = [
 
 [[package]]
 name = "retex-pdfx"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f542d019a48ea7ede7b29700d0955a1802dfe0862c4d79d7376a32309a0cafc"
+checksum = "76be7b279e4370a9f34229f3f65f9f7763edcf5910fef6873fd1105225934c3b"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -9814,9 +9814,9 @@ dependencies = [
 
 [[package]]
 name = "retex-svg"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93e5319e1e84a3538d59b01ec69c0416d298542f4a18e8b2d2acdf3c44615fc6"
+checksum = "7d423b084a40e14b253730f160553d2cd5e1fe74a3cfdd0413a6eb9ba3bfc3cd"
 dependencies = [
  "flate2",
  "png 0.18.1",
@@ -9826,18 +9826,18 @@ dependencies = [
 
 [[package]]
 name = "retex-synctex"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ba95989df3cd2cba0de92d723d263ab4a9c336199de765d123bfa7ca423ac28"
+checksum = "f06b69affff0ddc11ff9ff92513076750ec65e81df8c82a69cc8093082998726"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "retex-texlive"
-version = "2.14.3"
+version = "2.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78d4c163a5f03cd5a160ea81ec38e7eaa676daca84f146cd98eff93a6092ce0a"
+checksum = "bab294028c8ec8a64b25f62f9066a9e9268b022da8cd96882cdaefe73ebc0cd0"
 dependencies = [
  "lzma-rust2",
  "retex-kpath",

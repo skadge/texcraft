@@ -1,0 +1,1 @@
+- 2026-12-28: retex 2.14.4: 47 more TeX Live packages come with the desktop apps, KOMA-Script, beamer, caption, natbib and mathtools among them, so more documents and slides build without a download; exports keep footnotes split between pages, compound words and the fonts of the document.

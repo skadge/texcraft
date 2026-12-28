@@ -166,7 +166,7 @@ convention) before starting a released AppImage: it is then offered the latest r
 - The build worker is the app started again from `std::env::current_exe()`, which is
   `usr/bin/texcraft` inside the mounted image; the mount lasts while the app runs.
 - TeX Live: retex's bundle of TeX Live 2026 packages ships as a separate, unchanged file,
-  `usr/share/retex/retex-core-2026.tar.xz` with its `.sha256` (about 9.7 MB, from the crate
+  `usr/share/retex/retex-core-2026.tar.xz` with its `.sha256` (about 10.3 MB, from the crate
   retex-data that `Cargo.lock` pins, copied by `cargo xtask texlive-bundle --out target/release`
   before `build-appimage.sh`, which refuses to pack without it and checks that the packed AppImage
   has it). The binaries are built without it (`cargo xtask texlive-bundle --check`, in `ci`, fails
