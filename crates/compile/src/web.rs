@@ -421,9 +421,9 @@ impl WebWorker {
         }
     }
 
-    /// Exports `job` as `format` (retex's `-output-format` name: odt, docx, odp, pptx, html, md,
-    /// svg); [`WebWorker::poll_export`] gives the files.
-    pub fn export(&mut self, job: &Job, format: &str) -> Result<(), String> {
+    /// Exports `job` as `format` (retex's `-output-format` name: odt, docx, odp, pptx, html,
+    /// epub, md, svg); [`WebWorker::poll_export`] gives the files.
+    pub fn export(&mut self, job: &Job, format: &str, layout: Option<crate::ExportLayout>) -> Result<(), String> {
         if let Some(error) = self.error.as_ref().or(self.crashed.as_ref()) {
             return Err(error.clone());
         }
@@ -435,6 +435,9 @@ impl WebWorker {
         self.next_export -= 1.0;
         let msg = message("export", self.next_export, job);
         let _ = Reflect::set(&msg, &"format".into(), &format.into());
+        if let Some(layout) = layout {
+            let _ = Reflect::set(&msg, &"layout".into(), &layout.name().into());
+        }
         self.export = Some((self.next_export, None));
         self.needed();
         self.send(msg.into());
@@ -628,6 +631,7 @@ impl WebWorker {
                         records::Written { pdf: bytes(get(&msg, "pdf")), synctex: bytes(get(&msg, "synctex")), pdfx: bytes(get(&msg, "pdfx")) };
                     let mut outcome = records::outcome(id, &output, dir.as_deref(), &options, written, seconds);
                     outcome.aux = get(&msg, "aux").as_string().map(Arc::from);
+                    outcome.nav = get(&msg, "nav").as_string().map(Arc::from);
                     // TeX's own log, with the files it opened: the output has only the messages.
                     if let (Some(log), Some(job)) = (get(&msg, "log").as_string(), &self.sources) {
                         crate::places::place_where_started(&mut outcome.diagnostics, &log, &job.files, &job.main, dir.as_deref());

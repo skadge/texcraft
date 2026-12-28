@@ -3,6 +3,7 @@ name = "texcraft-project"
 description = "A TeXCraft project: its files, its main document, and the rules for the paths in it"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

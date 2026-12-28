@@ -201,7 +201,7 @@ const VERBATIM: &[&str] =
     &["verbatim", "verbatim*", "Verbatim", "BVerbatim", "LVerbatim", "lstlisting", "minted", "comment", "filecontents", "filecontents*"];
 
 /// How many files the scan follows from the main one, at most.
-const MAX_FILES: usize = 64;
+pub(crate) const MAX_FILES: usize = 64;
 
 impl Job {
     /// For [`Engine::Auto`], the engine the document asks for, which the job's options then name;
@@ -279,7 +279,7 @@ fn asked(text: &str) -> Option<Chosen> {
 
 /// What one file says of its engine.
 #[derive(Default)]
-struct Found {
+pub(crate) struct Found {
     /// The first pdfTeX-only primitive used outside a test for the engine, and its line.
     primitive: Option<(String, u32)>,
     /// It loads a package for LuaTeX, or calls Lua.
@@ -288,7 +288,7 @@ struct Found {
     /// only some of the document's files.
     include_only: bool,
     /// The files it reads (`\input`, `\include`, `\usepackage`, `\documentclass`), as written.
-    reads: Vec<String>,
+    pub(crate) reads: Vec<String>,
     /// How many of `reads` come before its `\begin{document}`; none when it has none.
     preamble_reads: Option<usize>,
 }
@@ -318,7 +318,7 @@ pub(crate) fn include_only<B: AsRef<[u8]>>(files: &[(ProjectPath, B)], main: &Pr
 }
 
 /// The text of a line before its comment (an unescaped `%`).
-fn code(line: &str) -> &str {
+pub(crate) fn code(line: &str) -> &str {
     let mut escaped = false;
     for (i, c) in line.char_indices() {
         match c {
@@ -350,7 +350,7 @@ fn control_sequences(code: &str) -> Vec<&str> {
 
 /// The `{…}` argument after `command` (and an optional `[…]`) at each place `command` is in
 /// `code`, split at commas.
-fn arguments(code: &str, command: &str) -> Vec<String> {
+pub(crate) fn arguments(code: &str, command: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = code;
     while let Some(i) = rest.find(command) {
@@ -380,7 +380,7 @@ fn bare_inputs(code: &str) -> Vec<String> {
         .collect()
 }
 
-fn scan(text: &str) -> Found {
+pub(crate) fn scan(text: &str) -> Found {
     let mut found = Found::default();
     // The conditionals open, each whether it tests for the engine or a command.
     let mut open: Vec<bool> = Vec::new();
@@ -444,7 +444,7 @@ fn scan(text: &str) -> Found {
 
 /// The project files `name` (as `file` wrote it) may be: from the project's top and from
 /// `file`'s folder, as written and with `.tex` added.
-fn candidates(file: &ProjectPath, name: &str) -> Vec<ProjectPath> {
+pub(crate) fn candidates(file: &ProjectPath, name: &str) -> Vec<ProjectPath> {
     let name = name.trim().trim_start_matches("./");
     let folder = file.as_str().rsplit_once('/').map(|(d, _)| d);
     let mut out = Vec::new();
@@ -590,6 +590,7 @@ mod tests {
             packages: Default::default(),
             missing_packages: Default::default(),
             programs: false,
+            folder: None,
         };
         assert_eq!(job.choose_engine(), None);
         assert_eq!(job.options.engine, Engine::LuaLatex);

@@ -30,9 +30,9 @@ pub(super) fn whole_page_scale(sizes: &[[f32; 2]], scale: f32) -> f32 {
 /// A part of a page: `size` pixels from `offset`, in pixels of the whole page at some scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Tile {
-    page: usize,
-    offset: [u32; 2],
-    size: [u32; 2],
+    pub page: usize,
+    pub offset: [u32; 2],
+    pub size: [u32; 2],
 }
 
 impl Key for Tile {

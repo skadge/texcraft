@@ -1565,11 +1565,21 @@ fn keyboard(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 /// Settings.
 fn shortcuts_row(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     setting(ui, t, tl!("Keyboard shortcuts"), tl!("See and change the shortcut of every command."), |ui| {
-        if ui.button(tl!("Change Shortcuts…")).clicked() {
-            crate::dialogs::open_shortcuts(app, None);
-        }
+        shortcut_buttons(app, ui);
         None
     });
+    setting(ui, t, tl!("Shortcut scheme"), tl!("The shortcuts TeXCraft starts from: its own, or those of another editor you know."), |ui| {
+        scheme_choice(app, ui);
+        None
+    });
+}
+
+/// The scheme in use, and Change Scheme…, which shows the others and what each would change.
+fn scheme_choice(app: &mut App, ui: &mut egui::Ui) {
+    ui.label(app.keys.scheme().label());
+    if ui.button(tl!("Change Scheme…")).clicked() {
+        crate::ui_cmd::run(app, "shortcuts.scheme");
+    }
 }
 
 /// Whether Settings shows its Shortcuts page: the keys pressed are the shortcuts' editor's then.
@@ -1585,8 +1595,28 @@ pub(crate) fn shows_shortcuts(app: &App) -> bool {
 fn shortcuts_page(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.add(egui::Label::new(RichText::new(tl!("See and change the shortcut of every command.")).color(t.text_muted)).wrap());
     ui.add_space(t.unit * 3.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tl!("Shortcut scheme:"));
+        scheme_choice(app, ui);
+    });
+    let about = tl!("The shortcuts TeXCraft starts from: its own, or those of another editor you know. Shortcuts you set yourself stay on top.");
+    ui.add(egui::Label::new(RichText::new(about).color(t.text_muted)).wrap());
+    ui.add_space(t.unit * 3.0);
+    ui.horizontal_wrapped(|ui| shortcut_buttons(app, ui));
+    ui.add_space(t.unit);
+    let about = tl!(
+        "Import Shortcuts… reads the shortcuts you set in VS Code, a JetBrains IDE, TeXstudio or Kile from that editor's own file, and shows what would change first."
+    );
+    ui.add(egui::Label::new(RichText::new(about).color(t.text_muted)).wrap());
+}
+
+/// Change Shortcuts… and Import Shortcuts….
+fn shortcut_buttons(app: &mut App, ui: &mut egui::Ui) {
     if ui.button(tl!("Change Shortcuts…")).clicked() {
         crate::dialogs::open_shortcuts(app, None);
+    }
+    if ui.button(tl!("Import Shortcuts…")).clicked() {
+        crate::ui_cmd::run(app, "shortcuts.import");
     }
 }
 

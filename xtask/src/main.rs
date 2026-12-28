@@ -54,6 +54,7 @@ const LAYERS: &[(&str, Option<u8>)] = &[
     ("texcraft-templates", Some(0)),
     ("texcraft-compile", Some(1)),
     ("texcraft-preview", Some(1)),
+    ("texcraft-video", Some(1)),
     ("texcraft-engine", Some(2)),
     ("texcraft-ui-egui", Some(3)),
     ("texcraft-mcp", Some(3)),

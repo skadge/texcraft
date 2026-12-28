@@ -40,6 +40,11 @@ pub mod retex_backend;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod scratch;
 pub mod search;
+pub mod slide_notes;
+#[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
+pub mod tex_files;
+#[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
+mod texinputs;
 pub mod texlive_bundle;
 pub mod warm_up;
 #[cfg(target_arch = "wasm32")]
@@ -50,6 +55,14 @@ pub mod web_engine;
 mod worker;
 #[cfg(not(target_arch = "wasm32"))]
 pub use worker::Worker;
+
+/// Whether the file `path` (from the main document's folder) goes with the export to `ext` of the
+/// document `job` (its name without `.tex`): Markdown's pictures, which retex writes in
+/// `<job>_files/`. The other formats are one file. Another export's or a build's file never does,
+/// though its name starts with the document's too.
+pub fn goes_with_export(job: &str, ext: &str, path: &str) -> bool {
+    ext == "md" && path.strip_prefix(job).is_some_and(|rest| rest.starts_with("_files/"))
+}
 
 /// What to build: every file of the project, and which one is the main document.
 #[derive(Debug, Clone)]
@@ -72,6 +85,10 @@ pub struct Job {
     /// allowed it for the project ([`programs`]). Not one of [`Options`], which preferences,
     /// project files and commands set. The browser's engine ignores it.
     pub programs: bool,
+    /// The project's folder on disk, when it has one: the relative folders of the person's
+    /// `TEXINPUTS` that leave the project are searched from there (the desktop's retex builds a
+    /// copy of the project elsewhere).
+    pub folder: Option<std::path::PathBuf>,
 }
 
 impl Job {
@@ -88,6 +105,7 @@ impl Job {
             packages: packages::PackageServer::Default,
             missing_packages: missing::MissingPackages::default(),
             programs: false,
+            folder: None,
         })
     }
 }
@@ -382,6 +400,9 @@ pub struct Outcome {
     /// The `.aux` files the build wrote, one after another (the main document's first): what it
     /// numbered and how it cites, for the formatted view.
     pub aux: Option<Arc<str>>,
+    /// A beamer presentation's `.nav` file, which says the pages of each frame
+    /// ([`slide_notes::frames`]).
+    pub nav: Option<Arc<str>>,
     /// The kind of PDF the build was asked for.
     pub output: Output,
     /// A print build's PDF/X and checks.
@@ -406,6 +427,7 @@ impl Outcome {
             symbols: None,
             synctex: None,
             aux: None,
+            nav: None,
             output: Output::Screen,
             preflight: None,
             checks: Vec::new(),
@@ -589,7 +611,7 @@ pub type Canceller = Arc<dyn Fn() + Send + Sync>;
 /// scratch.
 pub type Cleaner = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
-/// A format a project can be exported to, besides the build's own PDF.
+/// A format a project can be exported to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Export {
@@ -599,12 +621,16 @@ pub enum Export {
     Odp,
     Pptx,
     Html,
+    Epub,
     Markdown,
     Svg,
+    /// The project's sources in a zip file: made by the session, without a build.
+    Zip,
 }
 
 impl Export {
-    pub const ALL: [Export; 8] = [Export::Pdf, Export::Odt, Export::Docx, Export::Odp, Export::Pptx, Export::Html, Export::Markdown, Export::Svg];
+    pub const ALL: [Export; 10] =
+        [Export::Pdf, Export::Odt, Export::Docx, Export::Odp, Export::Pptx, Export::Html, Export::Epub, Export::Markdown, Export::Svg, Export::Zip];
 
     /// The file extension, without the dot.
     pub fn extension(self) -> &'static str {
@@ -615,8 +641,10 @@ impl Export {
             Export::Odp => "odp",
             Export::Pptx => "pptx",
             Export::Html => "html",
+            Export::Epub => "epub",
             Export::Markdown => "md",
             Export::Svg => "svg",
+            Export::Zip => "zip",
         }
     }
 
@@ -625,12 +653,41 @@ impl Export {
         matches!(self, Export::Odp | Export::Pptx)
     }
 
+    /// Whether it is made in either layout ([`ExportLayout`]).
+    pub fn has_layouts(self) -> bool {
+        matches!(self, Export::Html | Export::Epub)
+    }
+
     /// The format of a name or extension (`docx`, `md`, `markdown`).
     pub fn parse(name: &str) -> Option<Export> {
         let name = name.to_ascii_lowercase();
         Export::ALL
             .into_iter()
             .find(|f| f.extension() == name || serde_json::to_value(f).ok().and_then(|v| v.as_str().map(|s| s == name)).unwrap_or(false))
+    }
+}
+
+/// How an HTML page or an EPUB book follows the PDF's layout (retex's `--layout`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportLayout {
+    /// A cleaner file, which leaves out some of the layout.
+    Simple,
+    /// As close to the PDF's layout as the format allows.
+    Accurate,
+}
+
+impl ExportLayout {
+    /// The value of retex's `--layout`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ExportLayout::Simple => "simple",
+            ExportLayout::Accurate => "accurate",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<ExportLayout> {
+        [ExportLayout::Simple, ExportLayout::Accurate].into_iter().find(|l| l.name() == name)
     }
 }
 
@@ -643,8 +700,9 @@ pub struct Exported {
 }
 
 /// Builds a job again and converts it to a format (from any thread; it blocks until done). The
-/// `&str` is the folder Markdown's pictures go to, relative to the document.
-pub type Exporter = Arc<dyn Fn(&Job, Export, &str) -> Result<Exported, String> + Send + Sync>;
+/// layout is for the formats that have one ([`Export::has_layouts`]); the `&str` is the folder Markdown's pictures go
+/// to, relative to the document.
+pub type Exporter = Arc<dyn Fn(&Job, Export, Option<ExportLayout>, &str) -> Result<Exported, String> + Send + Sync>;
 
 /// Something that can build a job.
 pub trait Backend: Send {

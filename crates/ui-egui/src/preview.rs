@@ -4,11 +4,11 @@
 use egui::{Align, Layout, RichText, Sense, vec2};
 use serde_json::json;
 use texcraft_engine::Engine;
-use texcraft_engine::Export;
 use texcraft_engine::engine_choice::{Chosen, Why};
 use texcraft_engine::message_groups::{Category, Group};
 use texcraft_engine::project::ProjectPath;
 use texcraft_engine::{Diagnostic, Outcome, Output, PageRect, Severity, Status};
+use texcraft_engine::{Export, ExportLayout};
 
 use crate::pdf_view::Fit;
 use crate::prefs::Pages;
@@ -133,36 +133,47 @@ pub(crate) fn window(app: &mut App, ctx: &egui::Context) {
 /// Shows the PDF to show: the running build's draft, or the last build's.
 pub(crate) fn sync(app: &mut App) {
     let draft = app.view.draft.is_some();
-    if app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) && !draft {
-        let steps = slide_steps(app);
-        app.pdf.set_steps(steps);
+    if !app.pdf.sync(app.view.draft.as_ref().map(|d| &d.pdf).or(app.session.pdf())) {
+        return;
+    }
+    if draft {
+        // Its slides are not known yet; where the notes are is, and the audience never sees them.
+        app.pdf.set_deck(app.session.slide_notes(), &[]);
+    } else {
+        let (steps, whole) = slide_steps(app);
+        app.pdf.set_steps(steps, whole);
+        app.pdf.set_deck(app.session.slide_notes(), app.session.slide_frames());
     }
 }
 
 /// The pages of each slide of the presentation built (issue #71), by SyncTeX: from the page a
 /// slide starts on to the page the next part of the document (a slide, a section) starts on.
 /// None for an article, a presentation whose slides are in other files, or when SyncTeX does not
-/// place the parts in the document's order.
-fn slide_steps(app: &App) -> Vec<std::ops::Range<usize>> {
+/// place the parts in the document's order. And whether they are all of them, every slide found,
+/// so that the pages tell the slides' numbers.
+fn slide_steps(app: &App) -> (Vec<std::ops::Range<usize>>, bool) {
+    let unknown = (Vec::new(), false);
     if !app.session.is_presentation() {
-        return Vec::new();
+        return unknown;
     }
     let project = app.session.project();
-    let Some(main) = project.main().cloned() else { return Vec::new() };
-    let Ok(text) = project.text(&main) else { return Vec::new() };
+    let Some(main) = project.main().cloned() else { return unknown };
+    let Ok(text) = project.text(&main) else { return unknown };
     let body = text.split_once("\\begin{document}").map_or("", |(_, b)| b);
     if ["\\input", "\\include", "\\subfile", "\\import"].iter().any(|c| body.contains(c)) {
-        return Vec::new();
+        return unknown;
     }
     let line = |at: usize| text.get(..at).map_or(0, |s| s.matches('\n').count()) as u32 + 1;
     let mut starts: Vec<(usize, bool)> = Vec::new();
+    let mut whole = true;
     for u in texcraft_latex::slides::units(text).iter().filter(|u| !u.hidden) {
         let (first, last) = (line(u.range.start), line(u.range.end));
         let Some(page) = (first..=last.min(first + 6)).find_map(|l| app.session.locate(&main, l).first().map(|r| r.page as usize)) else {
+            whole = false;
             continue;
         };
         if starts.last().is_some_and(|(p, _)| *p > page) {
-            return Vec::new();
+            return unknown;
         }
         starts.push((page, u.frame));
     }
@@ -174,42 +185,30 @@ fn slide_steps(app: &App) -> Vec<std::ops::Range<usize>> {
             steps.push(*page..end);
         }
     }
-    steps
+    (steps, whole && !starts.is_empty())
 }
 
-/// Presentation mode: the page presented takes the whole window. The arrows, Space, Enter,
-/// Page Up and Page Down, Home and End move through the pages; Escape leaves.
+/// Presentation mode in one window: the page presented takes all of it.
 pub(crate) fn present(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     sync(app);
-    let keys = ui.input_mut(|i| {
-        let mut pressed = |keys: &[egui::Key]| keys.iter().filter(|k| i.consume_key(egui::Modifiers::NONE, **k)).count() > 0;
-        let next = pressed(&[egui::Key::ArrowRight, egui::Key::ArrowDown, egui::Key::Space, egui::Key::PageDown, egui::Key::Enter]);
-        let previous = pressed(&[egui::Key::ArrowLeft, egui::Key::ArrowUp, egui::Key::PageUp, egui::Key::Backspace]);
-        let first = pressed(&[egui::Key::Home]);
-        let last = pressed(&[egui::Key::End]);
-        let end = pressed(&[egui::Key::Escape]);
-        (next, previous, first, last, end)
-    });
-    match keys {
-        (true, ..) => ui_cmd::run(app, "view.present.next"),
-        (_, true, ..) => ui_cmd::run(app, "view.present.previous"),
-        (_, _, true, ..) => app.pdf.present_step(-(app.pdf.page_count() as isize)),
-        (_, _, _, true, _) => app.pdf.present_step(app.pdf.page_count() as isize),
-        _ => {}
-    }
-    if keys.4 {
-        ui_cmd::run(app, "view.present.end");
+    crate::presenter::keys(app, ui.ctx());
+    if app.pdf.presenting().is_none() {
         return;
     }
+    crate::slide_videos::follow(app, ui.ctx());
     app.pdf.show_slide(ui, &t);
+    crate::presenter::video_clicked(app);
     // Where it is, and how to leave, said once the page changes; shown for a moment at the start.
     let Some(page) = app.pdf.presenting() else { return };
     let text = tl!("Page {n} of {count}. Escape leaves the presentation.")
-        .replace("{n}", &(page + 1).to_string())
-        .replace("{count}", &app.pdf.page_count().to_string());
+        .replace("{n}", &(app.pdf.deck().position(page) + 1).to_string())
+        .replace("{count}", &app.pdf.deck().len().to_string());
     let now = ui.input(|i| i.time);
-    let shown = now - app.pdf.presented_since(now) < 3.0;
+    // A screen unplugged, or a window the system did not open: said here too.
+    let notice = app.presenter.notice().map(|n| format!("{n} {text}"));
+    let shown = notice.is_some() || now - app.pdf.presented_since(now) < 3.0;
+    let text = notice.unwrap_or(text);
     let strip = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.max_rect().bottom() - t.unit * 14.0), ui.max_rect().max);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(strip).layout(egui::Layout::bottom_up(egui::Align::Center)));
     child.add_space(t.unit * 3.0);
@@ -298,7 +297,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
             }
             Ok(()) if exporting => {}
             Ok(()) => {
-                let save = save.on_hover_text(tl!("Export the document as PDF or another format"));
+                let save = save.on_hover_text(tl!("Export the document as PDF or another format, or its sources"));
                 crate::widgets::keyboard_menu(ui, &save);
                 egui::Popup::menu(&save).show(|ui| export_menu(app, ui));
             }
@@ -567,46 +566,95 @@ fn compile_menu(app: &mut App, ui: &mut egui::Ui) {
     crate::settings::menu_link(app, ui, tl!("Build Settings…"), "building", None);
 }
 
-/// The formats the Export menu lists, in its order: PDF, then the presentation formats first for
-/// a beamer document and the text formats first otherwise, then HTML, Markdown and SVG.
-pub(crate) fn export_order(presentation: bool) -> [Export; 8] {
-    use Export::{Docx, Html, Markdown, Odp, Odt, Pdf, Pptx, Svg};
-    if presentation { [Pdf, Pptx, Odp, Docx, Odt, Html, Markdown, Svg] } else { [Pdf, Docx, Odt, Pptx, Odp, Html, Markdown, Svg] }
+/// The formats the Export menus list, in their order: PDF, then the presentation formats first
+/// for a beamer document and the text formats first otherwise, then HTML, EPUB, Markdown and SVG,
+/// and the project's sources.
+fn export_order(presentation: bool) -> [Export; 10] {
+    use Export::{Docx, Epub, Html, Markdown, Odp, Odt, Pdf, Pptx, Svg, Zip};
+    if presentation {
+        [Pdf, Pptx, Odp, Docx, Odt, Html, Epub, Markdown, Svg, Zip]
+    } else {
+        [Pdf, Docx, Odt, Pptx, Odp, Html, Epub, Markdown, Svg, Zip]
+    }
+}
+
+/// An entry of the Export menus.
+pub(crate) struct ExportEntry {
+    pub format: Export,
+    pub layout: Option<ExportLayout>,
+    pub label: &'static str,
+    /// Whether a line is drawn above it.
+    pub starts_group: bool,
+    pub enabled: Result<(), String>,
+}
+
+/// The entries of the PDF pane's Export menu and of File › Export to… (the window's and the
+/// system's): the one list, so the menus offer the same. The PDF only `with_pdf`: the File menu
+/// has Save PDF As… itself.
+pub(crate) fn export_entries(app: &App, with_pdf: bool) -> Vec<ExportEntry> {
+    let convert = app
+        .session
+        .can_export(Export::Svg)
+        .and_then(|()| if app.session.can_convert() { Ok(()) } else { Err(tl!("This typesetting engine exports only the PDF.").to_owned()) });
+    let mut out = Vec::new();
+    for format in export_order(app.session.is_presentation()).into_iter().filter(|f| with_pdf || *f != Export::Pdf) {
+        for (i, &layout) in export_layouts(format).iter().enumerate() {
+            let (label, enabled) = match format {
+                Export::Pdf => (ui_cmd::menu_entry(app, "build.save_pdf").0, cmd_enabled(app, "build.save_pdf")),
+                Export::Zip => (export_label(format, layout), app.session.can_export(format)),
+                _ => (export_label(format, layout), convert.clone()),
+            };
+            // After the PDF and after the office formats, and before the sources.
+            let starts_group = i == 0 && (matches!(format, Export::Html | Export::Zip) || (with_pdf && out.len() == 1));
+            out.push(ExportEntry { format, layout, label, starts_group, enabled });
+        }
+    }
+    out
+}
+
+/// The layouts the Export menu lists `format` in, an entry each: for HTML and EPUB the simple one,
+/// then the accurate one.
+pub(crate) fn export_layouts(format: Export) -> &'static [Option<ExportLayout>] {
+    if format.has_layouts() { &[Some(ExportLayout::Simple), Some(ExportLayout::Accurate)] } else { &[None] }
 }
 
 /// A format's name in the Export menu, translated.
-pub(crate) fn export_label(format: Export) -> &'static str {
+pub(crate) fn export_label(format: Export, layout: Option<ExportLayout>) -> &'static str {
     match format {
+        Export::Html if layout == Some(ExportLayout::Accurate) => tl!("Web page (.html, faithful layout)"),
+        Export::Epub if layout == Some(ExportLayout::Accurate) => tl!("E-book (.epub, faithful layout)"),
         Export::Pdf => tl!("PDF"),
-        Export::Odt => tl!("OpenDocument Text (.odt)"),
-        Export::Docx => tl!("DOCX Document (.docx)"),
-        Export::Odp => tl!("OpenDocument Presentation (.odp)"),
-        Export::Pptx => tl!("PPTX Presentation (.pptx)"),
-        Export::Html => tl!("Web Page (.html)"),
+        Export::Odt => tl!("OpenDocument text (.odt)"),
+        Export::Docx => tl!("DOCX document (.docx)"),
+        Export::Odp => tl!("OpenDocument presentation (.odp)"),
+        Export::Pptx => tl!("PPTX presentation (.pptx)"),
+        Export::Html => tl!("Web page (.html)"),
+        Export::Epub => tl!("E-book (.epub)"),
         Export::Markdown => tl!("Markdown (.md)"),
-        Export::Svg => tl!("SVG Image (.svg)"),
+        Export::Svg => tl!("SVG image (.svg)"),
+        Export::Zip => tl!("Project sources (.zip)"),
+    }
+}
+
+/// Draws [`export_entries`]; the one chosen is exported to.
+pub(crate) fn export_items(app: &mut App, ui: &mut egui::Ui, with_pdf: bool) {
+    let t = app.tokens;
+    ui.set_min_width(260.0);
+    for e in export_entries(app, with_pdf) {
+        if e.starts_group {
+            ui.separator();
+        }
+        let shortcut = if e.format == Export::Pdf { app.keys.shortcut_text("build.save_pdf") } else { None };
+        if top_bar::item(ui, &t, None, e.label, shortcut, e.enabled) {
+            ui.close();
+            ui_cmd::export(app, e.format, e.layout);
+        }
     }
 }
 
 fn export_menu(app: &mut App, ui: &mut egui::Ui) {
+    export_items(app, ui, true);
     let t = app.tokens;
-    ui.set_min_width(260.0);
-    let convert = cmd_enabled(app, "build.export")
-        .and_then(|()| if app.session.can_convert() { Ok(()) } else { Err(tl!("This typesetting engine exports only the PDF.").to_owned()) });
-    for (i, format) in export_order(app.session.is_presentation()).into_iter().enumerate() {
-        if i == 1 || i == 5 {
-            ui.separator();
-        }
-        let (enabled, label, shortcut) = if format == Export::Pdf {
-            (cmd_enabled(app, "build.save_pdf"), ui_cmd::menu_entry(app, "build.save_pdf").0, app.keys.shortcut_text("build.save_pdf"))
-        } else {
-            (convert.clone(), export_label(format), None)
-        };
-        if top_bar::item(ui, &t, None, label, shortcut, enabled) {
-            ui.close();
-            ui_cmd::export(app, format);
-        }
-    }
     ui.separator();
     if top_bar::item(ui, &t, None, ui_cmd::menu_entry(app, "view.checks").0, None, Ok(())) {
         ui.close();
@@ -703,7 +751,11 @@ fn zoom_menu(app: &mut App, ui: &mut egui::Ui) {
         if let Some(k) = app.keys.shortcut_text("view.present") {
             present = present.shortcut_text(k);
         }
-        if ui.add(present).on_hover_text(tl!("Show the PDF a page at a time, in the whole window.")).clicked() {
+        if ui
+            .add(present)
+            .on_hover_text(tl!("Show the PDF a page at a time, on the whole screen; with a second screen, the slides go there."))
+            .clicked()
+        {
             ui.close();
             ui_cmd::run(app, "view.present");
         }

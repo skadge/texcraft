@@ -108,6 +108,12 @@ pub(crate) enum Dialog {
     Toolbar(Box<crate::toolbar_dialog::Form>),
     /// File › Project Settings…: the open project's own settings (#206).
     ProjectSettings(Box<crate::project_settings::Form>),
+    /// Import Shortcuts…: what another editor's file would change, then what it did (#86).
+    ImportShortcuts(Box<crate::shortcut_import::Form>),
+    /// Shortcut Scheme…: the schemes, and what one changes (#86).
+    ShortcutScheme(Box<crate::shortcut_schemes::Form>),
+    /// After an export of the sources: what the document needs that is not in the zip.
+    ExportReport(Box<crate::export_report::Form>),
 }
 
 impl Dialog {
@@ -148,6 +154,9 @@ impl Dialog {
             Dialog::WordCount(_) => "word_count",
             Dialog::Toolbar(_) => "toolbar",
             Dialog::ProjectSettings(_) => "project_settings",
+            Dialog::ImportShortcuts(_) => "import_shortcuts",
+            Dialog::ShortcutScheme(_) => "shortcut_scheme",
+            Dialog::ExportReport(_) => "export_report",
         }
     }
 }
@@ -168,6 +177,9 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::Snippets(_)) => crate::snippets::dialog,
         Some(Dialog::Toolbar(_)) => crate::toolbar_dialog::dialog,
         Some(Dialog::ProjectSettings(_)) => crate::project_settings::dialog,
+        Some(Dialog::ImportShortcuts(_)) => crate::shortcut_import::dialog,
+        Some(Dialog::ShortcutScheme(_)) => crate::shortcut_schemes::dialog,
+        Some(Dialog::ExportReport(_)) => crate::export_report::dialog,
         Some(Dialog::BibRegenerate(_)) => crate::bib_tools::regenerate_dialog,
         Some(Dialog::BibAdd(_)) => crate::bib_tools::add_dialog,
         Some(Dialog::GoToFile(_)) => crate::goto_file::show,
@@ -241,6 +253,9 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::Snippets(_)
         | Dialog::Toolbar(_)
         | Dialog::ProjectSettings(_)
+        | Dialog::ImportShortcuts(_)
+        | Dialog::ShortcutScheme(_)
+        | Dialog::ExportReport(_)
         | Dialog::BibRegenerate(_)
         | Dialog::BibAdd(_)
         | Dialog::Updates => {}
@@ -274,10 +289,11 @@ fn after(app: &mut App, outcome: Outcome, commit: bool) {
                 _ => app.view.status = Some((tl!("Type a line number, from 1.").to_owned(), true)),
             },
             // The formatted view's link, footnote and formula: an edit of the text.
-            Some(Dialog::Prompt(p)) if p.command.starts_with("edit.") => {
+            Some(Dialog::Prompt(p)) if p.command.starts_with("edit.") || p.command.starts_with("shortcuts.") => {
                 let params = (p.params)(p.value.trim());
                 crate::ui_cmd::run_with(app, p.command, &params);
             }
+            Some(Dialog::Prompt(p)) if p.command == "build.save_pdf" => crate::save_pdf::save(app, Some(p.value.trim().to_owned())),
             Some(Dialog::Prompt(p)) => {
                 let params = (p.params)(p.value.trim());
                 if let Some(done) = app.run(p.command, params) {
@@ -717,13 +733,31 @@ pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
         return;
     }
     let options = shortcut_options(app);
+    let t = app.tokens;
     let mut outcome = None;
+    let mut run = None;
+    let scheme = tf!("Shortcut scheme: {name}…", name = app.keys.scheme().label());
     // The dialog opens its own modal layer; the area only hands it a `Ui`.
     egui::Area::new(egui::Id::unique("texcraft-shortcuts")).order(egui::Order::Foreground).interactable(false).show(ctx, |ui| {
         if let Some(state) = app.keys.dialog.as_mut() {
-            outcome = craft_menu::shortcuts::ShortcutsDialog::new(&mut app.keys.keymap).options(&options).show(ui, state).outcome;
+            outcome = craft_menu::shortcuts::ShortcutsDialog::new(&mut app.keys.keymap)
+                .options(&options)
+                .under_sets(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (id, label) in [("shortcuts.scheme", scheme.as_str()), ("shortcuts.import", tl!("Import Shortcuts…"))] {
+                            if crate::widgets::framed_button(ui, &t, None, label, label, true).clicked() {
+                                run = Some(id);
+                            }
+                        }
+                    });
+                })
+                .show(ui, state)
+                .outcome;
         }
     });
+    if let Some(id) = run {
+        crate::ui_cmd::run(app, id);
+    }
     use craft_menu::shortcuts::Outcome;
     if matches!(outcome, Some(Outcome::Ok | Outcome::Changed | Outcome::Cancel)) {
         app.prefs.shortcuts = app.keys.keymap.overrides().clone();
@@ -731,11 +765,15 @@ pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
     }
     if !app.keys.dialog.as_ref().is_some_and(craft_menu::shortcuts::DialogState::is_open) {
         app.keys.dialog = None;
+        app.keys.refresh();
         if matches!(app.view.dialog, Some(Dialog::Shortcuts)) {
             app.view.dialog = None;
         }
     }
 }
+
+/// Where people can write to the project, as on the website.
+const CONTACT: &str = "info@texcraft.online";
 
 fn about(ui: &mut egui::Ui, t: &Tokens, engine: &str) -> Outcome {
     // Titled as its menu entry, as every dialog is; the name under the icon.
@@ -747,6 +785,7 @@ fn about(ui: &mut egui::Ui, t: &Tokens, engine: &str) -> Outcome {
         ui.label(RichText::new("TeXCraft").font(t.title()));
         ui.label(tf!("Version {version}", version = env!("CARGO_PKG_VERSION")));
         ui.label(RichText::new(tf!("Typesetting engine: {engine}", engine = engine)).color(t.text_muted));
+        ui.hyperlink_to(CONTACT, format!("mailto:{CONTACT}"));
         ui.add_space(t.unit * 2.0);
         ui.label(
             RichText::new(tl!("Free software under the MIT or Apache 2.0 licence. Icons from Lucide (ISC).")).font(t.small()).color(t.text_muted),

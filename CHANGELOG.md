@@ -5,22 +5,147 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## 0.41.0-beta.1 (2026-12-24)
+## 0.45.0-beta.1 (2026-12-28)
 
-The beta of working together live, now on top of 0.40.1: everything in it (the colour schemes, find
-in the PDF, tabs in your order), with the Live panel, sharing and joining of 0.38.0-beta.1. In the
-browser it is at https://beta.texcraft.online.
+The beta of working together live, now on top of 0.44.1: everything in it (the presenter view and videos on slides, e-books, the zip of a project's sources, retex 2.14.4), with the Live panel, sharing and joining of 0.38.0-beta.1. In the browser it is at https://beta.texcraft.online.
 
 ### What to try, and what is known
 
-- **Please try:** sharing a project and inviting someone; joining from the Projects page with a
-  link; editing the same file together; changing someone's access from their row; Follow. And
-  Replace across files, and Vim mode's undo, while someone else is typing.
+- **Please try:** sharing a project and inviting someone; joining from the Projects page with a link; editing the same file together; changing someone's access from their row; Follow. And exporting, or presenting, while someone else is typing.
 - **Nothing new in live collaboration itself** since 0.38.0-beta.1.
-- **Not yet:** sharing a project from the Live panel onto a Gitea or Forgejo server; asking to join
-  from the link, New Link, and direct connections between copies.
-- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
-  desktop the beta's AppImage shares the release's settings.
+- **Undefined references are said where they are.** "There were undefined references" and "Please (re)run Biber" no longer mark `\end{document}` when each missing reference is listed. A `.bib` file that is not found, which leaves every citation undefined, is named at the line that asks for it (on the desktop).
+- **Not yet:** sharing a project from the Live panel onto a Gitea or Forgejo server; asking to join from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the desktop the beta's AppImage shares the release's settings.
+
+## 0.44.1 (2026-12-28)
+
+On Linux, a PDF or an export could be saved without its extension: this is fixed. More documents build without a download, beamer's slides among them.
+
+### Fixes
+
+- **Saved files keep their extension** (Linux). Save PDF As… and the exports suggested a name without its extension, and saved the file under that name: `main` instead of `main.pdf`. A file you saved this way is complete: rename it to add the extension. TeXCraft now also adds the extension to a name typed without it, and asks before that replaces another file.
+- **Videos on slides keep their shape.** Some MP4 videos were drawn too narrow, between black bands, while presenting.
+- `noaudio` in the link to a video (`\href{run:clip.mp4?noaudio}{…}`) plays it without its sound.
+
+### Engine
+
+- **retex 2.14.4**, with 47 more LaTeX packages built into the desktop apps: beamer, the KOMA-Script classes, caption, natbib, mathtools, multirow, todonotes, algorithms and others. Documents that use them build offline, with no TeX Live installed.
+- **Better exports**: a footnote split between two pages stays in one piece, words hyphenated at the end of a line no longer have a space in them, and more of the document's fonts are kept.
+
+### Contact
+
+- You can write to us at info@texcraft.online, which is also in Help › About TeXCraft.
+
+### Known limits
+
+- Those of 0.44.0: the presenter view and videos on slides are for the desktop, HEVC (H.265) videos do not play, and what was new in 0.44 is in English in every language for now.
+
+## 0.44.0 (2026-12-28)
+
+Give a talk from TeXCraft: a presenter view on your screen while the slides are on the projector, videos that play on the slides, a laser pointer and a marker. Also a zip of the project's sources, and the keyboard shortcuts of other editors. Live collaboration stays in the beta, which moves to 0.45.
+
+### Presenting
+
+- **A presenter view** (#76). With a second screen connected, Play puts the slides on it, and your window shows the current slide, the next one, the elapsed time and large buttons. Swap Screens exchanges the two. With one screen, a presentation is as before.
+- **Your notes under the slide.** The text of beamer's `\note` is shown on your screen only, in large type. A PDF made with notes beside or between the slides shows the audience the slides alone.
+- **Videos play on the slides** (#246), whether they were added with `\movie`, with `\includemedia`, or with a `run:` link as for pdfpc. Click a video to play or pause it; on your screen each one also has a slider to go to any moment. The formats are H.264, VP8, VP9 and AV1.
+- **All the slides at a glance**: Tab shows them on your screen, to jump to any of them, while the audience keeps seeing the current one.
+- **A laser pointer** (L) **and a marker** (D), which draws on the slide in four colours, over the videos too.
+
+### Export
+
+- **Project sources (.zip)**: the files of a project in one zip, to send to someone or to a publisher: documents, figures, bibliographies, and the styles it uses from your own TeX folders. If the document needs a file that cannot go in, TeXCraft names it and says why.
+- **File › Export to…** has the formats of the PDF pane's Export button.
+- **Save PDF As…** no longer waits for a first build: it compiles the document if needed.
+
+### Keyboard
+
+- **Import your shortcuts** from VS Code, a JetBrains IDE, TeXstudio or Kile (#86), in Settings › Shortcuts. You see what changes first, and can undo it.
+- **Shortcut schemes**: start from the default shortcuts of one of these editors instead of TeXCraft's.
+
+### Fixes
+
+- In the formatted view, formulas that are typeset while you write no longer make the text jump.
+
+### Engine
+
+- **retex 2.14.3**: documents closer to LuaLaTeX's, more packages that use Lua libraries, biblatex 3.19, and old-style digits and small capitals that can be searched and copied. In the browser, builds with LuaLaTeX or pdfLaTeX chosen list their errors and warnings again.
+
+### Known limits
+
+- The presenter view and videos on slides are for the desktop: the browser presents on one screen, without videos.
+- Videos in HEVC (H.265) do not play.
+- The presenter view was tested on simulated screens, and videos not yet on Windows and macOS. Please report what does not work with your projector.
+- What is new in this release is in English in every language for now.
+
+## 0.43.0 (2026-12-27)
+
+Web pages and e-books come in two layouts: a simple one that adapts to the reader, and one that stays close to the PDF. Live collaboration stays in the beta, which moves to 0.44.
+
+### Export
+
+- **Two layouts for web pages and e-books.** The PDF's Export menu lists each twice. "Web page (.html)" and "E-book (.epub)" are simple: small files with the structure of the document, in the reader's own fonts and sizes. "Web page (.html, faithful layout)" and "E-book (.epub, faithful layout)" keep the document's fonts, sizes, spacing and colours. The faithful layout is what TeXCraft 0.42 exported.
+- **More is kept in exports**: right-to-left text, Indic scripts, code listings and coloured boxes. Spaces, headings and small capitals are closer to the document.
+- **In the browser, an export downloads its own files only.** A second export in the same visit used to download a zip that also held the earlier ones.
+
+### Engine
+
+- **retex 2.13.0**, which makes these exports, and builds most documents about a tenth faster.
+
+### Known limits
+
+- EPUB export is still experimental: the files pass the EPUB checker, but have not been tried on an e-reader yet.
+- Some formulas are still pictures in web pages and e-books: arrays with rules, horizontal braces, boxed formulas, and those in less common fonts.
+- The names of the two faithful layouts are in English in every language for now.
+
+## 0.42.0 (2026-12-26)
+
+Export a document as an e-book, better web pages and word-processor files, and the interface's translations brought up to date. Live collaboration stays in the beta, which moves to 0.43.
+
+### Export
+
+- **Export to EPUB**: E-Book (.epub) in the PDF's Export menu, on the desktop and in the browser. The book has a file per chapter or section, a table of contents, footnotes, your document's fonts, and formulas that scale with the text.
+- **Formulas in exported web pages are real formulas** (MathML), no longer pictures: they can be searched, copied and read by screen readers.
+- **Links inside the document are kept** in OpenDocument, Word, web page and Markdown exports, those of `\autoref`, `\cref`, `\nameref` and `\cite` included.
+- **Exports follow the document more closely**: two-column articles, tables of contents, headings set by packages such as titlesec, and the alternative texts of images. Code keeps its indentation in Markdown.
+
+### Interface
+
+- **The translations are up to date** in German, Spanish, French, Italian, Dutch and Portuguese: everything added since 0.39 was still in English. They are drafted with an AI model; corrections from native speakers are welcome (#220).
+
+### Engine
+
+- **retex 2.12.1**, which rewrites the exports above and converts transparent text and included PDF files to PDF/X in more cases.
+
+### Known limits
+
+- EPUB export is new and still experimental: the files pass the EPUB checker, but have not been tried on an e-reader yet.
+- Some formulas are still pictures in web pages and e-books: arrays with rules, horizontal braces, boxed formulas, and those in less common fonts.
+- In the browser, a second export in the same visit downloads a zip that also holds the earlier ones, as before. Reloading the page starts afresh.
+
+## 0.41.0 (2026-12-25)
+
+A link in the PDF shows where it leads before you follow it, and the browser app keeps its TeX packages up to date. Live collaboration stays in the beta, which moves to 0.42.
+
+- **A link in the PDF shows where it leads** (#245): with the pointer on a citation, a figure's number or any other link within the document, the part of the page it leads to shows beside it. It works from the keyboard too, with Tab. Links to the web show their address, as before, and nothing pops up during a presentation.
+- **The browser app updates its TeX packages** (#243). A browser that had already downloaded some kept them as they were on its first visit, so a package fixed in TeX Live stayed broken there. TeXCraft now checks once per visit, and downloads again only the packages that changed.
+- **The Windows and macOS apps are no longer called experimental**, now that quite a few people have used them. They are still unsigned, so the system asks before the first start.
+
+### Known limits
+
+- The preview shows the page's full width, so both columns of a two-column paper, and does not mark the exact place the link leads to.
+
+## 0.40.2 (2026-12-24)
+
+The AppImage starts on more Linux systems, and relative folders in `TEXINPUTS` are found.
+
+- **The AppImage starts on systems without `libxkbcommon-x11`** (#194), such as a basic Ubuntu 22.04, where it quit at once. It now carries the few display libraries that some systems lack, and uses only those yours does not have. The guide said Ubuntu 22.04 was too old for it; it is not.
+- **Relative folders in `TEXINPUTS` that lead outside the project are found** (#244), such as `../styles//`, when building and exporting. They are read from the main document's folder, as on the command line.
+
+### Known limits
+
+- Relative folders in `BIBINPUTS` that lead outside the project are not found yet, and the formatted view's formulas do not use `TEXINPUTS`.
+
 ## 0.40.1 (2026-12-24)
 
 Colour schemes for the source, and colours of your own; the text between matching brackets shaded; tabs in the order you drag them to; find in the PDF, and zoom up to 10000 %; documents that run programs, such as pyluatex's, once you allow it; your terminal opened in the project's folder; an app for Intel Macs. Live collaboration stays in the beta, which moves to 0.41. (0.40.0 was tagged but never published.)

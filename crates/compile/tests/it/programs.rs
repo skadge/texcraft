@@ -45,6 +45,7 @@ fn job(text: &str, programs: bool) -> Result<Job, String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs,
+        folder: None,
     })
 }
 
@@ -114,9 +115,9 @@ fn an_export_follows_the_permission() -> Result<(), String> {
     let made = temp.0.join("made.txt");
     let export = Retex::new(Some(temp.0.join("build"))).exporter().ok_or("retex has no exporter")?;
     let text = document("", &made);
-    export(&job(&text, false)?, Export::Html, "media")?;
+    export(&job(&text, false)?, Export::Html, None, "media")?;
     assert!(!made.exists(), "an export ran a program that was not allowed");
-    export(&job(&text, true)?, Export::Html, "media")?;
+    export(&job(&text, true)?, Export::Html, None, "media")?;
     assert!(made.exists(), "an export could not run a program that was allowed");
     Ok(())
 }

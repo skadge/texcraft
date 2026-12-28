@@ -15,12 +15,13 @@
 #
 # The AppDir holds the two binaries, retex's TeX Live packages in usr/share/retex/ (a separate,
 # unchanged file, which retex finds in ../share/retex/ relative to the program), the desktop
-# entry, the icons and the metainfo, and no shared
-# libraries: the binaries link only glibc (libc, libm, libgcc_s) and open the rest at run time
-# (winit: libwayland-client, libxkbcommon, libX11 and its extensions; wgpu: libvulkan or libEGL and
-# the system's graphics driver), which a desktop always has and which must come from the system to
-# match its display server and driver. The oldest glibc the binaries need is printed at the end and
-# is that of the build machine (Debian 12 in CI: glibc 2.36).
+# entry, the icons and the metainfo. The binaries link only glibc (libc, libm, libgcc_s) and open
+# the rest at run time. Of those, the libraries every desktop has, and which must match its display
+# server and driver, come from the system (libX11, libxcb, libwayland-client, libvulkan or libEGL:
+# AppImage's list of what not to bundle, https://github.com/AppImage/pkg2appimage excludelist). The
+# others are in usr/lib/fallback/, this machine's copies (Debian's packages, with their licences in
+# usr/share/doc/), used only where the system has none (see AppRun). The oldest
+# glibc they need is printed at the end; it is at most the build machine's (Debian 12's 2.36 in CI).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -56,6 +57,20 @@ install -Dm755 "$TARGET_DIR/texcraft-cli" "$APPDIR/usr/bin/texcraft-cli"
 install -Dm755 "$ROOT/packaging/appimage/AppRun" "$APPDIR/AppRun"
 # The TeX Live packages, unchanged, where retex looks for them (../share/retex/ from usr/bin/).
 install -Dm644 -t "$APPDIR/usr/share/retex" "$BUNDLE" "$BUNDLE.sha256"
+
+# The libraries some systems lack, each in a folder of its name (see AppRun).
+FALLBACK=(libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 libXcursor.so.1 libXi.so.6 libXrandr.so.2
+  libXrender.so.1 libXfixes.so.3 libXext.so.6 libwayland-egl.so.1)
+known="$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p)"
+for lib in "${FALLBACK[@]}"; do
+  path="$(awk -v lib="$lib" '$1 == lib && /x86-64/ { print $NF; exit }' <<<"$known")"
+  [ -n "$path" ] || { echo "error: $lib is not on this machine; install its package (see .gitlab-ci.yml)" >&2; exit 1; }
+  path="$(readlink -f "$path")"
+  package="$(dpkg -S "$path" | cut -d: -f1)"
+  install -Dm644 "$path" "$APPDIR/usr/lib/fallback/$lib/$lib"
+  install -Dm644 "/usr/share/doc/$package/copyright" "$APPDIR/usr/share/doc/$package/copyright"
+  echo "Fallback library: $lib ($(dpkg-query -W -f '${Package} ${Version}' "$package"))"
+done
 
 # The desktop entry, icons and metainfo where a desktop looks for them, and the entry and icon at
 # the top of the AppDir, where appimagetool and AppImage integrators look.
@@ -100,7 +115,7 @@ echo "The AppImage has usr/share/retex/$(basename "$BUNDLE") (SHA-256 $BUNDLE_SU
 
 # What the AppImage asks of the system it runs on.
 if command -v objdump >/dev/null; then
-  glibc="$(objdump -T "$APPDIR/usr/bin/texcraft" "$APPDIR/usr/bin/texcraft-cli" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n1)"
+  glibc="$(objdump -T "$APPDIR/usr/bin/texcraft" "$APPDIR/usr/bin/texcraft-cli" "$APPDIR"/usr/lib/fallback/*/*.so* | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n1)"
   echo "The AppImage needs ${glibc:-an unknown glibc} or newer."
 fi
 echo "Built $OUTPUT"

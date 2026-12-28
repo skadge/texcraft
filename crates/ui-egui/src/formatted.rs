@@ -108,7 +108,7 @@ type Misspelled = Arc<Vec<Range<usize>>>;
 /// An image a figure shows: its texture and natural size, or why it cannot be shown.
 type Picture = Result<(egui::TextureHandle, Vec2), String>;
 
-/// A line of the view and where it stood in the window, at a scroll offset, with so many formulas
+/// A line of the view and where it stood in the text, with so many formulas
 /// typeset: when more are, the lines after them move, and the view scrolls by as much, so that the
 /// text being read or written does not jump (a long document's formulas come over seconds). The
 /// same when the text's size changes (#233).
@@ -117,10 +117,11 @@ struct ScrollAnchor {
     path: ProjectPath,
     typeset: usize,
     size: f32,
-    offset: f32,
-    /// The line's first byte and its top below the window's.
+    /// The line's first byte, its top below the text's (scrolling does not change it), and its top
+    /// below the window's.
     line: usize,
-    top: f32,
+    in_text: f32,
+    in_window: f32,
 }
 
 #[derive(Default)]
@@ -154,6 +155,8 @@ pub(crate) struct Formatted {
     /// offset that does it, for the next frame.
     anchor: Option<ScrollAnchor>,
     scroll_set: Option<f32>,
+    /// When the view last started scrolling to the caret.
+    revealed: Option<f64>,
     /// The new formula dialog.
     pub new_formula: Option<in_place::NewFormula>,
     /// The first byte of the slide whose handle had the keyboard last frame: the slide commands
@@ -626,6 +629,9 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         d.buffer.char_to_byte(d.selection.primary().anchor)
     };
     let reveal = std::mem::take(&mut app.editor.formatted.editing.reveal).then_some(caret);
+    if reveal.is_some() {
+        app.editor.formatted.revealed = Some(ui.input(|i| i.time));
+    }
     let vim = app.editor.source.vim.is_some();
     let misspelled = misspellings(app, ui, path);
     let comments = crate::review::comment_tints(app, path, &text);
@@ -694,6 +700,7 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         area = area.vertical_scroll_offset(offset);
     }
     let scrolled = area.show(ui, |ui| {
+        let text_top = ui.min_rect().top();
         let avail = ui.available_width();
         let measure = column_width(avail - 2.0 * page, average_char(ui, &t), &t, text_width);
         ui.add_space(page * 1.5);
@@ -747,14 +754,24 @@ fn show_file(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
         if had && (released || cx.lines.iter().any(|d| d.response.clicked())) {
             r.request_focus();
         }
-        (ui.painter().clone(), r)
+        (ui.painter().clone(), r, text_top)
     });
-    let (painter, doc_r) = scrolled.inner;
+    let (painter, doc_r, text_top) = scrolled.inner;
     cx.ink.end();
     let (jump, toggle, first, lines) = (cx.jump.take(), cx.toggle_preamble, cx.first, std::mem::take(&mut cx.lines));
     let now = (path, typeset_done, t.reading_size, caret);
-    app.editor.formatted.scroll_set =
-        keep_in_place(ui, &mut app.editor.formatted.anchor, (scrolled.state.clamped_offset().y, scrolled.inner_rect), &lines, now);
+    let scroll = Scroll {
+        window: scrolled.inner_rect,
+        text_top,
+        offset: scrolled.state.clamped_offset().y,
+        max: (scrolled.content_size.y - scrolled.inner_rect.height()).max(0.0),
+        revealed: app.editor.formatted.revealed,
+    };
+    match keep_in_place(ui, &mut app.editor.formatted.anchor, &scroll, &lines, now) {
+        Some(Keep::Offset(offset)) => app.editor.formatted.scroll_set = Some(offset),
+        Some(Keep::Reveal) => app.editor.formatted.editing.reveal = true,
+        None => {}
+    }
     let (table_action, edit_figure, toolbar_focused) = (cx.table_action.take(), cx.edit_figure, cx.toolbar_focused);
     let toolbar_missed = cx.toolbar_missed;
     let table_prompt = cx.table_prompt.take();
@@ -1205,7 +1222,7 @@ pub(crate) fn switch(app: &mut App, path: &ProjectPath, on: bool) {
         match app.editor.formatted.anchor.as_ref().filter(|a| &a.path == path) {
             Some(a) => {
                 let at = source.doc.buffer.byte_to_char(a.line);
-                source.show_line_at(at, a.top);
+                source.show_line_at(at, a.in_window);
             }
             None => source.reveal = true,
         }
@@ -2978,35 +2995,63 @@ fn container(ui: &mut egui::Ui, cx: &mut Cx<'_>, range: &Range<usize>, (name, ti
     }
 }
 
+/// The scroll of the view in the frame just drawn.
+struct Scroll {
+    window: Rect,
+    /// The top of the whole text, as the lines were drawn.
+    text_top: f32,
+    /// The offset for the next frame, and the largest there is.
+    offset: f32,
+    max: f32,
+    revealed: Option<f64>,
+}
+
+/// What keeps the line in place.
+enum Keep {
+    Offset(f32),
+    /// Scroll to the caret again: an offset set would stop the scroll on its way there.
+    Reveal,
+}
+
+/// How long the scroll to the caret may take, in seconds.
+const REVEAL_TIME: f64 = 1.0;
+
 /// Keeps the line read or written in place while formulas above it are typeset ([`ScrollAnchor`]):
 /// the caret's line when it shows, else the first line in the window.
 fn keep_in_place(
     ui: &egui::Ui,
     anchor: &mut Option<ScrollAnchor>,
-    (offset, window): (f32, Rect),
+    scroll: &Scroll,
     lines: &[DrawnLine],
     (path, typeset, size, caret): (&ProjectPath, usize, f32, usize),
-) -> Option<f32> {
+) -> Option<Keep> {
+    let window = scroll.window;
     let shown = |d: &&DrawnLine| d.response.rect.top() >= window.top() && d.response.rect.bottom() <= window.bottom();
     let holds_caret = |d: &&DrawnLine| d.line.span().is_some_and(|s| s.start <= caret && caret <= s.end);
-    let line = lines.iter().filter(shown).find(holds_caret).or_else(|| lines.iter().find(shown));
-    // Formulas typeset or the text resized since, the scroll the same: the line moved by what that changed above it (an
+    let caret_line = lines.iter().filter(shown).find(holds_caret);
+    let place = |d: &DrawnLine| d.response.rect.top() - scroll.text_top;
+    // Formulas typeset or the text resized since: the line moved by what that changed above it (an
     // edit before the line moves its first byte, and it is not found).
-    if let Some(p) =
-        anchor.take().filter(|p| &p.path == path && (p.typeset != typeset || (p.size - size).abs() > f32::EPSILON) && (p.offset - offset).abs() < 0.5)
+    if let Some(p) = anchor.take().filter(|p| &p.path == path && (p.typeset != typeset || (p.size - size).abs() > f32::EPSILON))
         && let Some(now) = lines.iter().find(|d| d.line.span().is_some_and(|s| s.start == p.line))
     {
-        let moved = now.response.rect.top() - window.top() - p.top;
+        let moved = place(now) - p.in_text;
         if moved.abs() >= 0.5 {
-            let offset = (offset + moved).max(0.0);
             ui.ctx().request_repaint();
-            *anchor = Some(ScrollAnchor { offset, typeset, size, ..p });
-            return Some(offset);
+            *anchor = Some(ScrollAnchor { typeset, size, in_text: place(now), ..p });
+            if caret_line.is_none() && scroll.revealed.is_some_and(|at| ui.input(|i| i.time) - at < REVEAL_TIME) {
+                return Some(Keep::Reveal);
+            }
+            // From the offset the lines were drawn at: a text that got shorter may have had its
+            // offset cut to the new end. What was scrolled in this frame is added.
+            let drawn = window.top() - scroll.text_top;
+            let scrolled = scroll.offset - drawn.clamp(0.0, scroll.max);
+            return Some(Keep::Offset((drawn + moved + scrolled).max(0.0)));
         }
     }
-    *anchor = line.and_then(|d| {
+    *anchor = caret_line.or_else(|| lines.iter().find(shown)).and_then(|d| {
         let start = d.line.span()?.start;
-        Some(ScrollAnchor { path: path.clone(), typeset, size, offset, line: start, top: d.response.rect.top() - window.top() })
+        Some(ScrollAnchor { path: path.clone(), typeset, size, line: start, in_text: place(d), in_window: d.response.rect.top() - window.top() })
     });
     None
 }

@@ -153,16 +153,11 @@ fn zip_schema() -> Value {
 /// keeps them: a copy to keep elsewhere, which opens again as the same project (Import a Zip File,
 /// or unzipped as a folder).
 fn zip_project(s: &mut Session) -> Result<Vec<u8>> {
-    let zipped = |e: craft_zip::Error| format!("The project could not be zipped: {e}");
-    let mut zip = craft_zip::Writer::new();
-    for (path, contents) in s.project.files() {
-        zip.add(path.as_str(), contents.as_bytes(), craft_zip::Compression::Deflated).map_err(zipped)?;
-    }
     let threads = s.review.files(&s.project).map_err(|e| format!("The review could not be zipped: {e}"))?;
-    for (file, text) in &threads {
-        zip.add(&format!(".texcraft/review/{file}"), text.as_bytes(), craft_zip::Compression::Deflated).map_err(zipped)?;
-    }
-    zip.finish().map_err(zipped)
+    let threads: Vec<(String, String)> = threads.into_iter().map(|(file, text)| (format!(".texcraft/review/{file}"), text)).collect();
+    let files = s.project.files().map(|(path, contents)| (path.as_str(), contents.as_bytes()));
+    crate::export_zip::zip(files.chain(threads.iter().map(|(file, text)| (file.as_str(), text.as_bytes()))))
+        .map_err(|e| format!("The project could not be zipped: {e}"))
 }
 
 /// Writes the project as a zip file (`zip_project`) to `path`; in the browser, hands it to the

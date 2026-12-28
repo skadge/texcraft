@@ -3,9 +3,11 @@
 # is run through a link whose name starts with `texcraft-cli` (for agents: link the AppImage as
 # texcraft-cli and run `texcraft-cli mcp ...`).
 #
-# Nothing is set in the environment: the binaries link only glibc and open the system's display and
-# graphics libraries themselves, so no LD_LIBRARY_PATH is needed, and programs they start (the
-# browser for a link, say) see the user's own environment.
+# The binaries link only glibc and open the system's display and graphics libraries themselves. A
+# few of those are missing on some systems (#194), so usr/lib/fallback/ has a copy of each, in a
+# folder of its own: LD_LIBRARY_PATH gets the folders of the ones this system lacks, and is not set
+# when it has them all. The system's own always win: they are as new as its display server, and
+# the programs the app starts (the browser for a link, say) find nothing else than they would.
 #
 # The build worker: the app starts itself again as retex's worker (RETEX_WORKER_PROCESS), through
 # std::env::current_exe(), which is usr/bin/texcraft inside the mounted AppImage. The mount lasts
@@ -14,4 +16,13 @@ HERE="$(dirname "$(readlink -f "$0")")"
 case "$(basename "${ARGV0:-$0}")" in
   texcraft-cli*) exec "$HERE/usr/bin/texcraft-cli" "$@" ;;
 esac
+# The libraries the system knows; none when it has no ldconfig, and the copies are then all used.
+known="$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null)"
+for dir in "$HERE"/usr/lib/fallback/*/; do
+  dir="${dir%/}"
+  case "$known" in
+    *"${dir##*/} (libc6,x86-64"*) ;;
+    *) LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$dir"; export LD_LIBRARY_PATH ;;
+  esac
+done
 exec "$HERE/usr/bin/texcraft" "$@"

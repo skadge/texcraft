@@ -67,7 +67,7 @@ pub(crate) fn links(pdf: &Pdf, index: usize) -> Vec<Link> {
 }
 
 /// A point of `page`'s user space, in points from its top left corner as displayed.
-fn to_page(page: &Page<'_>, x: f64, y: f64) -> (f32, f32) {
+pub(crate) fn to_page(page: &Page<'_>, x: f64, y: f64) -> (f32, f32) {
     let [a, b, c, d, e, f] = page.initial_transform(true).as_coeffs();
     ((a * x + c * y + e) as f32, (b * x + d * y + f) as f32)
 }

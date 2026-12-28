@@ -178,7 +178,7 @@ release-notes:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+(-beta\.\d+)?$/
 
-# The AppImage, built on Debian 12 so that it runs on glibc 2.36 and newer (the job prints the
+# The AppImage, built on Debian 12 so that it runs on older systems too (the job prints the
 # oldest glibc the binaries need). The faces and SCOWL's English dictionaries are embedded.
 appimage:
   stage: package
@@ -198,7 +198,8 @@ appimage:
   before_script:
     - *persist
     - *desktop-deps
-    - apt-get install -y -qq --no-install-recommends desktop-file-utils binutils
+    # The libraries after binutils go into the AppImage, for systems without them (build-appimage.sh).
+    - apt-get install -y -qq --no-install-recommends desktop-file-utils binutils libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1 libxcursor1 libxi6 libxrandr2 libxrender1 libxfixes3 libxext6 libwayland-egl1
     - *fetch-fonts
     - *fetch-i18n
     - mkdir -p tools

@@ -297,6 +297,41 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.present.next", "Next Page", "View", None),
     ui("view.present.previous", "Previous Page", "View", None),
     ui("view.present.end", "Leave Presentation", "View", None),
+    // With two screens, the slides on one and the presenter view on the other (issue #76):
+    // switched, or set by `{"on": true}`. While presenting: the time paused or resumed (`{"on":
+    // true}` pauses), or counted from now; the two screens exchanged, or the slides on the screen
+    // `{"slides": 2}` (`ui.inspect` lists them, in `presentation`).
+    ui("view.presenter_view", "Presenter View", "View", None),
+    ui("view.present.pause_timer", "Pause or Resume the Presentation Timer", "View", None),
+    ui("view.present.reset_timer", "Reset the Presentation Timer", "View", None),
+    ui("view.present.swap_screens", "Swap the Slides' and the Presenter's Screens", "View", None),
+    // The videos of the slide presented (issue #246; `ui.inspect` lists them, in `presentation`):
+    // `{"video": 2}` is the second, without it all of them are meant. Played or paused (`{"on": true}`
+    // plays); moved to `{"seconds": 12.5}`, or `{"by": -5}` from where it is; the sound of all of
+    // them off or on (`{"on": true}` is off).
+    ui("view.present.video_play", "Play or Pause the Slide's Video", "View", None),
+    ui("view.present.video_seek", "Go to a Time in the Slide's Video", "View", None),
+    ui("view.present.video_mute", "Mute or Unmute the Slides' Videos", "View", None),
+    // Every slide in the presenter view, to go to one: switched, or set by `{"on": true}`. Without it,
+    // to the slide `{"slide": 7}`, or the page `{"page": 19}` of the presentation.
+    ui("view.present.overview", "Overview of the Slides", "View", None),
+    ui("view.present.go_to", "Go to a Slide", "View", None),
+    // The laser pointer in the place of the mouse on the slide: switched, or set by `{"on": true}`;
+    // `{"x": 0.5, "y": 0.2}` puts it there, from 0 to 1 across and down the slide.
+    ui("view.present.pointer", "Laser Pointer", "View", None),
+    // The marker: switched or set likewise, with `{"color": "red" | "blue" | "green" | "yellow",
+    // "width": "thin" | "thick"}`. A line on the slide, `{"points": [[0.1, 0.2], [0.4, 0.2]]}` in the
+    // pointer's measures and with a colour and width of its own; the slide's last line taken back,
+    // or those just cleared; all of them cleared.
+    ui("view.present.marker", "Drawing Marker", "View", None),
+    ui("view.present.draw", "Draw on the Slide", "View", None),
+    ui("view.present.undo_drawing", "Undo the Last Drawing on the Slide", "View", None),
+    ui("view.present.clear_drawing", "Clear the Drawings on the Slide", "View", None),
+    // The speaker's notes in the presenter view: their size, kept for the next talks, and scrolled
+    // by `{"by": 3}` lines, up when negative.
+    ui("view.present.notes_larger", "Larger Notes", "View", None),
+    ui("view.present.notes_smaller", "Smaller Notes", "View", None),
+    ui("view.present.notes_scroll", "Scroll the Notes", "View", None),
     // Alt pressed and released alone does it too (not on a Mac, whose menus are the system's).
     ui("view.menu_bar", "Go to the Menu Bar", "View", Some("F10")),
     ui("view.next_region", "Next Region", "View", Some("F6")),
@@ -343,6 +378,13 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // The user guide online; `{"page": "ai.html"}` opens one of its pages (docs/guide/).
     ui("help.guide", "User Guide", "Help", Some("F1")),
     ui("help.shortcuts", "Keyboard Shortcuts", "Help", None),
+    // The shortcuts set in another editor, from its file (`shortcut_import`): `{"path": …}` or
+    // `{"text": …}`, and `{"mode": "preview"}` to change nothing (docs/control-protocol.md).
+    ui("shortcuts.import", "Import Shortcuts…", "Help", None),
+    // The shortcuts the commands start from (`shortcut_schemes`): `{"scheme": "vscode"}`, and
+    // `{"mode": "list"}` for those there are (docs/control-protocol.md).
+    ui("shortcuts.scheme", "Shortcut Scheme…", "Help", None),
+    ui("shortcuts.undo", "Undo Shortcut Change", "Help", None),
     ui("help.manual", "retex User Manual", "Help", None),
     // A short paper of TeXCraft's to explore (`templates/builtin/example`), made a project as a
     // template is: in a folder the user picks, or in the browser under a name.
@@ -412,6 +454,8 @@ pub enum Entry {
     Submenu(&'static str, &'static [Entry]),
     /// Open Recent: the recent projects.
     Recent,
+    /// Export to…: the formats of the PDF pane's Export menu.
+    Export,
     /// Rewrite with AI: the ways of rewriting the selection, when a model is connected.
     Rewrite,
     /// My Snippets: the user's snippets in their menu, then New Snippet from Selection… and,
@@ -419,7 +463,7 @@ pub enum Entry {
     Snippets,
 }
 
-use Entry::{Command as C, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
+use Entry::{Command as C, Export, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
 
 /// The menus' entries, the one definition the in-window menus and the system's menu bar (macOS)
 /// are built from. They keep what is used often; the rest is a level down, and every command,
@@ -439,6 +483,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.save_as"),
             C("project.download_zip"),
             C("build.save_pdf"),
+            Export,
             C("view.checks"),
             C("view.word_count"),
             C("view.project_settings"),
@@ -621,6 +666,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             S,
             C("view.present"),
             C("view.present_start"),
+            C("view.presenter_view"),
             Sub(
                 tn!("Page Layout"),
                 &[
@@ -688,7 +734,7 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
         Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent | Entry::Snippets => true,
+        Entry::Recent | Entry::Snippets | Entry::Export => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
     })
@@ -717,6 +763,7 @@ pub(crate) fn checked(app: &App, id: &str) -> Option<bool> {
         "view.layout.editor" => app.view.layout == Layout::EditorOnly && !app.view.pdf_window,
         "view.layout.preview" => app.view.layout == Layout::PreviewOnly && !app.view.pdf_window,
         "view.pdf_window" => app.view.pdf_window,
+        "view.presenter_view" => app.prefs.presenter_view && enabled(app, id).is_ok(),
         "view.focus_mode" => app.view.focus_mode,
         "view.breadcrumbs" => app.prefs.breadcrumbs,
         "view.file_map" => app.prefs.file_map,
@@ -772,6 +819,14 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "view.continuous" if app.pdf_layout().pages == crate::prefs::Pages::Overview => {
             Err(tl!("The page overview always shows the pages one after the other.").to_owned())
         }
+        "view.present.notes_larger" | "view.present.notes_smaller" | "view.present.notes_scroll" => crate::speaker_notes::enabled(app),
+        "view.presenter_view"
+        | "view.present.pause_timer"
+        | "view.present.reset_timer"
+        | "view.present.swap_screens"
+        | "view.present.overview"
+        | "view.present.go_to" => crate::presenter::enabled(app, id),
+        "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::enabled(app),
         "view.pdf_window" if cfg!(target_arch = "wasm32") => {
             Err(tl!("In the browser the PDF stays in the page: a web page cannot open a second window of the app.").to_owned())
         }
@@ -785,6 +840,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
             Err(tl!("This window cannot open the system's file manager.").to_owned())
         }
         "view.open_terminal" => terminal_enabled(app),
+        "shortcuts.undo" => crate::shortcut_undo::enabled(app),
         "view.menu_bar" if app.has_system_menu() => {
             Err(tl!("The menus are in the menu bar at the top of the screen; Ctrl+F2 reaches it from the keyboard.").to_owned())
         }
@@ -953,9 +1009,15 @@ fn comment_on_pdf(app: &mut App, params: &serde_json::Value) {
     crate::review::start_on_pdf(app, place);
 }
 
-/// Presentation mode from the slide in view, or from the first (`view.present_start`).
+/// Presentation mode from the slide in view, or from the first (`view.present_start`). While
+/// presenting, F5 again (a presenter's remote sends it) changes nothing: the talk and its time go
+/// on.
 fn present(app: &mut App, id: &str) {
     crate::preview::sync(app);
+    if id == "view.present" && app.pdf.presenting().is_some() {
+        return;
+    }
+    app.presenter.start();
     if id == "view.present_start" {
         app.pdf.present_from(0);
     } else {
@@ -1090,6 +1152,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.toolbar.reset" => crate::toolbar::reset(app, params),
         "view.checks" => crate::preflight::open(app),
         "view.word_count" => crate::word_count::open(app),
+        "shortcuts.import" | "shortcuts.scheme" | "shortcuts.undo" => crate::shortcut_undo::run(app, id, params),
         "view.show_output" => show_output(app, params),
         "view.open_terminal" => open_terminal(app, params),
         "build.save_output" => save_output(app, params),
@@ -1126,6 +1189,23 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.present.next" => app.pdf.present_step(1),
         "view.present.previous" => app.pdf.present_step(-1),
         "view.present.end" => app.pdf.present_end(),
+        "view.presenter_view"
+        | "view.present.pause_timer"
+        | "view.present.reset_timer"
+        | "view.present.swap_screens"
+        | "view.present.overview"
+        | "view.present.go_to"
+        | "view.present.pointer"
+        | "view.present.marker"
+        | "view.present.draw"
+        | "view.present.undo_drawing"
+        | "view.present.clear_drawing" => {
+            crate::presenter::command(app, id, params);
+        }
+        "view.present.video_play" | "view.present.video_seek" | "view.present.video_mute" => crate::slide_videos::command(app, id, params),
+        "view.present.notes_larger" | "view.present.notes_smaller" | "view.present.notes_scroll" => {
+            crate::speaker_notes::command(app, id, params);
+        }
         "view.fit_width" => app.pdf.set_fit(crate::pdf_view::Fit::Width),
         "view.fit_page" => app.pdf.set_fit(crate::pdf_view::Fit::Page),
         "view.actual_size" => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(1.0)),
@@ -1244,10 +1324,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "project.save_as" if app.native_pickers => app.request_pick(Pick::SaveProjectAs),
         // In the browser the PDF is downloaded, as the build log's output files are.
-        "build.save_pdf" if app.session.library().is_some() => {
-            let kind = if app.session.outputs().iter().any(|o| o.kind == "pdfx") { "pdfx" } else { "pdf" };
-            save_output(app, &json!({"output": kind}));
-        }
+        "build.save_pdf" if app.session.library().is_some() => crate::save_pdf::save(app, None),
         "build.save_pdf" if app.native_pickers => app.request_pick(Pick::SavePdf),
         "file.import" if app.native_pickers => app.request_pick(Pick::AddFiles),
         "file.unzip" if app.native_pickers => app.request_pick(Pick::ImportZip),
@@ -1279,6 +1356,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.save_as" => ask(app, tl!("Save Project As"), tl!("The folder to write the project's files to"), tl!("Save"), "project.save_as"),
         "build.save_pdf" => ask(app, tl!("Save PDF As"), tl!("The file to write the PDF to"), tl!("Save"), "build.save_pdf"),
         "project.save" if app.session.dir().is_none() => run(app, "project.save_as"),
+        // The system's Export to… menu: which format; where, it asks.
+        "build.export" if params["path"].is_null() => ask_export(app, params),
         "file.new" => ask(app, tl!("New File"), tl!("Its path in the project, such as chapters/intro.tex"), tl!("Create"), "file.new"),
         "file.new_folder" => ask(app, tl!("New Folder"), tl!("Its path in the project, such as chapters/figures"), tl!("Create"), "file.new_folder"),
         // Compiling from the button, its shortcut, a menu or All Commands shows the PDF again
@@ -1299,15 +1378,11 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// Why engine command `id` cannot run now, if it cannot, as the window offers it: in the browser
-/// the PDF is downloaded rather than written to a file, so it needs only a PDF.
+/// Why engine command `id` cannot run now, if it cannot, as the window offers it: the PDF can be
+/// saved before the first build, which saving it runs.
 pub(crate) fn command_enabled(app: &App, id: &str) -> Result<(), String> {
-    if id == "build.save_pdf" && app.session.library().is_some() {
-        return if app.session.outputs().iter().any(|o| o.kind == "pdf") {
-            Ok(())
-        } else {
-            Err(tl!("There is no PDF yet: compile the project first.").to_owned())
-        };
+    if id == "build.save_pdf" {
+        return crate::save_pdf::enabled(app);
     }
     if matches!(id, "file.move_tab_left" | "file.move_tab_right")
         && let Some(at) = app.session.current().and_then(|c| app.session.open_files().iter().position(|o| o == c))
@@ -1371,21 +1446,21 @@ fn download_zip(app: &mut App, params: &serde_json::Value) {
 }
 
 /// Exports to `format`: asks where (a native picker, or a typed path), then runs `build.export`.
-/// The PDF is the last build's (`build.save_pdf`).
-pub(crate) fn export(app: &mut App, format: texcraft_engine::Export) {
+/// The PDF is the last build's (`save_pdf`).
+pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>) {
     if format == texcraft_engine::Export::Pdf {
         return run(app, "build.save_pdf");
     }
     // In the browser there is no file to choose: the shell downloads what the export makes.
     if app.session.library().is_some() {
-        let name = format!("{}.{}", app.main_stem(), format.extension());
-        if let Some(done) = app.run("build.export", json!({"format": format, "path": name, "background": true})) {
+        let name = app.export_name(format);
+        if let Some(done) = app.run("build.export", json!({"format": format, "layout": layout, "path": name, "background": true})) {
             export_started(app, &done);
         }
         return;
     }
     if app.native_pickers {
-        return app.request_pick(Pick::Export(format));
+        return app.request_pick(Pick::Export(format, layout));
     }
     let prompt = Prompt {
         title: tl!("Export As"),
@@ -1394,21 +1469,46 @@ pub(crate) fn export(app: &mut App, format: texcraft_engine::Export) {
         action: tl!("Export"),
         command: "build.export",
         // On its thread, as from the system's file dialog: the window shows the export running.
-        params: Box::new(move |v| json!({"format": format, "path": v, "background": true})),
+        params: Box::new(move |v| json!({"format": format, "layout": layout, "path": v, "background": true})),
         focus: true,
     };
     app.view.dialog = Some(Dialog::Prompt(prompt));
+}
+
+/// `build.export` without a `path`: [`export`] to the format `params` name.
+fn ask_export(app: &mut App, params: &serde_json::Value) {
+    match serde_json::from_value(params["format"].clone()) {
+        Ok(format) => export(app, format, serde_json::from_value(params["layout"].clone()).unwrap_or_default()),
+        Err(_) => app.view.status = Some((tl!("Name the format to export to.").to_owned(), true)),
+    }
 }
 
 /// After `build.export`: an export started on its thread is said on the status line, which says
 /// again when it ends (`App::draw`).
 pub(crate) fn export_started(app: &mut App, done: &serde_json::Value) {
     if done["started"] != true {
-        return;
+        // Made at once: a zip in the browser.
+        return export_done(app, done);
     }
     let Ok(format) = serde_json::from_value::<texcraft_engine::Export>(done["format"].clone()) else { return };
-    let label = crate::preview::export_label(format);
+    let label = crate::preview::export_label(format, serde_json::from_value(done["layout"].clone()).unwrap_or_default());
     app.view.status = Some((tl!("Exporting as {format}…").replace("{format}", label), false));
+}
+
+/// Says what an export that ended wrote, and for a zip of the sources what was added to it from
+/// outside the project, or what the document needs that is not in it.
+pub(crate) fn export_done(app: &mut App, done: &serde_json::Value) {
+    let path = done["path"].as_str().unwrap_or_default();
+    let added: Vec<&str> = done["added"].as_array().into_iter().flatten().filter_map(|a| a["file"].as_str()).collect();
+    let said = if done["download"] == true {
+        tl!("Downloading {file}.").replace("{file}", path)
+    } else if added.is_empty() {
+        tl!("Exported to {path}.").replace("{path}", path)
+    } else {
+        tf!("Exported to {path}, with files from your TeX folders: {files}.", path = path, files = added.join(", "))
+    };
+    app.view.status = Some((said, false));
+    crate::export_report::open(app, done);
 }
 
 /// The kind of build output `params` names (`{"output": "pdf"}`), as listed by `build.outputs`.
@@ -1422,7 +1522,7 @@ fn output_kind(app: &mut App, params: &serde_json::Value) -> Option<&'static str
 }
 
 /// Saves one of the last build's files: downloaded in the browser, else where the user chooses.
-fn save_output(app: &mut App, params: &serde_json::Value) {
+pub(crate) fn save_output(app: &mut App, params: &serde_json::Value) {
     let Some(kind) = output_kind(app, params) else { return };
     if let Some(path) = params.get("path").and_then(serde_json::Value::as_str) {
         return app.save_output(kind, path);

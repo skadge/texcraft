@@ -3,6 +3,7 @@ name = "texcraft-compile"
 description = "Builds a TeXCraft project into a PDF: the backend trait, the retex backend and a background worker"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
@@ -16,7 +17,7 @@ default = ["retex"]
 # host lands (docs/ROADMAP.md).
 retex = ["dep:retex", "dep:retex-kpath"]
 # Not for the apps: it would compile retex's bundle of TeX Live packages (the crate retex-data,
-# about 9.7 MB) into them, and they ship it beside the program instead (RFC-0097; ROADMAP W14;
+# about 10.3 MB) into them, and they ship it beside the program instead (RFC-0097; ROADMAP W14;
 # `texlive_bundle`). No crate enables it: it keeps retex-data in Cargo.lock at the version retex
 # asks for, which `cargo xtask texlive-bundle` copies the archive from; its `--check` (in
 # `cargo xtask ci`) fails when an app links retex-data.
@@ -29,6 +30,8 @@ serde = { workspace = true }
 # The site's package server (texcraft.toml's [texlive]).
 toml = { workspace = true }
 log = { workspace = true }
+# Reading TeX Live's package database (the browser's package updates; no download feature).
+retex-texlive = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 texcraft-wasi = { workspace = true }

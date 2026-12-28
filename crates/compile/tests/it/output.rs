@@ -74,6 +74,7 @@ fn build(name: &str, options: Options) -> Result<Outcome, String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     });
     let _ = std::fs::remove_dir_all(&dir);
     if outcome.status != Status::Built {
@@ -179,6 +180,7 @@ fn minted_highlights_code_without_starting_a_program() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     });
     let _ = std::fs::remove_dir_all(&dir);
     let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();
@@ -207,6 +209,7 @@ fn an_untagged_accessible_build_lists_the_checks_it_could_not_run() -> Result<()
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     });
     let _ = std::fs::remove_dir_all(&dir);
     let list = checks(&outcome).ok_or("an accessible build has no checks")?;
@@ -238,6 +241,7 @@ fn a_main_file_with_spaces_in_its_name_builds() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     });
     let _ = std::fs::remove_dir_all(&dir);
     let errors: Vec<_> = outcome.diagnostics.iter().filter(|d| d.severity == Severity::Error).map(|d| d.message.clone()).collect();

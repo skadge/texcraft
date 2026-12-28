@@ -82,6 +82,8 @@ pub struct Prefs {
     /// The user's shortcut changes, as craft-keymap stores them.
     #[serde(with = "craft_keymap::keymap::overrides_list")]
     pub shortcuts: craft_keymap::Overrides,
+    /// The shortcut scheme the changes are on top of, by its id; empty is TeXCraft's own.
+    pub shortcut_scheme: String,
     /// The user's snippets (docs/design/snippets.md); none yet gives the starter snippets.
     pub snippets: Option<Vec<texcraft_engine::snippets::Snippet>>,
     /// The editor's key bindings are Vim's.
@@ -145,6 +147,10 @@ pub struct Prefs {
     pub show_tips: bool,
     /// The PDF's pages are dimmed in the dark theme (Settings › Appearance).
     pub dim_pdf: bool,
+    /// With two screens, a presentation's slides go to one and the presenter view to the other.
+    pub presenter_view: bool,
+    /// How large the speaker's notes are in the presenter view, 1 as they come.
+    pub notes_scale: f32,
     /// The PDF's page layout beside the editor (in the main window), and in its own window: each
     /// kept apart, so the own window's thumbnails do not follow the PDF back (issue #59).
     pub pdf_pane: PdfLayout,
@@ -387,6 +393,7 @@ impl Default for Prefs {
             projects_view: ProjectsView::Auto,
             projects_sort: ProjectsSort::Recent,
             shortcuts: craft_keymap::Overrides::default(),
+            shortcut_scheme: String::new(),
             snippets: None,
             vim: false,
             advanced: false,
@@ -419,6 +426,8 @@ impl Default for Prefs {
             ai_instructions: Vec::new(),
             show_tips: true,
             dim_pdf: false,
+            presenter_view: true,
+            notes_scale: 1.0,
             pdf_pane: PdfLayout::PANE,
             pdf_window: PdfLayout::WINDOW,
             clone_folder: None,

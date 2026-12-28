@@ -170,9 +170,11 @@ files below and one CORS header.
   `<server>/<year>/<snapshot>/` holds `tlpkg/texlive.tlpdb.xz`, `tlpkg/texlive.tlpdb.sha512`,
   `tlpkg/texlive.tlpdb.sha512.asc` and `archive/<package>.tar.xz`, as a CTAN mirror's
   `systems/texlive/tlnet/` does. Copy a CTAN mirror's tlnet into a new dated folder (rsync), and
-  keep the folders already published as they are: people's browsers keep the database of the
-  snapshot they started with, and ask for its archives there. A snapshot never changes once published.
-  `<server>/<year>/current` is a text file whose first line names the newest snapshot (`20261126`).
+  keep the folders already published as they are: a browser keeps the database of the snapshot it
+  last used, and asks for its archives there. A snapshot never changes once published.
+  `<server>/<year>/current` is a text file whose first line names the newest snapshot (`20261126`);
+  change it last, once the new folder is complete. TeXCraft reads it once per visit, and then
+  downloads again the packages that changed, when a document needs them.
 - **It must answer the app's page** (CORS): every file is sent with
   `Access-Control-Allow-Origin` set to your app's address (nginx:
   `add_header Access-Control-Allow-Origin "https://texcraft.university.edu" always;`). Without it

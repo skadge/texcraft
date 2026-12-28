@@ -76,6 +76,11 @@ pub struct Tokens {
     /// The outline of a mark drawn over a PDF page (a comment's marker): dark on the paper in
     /// every theme, as the paper is light in every theme.
     pub page_mark: Color32,
+    /// The laser pointer of a presentation, and the light around it.
+    pub laser: Color32,
+    pub laser_edge: Color32,
+    /// The drawing marker's colours: red, blue, green and yellow.
+    pub markers: [Color32; 4],
     // Syntax
     pub syntax_command: Color32,
     pub syntax_comment: Color32,
@@ -135,6 +140,13 @@ pub struct Tokens {
     pub file_map_row: f32,
     /// The grid unit; gaps are multiples of it.
     pub unit: f32,
+    /// The presenter view, read at arm's length: the time's size, the slide number's, its buttons'
+    /// icons and their height, and what is behind a video's controls, over its picture.
+    pub presenter_time_size: f32,
+    pub presenter_place_size: f32,
+    pub presenter_icon_size: f32,
+    pub presenter_button_height: f32,
+    pub video_shade: Color32,
     /// Settings: the dialog's width at most, its sidebar's, the form's column of names, a
     /// drop-down's or a field's width, and the search field's.
     pub settings_width: f32,
@@ -151,6 +163,11 @@ const fn rgb(hex: u32) -> Color32 {
 const fn alpha(c: Color32, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied_const(c.r(), c.g(), c.b(), a)
 }
+
+/// The laser pointer's red, on slides of any theme.
+const LASER: Color32 = rgb(0xE8001C);
+/// The marker's colours, likewise.
+const MARKERS: [Color32; 4] = [rgb(0xE8001C), rgb(0x1769E0), rgb(0x0E9A4B), rgb(0xFFC400)];
 
 impl Tokens {
     pub fn light() -> Self {
@@ -192,6 +209,9 @@ impl Tokens {
             page_dim: Color32::WHITE,
             page_fold: Color32::from_black_alpha(140),
             page_mark: Color32::from_black_alpha(210),
+            laser: LASER,
+            laser_edge: Color32::WHITE,
+            markers: MARKERS,
             syntax_command: rgb(0x2050C0),
             syntax_comment: rgb(0x5A6B4E),
             syntax_group: rgb(0x6A3FA0),
@@ -242,6 +262,9 @@ impl Tokens {
             page_dim: rgb(0xC4C6CA),
             page_fold: Color32::from_black_alpha(140),
             page_mark: Color32::from_black_alpha(210),
+            laser: LASER,
+            laser_edge: Color32::WHITE,
+            markers: MARKERS,
             syntax_command: rgb(0x82AEFF),
             syntax_comment: rgb(0x93A38D),
             syntax_group: rgb(0xC3A6F0),
@@ -280,12 +303,22 @@ impl Tokens {
             file_map_width: 80.0,
             file_map_row: 2.0,
             unit: 4.0,
+            presenter_time_size: 48.0,
+            presenter_place_size: 26.0,
+            presenter_icon_size: 30.0,
+            presenter_button_height: 72.0,
+            video_shade: Color32::from_black_alpha(190),
             settings_width: 920.0,
             settings_sidebar_width: 184.0,
             settings_label_width: 184.0,
             settings_field_width: 240.0,
             settings_search_width: 280.0,
         }
+    }
+
+    /// The same with larger controls, for those of the presenter view that are not its own.
+    pub fn enlarged(self) -> Self {
+        Self { unit: 5.0, font_size: 16.0, small_size: 15.0, icon_size: 22.0, toolbar_height: 52.0, ..self }
     }
 
     pub fn for_scheme(scheme: Scheme) -> Self {

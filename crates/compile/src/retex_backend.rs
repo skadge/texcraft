@@ -27,8 +27,8 @@ use std::time::Instant;
 use crate::checks::CheckStatus;
 use crate::missing::{self, Lack, MissingPackages};
 use crate::{
-    Backend, Canceller, CheckSection, Cleaner, Diagnostic, DiagnosticFix, Engine, Event, Job, Options, Outcome, Output, PdfX, PdfxRule, Preflight,
-    PrintCheck, ReportedCheck, Severity, Status,
+    Backend, Canceller, CheckSection, Cleaner, Diagnostic, DiagnosticFix, Engine, Event, Job, Outcome, Output, PdfX, PdfxRule, Preflight, PrintCheck,
+    ReportedCheck, Severity, Status,
 };
 
 pub struct Retex {
@@ -44,6 +44,9 @@ pub struct Retex {
     lacked: Vec<Lack>,
     /// Whether the last build could run programs ([`Job::programs`]).
     programs: bool,
+    /// Biber's transcript, from the last build that ran it: it does not run again while what it
+    /// reads stays the same.
+    blg: Option<String>,
 }
 
 /// What Stop reaches: the running build's canceller, or, before the build has one (while the
@@ -79,7 +82,7 @@ impl Retex {
     /// Builds in `cache_dir`, or in a folder of the system's temporary directory.
     pub fn new(cache_dir: Option<PathBuf>) -> Self {
         let dir = cache_dir.unwrap_or_else(|| std::env::temp_dir().join(format!("texcraft-build-{}", std::process::id())));
-        Self { dir, running: Arc::default(), worker: None, written: Default::default(), lacked: Vec::new(), programs: false }
+        Self { dir, running: Arc::default(), worker: None, written: Default::default(), lacked: Vec::new(), programs: false, blg: None }
     }
 
     /// Builds through a worker process running `program` (this program, which called
@@ -121,6 +124,7 @@ impl Retex {
             return;
         }
         self.programs = programs;
+        self.blg = None;
         if let Some(mut process) = self.worker.as_ref().and_then(|w| w.process.lock().ok()) {
             drop(process.take());
         }
@@ -155,8 +159,8 @@ impl Retex {
     }
 
     /// Builds in process, on retex's own thread (`Retex::spawn_file`).
-    fn in_process(&self, main: &Path, options: Options, programs: bool, report: &mut dyn FnMut(Event)) -> retex::Outcome {
-        let build = engine_options(crate::in_process_retex(), options, programs).keep_files(self.dir.join("out")).spawn_file(main);
+    fn in_process(&self, main: &Path, job: &Job, report: &mut dyn FnMut(Event)) -> retex::Outcome {
+        let build = engine_options(crate::in_process_retex(), job).keep_files(self.dir.join("out")).spawn_file(main);
         self.wait(build, report)
     }
 
@@ -184,7 +188,7 @@ impl Retex {
                 }
             }
             let mut request = retex::BuildRequest::new(dir, name);
-            request.options = engine_options(retex::Retex::new(), job.options, job.programs);
+            request.options = engine_options(retex::Retex::new(), job);
             match process.as_ref()?.0.build(request) {
                 Ok(handle) => handle,
                 Err(e) => {
@@ -242,7 +246,12 @@ impl Backend for Retex {
 
     fn exporter(&self) -> Option<crate::Exporter> {
         let dir = self.dir.join("export");
-        Some(Arc::new(move |job: &Job, format: crate::Export, media: &str| export(&dir, job, format, media)))
+        // One at a time: they share the folder.
+        let turn = Mutex::new(());
+        Some(Arc::new(move |job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str| {
+            let _turn = turn.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            export(&dir, job, format, layout, media)
+        }))
     }
 
     fn compile_reporting(&mut self, job: &Job, report: &mut dyn FnMut(Event)) -> Outcome {
@@ -290,15 +299,19 @@ impl Backend for Retex {
         let in_process = via_worker.is_none();
         let outcome = match via_worker {
             Some(o) => o,
-            None => self.in_process(&main, job.options, job.programs, &mut reporting),
+            None => self.in_process(&main, job, &mut reporting),
         };
         let seconds = started.elapsed().as_secs_f64();
         let symbols = outcome.outputs.symbols().cloned();
         let synctex = outcome.outputs.synctex().map(|s| Arc::new(s.to_vec()));
         let aux = aux_of(outcome.outputs.written());
+        let nav = nav_of(outcome.outputs.written());
+        if let Some((_, blg)) = outcome.outputs.written().iter().find(|(name, _)| name.ends_with(".blg")) {
+            self.blg = Some(String::from_utf8_lossy(blg).into_owned());
+        }
         let preflight = (job.options.output == Output::Print).then(|| preflight(&outcome.outputs, job.options.pdfx, &src, main_dir.as_deref()));
         let checks = outcome.outputs.checks().iter().map(|c| reported(c, &src, main_dir.as_deref())).collect();
-        let base = Outcome { symbols, synctex, aux, seconds, output: job.options.output, preflight, checks, ..Outcome::unavailable(job.id, "") };
+        let base = Outcome { symbols, synctex, aux, nav, seconds, output: job.options.output, preflight, checks, ..Outcome::unavailable(job.id, "") };
         if outcome.cancelled {
             return Outcome { status: Status::Cancelled, log: "The build was stopped.".to_owned(), ..base };
         }
@@ -331,6 +344,7 @@ impl Backend for Retex {
             Err(other) => Outcome { log: other.to_string(), ..base.clone() }.with_failure(&other.to_string()),
         };
         outcome.missing = lacked;
+        add_missing_databases(&mut outcome.diagnostics, self.blg.as_deref().unwrap_or_default());
         crate::places::place_where_started(&mut outcome.diagnostics, &outcome.log, &job.files, &job.main, main_dir.as_deref());
         if !outcome.missing.is_empty() || !self.lacked.is_empty() {
             note_downloaded(&mut outcome, &self.lacked, job.missing_packages, in_process);
@@ -379,6 +393,30 @@ fn note_downloaded(outcome: &mut Outcome, before: &[Lack], setting: MissingPacka
     }
 }
 
+/// Adds the databases biber did not find, as `blg` (its transcript) says: it then makes no
+/// bibliography at all, and retex passes on only what follows, every citation undefined.
+fn add_missing_databases(diagnostics: &mut Vec<Diagnostic>, blg: &str) {
+    if !diagnostics.iter().any(|d| d.message.starts_with("Please (re)run Biber")) {
+        return;
+    }
+    for message in blg.lines().filter_map(|l| l.split_once("> ERROR - ").map(|(_, m)| m)).filter(|m| m.starts_with("Cannot find '")) {
+        if !diagnostics.iter().any(|d| d.message == message) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                message: message.to_owned(),
+                origin: Some("biber".to_owned()),
+                file: None,
+                line: None,
+                column: None,
+                end_column: None,
+                help: Vec::new(),
+                fixes: Vec::new(),
+                noticed: None,
+            });
+        }
+    }
+}
+
 /// The `.aux` files among those a build wrote, one after another: the main document's (the
 /// shortest name) first.
 pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
@@ -391,10 +429,20 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
     Some(Arc::from(text))
 }
 
+/// The main document's `.nav` file among those a build wrote (the shortest name).
+fn nav_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
+    let navs = written.iter().filter(|(name, _)| name.ends_with(".nav"));
+    let (_, bytes) = navs.min_by_key(|(name, _)| (name.matches('/').count(), name.len()))?;
+    Some(Arc::from(String::from_utf8_lossy(bytes)))
+}
+
 /// Builds `job` in process in `dir` (its own copy of the project, apart from the shown build's)
 /// and converts it to `format`.
-fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<crate::Exported, String> {
+fn export(dir: &Path, job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str) -> Result<crate::Exported, String> {
     use crate::Export;
+    if format == Export::Zip {
+        return Err("a zip of the sources is made without the typesetting engine".to_owned());
+    }
     let src = dir.join("src");
     // A fresh copy: files gone from the project are gone from it.
     match std::fs::remove_dir_all(&src) {
@@ -415,7 +463,7 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    let doc = crate::in_process_retex()
+    let doc = searching(crate::in_process_retex(), job)
         .identity(identity)
         .draft_images(options.draft_images)
         .shell(shell(job.programs))
@@ -424,14 +472,23 @@ fn export(dir: &Path, job: &Job, format: crate::Export, media: &str) -> Result<c
         .compile_file(&main)
         .map_err(|e| reason(&e))?;
     let bytes = |r: Result<Vec<u8>, retex::Error>| r.map(|data| crate::Exported { data, media: Vec::new() }).map_err(|e| reason(&e));
+    let web = layout.map_or_else(retex::WebOptions::new, |l| {
+        retex::WebOptions::new().layout(match l {
+            crate::ExportLayout::Simple => retex::Layout::Simple,
+            crate::ExportLayout::Accurate => retex::Layout::Accurate,
+        })
+    });
     match format {
         Export::Pdf => Ok(crate::Exported { data: doc.pdf().to_vec(), media: Vec::new() }),
         Export::Odt => bytes(doc.to_odt()),
         Export::Docx => bytes(doc.to_docx()),
         Export::Odp => bytes(doc.to_odp()),
         Export::Pptx => bytes(doc.to_pptx()),
-        Export::Html => bytes(doc.to_html().map(String::into_bytes)),
+        Export::Html => bytes(doc.to_html_with(&web).map(String::into_bytes)),
+        Export::Epub => bytes(doc.to_epub_with(&web)),
         Export::Svg => bytes(doc.to_svg().map(String::into_bytes)),
+        // Refused above, before the build.
+        Export::Zip => Err(String::new()),
         Export::Markdown => {
             let md = doc.to_markdown(media).map_err(|e| reason(&e))?;
             Ok(crate::Exported {
@@ -603,21 +660,30 @@ fn shell(programs: bool) -> retex::ShellEscape {
     if programs { retex::ShellEscape::On } else { retex::ShellEscape::InProcess }
 }
 
+/// `base` with the person's `TEXINPUTS` as this build needs it ([`crate::texinputs`]).
+fn searching(base: retex::Retex, job: &Job) -> retex::Retex {
+    match crate::texinputs::for_build(job.folder.as_deref(), job.main.as_str()) {
+        Some(path) => base.texinputs(path),
+        None => base,
+    }
+}
+
 /// retex's options for a build, from `base`: always the language server's symbols and SyncTeX
 /// data. `programs`: the document may run any program ([`Job::programs`]).
-fn engine_options(base: retex::Retex, options: Options, programs: bool) -> retex::Retex {
+fn engine_options(base: retex::Retex, job: &Job) -> retex::Retex {
+    let options = job.options;
     let identity = match options.engine {
         Engine::Auto => retex::Identity::Auto,
         Engine::LuaLatex => retex::Identity::LuaLatex,
         Engine::PdfLatex => retex::Identity::PdfLatex,
     };
-    let retex = base
+    let retex = searching(base, job)
         .symbols(true)
         .synctex(true)
         .identity(identity)
         .halt_on_error(options.halt_on_error)
         .draft_images(options.draft_images)
-        .shell(shell(programs));
+        .shell(shell(job.programs));
     match options.output {
         Output::Screen => retex,
         Output::Accessible => retex.accessible(true),

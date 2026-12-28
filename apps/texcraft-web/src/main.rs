@@ -195,6 +195,8 @@ mod web {
         project_zips: Chosen,
         /// An image chosen for a new figure.
         figure_images: Chosen,
+        /// Import Shortcuts…: another editor's file.
+        shortcut_files: Chosen,
         /// Import a Project's Folder: the files of the folder chosen, by their path from it.
         folders: Folders,
         taken: Taken,
@@ -335,8 +337,8 @@ mod web {
                             ctx.request_repaint();
                         });
                     }
-                    Pick::FigureImage => {
-                        let images = self.figure_images.clone();
+                    Pick::FigureImage | Pick::Shortcuts => {
+                        let chosen = if request.pick == Pick::Shortcuts { &self.shortcut_files } else { &self.figure_images }.clone();
                         let ctx = ctx.clone();
                         wasm_bindgen_futures::spawn_local(async move {
                             let mut dialog = rfd::AsyncFileDialog::new().set_title(&request.title);
@@ -345,7 +347,7 @@ mod web {
                             }
                             let Some(handle) = dialog.pick_file().await else { return };
                             let bytes = handle.read().await;
-                            images.borrow_mut().push((handle.file_name(), bytes));
+                            chosen.borrow_mut().push((handle.file_name(), bytes));
                             ctx.request_repaint();
                         });
                     }
@@ -404,6 +406,9 @@ mod web {
             }
             for (name, bytes) in std::mem::take(&mut *self.figure_images.borrow_mut()) {
                 self.app.add_figure_file(name, bytes);
+            }
+            for (name, bytes) in std::mem::take(&mut *self.shortcut_files.borrow_mut()) {
+                self.app.import_shortcuts_file(name, bytes);
             }
             for (name, bytes) in std::mem::take(&mut *self.project_zips.borrow_mut()) {
                 self.app.import_zip_project(name, bytes);
@@ -1034,6 +1039,7 @@ mod web {
                 zips: Chosen::default(),
                 project_zips: Chosen::default(),
                 figure_images: Chosen::default(),
+                shortcut_files: Chosen::default(),
                 folders: Rc::default(),
                 taken,
                 started: false,

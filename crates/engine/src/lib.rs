@@ -12,6 +12,7 @@ mod command_help;
 pub mod conflicts;
 pub mod describe;
 mod edits;
+mod export_zip;
 pub mod file_access;
 pub mod find;
 mod formulas;
@@ -20,6 +21,7 @@ pub mod grammar;
 pub mod hidden;
 mod language;
 pub mod message_groups;
+mod missing_bib;
 pub mod numbering;
 #[cfg(not(target_arch = "wasm32"))]
 mod outside;
@@ -27,6 +29,8 @@ pub mod pdf_find;
 pub mod programs;
 pub mod project_settings;
 mod search_folders;
+mod slide_file;
+mod slide_notes;
 pub mod snippets;
 pub mod spelling;
 pub mod update;
@@ -36,8 +40,11 @@ mod sync;
 pub use edits::FileEdit;
 pub use formulas::{Formula, FormulaBox, FormulaState, Formulas};
 pub use language::{Completion, Fix, Lint, TextEdit};
+pub use slide_file::{SlideFile, SlideFileProblem};
+pub use slide_notes::NotesBuild;
 pub use sync::PageRect;
 pub use texcraft_buffer::{Change, Origin, Transaction};
+pub use texcraft_compile::slide_notes::{NOTE_GAP, NOTE_RULE, NOTE_WIDTH, Side, SourceNotes};
 pub mod guard;
 pub mod import;
 pub mod library;
@@ -73,8 +80,8 @@ pub use texcraft_compile::search;
 pub use texcraft_compile::texlive_bundle;
 pub use texcraft_compile::warm_up;
 pub use texcraft_compile::{
-    Diagnostic, Draft, Engine, Export, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity, SilentFailure,
-    Status,
+    Diagnostic, Draft, Engine, Export, ExportLayout, LOG_TAIL, MAX_BLEED_MM, Options as BuildOptions, Outcome, Output, PdfX, Progress, Severity,
+    SilentFailure, Status,
 };
 pub use texcraft_forge as forge;
 #[cfg(not(target_arch = "wasm32"))]
@@ -218,6 +225,8 @@ pub struct Session {
     last: Option<Outcome>,
     /// The document each recent build was of, by job (#151: the one built follows the file shown).
     job_mains: Vec<(u64, ProjectPath)>,
+    /// The jobs of a presentation's builds under way, and the one `pdf` came from ([`slide_notes`]).
+    slides: slide_notes::State,
     /// The document `last`'s files are of.
     last_of: Option<ProjectPath>,
     /// The PDF of the last build that wrote one, kept when a later build fails.
@@ -415,6 +424,7 @@ impl Session {
             first_job: 1,
             last: None,
             job_mains: Vec::new(),
+            slides: slide_notes::State::default(),
             last_of: None,
             pdf: None,
             pdf_of: None,
@@ -997,10 +1007,15 @@ impl Session {
     /// In the browser: starts exporting the project as `format` in the engine's worker, the file
     /// named `name`; [`Session::poll_export`] says when it is done.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn start_web_export(&mut self, format: texcraft_compile::Export, name: String) -> Result<()> {
+    pub(crate) fn start_web_export(
+        &mut self,
+        format: texcraft_compile::Export,
+        layout: Option<texcraft_compile::ExportLayout>,
+        name: String,
+    ) -> Result<()> {
         let job = self.export_job()?;
         match &mut self.builder {
-            Builder::Web(w) => w.export(&job, format.extension())?,
+            Builder::Web(w) => w.export(&job, format.extension(), layout)?,
             Builder::Inline(..) => return Err("This build of TeXCraft cannot export to other formats than PDF.".to_owned()),
         }
         self.export_name = Some(name);
@@ -1074,6 +1089,20 @@ impl Session {
         self.exporter().is_some()
     }
 
+    /// Whether the project can be exported to `format` now, or why not.
+    pub fn can_export(&self, format: Export) -> Result<()> {
+        if format == Export::Zip {
+            return if self.project.is_empty() { Err("The project has no files yet.".to_owned()) } else { Ok(()) };
+        }
+        if self.project.main().is_none() {
+            return Err("The project has no main document.".to_owned());
+        }
+        if !self.can_convert() && self.pdf.is_none() {
+            return Err("This typesetting engine cannot export: it has no converter to other formats.".to_owned());
+        }
+        Ok(())
+    }
+
     /// Which project this is, for the engine (see [`Job::project`]): its name in the browser's
     /// library or its folder, or for a project kept nowhere yet, its main document's path.
     fn project_key(&self) -> Option<String> {
@@ -1092,6 +1121,7 @@ impl Session {
         job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
         job.programs = self.programs_allowed();
+        job.folder = self.dir.clone();
         Ok(job)
     }
 
@@ -1328,6 +1358,7 @@ impl Session {
         self.stop_build();
         self.first_job = self.next_job;
         self.job_mains.clear();
+        self.slides = slide_notes::State::default();
         self.last = None;
         self.last_of = None;
         self.pdf = None;
@@ -1360,7 +1391,9 @@ impl Session {
         job.packages = self.package_server_used();
         job.missing_packages = self.settings.missing_packages;
         job.programs = self.programs_allowed();
+        job.folder = self.dir.clone();
         self.programs.building = job.programs;
+        self.slides.starts(&job, self.is_presentation());
         self.built_revision = Some(self.revision);
         self.built_review = self.review.revision;
         match &mut self.builder {
@@ -1372,6 +1405,11 @@ impl Session {
             Builder::Web(w) => w.submit(job),
         }
         Ok(id)
+    }
+
+    /// Whether build `job` is of the project open now, rather than of one open before.
+    pub fn is_job_of_project(&self, job: u64) -> bool {
+        job >= self.first_job
     }
 
     /// Takes a finished build's outcome, if one arrived. The frontends call this each frame.
@@ -1481,6 +1519,8 @@ impl Session {
     }
 
     fn accept(&mut self, mut outcome: Outcome) -> &Outcome {
+        missing_bib::place(&self.project, &mut outcome.diagnostics);
+        texcraft_compile::repeats::drop_summaries(&mut outcome.diagnostics);
         self.search_folder_messages(&mut outcome);
         self.program_messages(&mut outcome);
         texcraft_compile::repeats::drop_repeated(&mut outcome.diagnostics);
@@ -1498,6 +1538,7 @@ impl Session {
         if outcome.pdf.is_some() {
             self.sync = outcome.synctex.as_deref().and_then(|d| sync::Sync::parse(d));
             self.follow_pdf_comments();
+            self.slides.built(&outcome);
         }
         let of = self.job_mains.iter().find(|(id, _)| *id == outcome.job).map(|(_, m)| m.clone());
         self.last_of = of.clone();

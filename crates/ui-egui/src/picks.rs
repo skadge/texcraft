@@ -21,7 +21,7 @@ pub enum Pick {
     /// Where to save one of the last build's files (`build.save_output`), by its kind.
     SaveOutput(&'static str),
     /// Where to write an export of the project.
-    Export(texcraft_engine::Export),
+    Export(texcraft_engine::Export, Option<texcraft_engine::ExportLayout>),
     AddFiles,
     /// An image to copy into the project and make a figure of (the figure picker's Add an
     /// Image from Your Computer…).
@@ -37,6 +37,8 @@ pub enum Pick {
     /// Import a Project's Folder in the browser: a folder whose files become a project kept in
     /// the browser (the desktop opens a folder where it is, with `OpenProject`).
     ImportProjectFolder,
+    /// The file another editor keeps its shortcuts in (Import Shortcuts…).
+    Shortcuts,
 }
 
 /// The kind of native dialog.
@@ -98,9 +100,9 @@ impl App {
                 }
             }
             Pick::SavePdf => {
-                self.run("build.save_pdf", json!({"path": first}));
+                crate::save_pdf::save(self, Some(first));
             }
-            Pick::Export(format) => self.export_to(format, &first),
+            Pick::Export(format, layout) => self.export_to(format, layout, &first),
             Pick::SaveOutput(kind) => self.save_output(kind, &first),
             Pick::TemplateFolder => self.template_folder_chosen(first),
             Pick::AddFiles => self.import_items(paths.into_iter().map(Item::Path).collect(), false),
@@ -108,6 +110,7 @@ impl App {
             Pick::ImportZip => self.unzip_items(paths.into_iter().map(Item::Path).collect()),
             Pick::CloneFolder => crate::import::parent_chosen(self, std::path::Path::new(&first)),
             Pick::ImportProjectZip => crate::import::zip_chosen(self, std::path::Path::new(&first)),
+            Pick::Shortcuts => crate::shortcut_import::chosen(self, &first),
             // The browser hands its files over with `import_folder_project`.
             Pick::ImportProjectFolder => {}
         }
@@ -248,11 +251,19 @@ impl App {
         self.session.project().main().map_or("document".to_owned(), |m| m.file_name().rsplit_once('.').map_or(m.file_name(), |(s, _)| s).to_owned())
     }
 
+    /// The file name suggested for an export: the main document's, or for the sources the project's
+    /// (its folder, or its name in the browser).
+    pub(crate) fn export_name(&self, format: texcraft_engine::Export) -> String {
+        let project = self.session.dir().and_then(|d| d.file_name()).filter(|_| format == texcraft_engine::Export::Zip);
+        let stem = project.map_or_else(|| self.main_stem(), |n| n.to_string_lossy().into_owned());
+        format!("{stem}.{}", format.extension())
+    }
+
     /// Exports the project to `path` and says on the status line what was written. It blocks
     /// while retex builds and converts the document.
-    pub(crate) fn export_to(&mut self, format: texcraft_engine::Export, path: &str) {
+    pub(crate) fn export_to(&mut self, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>, path: &str) {
         // On its thread: the window stays usable; `poll_export` says when it is done.
-        if let Some(done) = self.run("build.export", json!({"format": format, "path": path, "background": true})) {
+        if let Some(done) = self.run("build.export", json!({"format": format, "layout": layout, "path": path, "background": true})) {
             crate::ui_cmd::export_started(self, &done);
         }
     }
@@ -281,14 +292,9 @@ impl App {
                 let stem = self.main_stem();
                 (PickKind::SaveFile, tl!("Save PDF As"), Some(format!("{stem}.pdf")), Some((tl!("PDF documents").to_owned(), vec!["pdf"])))
             }
-            Pick::Export(format) => {
-                let (stem, ext) = (self.main_stem(), format.extension());
-                (
-                    PickKind::SaveFile,
-                    tl!("Export As"),
-                    Some(format!("{stem}.{ext}")),
-                    Some((crate::preview::export_label(format).to_owned(), vec![ext])),
-                )
+            Pick::Export(format, layout) => {
+                let kind = crate::preview::export_label(format, layout).to_owned();
+                (PickKind::SaveFile, tl!("Export As"), Some(self.export_name(format)), Some((kind, vec![format.extension()])))
             }
             Pick::SaveOutput(kind) => {
                 let name = self.session.outputs().into_iter().find(|o| o.kind == kind).map(|o| o.name);
@@ -309,11 +315,19 @@ impl App {
             Pick::ImportProjectZip => {
                 (PickKind::OpenFiles, tl!("Import a Zip File as a Project"), None, Some((tl!("Zip files").to_owned(), vec!["zip"])))
             }
+            Pick::Shortcuts => (
+                PickKind::OpenFiles,
+                tl!("Import Shortcuts from Another Editor's File"),
+                None,
+                Some((tl!("Files of shortcuts").to_owned(), vec!["json", "xml", "ini", "txsprofile", "shortcuts"])),
+            ),
             Pick::ImportProjectFolder => (PickKind::Folder, tl!("Import a Folder as a Project"), None, None),
         };
         let directory = match pick {
             // Where new projects go.
             Pick::CloneFolder => self.prefs.clone_folder.as_ref().map(PathBuf::from).or_else(|| self.documents.clone()).or(directory),
+            // Not among the project's files.
+            Pick::Shortcuts => None,
             _ => directory,
         };
         self.picks.push(PickRequest { pick, kind, title: title.to_owned(), directory, file_name, filter });

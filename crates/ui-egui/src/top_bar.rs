@@ -442,7 +442,7 @@ fn entries(app: &mut App, ui: &mut egui::Ui, list: &[Entry], chosen: &mut Option
             }
             Entry::Command(id) => ui_cmd::in_menus(app, id),
             Entry::Submenu(_, inner) => ui_cmd::any_shown(app, inner),
-            Entry::Recent | Entry::Snippets => true,
+            Entry::Recent | Entry::Snippets | Entry::Export => true,
             Entry::Rewrite => crate::ai::offered(app),
         };
         if !shown {
@@ -477,6 +477,9 @@ fn entries(app: &mut App, ui: &mut egui::Ui, list: &[Entry], chosen: &mut Option
                 });
             }
             Entry::Recent => recent_menu(app, ui),
+            Entry::Export => {
+                ui.menu_button(tl!("Export to…"), |ui| crate::preview::export_items(app, ui, false));
+            }
             Entry::Snippets => {
                 ui.menu_button(tl!("My Snippets"), |ui| {
                     ui.set_min_width(220.0);

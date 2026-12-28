@@ -3,6 +3,7 @@ name = "texcraft-ui-egui"
 description = "The TeXCraft interface in egui: file panel, editor, PDF preview and build log"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
@@ -16,11 +17,15 @@ texcraft-engine = { workspace = true, default-features = false }
 texcraft-latex = { workspace = true }
 texcraft-preview = { workspace = true }
 texcraft-templates = { workspace = true }
+# The videos of slides; in the browser it only says that they do not play there.
+texcraft-video = { workspace = true, features = ["h264"] }
 texcraft-buffer = { workspace = true }
 texcraft-vim = { workspace = true }
 craft-i18n = { workspace = true }
 craft-ui = { workspace = true }
 craft-keymap = { workspace = true }
+craft-jsonc = { workspace = true }
+craft-xml = { workspace = true }
 # The UI runtime's root mode and platform facts (`host`).
 craft-theme = { workspace = true }
 craft-host = { workspace = true }

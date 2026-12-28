@@ -53,7 +53,30 @@
 
       <h2 id="change">Changing shortcuts</h2>
       <p><span class="ui">Help › Keyboard Shortcuts</span> (also the <span class="ui">Keyboard Shortcuts</span> button at the bottom of the rail, and <a href="settings.html#shortcuts">Settings › Shortcuts</a>) lists every command with its shortcut. Give a command a new key, or take one away. Your changes are kept with your settings.</p>
-      <p>The tables below are the defaults. On macOS, <kbd>Ctrl</kbd> is <kbd>Cmd</kbd> and <kbd>Alt</kbd> is <kbd>Option</kbd>.</p>
+      <p>The tables below are the defaults, unless you choose another <a href="#scheme">shortcut scheme</a>. On macOS, <kbd>Ctrl</kbd> is <kbd>Cmd</kbd> and <kbd>Alt</kbd> is <kbd>Option</kbd>.</p>
+
+      <h2 id="scheme">Shortcut schemes</h2>
+      <p>If your hands know another editor, TeXCraft can start from its shortcuts. <span class="ui">Change Scheme…</span> in <a href="settings.html#shortcuts">Settings › Shortcuts</a>, the <span class="ui">Shortcut scheme</span> button of the Keyboard Shortcuts dialog and <span class="ui">Shortcut Scheme…</span> in All Commands offer:</p>
+      <ul>
+        <li><strong>TeXCraft's own</strong>, the shortcuts in the tables below.</li>
+        <li><strong>Compatible with VS Code</strong>, with those of its LaTeX Workshop extension.</li>
+        <li><strong>Compatible with JetBrains IDEs</strong>.</li>
+        <li><strong>Compatible with TeXstudio</strong>, and <strong>Compatible with Kile</strong>, on Windows and Linux: neither documents its shortcuts for a Mac.</li>
+      </ul>
+      <p>Each has the default shortcuts of the editor, as its documentation gives them or, for most of Kile's, as Kile exports them, for the TeXCraft commands that do the same. The other commands keep TeXCraft's shortcuts, unless the scheme gives the key to another command. Pick a scheme to see, before anything changes, the shortcuts it sets, the commands that lose one, and the shortcuts it does not have, such as those of several keys pressed in a row. <kbd>F6</kbd>, <kbd>Shift</kbd>+<kbd>F6</kbd>, <kbd>F10</kbd>, <kbd>Tab</kbd> and <kbd>Escape</kbd> keep moving you around the window in every scheme.</p>
+      <p>The shortcuts you set yourself stay as they are, on top of any scheme. <span class="ui">Undo</span> in the dialog, or <span class="ui">Undo Shortcut Change</span> in All Commands, goes back to the scheme you had; you can also choose another at any time. In the browser, the browser may keep <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Ctrl</kbd>+<kbd>T</kbd> and <kbd>Ctrl</kbd>+<kbd>W</kbd> for its own tabs and windows.</p>
+
+      <h2 id="import">Importing shortcuts from another editor</h2>
+      <p><span class="ui">Import Shortcuts…</span>, in <a href="settings.html#shortcuts">Settings › Shortcuts</a>, in the Keyboard Shortcuts dialog and in All Commands, reads the file another editor keeps your shortcuts in and gives them to the TeXCraft commands that do the same. It works on the desktop and in the browser. It reads:</p>
+      <ul>
+        <li><strong>VS Code</strong>: <code>keybindings.json</code>, the file its <span class="ui">Open Keyboard Shortcuts (JSON)</span> button opens. Save a copy of it where you can find it.</li>
+        <li><strong>JetBrains IDEs</strong> (IntelliJ IDEA, PyCharm and the others): the XML file of your keymap, in the <code>keymaps</code> folder of the IDE's settings: <code>~/.config/JetBrains/</code> on Linux, <code>%APPDATA%\JetBrains\</code> on Windows, <code>~/Library/Application Support/JetBrains/</code> on macOS, then the folder of the IDE and its version.</li>
+        <li><strong>TeXstudio</strong>: its settings, <code>texstudio.ini</code> (in <code>~/.config/texstudio</code> on Linux, <code>AppData\Roaming\texstudio</code> on Windows), or a <code>.txsprofile</code> file saved from them.</li>
+        <li><strong>Kile</strong>: the <code>.shortcuts</code> file exported from its shortcut settings.</li>
+      </ul>
+      <p>Kile's file has all its shortcuts, changed or not; the dialog marks those Kile came with, where TeXCraft knows them. The other files have only the shortcuts you changed: the ones the editor came with are not in them, so they are not imported. To have those too, tick <span class="ui">Also use the shortcut scheme</span>: the shortcuts of the file then go on top of that editor's <a href="#scheme">scheme</a>.</p>
+      <p>Nothing changes until you press <span class="ui">Import</span>. Before that, the dialog lists each command with its new shortcuts and those they replace (untick it to leave the command as it is), the TeXCraft commands that lose a shortcut to one of the file's, and every shortcut left out, with the reason: TeXCraft has no equivalent command, the shortcut is several keys pressed in a row, it works only under a condition TeXCraft does not have, the key types in the text, or the system keeps it. If the file comes from another kind of computer, <span class="ui">Keyboard it was made for</span> says whether its <kbd>Ctrl</kbd> is a Mac's or a PC's; <kbd>Cmd</kbd> on a Mac becomes <kbd>Ctrl</kbd> elsewhere, and the other way round.</p>
+      <p><span class="ui">Undo Import</span>, or <span class="ui">Undo Shortcut Change</span> in All Commands, puts all your shortcuts back as they were, until you change one or close TeXCraft.</p>
 
       <h2 id="shortcuts">Default shortcuts</h2>
       <div class="table-wrap" role="region" aria-label="Shortcuts of the File menu and building" tabindex="0">
@@ -127,6 +150,14 @@
           <tr><td>Next Match, Previous Match</td><td>The PDF's find bar</td><td><kbd>Enter</kbd> or <kbd>F3</kbd>, <kbd>Shift</kbd>+<kbd>Enter</kbd> or <kbd>Shift</kbd>+<kbd>F3</kbd></td></tr>
           <tr><td>Larger Text, Smaller Text, Default Text Size</td><td>Source and formatted view</td><td><kbd>Ctrl</kbd> with the mouse wheel over the text; no key until you give one in Keyboard Shortcuts (<kbd>Ctrl</kbd>+<kbd>0</kbd> and <kbd>Ctrl</kbd>+<kbd>=</kbd> zoom the PDF)</td></tr>
           <tr><td>Present the PDF</td><td>PDF pane</td><td><kbd>F5</kbd></td></tr>
+          <tr><td>Present from the Start</td><td>View</td><td><kbd>Shift</kbd>+<kbd>F5</kbd></td></tr>
+          <tr><td>Next page, previous page; first, last; leave</td><td>A presentation, in either window</td><td><kbd>→</kbd>, <kbd>↓</kbd>, <kbd>Space</kbd>, <kbd>Enter</kbd> or <kbd>Page Down</kbd>, <kbd>←</kbd>, <kbd>↑</kbd>, <kbd>Backspace</kbd> or <kbd>Page Up</kbd>; <kbd>Home</kbd>, <kbd>End</kbd>; <kbd>Escape</kbd></td></tr>
+          <tr><td>Play or pause the slide's videos; 5 seconds back, on; mute</td><td>A presentation, in either window, on a slide with a video</td><td><kbd>P</kbd>; <kbd>Shift</kbd>+<kbd>←</kbd>, <kbd>Shift</kbd>+<kbd>→</kbd>; <kbd>M</kbd></td></tr>
+          <tr><td>Overview of the slides: open or close; choose; go to the one chosen</td><td>A presentation on two screens</td><td><kbd>Tab</kbd>; the arrows, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>; <kbd>Enter</kbd> or <kbd>Space</kbd></td></tr>
+          <tr><td>The presenter view's buttons</td><td>A presentation on two screens</td><td><kbd>Shift</kbd>+<kbd>Tab</kbd>, from the last; then <kbd>Tab</kbd> and <kbd>Shift</kbd>+<kbd>Tab</kbd></td></tr>
+          <tr><td>Larger, smaller notes; scroll them</td><td>A presentation on two screens, with speaker's notes</td><td><kbd>+</kbd>, <kbd>-</kbd>; <kbd>Shift</kbd>+<kbd>↓</kbd>, <kbd>Shift</kbd>+<kbd>↑</kbd></td></tr>
+          <tr><td>Laser pointer; marker</td><td>A presentation, in either window</td><td><kbd>L</kbd>; <kbd>D</kbd>. <kbd>Escape</kbd> puts them away</td></tr>
+          <tr><td>Marker: red, blue, green, yellow; thin or thick; undo; clear the slide</td><td>A presentation, with the marker</td><td><kbd>1</kbd> to <kbd>4</kbd>; <kbd>W</kbd>; <kbd>U</kbd>; <kbd>C</kbd></td></tr>
           <tr><td>Next page, previous page (or pair of facing pages)</td><td>PDF pane, once a page is clicked or reached with <kbd>Tab</kbd></td><td><kbd>Page Down</kbd>, <kbd>Page Up</kbd></td></tr>
           <tr><td>Scroll the pages</td><td>PDF pane, the same way</td><td><kbd>↑</kbd>, <kbd>↓</kbd>; <kbd>←</kbd>, <kbd>→</kbd> when the page is wider than the pane</td></tr>
           <tr><td>Go to the Menu Bar</td><td>Window</td><td><kbd>F10</kbd>, or <kbd>Alt</kbd> pressed and released alone</td></tr>

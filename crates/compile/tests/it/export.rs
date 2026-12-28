@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use texcraft_compile::{Backend, Export, Job};
+use texcraft_compile::{Backend, Export, ExportLayout, Job};
 use texcraft_project::ProjectPath;
 
 #[test]
@@ -21,11 +21,43 @@ fn retex_exports_a_document_to_html_with_its_text() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     };
-    let html = export(&job, Export::Html, "media")?;
-    let text = String::from_utf8_lossy(&html.data);
+    let html = |layout| export(&job, Export::Html, Some(layout), "media").map(|html| String::from_utf8_lossy(&html.data).into_owned());
+    let (simple, accurate) = (html(ExportLayout::Simple), html(ExportLayout::Accurate));
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(text.contains("exported"), "the text is not in the HTML");
+    let (simple, accurate) = (simple?, accurate?);
+    assert!(simple.contains("exported") && accurate.contains("exported"), "the text is not in the HTML");
+    // The document's fonts are in the faithful page only.
+    assert!(accurate.contains("@font-face") && !simple.contains("@font-face"), "both layouts give the same page");
+    Ok(())
+}
+
+/// The files of the book are compressed; their names in the archive are not.
+#[test]
+fn retex_exports_a_document_to_an_epub_book() -> Result<(), String> {
+    let dir = std::env::temp_dir().join(format!("texcraft-export-epub-{}", std::process::id()));
+    let backend = texcraft_compile::retex_backend::Retex::new(Some(dir.clone()));
+    let export = backend.exporter().ok_or("retex has no exporter")?;
+    let source = "\\documentclass{article}\n\\begin{document}\n\\section{One}\nA formula, $x^2$.\n\\end{document}\n";
+    let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
+    let job = Job {
+        files: vec![(main.clone(), Arc::from(source.as_bytes()))],
+        main,
+        id: 1,
+        options: Default::default(),
+        project: None,
+        packages: Default::default(),
+        missing_packages: Default::default(),
+        programs: false,
+        folder: None,
+    };
+    let book = export(&job, Export::Epub, None, "media");
+    let _ = std::fs::remove_dir_all(&dir);
+    let book = book?.data;
+    let has = |what: &[u8]| book.windows(what.len()).any(|w| w == what);
+    assert!(book.starts_with(b"PK") && has(b"application/epub+zip"), "not an EPUB file");
+    assert!(has(b"META-INF/container.xml"), "the book has no container");
     Ok(())
 }
 
@@ -44,8 +76,9 @@ fn a_document_that_does_not_build_is_not_exported() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: Default::default(),
         programs: false,
+        folder: None,
     };
-    let result = export(&job, Export::Odt, "media");
+    let result = export(&job, Export::Odt, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     assert!(result.is_err(), "a failed build was exported");
     Ok(())
@@ -97,8 +130,21 @@ fn warm_up_then_export() -> Result<(), String> {
         packages: Default::default(),
         missing_packages: texcraft_compile::missing::MissingPackages::Auto,
         programs: false,
+        folder: None,
     };
-    let result = export(&job, Export::Pptx, "media");
+    let result = export(&job, Export::Pptx, None, "media");
     let _ = std::fs::remove_dir_all(&dir);
     result.map(|_| ())
+}
+
+/// In the browser, the exports of a visit are written in one folder: a second one was downloaded
+/// with the first.
+#[test]
+fn an_export_goes_with_its_own_files_only() {
+    let goes = |ext, path| texcraft_compile::goes_with_export("paper", ext, path);
+    assert!(goes("md", "paper_files/picture1.png"), "Markdown's pictures are left behind");
+    for other in ["paper.odt", "paper.html", "paper.idx", "paper-notes.txt", "paper_files.txt"] {
+        assert!(!goes("md", other), "{other} goes with the Markdown document");
+    }
+    assert!(!goes("html", "paper_files/picture1.png"), "Markdown's pictures go with the HTML document");
 }

@@ -27,15 +27,18 @@ mod combo;
 pub mod commands;
 mod conflicts;
 pub mod control;
+mod deck;
 mod dialogs;
 mod dispatch;
 mod drop;
 mod editor;
+mod export_report;
 mod fields;
 mod figure_dialog;
 mod figure_view;
 mod find_bar;
 pub mod fonts;
+mod foreign_keys;
 mod forge;
 mod forge_pick;
 mod forge_save;
@@ -71,6 +74,7 @@ mod table_pick;
 mod toolbar;
 mod toolbar_dialog;
 pub use picks::{Pick, PickKind, PickRequest};
+pub use presenter::Screen;
 pub use start::{BrowserStorage, THUMBNAIL_WIDTH, Thumbnail};
 mod history;
 pub mod host;
@@ -79,16 +83,25 @@ mod import;
 mod panes;
 mod picks;
 mod preflight;
+mod presenter;
 mod preview;
 mod programs;
 mod project_settings;
 mod rail;
 mod resume;
 mod review;
+mod save_pdf;
 mod search;
 mod settings;
 mod sheet;
+mod shortcut_import;
+mod shortcut_schemes;
+mod shortcut_undo;
 mod side;
+mod slide_grid;
+mod slide_tools;
+mod slide_videos;
+mod speaker_notes;
 mod start;
 mod status;
 mod suggest;
@@ -333,6 +346,8 @@ pub struct App {
     fonts_ready: bool,
     prefs: prefs::Prefs,
     keys: keys::Keys,
+    /// The last import of shortcuts or choice of a scheme, until it is undone.
+    shortcuts_changed: Option<shortcut_undo::Changed>,
     gallery: gallery::Gallery,
     /// The start page is shown in place of the project.
     start: bool,
@@ -379,9 +394,9 @@ pub struct App {
     desktop_window: bool,
     /// Whether the system's frame was last asked for (`ViewportCommand::Decorations`).
     decorations: Option<bool>,
-    /// While presenting in the desktop window: whether the window was full screen before, to
-    /// put it back as it was when the presentation ends (#170).
-    fullscreen_before: Option<bool>,
+    /// The screens, and a presentation's use of them (#170, #76).
+    presenter: presenter::Presenter,
+    notes: speaker_notes::SpeakerNotes,
     /// Files dropped in the browser, waiting for the shell to read them; and whether the files
     /// the shell reads next were dropped (one image then makes a figure in the formatted view).
     dropped: Vec<egui::DroppedFileHandle>,
@@ -392,6 +407,8 @@ pub struct App {
     /// The name given to an untitled project on the desktop, while the user chooses the folder
     /// to make its folder in.
     pending_name: Option<String>,
+    /// The PDF to save once the build it waits for ends.
+    pdf_to_save: Option<save_pdf::Waiting>,
     /// The files opened in this session, the latest first, for Go to File.
     recent_files: Vec<ProjectPath>,
     /// The files changed since the forge branch's base, as the top bar last counted them.
@@ -475,7 +492,7 @@ impl App {
         session.set_user_words(&prefs.words);
         session.set_snippets(prefs.snippets.clone().unwrap_or_else(texcraft_engine::snippets::starters));
         let (layout, side) = (prefs.layout(), prefs.side());
-        let keys = keys::Keys::new(prefs.shortcuts.clone(), session.snippets());
+        let keys = keys::Keys::new(prefs.shortcuts.clone(), &prefs.shortcut_scheme, session.snippets());
         i18n::set_language(&prefs.language);
         session.set_interface_language(&i18n::spelling_fallback());
         let mut app = Self {
@@ -559,6 +576,7 @@ impl App {
             updates: updates::UpdateView::default(),
             close_confirmed: false,
             native_pickers: false,
+            shortcuts_changed: None,
             browser_storage: None,
             file_manager: false,
             reveals: Vec::new(),
@@ -570,11 +588,13 @@ impl App {
             snippet_paste: None,
             desktop_window: false,
             decorations: None,
-            fullscreen_before: None,
+            presenter: presenter::Presenter::default(),
+            notes: speaker_notes::SpeakerNotes::default(),
             dropped: Vec::new(),
             reading_drop: false,
             drop_at: None,
             pending_name: None,
+            pdf_to_save: None,
             recent_files: Vec::new(),
             forge_count: forge::Count::default(),
             forge_check: forge::Check::default(),
@@ -943,30 +963,6 @@ impl App {
         self.tips.today = Some(date);
     }
 
-    /// A presentation takes the whole screen, over the desktop's bars and docks, not only the
-    /// window (#170); the window is put back as it was when it ends.
-    fn present_fullscreen(&mut self, ctx: &egui::Context) {
-        if !self.desktop_window {
-            return;
-        }
-        match (self.pdf.presenting().is_some(), self.fullscreen_before) {
-            (true, None) => {
-                let before = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-                self.fullscreen_before = Some(before);
-                if !before {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-                }
-            }
-            (false, Some(before)) => {
-                self.fullscreen_before = None;
-                if !before {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// Opens what the command line or the desktop names: a project folder, or a file of one (its
     /// folder is opened and the file shown).
     /// A project's link given to the program (texcraft://join#…): the Live panel shows it,
@@ -1123,13 +1119,33 @@ impl App {
     pub(crate) fn set_theme(&mut self, ctx: &egui::Context, theme: prefs::ThemePref) {
         self.prefs.theme = theme;
         self.prefs_changed = true;
-        let scheme = match theme {
+        self.tokens.scheme = self.wanted_scheme(ctx);
+        self.rebuild_tokens();
+    }
+
+    /// The theme the window is drawn in: the preference's (the system's may be known only after the
+    /// first frames, or change), but the presenter view is dark, for the slides to stand out.
+    fn wanted_scheme(&self, ctx: &egui::Context) -> Scheme {
+        match self.prefs.theme {
+            _ if self.presenter.on_two_screens() => Scheme::Dark,
             prefs::ThemePref::System => Tokens::system_scheme(self.system_theme(ctx)),
             prefs::ThemePref::Light => Scheme::Light,
             prefs::ThemePref::Dark => Scheme::Dark,
-        };
-        self.tokens.scheme = scheme;
-        self.rebuild_tokens();
+        }
+    }
+
+    /// Changes the tokens, and egui's look with them, when another theme is wanted.
+    fn follow_scheme(&mut self, ctx: &egui::Context) {
+        let wanted = self.wanted_scheme(ctx);
+        if wanted != self.tokens.scheme {
+            self.tokens.scheme = wanted;
+            self.rebuild_tokens();
+        }
+        if self.applied != Some((self.tokens.scheme, self.tokens.accent)) {
+            self.tokens.apply(ctx);
+            self.applied = Some((self.tokens.scheme, self.tokens.accent));
+            ctx.request_repaint();
+        }
     }
 
     /// Makes the tokens again for the theme in use, the accent chosen (`accent.rs`) and the syntax
@@ -1395,23 +1411,10 @@ impl App {
             self.set_theme(ctx, theme);
             self.prefs_changed = false;
         }
-        // Following the system: its theme may be known only after the first frames (the
-        // browser), or change while the app runs.
-        if self.prefs.theme == prefs::ThemePref::System && Tokens::system_scheme(self.system_theme(ctx)) != self.tokens.scheme {
-            let changed = self.prefs_changed;
-            self.set_theme(ctx, prefs::ThemePref::System);
-            self.prefs_changed = changed;
-        }
-        if self.applied != Some((self.tokens.scheme, self.tokens.accent)) {
-            self.tokens.apply(ctx);
-            self.applied = Some((self.tokens.scheme, self.tokens.accent));
-        }
+        self.follow_scheme(ctx);
         self.poll_gallery();
         match self.session.poll_export() {
-            Some(Ok(done)) => {
-                let path = done["path"].as_str().unwrap_or_default().to_owned();
-                self.view.status = Some((tl!("Exported to {path}.").replace("{path}", &path), false));
-            }
+            Some(Ok(done)) => ui_cmd::export_done(self, &done),
             Some(Err(e)) => self.view.status = Some((e, true)),
             None => {}
         }
@@ -1429,8 +1432,10 @@ impl App {
         let mut thumbnail = false;
         if let Some(outcome) = self.session.poll() {
             thumbnail = outcome.pdf.is_some();
+            let job = outcome.job;
             // The build's result replaces any earlier message in the status bar.
             self.view.status = None;
+            save_pdf::built(self, job);
         }
         if let Some(lack) = self.session.take_package_question() {
             self.package_question = Some(lack);
@@ -1469,10 +1474,16 @@ impl App {
         snippets::keep(self);
         fields::deliver(self, ctx);
         self.escape_focus_mode(ctx);
-        self.present_fullscreen(ctx);
-        // Presentation mode: the PDF's page takes the whole window.
+        presenter::follow(self, ctx);
+        self.follow_scheme(ctx);
+        // Presentation mode: the PDF's page takes the whole window, or with a second screen that
+        // one, and this window is the presenter's.
         if self.pdf.presenting().is_some() {
-            preview::present(self, ui);
+            if self.presenter.on_two_screens() {
+                presenter::show(self, ui);
+            } else {
+                preview::present(self, ui);
+            }
             dialogs::show(self, ctx);
             self.modal_focus(ctx);
             return;

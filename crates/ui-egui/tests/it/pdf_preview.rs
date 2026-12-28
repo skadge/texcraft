@@ -99,6 +99,31 @@ fn a_link_to_a_page_scrolls_there() {
     assert!(harness.query_by_label("2 / 2").is_some(), "the link did not scroll to page 2");
 }
 
+/// Over a link to a place in the document, and with the keyboard on it, that place shows; not over
+/// a link to the web.
+#[test]
+fn a_link_to_a_page_shows_the_place_it_leads_to() {
+    let mut harness = built();
+    let hover = |harness: &mut Harness<'_, App>, label: &str| {
+        harness.query_all_by_label(label).next().expect("the link is not exposed").hover();
+        for _ in 0..60 {
+            harness.step();
+        }
+    };
+    let shown = |harness: &Harness<'_, App>| harness.query_by_label("Preview of page 2").map(|n| n.rect());
+    hover(&mut harness, "Link to https://example.com/");
+    assert!(shown(&harness).is_none(), "a link to the web shows a page");
+    hover(&mut harness, "Link to page 2");
+    let place = shown(&harness).expect("the place is not shown");
+    assert!(harness.ctx.content_rect().contains_rect(place), "the preview is cut: {place:?}");
+    harness.hover_at(egui::pos2(1.0, 1.0));
+    settle(&mut harness);
+    assert!(shown(&harness).is_none(), "the preview stays without the pointer");
+    harness.query_all_by_label("Link to page 2").next().expect("the link is not exposed").focus();
+    settle(&mut harness);
+    assert!(shown(&harness).is_some(), "the keyboard does not show the place");
+}
+
 #[test]
 fn a_link_to_a_script_is_not_opened() {
     let mut harness = built();

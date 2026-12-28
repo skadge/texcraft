@@ -34,7 +34,7 @@ the commits only (AGENTS.md rule 4).
 10. **Watch the tag's pipeline**, then check the release page and its four links.
 11. **Deploy:** the tag's `deploy` job puts the website and the guide at https://texcraft.online and
     the browser build at https://app.texcraft.online by itself once `web` succeeds. Check that
-    the app opens the new version, and https://beta.texcraft.online the beta it should keep, if any.
+    the app opens the new version, that the website names it (`packaging/ci/site-version.sh` fills it in), and https://beta.texcraft.online the beta it should keep, if any.
 
 ## Betas
 
@@ -67,7 +67,7 @@ It is a tag `vX.Y.Z-beta.N` on the `beta` branch, for the version the feature wi
 - **Problems:** the Beta badge beside TeXCraft's mark, and Help › Report a Problem…, open a new
   GitHub issue (github.com/skadge/texcraft) with the version filled in.
 
-## Windows and macOS (experimental)
+## Windows and macOS
 
 GitHub Actions on the mirror (`.github/workflows/experimental-builds.yml`) builds them on each tag that GitLab's `mirror` job pushes, and attaches a Windows zip and an ad-hoc-signed macOS app to the tag's GitHub release. GitHub's hosted runners for those systems are free for the public mirror and spare the GitLab runner. The mirror's token cannot push workflow files: a change to `.github/workflows/` is pushed to GitHub over SSH (`git push github main`) before GitLab's mirror job pushes the same commit. Start a run by hand with `gh workflow run experimental-builds -R skadge/texcraft --ref main`.
 
@@ -152,19 +152,21 @@ convention) before starting a released AppImage: it is then offered the latest r
 
 ### AppImage
 
-- Built on Debian 12, so it needs glibc 2.36 or newer: Debian 12, Ubuntu 24.04, Fedora 37 and
-  later; not Ubuntu 22.04 (glibc 2.35). The job prints the oldest glibc the binaries need. For
-  Ubuntu 22.04, build on `ubuntu:22.04` with rustup instead.
-- Bundles no libraries: the binaries link only glibc and open the display and graphics libraries
-  at run time (libwayland-client or libX11, libxkbcommon, libvulkan or libEGL, and the system's
-  driver), which every desktop has. The runtime is the static type2 runtime, so libfuse2 is not
+- Built on Debian 12; the job prints the oldest glibc the binaries need. That is 2.35 (0.40.1), so
+  it runs on Ubuntu 22.04, Debian 12, Fedora 36 and later.
+- The binaries link only glibc and open the display and graphics libraries at run time. Those that
+  must match the desktop come from the system (libwayland-client or libX11, libvulkan or libEGL,
+  and the driver). Ten others that some systems lack, such as `libxkbcommon-x11`, are Debian 12's
+  copies in `usr/lib/fallback/`, with their licences in `usr/share/doc/`; `AppRun` uses only the
+  ones the system does not have (#194). To try it: `ubuntu:22.04` in Docker with `xvfb`, without
+  `libxkbcommon-x11-0`, is what the AppImage catalogue tests on. The runtime is the static type2 runtime, so libfuse2 is not
   needed; FUSE 3 (`fusermount3`) is, or run it with `--appimage-extract-and-run`.
 - Run through a link named `texcraft-cli`, it is the command-line tool:
   `ln -s TeXCraft-X.Y.Z-x86_64.AppImage texcraft-cli; ./texcraft-cli mcp --automation-read-root DIR --automation-write-root DIR`.
 - The build worker is the app started again from `std::env::current_exe()`, which is
   `usr/bin/texcraft` inside the mounted image; the mount lasts while the app runs.
 - TeX Live: retex's bundle of TeX Live 2026 packages ships as a separate, unchanged file,
-  `usr/share/retex/retex-core-2026.tar.xz` with its `.sha256` (about 9.7 MB, from the crate
+  `usr/share/retex/retex-core-2026.tar.xz` with its `.sha256` (about 10.3 MB, from the crate
   retex-data that `Cargo.lock` pins, copied by `cargo xtask texlive-bundle --out target/release`
   before `build-appimage.sh`, which refuses to pack without it and checks that the packed AppImage
   has it). The binaries are built without it (`cargo xtask texlive-bundle --check`, in `ci`, fails
@@ -241,10 +243,23 @@ Since 2026-12-11 (0.36), TeXCraft is served from the operator's server rather th
   (`packaging/ci/pages-frozen.sh`) put that up once; it needs running again only if GitLab Pages
   loses it.
 
+### The TeX Live packages of the browser app
+
+`texlive.texcraft.online` serves dated snapshots of TeX Live, which nothing updates by itself: do it
+now and then, and when a user reports a package fixed upstream (#243). On the server:
+
+```sh
+cd / && sudo -u texlive-deploy texlive-mirror
+```
+
+It adds a snapshot under `/tlnet/<year>/` and then names it in `current`; the snapshot it replaces
+stays, for the pages open on it, and older ones are deleted. The app reads `current` once per visit
+and moves to the newer snapshot by itself.
+
 ## Known limits
 
-- Only x86_64 Linux packages are tested; the Windows zip and the macOS apps on the
-  GitHub releases are experimental and unsigned.
+- The Windows zip and the macOS apps on the GitHub releases are unsigned, and are tested by users
+  rather than before each release.
 - In the browser, a document that needs a package outside the site's TeX tree does not build.
 - The translation catalogs are new: what they lack shows in English.
 - The packages are not signed, and the AppImage carries no AppImageUpdate information: it

@@ -132,15 +132,34 @@ pub fn text_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Respon
 /// an icon before its text when given, and `name` as its accessible name and tooltip when it says
 /// more than the text (counts, what it does).
 pub fn framed_button(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, name: &str, enabled: bool) -> Response {
+    framed(ui, t, icon, (text, name), (enabled, false), |enabled| WidgetInfo::labeled(Role::Button, enabled, name))
+}
+
+/// A [`framed_button`] that stays down while what it does is `on`: filled, with a check mark for an
+/// icon, and said as pressed.
+pub fn framed_toggle(ui: &mut Ui, t: &Tokens, icon: Option<&str>, text: &str, name: &str, on: bool) -> Response {
+    let icon = if on { Some("check") } else { icon };
+    framed(ui, t, icon, (text, name), (true, on), |enabled| WidgetInfo::selected(Role::Button, enabled, on, name))
+}
+
+fn framed(
+    ui: &mut Ui,
+    t: &Tokens,
+    icon: Option<&str>,
+    (text, name): (&str, &str),
+    (enabled, on): (bool, bool),
+    info: impl Fn(bool) -> WidgetInfo,
+) -> Response {
     let font = t.body();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), t.text);
     let icon_room = if icon.is_some() { t.icon_size + t.unit } else { 0.0 };
     let size = vec2(framed_button_width(t, galley.size().x, icon.is_some()), t.toolbar_height - 3.0 * t.unit);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, r) = ui.allocate_exact_size(size, sense);
-    r.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
+    r.widget_info(|| info(enabled));
     if ui.is_rect_visible(rect) {
-        let fill = if enabled { state_fill(t, &r, t.frame) } else { t.frame };
+        let base = if on { blend(t.frame, t.accent_soft) } else { t.frame };
+        let fill = if enabled { state_fill(t, &r, base) } else { t.frame };
         ui.painter().rect_filled(rect, t.corner(), fill);
         let border = if enabled { t.control_border } else { t.control_border.gamma_multiply(0.55) };
         ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, border), StrokeKind::Inside);
@@ -276,6 +295,42 @@ fn menu_entry(ui: &mut Ui, t: &Tokens, icon: Option<&str>, label: &str, detail: 
         ui.close();
     }
     chosen
+}
+
+/// A large button for the presenter view: its icon over its text. `on` is for one that stays down
+/// while what it does is on, `None` for one that does not. `name` is its accessible name and tooltip.
+pub fn large_button(ui: &mut Ui, t: &Tokens, icon: &str, (text, name): (&str, &str), enabled: bool, on: Option<bool>) -> Response {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, r) = ui.allocate_exact_size(vec2(large_button_width(ui, t, text), t.presenter_button_height), sense);
+    r.widget_info(|| match on {
+        Some(on) => WidgetInfo::selected(Role::Button, enabled, on, name),
+        None => WidgetInfo::labeled(Role::Button, enabled, name),
+    });
+    if ui.is_rect_visible(rect) {
+        let down = on == Some(true);
+        let base = if down { t.accent } else { t.raised };
+        let fill = if enabled { state_fill(t, &r, base) } else { t.frame };
+        ui.painter().rect_filled(rect, t.corner_large(), fill);
+        let border = if enabled { t.control_border } else { t.control_border.gamma_multiply(0.55) };
+        ui.painter().rect_stroke(rect, t.corner_large(), Stroke::new(1.0, border), StrokeKind::Inside);
+        let color = match (enabled, down) {
+            (false, _) => t.text_muted.gamma_multiply(0.55),
+            (true, true) => t.on_accent,
+            (true, false) => t.text,
+        };
+        let line = rect.bottom() - 2.0 * t.unit - t.font_size / 2.0;
+        let above = Rect::from_min_max(rect.min, egui::pos2(rect.right(), line - t.font_size / 2.0 + t.unit / 2.0));
+        icons::paint(ui, above, icon, t.presenter_icon_size, color);
+        ui.painter().text(egui::pos2(rect.center().x, line), Align2::CENTER_CENTER, text, t.body(), color);
+        focus_ring(ui, t, &r, rect, t.corner_large());
+    }
+    if name == text { r } else { r.on_hover_text(name) }
+}
+
+/// The width of a [`large_button`] with this text.
+pub fn large_button_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
+    let text = ui.painter().layout_no_wrap(text.to_owned(), t.body(), t.text).size().x;
+    (text + 5.0 * t.unit).max(t.presenter_button_height * 1.15)
 }
 
 /// The width of a [`framed_button`] whose text is `text` wide, with an icon or not.

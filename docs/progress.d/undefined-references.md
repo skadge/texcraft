@@ -1,0 +1,1 @@
+- 2026-12-28: **Undefined references are said where they are.** "There were undefined references" and "Please (re)run Biber", marked at `\end{document}`, are left out when other messages say which ones are missing, and otherwise are only in the Build Log. A `.bib` file that is not found, which leaves every citation undefined, is an error at the line that names it.

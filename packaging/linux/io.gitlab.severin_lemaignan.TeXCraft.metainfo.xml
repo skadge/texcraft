@@ -23,8 +23,9 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.gitlab.severin_lemaignan.TeXCraft.desktop</launchable>
-  <url type="homepage">https://gitlab.com/severin-lemaignan/texcraft</url>
+  <url type="homepage">https://texcraft.online</url>
   <url type="bugtracker">https://gitlab.com/severin-lemaignan/texcraft/-/issues</url>
+  <update_contact>dev@texcraft.online</update_contact>
   <screenshots>
     <screenshot type="default">
       <caption>retex's magazine sample in TeXCraft</caption>
@@ -41,10 +42,46 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.41.0-beta.1" type="development" date="2026-12-24">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.41.0-beta.1</url>
+    <release version="0.45.0-beta.1" type="development" date="2026-12-28">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.1</url>
       <description>
-        <p>Beta: working together live, on top of 0.40.1. Share a project through its GitLab or GitHub repository, invite people to edit or view, join from a link, and edit together.</p>
+        <p>Beta: working together live, on top of 0.44.1. Share a project through its GitLab or GitHub repository, invite people to edit or view, join from a link, and edit together.</p>
+      </description>
+    </release>
+    <release version="0.44.1" date="2026-12-28" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.44.1</url>
+      <description>
+        <p>Saved PDFs and exports keep their extension; videos on slides keep their shape; beamer, KOMA-Script and 45 more LaTeX packages are built in.</p>
+      </description>
+    </release>
+    <release version="0.44.0" date="2026-12-28" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.44.0</url>
+      <description>
+        <p>Give a talk with a presenter view on your screen (notes, next slide, time), videos that play on the slides, a laser pointer and a marker; export a project's sources as a zip; use the keyboard shortcuts of VS Code, JetBrains IDEs, TeXstudio or Kile.</p>
+      </description>
+    </release>
+    <release version="0.43.0" date="2026-12-27" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.43.0</url>
+      <description>
+        <p>Web pages and e-books in two layouts: a simple one in the reader's own fonts, and one that stays close to the PDF; in the browser, an export downloads its own files only.</p>
+      </description>
+    </release>
+    <release version="0.42.0" date="2026-12-26" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.42.0</url>
+      <description>
+        <p>Export a document as an e-book (EPUB); formulas in exported web pages can be searched, copied and read by screen readers; the interface's translations are up to date.</p>
+      </description>
+    </release>
+    <release version="0.41.0" date="2026-12-25" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.41.0</url>
+      <description>
+        <p>A link in the PDF shows the part of the page it leads to before you follow it; the browser app keeps its TeX packages up to date.</p>
+      </description>
+    </release>
+    <release version="0.40.2" date="2026-12-24" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.40.2</url>
+      <description>
+        <p>The AppImage starts on systems without the libxkbcommon-x11 library, such as a basic Ubuntu 22.04; relative folders in TEXINPUTS that lead outside the project are found.</p>
       </description>
     </release>
     <release version="0.40.1" date="2026-12-24" type="development">
