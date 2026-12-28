@@ -20,6 +20,8 @@ finish-args:
   - --share=ipc
   # wgpu draws through Vulkan or GL on the GPU.
   - --device=dri
+  # The sound of the videos on slides (#246), over PulseAudio's protocol, which PipeWire answers too.
+  - --socket=pulseaudio
   # retex downloads the TeX Live packages its built-in ones lack as documents need them, and New
   # Project downloads publishers' templates from TeX Live. The control channel
   # (`texcraft --control`) listens on the loopback, which the host shares through this too.
