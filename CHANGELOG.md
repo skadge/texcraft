@@ -5,6 +5,44 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.45.0-beta.2 (2026-12-29)
+
+Live collaboration made solid. A new test plays two and four people at once over a bad network, with pages reloaded, connections lost and commits made with git meanwhile. What it found is fixed, with the eleven issues reported on beta.1. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** writing together for a long time; losing the connection, or reloading the page, in the middle of a sentence; pressing Sync on both sides; a commit on GitHub or GitLab itself while others write; changing your name.
+- Everyone in a project should use beta.2: beta.1 does not answer when another copy asks it to save.
+
+### Working together
+
+- **Sync saves for everyone** (#260). Whoever presses it, one copy makes one commit with everybody's changes, so pressing it on both sides no longer makes a conflict.
+- **One place to sync** (#259). The second commit button at the end of the top bar is gone. A menu beside Sync has Commit to GitHub… (with your own message), Update from GitHub, and the project's page.
+- **Inviting comes first** (#255). Invite Someone… is a button under the people. The link, which lets in only those you invited, is offered once someone is.
+- **Joining asks for your name** and email when you have not given them (#256).
+- **Reloading the page no longer shows you twice** (#258), and closing it tells the others at once.
+- **A new name reaches everyone** (#261), your earlier comments included (#262).
+- **Shared projects have a mark** on the start page, and say GitHub or GitLab rather than "In this browser" (#257).
+- **A conflict that is over is no longer announced** (#264).
+- **A resolved comment folds again** with a click or Show Less (#263).
+- **The buttons of an import that failed** stay inside its card (#254).
+
+### Nothing lost, nothing doubled
+
+- Text written while offline, or just before a page was reloaded, is no longer lost, and an older copy no longer undoes what the others wrote.
+- Commits made outside TeXCraft come in once, whoever takes them in.
+- Comments and others' cursors stay on their words in texts with accented letters.
+- Comments and chat messages no longer disappear when the connection drops.
+- Signing in again reaches a live project that is already open.
+
+### Known limits
+
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
+
 ## 0.45.0-beta.1 (2026-12-28)
 
 The beta of working together live, now on top of 0.44.1: everything in it (the presenter view and videos on slides, e-books, the zip of a project's sources, retex 2.14.4), with the Live panel, sharing and joining of 0.38.0-beta.1. In the browser it is at https://beta.texcraft.online.

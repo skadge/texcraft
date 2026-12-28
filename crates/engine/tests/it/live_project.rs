@@ -633,3 +633,100 @@ fn inviting_a_name_the_forge_does_not_know_says_so() -> Result<(), Box<dyn std::
     }
     Ok(())
 }
+
+/// Ada and Bob online in their live project's room, on a relay of this machine.
+#[cfg(test)]
+fn online(name: &str) -> (Memory, texcraft_collab::relay::LocalRelay, Session, Session, std::path::PathBuf) {
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let (backend, mut ada, mut bob, dir) = shared(name);
+    for s in [&mut ada, &mut bob] {
+        s.execute("session.online", &json!({"relays": [relay.url()]})).unwrap();
+    }
+    assert!(step_until(&mut ada, &mut bob, |a, b| a.live_peers().len() == 1 && b.live_peers().len() == 1), "they did not meet");
+    (backend, relay, ada, bob, dir)
+}
+
+/// Bob's page is loaded again, with no goodbye heard: he is there once, not beside a ghost of who
+/// he was (#258).
+#[test]
+fn a_page_loaded_again_is_the_same_person_not_another() {
+    let (backend, relay, mut ada, bob, dir) = online("reload");
+    let before = ada.live_peers()[0].id;
+    // Gone without a word: the browser ended the page.
+    std::mem::forget(bob);
+    let mut bob = person("Bob", "b2", &dir);
+    assert!(bob.live_open_with(Box::new(backend)).unwrap());
+    settle(&mut bob);
+    bob.execute("session.online", &json!({"relays": [relay.url()]})).unwrap();
+    assert!(step_until(&mut ada, &mut bob, |a, _| a.live_peers().iter().any(|p| p.id != before)), "Bob did not come back");
+    assert_eq!(ada.live_peers().len(), 1, "Ada sees a ghost: {:?}", ada.live_peers().iter().map(|p| &p.name).collect::<Vec<_>>());
+}
+
+/// The steps of #260: Bob changes the title and presses Sync, then Ada changes it again and
+/// presses Sync. One copy commits for both, so there is no conflict.
+#[test]
+fn one_after_the_other_pressing_sync_makes_no_conflict() {
+    let (backend, _relay, mut ada, mut bob, _) = online("sync-in-turn");
+    for (writer, word) in [(1, "Bob's title"), (0, "Ada's title"), (1, "Bob's again")] {
+        let both = [&mut ada, &mut bob];
+        for (i, s) in both.into_iter().enumerate() {
+            if i == writer {
+                write(s, &MAIN.replace("Hello.", word));
+            }
+        }
+        assert!(step_until(&mut ada, &mut bob, |a, b| text(a).contains(word) && text(b).contains(word)), "{word:?} did not reach the other");
+        let presser = if writer == 0 { &mut ada } else { &mut bob };
+        presser.execute("project.sync", &json!({"background": true})).unwrap();
+        let saved = step_until(&mut ada, &mut bob, |a, b| {
+            [a, b].into_iter().all(|s| s.execute("live.status", &json!({})).unwrap()["unsaved"] == json!(false))
+        });
+        assert!(saved, "Sync did not save {word:?}");
+    }
+    for s in [&ada, &bob] {
+        assert!(s.live_conflicts().is_empty(), "a conflict with oneself: {:?}", s.live_conflicts());
+    }
+    let store = backend.store.lock().unwrap();
+    let authors: std::collections::BTreeSet<&str> = store.updates.iter().skip(1).map(|u| u.author.as_str()).collect();
+    assert_eq!(authors.len(), 1, "both committed for the session: {authors:?}");
+}
+
+/// A name given or changed while in the session: the others see it in the list of people (#261),
+/// and on the comments made before (#262).
+#[test]
+fn a_changed_name_reaches_the_others_and_ones_comments() {
+    let (_backend, _relay, mut ada, mut bob, _) = online("rename");
+    let at = MAIN.find("Hello").unwrap();
+    bob.execute("review.comment", &json!({"path": "main.tex", "start": at, "end": at + 5, "text": "Too short?"})).unwrap();
+    assert!(step_until(&mut ada, &mut bob, |a, _| a.review().threads().len() == 1), "the comment did not arrive");
+    bob.set_author(Some(Author::new("Roberta", "b2".repeat(32))));
+    let renamed = step_until(&mut ada, &mut bob, |a, _| {
+        a.live_peers().iter().any(|p| p.name == "Roberta") && a.review().threads()[0].author().is_some_and(|by| by.name == "Roberta")
+    });
+    let by = ada.review().threads()[0].author().map(|a| a.name.clone());
+    assert!(renamed, "Ada still sees {:?}, and a comment by {by:?}", ada.live_peers().iter().map(|p| p.name.clone()).collect::<Vec<_>>());
+}
+
+/// A conflict once settled is not said any more, on any copy (#264).
+#[test]
+fn a_conflict_once_settled_is_no_longer_said() {
+    let (backend, _relay, mut ada, mut bob, _) = online("settled");
+    let theirs = MAIN.replace("Hello.", "Hello, by hand.");
+    backend.edit_outside(Sources { files: vec![("main.tex".into(), theirs.clone().into_bytes())], main: None, owned_dirs: Vec::new() });
+    write(&mut ada, &MAIN.replace("Hello.", "Hello, live."));
+    assert!(step_until(&mut ada, &mut bob, |_, b| text(b).contains("Hello, live.")));
+    for s in [&mut ada, &mut bob] {
+        s.live_fetch();
+    }
+    // One of them may save for both before the other looks: then only the first is asked.
+    let said = step_until(&mut ada, &mut bob, |a, b| !a.live_conflicts().is_empty() || !b.live_conflicts().is_empty());
+    assert!(said, "the conflict is not said");
+    let asked = if ada.live_conflicts().is_empty() { &mut bob } else { &mut ada };
+    asked.execute("conflict.resolve_file", &json!({"path": "main.tex", "choice": "theirs"})).unwrap();
+    let gone = step_until(&mut ada, &mut bob, |a, b| a.live_conflicts().is_empty() && b.live_conflicts().is_empty());
+    assert!(gone, "still said: Ada {:?}, Bob {:?}", ada.live_conflicts(), bob.live_conflicts());
+    assert!(step_until(&mut ada, &mut bob, |a, b| text(a) == theirs && text(b) == theirs), "the settled text is not everyone's");
+    for s in [&mut ada, &mut bob] {
+        let status = s.execute("live.status", &json!({})).unwrap();
+        assert_eq!(status["conflicts"], json!([]), "the status still says it: {status}");
+    }
+}

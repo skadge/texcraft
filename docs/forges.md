@@ -34,8 +34,8 @@ What it does:
 - **What changed**: a file is changed when the git blob id of its bytes differs from its base's,
   added when the base has none, deleted when the base has one the project does not; a deleted and
   an added file with the same blob id are a move. No copy of the base is kept. `forge.status`
-  says it; the top bar shows the project, the branch and how many files changed.
-- **Commit to GitLab…** (File menu, the top bar; `forge.commit {message, token?}`) lists the
+  says it; the top bar's Sync says how many files changed, and its menu the project and the branch.
+- **Commit to GitLab…** (File menu, the menu beside Sync; `forge.commit {message, token?}`) lists the
   changed files and makes one commit of them on the branch (`POST …/repository/commits` with
   `create`, `update`, `delete` and `move` actions, contents in base64), then makes it the base.
   Before it the branch's head is read:
@@ -123,7 +123,7 @@ What it does:
   session (GitLab's limits without one are low), the window runs `forge.pull` every two minutes
   and when it gets the focus back (a browser tab too), not while a dialog is open or another
   operation runs. It is quiet: new commits taken in are said on the status line; conflicts are
-  shown in the top bar (`2 files in conflict`) and said once, and the next commit offers the
+  shown beside Sync (`2 files in conflict`) and said once, and the next commit offers the
   choices.
 - **Edits made while an operation ran**: updates are computed from the files as they were when it
   started; a file edited since gets the update merged into the edits, or keeps the edits (said as
@@ -191,7 +191,7 @@ What it does — everything steps 1 and 2 do, on GitHub:
   its link is shown ("Open the pull request on GitHub").
 - **Labels and words say which service**: the menu's Commit to GitHub… and Update from GitHub
   when the open project is GitHub's (Commit to GitLab or GitHub… with none), the dialogs, the
-  status line, the top bar's button, the errors. Errors in words: 401, 403 (with the permissions
+  status line, Sync's menu, the errors. Errors in words: 401, 403 (with the permissions
   needed), GitHub's rate limit (a 403 or 429 with `X-RateLimit-Remaining: 0`, with the minutes
   until `X-RateLimit-Reset`, or `Retry-After`), 404 (a fine-grained token sees only the
   repositories it was given), and GitHub's own message for 409 and 422.
