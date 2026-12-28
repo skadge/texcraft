@@ -32,6 +32,7 @@ mod dialogs;
 mod dispatch;
 mod drop;
 mod editor;
+mod export_report;
 mod fields;
 mod figure_dialog;
 mod figure_view;
@@ -85,6 +86,7 @@ mod programs;
 mod project_settings;
 mod rail;
 mod review;
+mod save_pdf;
 mod search;
 mod settings;
 mod sheet;
@@ -401,6 +403,8 @@ pub struct App {
     /// The name given to an untitled project on the desktop, while the user chooses the folder
     /// to make its folder in.
     pending_name: Option<String>,
+    /// The PDF to save once the build it waits for ends.
+    pdf_to_save: Option<save_pdf::Waiting>,
     /// The files opened in this session, the latest first, for Go to File.
     recent_files: Vec<ProjectPath>,
     /// The files changed since the forge branch's base, as the top bar last counted them.
@@ -583,6 +587,7 @@ impl App {
             reading_drop: false,
             drop_at: None,
             pending_name: None,
+            pdf_to_save: None,
             recent_files: Vec::new(),
             forge_count: forge::Count::default(),
             forge_check: forge::Check::default(),
@@ -1377,10 +1382,7 @@ impl App {
         self.follow_scheme(ctx);
         self.poll_gallery();
         match self.session.poll_export() {
-            Some(Ok(done)) => {
-                let path = done["path"].as_str().unwrap_or_default().to_owned();
-                self.view.status = Some((tl!("Exported to {path}.").replace("{path}", &path), false));
-            }
+            Some(Ok(done)) => ui_cmd::export_done(self, &done),
             Some(Err(e)) => self.view.status = Some((e, true)),
             None => {}
         }
@@ -1397,8 +1399,10 @@ impl App {
         let mut thumbnail = false;
         if let Some(outcome) = self.session.poll() {
             thumbnail = outcome.pdf.is_some();
+            let job = outcome.job;
             // The build's result replaces any earlier message in the status bar.
             self.view.status = None;
+            save_pdf::built(self, job);
         }
         if let Some(lack) = self.session.take_package_question() {
             self.package_question = Some(lack);

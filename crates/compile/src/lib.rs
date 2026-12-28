@@ -42,6 +42,8 @@ pub mod scratch;
 pub mod search;
 pub mod slide_notes;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
+pub mod tex_files;
+#[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 mod texinputs;
 pub mod texlive_bundle;
 pub mod warm_up;
@@ -609,7 +611,7 @@ pub type Canceller = Arc<dyn Fn() + Send + Sync>;
 /// scratch.
 pub type Cleaner = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
-/// A format a project can be exported to, besides the build's own PDF.
+/// A format a project can be exported to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Export {
@@ -622,11 +624,13 @@ pub enum Export {
     Epub,
     Markdown,
     Svg,
+    /// The project's sources in a zip file: made by the session, without a build.
+    Zip,
 }
 
 impl Export {
-    pub const ALL: [Export; 9] =
-        [Export::Pdf, Export::Odt, Export::Docx, Export::Odp, Export::Pptx, Export::Html, Export::Epub, Export::Markdown, Export::Svg];
+    pub const ALL: [Export; 10] =
+        [Export::Pdf, Export::Odt, Export::Docx, Export::Odp, Export::Pptx, Export::Html, Export::Epub, Export::Markdown, Export::Svg, Export::Zip];
 
     /// The file extension, without the dot.
     pub fn extension(self) -> &'static str {
@@ -640,6 +644,7 @@ impl Export {
             Export::Epub => "epub",
             Export::Markdown => "md",
             Export::Svg => "svg",
+            Export::Zip => "zip",
         }
     }
 

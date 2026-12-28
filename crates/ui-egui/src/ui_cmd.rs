@@ -449,6 +449,8 @@ pub enum Entry {
     Submenu(&'static str, &'static [Entry]),
     /// Open Recent: the recent projects.
     Recent,
+    /// Export to…: the formats of the PDF pane's Export menu.
+    Export,
     /// Rewrite with AI: the ways of rewriting the selection, when a model is connected.
     Rewrite,
     /// My Snippets: the user's snippets in their menu, then New Snippet from Selection… and,
@@ -456,7 +458,7 @@ pub enum Entry {
     Snippets,
 }
 
-use Entry::{Command as C, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
+use Entry::{Command as C, Export, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
 
 /// The menus' entries, the one definition the in-window menus and the system's menu bar (macOS)
 /// are built from. They keep what is used often; the rest is a level down, and every command,
@@ -476,6 +478,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.save_as"),
             C("project.download_zip"),
             C("build.save_pdf"),
+            Export,
             C("view.checks"),
             C("view.word_count"),
             C("view.project_settings"),
@@ -723,7 +726,7 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
         Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent | Entry::Snippets => true,
+        Entry::Recent | Entry::Snippets | Entry::Export => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
     })
@@ -1285,10 +1288,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "project.save_as" if app.native_pickers => app.request_pick(Pick::SaveProjectAs),
         // In the browser the PDF is downloaded, as the build log's output files are.
-        "build.save_pdf" if app.session.library().is_some() => {
-            let kind = if app.session.outputs().iter().any(|o| o.kind == "pdfx") { "pdfx" } else { "pdf" };
-            save_output(app, &json!({"output": kind}));
-        }
+        "build.save_pdf" if app.session.library().is_some() => crate::save_pdf::save(app, None),
         "build.save_pdf" if app.native_pickers => app.request_pick(Pick::SavePdf),
         "file.import" if app.native_pickers => app.request_pick(Pick::AddFiles),
         "file.unzip" if app.native_pickers => app.request_pick(Pick::ImportZip),
@@ -1320,6 +1320,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.save_as" => ask(app, tl!("Save Project As"), tl!("The folder to write the project's files to"), tl!("Save"), "project.save_as"),
         "build.save_pdf" => ask(app, tl!("Save PDF As"), tl!("The file to write the PDF to"), tl!("Save"), "build.save_pdf"),
         "project.save" if app.session.dir().is_none() => run(app, "project.save_as"),
+        // The system's Export to… menu: which format; where, it asks.
+        "build.export" if params["path"].is_null() => ask_export(app, params),
         "file.new" => ask(app, tl!("New File"), tl!("Its path in the project, such as chapters/intro.tex"), tl!("Create"), "file.new"),
         "file.new_folder" => ask(app, tl!("New Folder"), tl!("Its path in the project, such as chapters/figures"), tl!("Create"), "file.new_folder"),
         // Compiling from the button, its shortcut, a menu or All Commands shows the PDF again
@@ -1340,15 +1342,11 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
     }
 }
 
-/// Why engine command `id` cannot run now, if it cannot, as the window offers it: in the browser
-/// the PDF is downloaded rather than written to a file, so it needs only a PDF.
+/// Why engine command `id` cannot run now, if it cannot, as the window offers it: the PDF can be
+/// saved before the first build, which saving it runs.
 pub(crate) fn command_enabled(app: &App, id: &str) -> Result<(), String> {
-    if id == "build.save_pdf" && app.session.library().is_some() {
-        return if app.session.outputs().iter().any(|o| o.kind == "pdf") {
-            Ok(())
-        } else {
-            Err(tl!("There is no PDF yet: compile the project first.").to_owned())
-        };
+    if id == "build.save_pdf" {
+        return crate::save_pdf::enabled(app);
     }
     if matches!(id, "file.move_tab_left" | "file.move_tab_right")
         && let Some(at) = app.session.current().and_then(|c| app.session.open_files().iter().position(|o| o == c))
@@ -1412,14 +1410,14 @@ fn download_zip(app: &mut App, params: &serde_json::Value) {
 }
 
 /// Exports to `format`: asks where (a native picker, or a typed path), then runs `build.export`.
-/// The PDF is the last build's (`build.save_pdf`).
+/// The PDF is the last build's (`save_pdf`).
 pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>) {
     if format == texcraft_engine::Export::Pdf {
         return run(app, "build.save_pdf");
     }
     // In the browser there is no file to choose: the shell downloads what the export makes.
     if app.session.library().is_some() {
-        let name = format!("{}.{}", app.main_stem(), format.extension());
+        let name = app.export_name(format);
         if let Some(done) = app.run("build.export", json!({"format": format, "layout": layout, "path": name, "background": true})) {
             export_started(app, &done);
         }
@@ -1441,15 +1439,40 @@ pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Opt
     app.view.dialog = Some(Dialog::Prompt(prompt));
 }
 
+/// `build.export` without a `path`: [`export`] to the format `params` name.
+fn ask_export(app: &mut App, params: &serde_json::Value) {
+    match serde_json::from_value(params["format"].clone()) {
+        Ok(format) => export(app, format, serde_json::from_value(params["layout"].clone()).unwrap_or_default()),
+        Err(_) => app.view.status = Some((tl!("Name the format to export to.").to_owned(), true)),
+    }
+}
+
 /// After `build.export`: an export started on its thread is said on the status line, which says
 /// again when it ends (`App::draw`).
 pub(crate) fn export_started(app: &mut App, done: &serde_json::Value) {
     if done["started"] != true {
-        return;
+        // Made at once: a zip in the browser.
+        return export_done(app, done);
     }
     let Ok(format) = serde_json::from_value::<texcraft_engine::Export>(done["format"].clone()) else { return };
     let label = crate::preview::export_label(format, serde_json::from_value(done["layout"].clone()).unwrap_or_default());
     app.view.status = Some((tl!("Exporting as {format}…").replace("{format}", label), false));
+}
+
+/// Says what an export that ended wrote, and for a zip of the sources what was added to it from
+/// outside the project, or what the document needs that is not in it.
+pub(crate) fn export_done(app: &mut App, done: &serde_json::Value) {
+    let path = done["path"].as_str().unwrap_or_default();
+    let added: Vec<&str> = done["added"].as_array().into_iter().flatten().filter_map(|a| a["file"].as_str()).collect();
+    let said = if done["download"] == true {
+        tl!("Downloading {file}.").replace("{file}", path)
+    } else if added.is_empty() {
+        tl!("Exported to {path}.").replace("{path}", path)
+    } else {
+        tf!("Exported to {path}, with files from your TeX folders: {files}.", path = path, files = added.join(", "))
+    };
+    app.view.status = Some((said, false));
+    crate::export_report::open(app, done);
 }
 
 /// The kind of build output `params` names (`{"output": "pdf"}`), as listed by `build.outputs`.
@@ -1463,7 +1486,7 @@ fn output_kind(app: &mut App, params: &serde_json::Value) -> Option<&'static str
 }
 
 /// Saves one of the last build's files: downloaded in the browser, else where the user chooses.
-fn save_output(app: &mut App, params: &serde_json::Value) {
+pub(crate) fn save_output(app: &mut App, params: &serde_json::Value) {
     let Some(kind) = output_kind(app, params) else { return };
     if let Some(path) = params.get("path").and_then(serde_json::Value::as_str) {
         return app.save_output(kind, path);

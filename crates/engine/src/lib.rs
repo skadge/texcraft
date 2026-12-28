@@ -12,6 +12,7 @@ mod command_help;
 pub mod conflicts;
 pub mod describe;
 mod edits;
+mod export_zip;
 pub mod file_access;
 pub mod find;
 mod formulas;
@@ -1052,6 +1053,20 @@ impl Session {
         self.exporter().is_some()
     }
 
+    /// Whether the project can be exported to `format` now, or why not.
+    pub fn can_export(&self, format: Export) -> Result<()> {
+        if format == Export::Zip {
+            return if self.project.is_empty() { Err("The project has no files yet.".to_owned()) } else { Ok(()) };
+        }
+        if self.project.main().is_none() {
+            return Err("The project has no main document.".to_owned());
+        }
+        if !self.can_convert() && self.pdf.is_none() {
+            return Err("This typesetting engine cannot export: it has no converter to other formats.".to_owned());
+        }
+        Ok(())
+    }
+
     /// Which project this is, for the engine (see [`Job::project`]): its name in the browser's
     /// library or its folder, or for a project kept nowhere yet, its main document's path.
     fn project_key(&self) -> Option<String> {
@@ -1345,6 +1360,11 @@ impl Session {
             Builder::Web(w) => w.submit(job),
         }
         Ok(id)
+    }
+
+    /// Whether build `job` is of the project open now, rather than of one open before.
+    pub fn is_job_of_project(&self, job: u64) -> bool {
+        job >= self.first_job
     }
 
     /// Takes a finished build's outcome, if one arrived. The frontends call this each frame.

@@ -100,7 +100,7 @@ impl App {
                 }
             }
             Pick::SavePdf => {
-                self.run("build.save_pdf", json!({"path": first}));
+                crate::save_pdf::save(self, Some(first));
             }
             Pick::Export(format, layout) => self.export_to(format, layout, &first),
             Pick::SaveOutput(kind) => self.save_output(kind, &first),
@@ -251,6 +251,14 @@ impl App {
         self.session.project().main().map_or("document".to_owned(), |m| m.file_name().rsplit_once('.').map_or(m.file_name(), |(s, _)| s).to_owned())
     }
 
+    /// The file name suggested for an export: the main document's, or for the sources the project's
+    /// (its folder, or its name in the browser).
+    pub(crate) fn export_name(&self, format: texcraft_engine::Export) -> String {
+        let project = self.session.dir().and_then(|d| d.file_name()).filter(|_| format == texcraft_engine::Export::Zip);
+        let stem = project.map_or_else(|| self.main_stem(), |n| n.to_string_lossy().into_owned());
+        format!("{stem}.{}", format.extension())
+    }
+
     /// Exports the project to `path` and says on the status line what was written. It blocks
     /// while retex builds and converts the document.
     pub(crate) fn export_to(&mut self, format: texcraft_engine::Export, layout: Option<texcraft_engine::ExportLayout>, path: &str) {
@@ -285,13 +293,8 @@ impl App {
                 (PickKind::SaveFile, tl!("Save PDF As"), Some(format!("{stem}.pdf")), Some((tl!("PDF documents").to_owned(), vec!["pdf"])))
             }
             Pick::Export(format, layout) => {
-                let (stem, ext) = (self.main_stem(), format.extension());
-                (
-                    PickKind::SaveFile,
-                    tl!("Export As"),
-                    Some(format!("{stem}.{ext}")),
-                    Some((crate::preview::export_label(format, layout).to_owned(), vec![ext])),
-                )
+                let kind = crate::preview::export_label(format, layout).to_owned();
+                (PickKind::SaveFile, tl!("Export As"), Some(self.export_name(format)), Some((kind, vec![format.extension()])))
             }
             Pick::SaveOutput(kind) => {
                 let name = self.session.outputs().into_iter().find(|o| o.kind == kind).map(|o| o.name);
