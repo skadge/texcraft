@@ -1,1 +1,0 @@
-- 2026-12-28: The website is titled "TeXCraft – A Fast and Modern LaTeX Editor", has a new description, and links to it shared elsewhere show both with a screenshot.

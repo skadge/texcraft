@@ -5,6 +5,29 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.44.1 (2026-12-28)
+
+On Linux, a PDF or an export could be saved without its extension: this is fixed. More documents build without a download, beamer's slides among them.
+
+### Fixes
+
+- **Saved files keep their extension** (Linux). Save PDF As… and the exports suggested a name without its extension, and saved the file under that name: `main` instead of `main.pdf`. A file you saved this way is complete: rename it to add the extension. TeXCraft now also adds the extension to a name typed without it, and asks before that replaces another file.
+- **Videos on slides keep their shape.** Some MP4 videos were drawn too narrow, between black bands, while presenting.
+- `noaudio` in the link to a video (`\href{run:clip.mp4?noaudio}{…}`) plays it without its sound.
+
+### Engine
+
+- **retex 2.14.4**, with 47 more LaTeX packages built into the desktop apps: beamer, the KOMA-Script classes, caption, natbib, mathtools, multirow, todonotes, algorithms and others. Documents that use them build offline, with no TeX Live installed.
+- **Better exports**: a footnote split between two pages stays in one piece, words hyphenated at the end of a line no longer have a space in them, and more of the document's fonts are kept.
+
+### Contact
+
+- You can write to us at info@texcraft.online, which is also in Help › About TeXCraft.
+
+### Known limits
+
+- Those of 0.44.0: the presenter view and videos on slides are for the desktop, HEVC (H.265) videos do not play, and what was new in 0.44 is in English in every language for now.
+
 ## 0.44.0 (2026-12-28)
 
 Give a talk from TeXCraft: a presenter view on your screen while the slides are on the projector, videos that play on the slides, a laser pointer and a marker. Also a zip of the project's sources, and the keyboard shortcuts of other editors. Live collaboration stays in the beta, which moves to 0.45.

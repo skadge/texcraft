@@ -1,1 +1,0 @@
-- 2026-12-28: **An address to write to.** info@texcraft.online is in About TeXCraft and at the foot of the website.

@@ -42,6 +42,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.44.1" date="2026-12-28" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.44.1</url>
+      <description>
+        <p>Saved PDFs and exports keep their extension; videos on slides keep their shape; beamer, KOMA-Script and 45 more LaTeX packages are built in.</p>
+      </description>
+    </release>
     <release version="0.44.0" date="2026-12-28" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.44.0</url>
       <description>

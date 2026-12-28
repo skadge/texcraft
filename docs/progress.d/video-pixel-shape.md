@@ -1,1 +1,0 @@
-- 2026-12-28: **MP4 videos with pixels that are not square keep their shape.** A video stored as 640 × 480 to be shown in 16:9 was drawn in 4:3, between black bands, while presenting. `noaudio` after a `run:` link's `?` plays the video without its sound.
