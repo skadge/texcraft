@@ -266,21 +266,27 @@ impl Transport for Relays {
         self.pump();
         self.state.borrow_mut().inbox.events.pop_front()
     }
+
+    fn flush(&self) {
+        let mut s = self.state.borrow_mut();
+        let lines = std::mem::take(&mut s.lines);
+        let mut frame = s.frame;
+        let packed = pack(lines, &mut frame);
+        s.frame = frame;
+        s.queue.extend(packed);
+        let queue: Vec<String> = s.queue.drain(..).collect();
+        for content in &queue {
+            send_now(&s, content);
+        }
+    }
 }
 
 impl Drop for Relays {
     fn drop(&mut self) {
         // What is queued (a goodbye) goes out, then the connections close; their calls are taken
         // off first, so that the page calls nothing of a session that is gone.
+        self.flush();
         let mut s = self.state.borrow_mut();
-        let lines = std::mem::take(&mut s.lines);
-        let mut frame = s.frame;
-        let packed = pack(lines, &mut frame);
-        s.queue.extend(packed);
-        let queue: Vec<String> = s.queue.drain(..).collect();
-        for content in &queue {
-            send_now(&s, content);
-        }
         for conn in &mut s.conns {
             if let Some(ws) = conn.ws.take() {
                 ws.set_onopen(None);

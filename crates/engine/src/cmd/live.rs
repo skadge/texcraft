@@ -377,9 +377,9 @@ fn online(s: &mut Session, p: &Value) -> Result<Value> {
         None => s.live_relays(),
     };
     let room = s.live_room().ok_or("The project is not live: share it live first (File › Share the Project Live).")?;
-    let link = texcraft_collab::relay::Relays::join(&relays, &room, s.live_waker())?;
+    let link = s.live_connect(&relays, &room)?;
     let name = name(s, p);
-    s.live_go_online(Box::new(link), relays.clone(), &name)?;
+    s.live_go_online(link, relays.clone(), &name)?;
     Ok(json!({"relays": relays}))
 }
 

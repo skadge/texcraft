@@ -704,6 +704,42 @@ mod web {
         listener.forget();
     }
 
+    /// Tells the window when the page is hidden, reloaded or closed: frames may never run again, and
+    /// what they would have done is done then (#258).
+    fn watch_leaving(runner: &eframe::WebRunner, ctx: &egui::Context) {
+        let Some(window) = web_sys::window() else { return };
+        let Some(document) = window.document() else { return };
+        let put_aside = {
+            let (runner, ctx) = (runner.clone(), ctx.clone());
+            move |gone: bool| {
+                if let Some(mut shell) = runner.app_mut::<Shell>() {
+                    shell.app.put_aside(gone);
+                    shell.keep(&ctx);
+                }
+            }
+        };
+        let hidden = {
+            let (document, put_aside) = (document.clone(), put_aside.clone());
+            wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+                if document.visibility_state() == web_sys::VisibilityState::Hidden {
+                    put_aside(false);
+                }
+            })
+        };
+        let gone = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || put_aside(true));
+        for r in [
+            document.add_event_listener_with_callback("visibilitychange", hidden.as_ref().unchecked_ref()),
+            window.add_event_listener_with_callback("pagehide", gone.as_ref().unchecked_ref()),
+        ] {
+            if let Err(e) = r {
+                log::warn!("the page does not hear when it is left: {e:?}");
+            }
+        }
+        // The listeners live as long as the page.
+        hidden.forget();
+        gone.forget();
+    }
+
     /// Keeps the browser's own action for a chord that runs a TeXCraft command (Ctrl+B: bookmarks,
     /// Ctrl+I, Ctrl+D…) from running as well. eframe withholds it only for Ctrl+O, P, S and comma.
     /// The listener runs before eframe's (capture, on the window) and only prevents the default
@@ -1056,13 +1092,16 @@ mod web {
                 writing: Rc::default(),
                 reloading: false,
             };
-            let started = eframe::WebRunner::new()
+            let runner = eframe::WebRunner::new();
+            let leaving = runner.clone();
+            let started = runner
                 .start(
                     canvas,
                     eframe::WebOptions::default(),
-                    Box::new(|cc| {
+                    Box::new(move |cc| {
                         // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host).
                         texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
+                        watch_leaving(&leaving, &cc.egui_ctx);
                         Ok(Box::new(shell))
                     }),
                 )

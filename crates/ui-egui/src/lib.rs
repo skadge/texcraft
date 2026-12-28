@@ -1042,6 +1042,16 @@ impl App {
         self.session.take_library_changes()
     }
 
+    /// The page is hidden, or (`gone`) reloaded or closed, for all one can know: what was typed is
+    /// saved, and the others in a live session have it, and know this copy left (#258). The shell
+    /// then stores what changed.
+    pub fn put_aside(&mut self, gone: bool) {
+        if autosave::applies(self) && self.session.is_dirty() {
+            autosave::write(self);
+        }
+        if gone { self.session.live_going_away() } else { self.session.live_put_aside() }
+    }
+
     /// The live projects' documents that changed, for a shell that keeps them (the browser).
     pub fn take_live_kept(&mut self) -> Vec<(String, Vec<u8>, Vec<u8>)> {
         self.session.take_live_kept()

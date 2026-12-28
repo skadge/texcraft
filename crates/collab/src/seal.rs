@@ -90,6 +90,10 @@ impl Transport for Sealed {
         }
     }
 
+    fn flush(&self) {
+        self.inner.flush();
+    }
+
     fn try_recv(&self) -> Option<Event> {
         loop {
             match self.inner.try_recv()? {

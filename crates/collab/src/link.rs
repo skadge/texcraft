@@ -37,6 +37,8 @@ pub trait Transport: MaybeSend {
     fn send(&self, msg: &Msg);
     /// The next thing that arrived, if any.
     fn try_recv(&self) -> Option<Event>;
+    /// Sends what waits for its turn now: the page is about to go, or to stop running.
+    fn flush(&self) {}
     /// The port this copy listens on, when it is the host.
     fn port(&self) -> Option<u16> {
         None

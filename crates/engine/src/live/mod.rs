@@ -545,6 +545,16 @@ impl Session {
             live.link.send(&Msg::Bye { peer: live.me });
             live.greet = true;
             live.greeted = f64::NEG_INFINITY;
+        }
+        self.live_put_aside();
+    }
+
+    /// The page is hidden: the browser may run it once a minute, or never again. The others get
+    /// the last edits, and the document is kept as it is.
+    pub fn live_put_aside(&mut self) {
+        self.live_send_edits();
+        if let Some(live) = &self.live {
+            live.link.flush();
         } else if self.repo.is_some() {
             self.doc_take_local();
         }
