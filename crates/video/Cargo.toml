@@ -3,6 +3,7 @@ name = "texcraft-video"
 description = "Plays the videos of slides: a file in, the picture due now and its sound out (desktop)"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

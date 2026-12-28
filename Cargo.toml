@@ -6,9 +6,11 @@ default-members = ["crates/*", "apps/texcraft", "apps/texcraft-cli", "xtask"]
 [workspace.package]
 version = "0.44.0"
 edition = "2024"
+authors = ["The TeXCraft contributors <dev@texcraft.online>"]
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
 repository = "https://gitlab.com/severin-lemaignan/texcraft"
+homepage = "https://texcraft.online"
 
 [workspace.dependencies]
 # Shared Craft libraries, all at one craft-libs `main` rev (AGENTS.md rule 10).

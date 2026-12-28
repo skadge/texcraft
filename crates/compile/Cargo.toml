@@ -3,6 +3,7 @@ name = "texcraft-compile"
 description = "Builds a TeXCraft project into a PDF: the backend trait, the retex backend and a background worker"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

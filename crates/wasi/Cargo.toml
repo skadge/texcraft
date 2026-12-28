@@ -3,6 +3,7 @@ name = "texcraft-wasi"
 description = "A WASI preview 1 host over an in-memory file system, for running retex's WebAssembly module in the browser"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

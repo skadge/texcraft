@@ -3,6 +3,7 @@ name = "texcraft-cli"
 description = "TeXCraft without a window: building projects and the agent tools (`texcraft-cli mcp`)"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

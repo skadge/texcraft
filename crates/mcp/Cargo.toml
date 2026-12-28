@@ -3,6 +3,7 @@ name = "texcraft-mcp"
 description = "TeXCraft's agent tools (MCP over stdio): the command registry as tools, confined to the automation roots"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

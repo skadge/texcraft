@@ -3,6 +3,7 @@ name = "xtask"
 description = "Repository checks for TeXCraft (cargo xtask): layering, the wasm build, the CI sequence"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

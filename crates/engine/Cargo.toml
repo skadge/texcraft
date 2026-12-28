@@ -3,6 +3,7 @@ name = "texcraft-engine"
 description = "The TeXCraft session: the open project, its builds, the command registry every frontend goes through, and confined file access for agents"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

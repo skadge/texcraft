@@ -3,6 +3,7 @@ name = "texcraft-history"
 description = "A project's history: a git repository on disk (made on the first save, a commit per save), or the same versions kept as values in the browser"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

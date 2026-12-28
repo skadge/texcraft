@@ -3,6 +3,7 @@ name = "texcraft-forge"
 description = "Projects on a git forge (GitLab first): its web API over a transport the shell gives, to open a project's branch and commit to it"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
