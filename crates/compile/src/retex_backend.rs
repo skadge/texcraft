@@ -44,6 +44,9 @@ pub struct Retex {
     lacked: Vec<Lack>,
     /// Whether the last build could run programs ([`Job::programs`]).
     programs: bool,
+    /// Biber's transcript, from the last build that ran it: it does not run again while what it
+    /// reads stays the same.
+    blg: Option<String>,
 }
 
 /// What Stop reaches: the running build's canceller, or, before the build has one (while the
@@ -79,7 +82,7 @@ impl Retex {
     /// Builds in `cache_dir`, or in a folder of the system's temporary directory.
     pub fn new(cache_dir: Option<PathBuf>) -> Self {
         let dir = cache_dir.unwrap_or_else(|| std::env::temp_dir().join(format!("texcraft-build-{}", std::process::id())));
-        Self { dir, running: Arc::default(), worker: None, written: Default::default(), lacked: Vec::new(), programs: false }
+        Self { dir, running: Arc::default(), worker: None, written: Default::default(), lacked: Vec::new(), programs: false, blg: None }
     }
 
     /// Builds through a worker process running `program` (this program, which called
@@ -121,6 +124,7 @@ impl Retex {
             return;
         }
         self.programs = programs;
+        self.blg = None;
         if let Some(mut process) = self.worker.as_ref().and_then(|w| w.process.lock().ok()) {
             drop(process.take());
         }
@@ -302,6 +306,9 @@ impl Backend for Retex {
         let synctex = outcome.outputs.synctex().map(|s| Arc::new(s.to_vec()));
         let aux = aux_of(outcome.outputs.written());
         let nav = nav_of(outcome.outputs.written());
+        if let Some((_, blg)) = outcome.outputs.written().iter().find(|(name, _)| name.ends_with(".blg")) {
+            self.blg = Some(String::from_utf8_lossy(blg).into_owned());
+        }
         let preflight = (job.options.output == Output::Print).then(|| preflight(&outcome.outputs, job.options.pdfx, &src, main_dir.as_deref()));
         let checks = outcome.outputs.checks().iter().map(|c| reported(c, &src, main_dir.as_deref())).collect();
         let base = Outcome { symbols, synctex, aux, nav, seconds, output: job.options.output, preflight, checks, ..Outcome::unavailable(job.id, "") };
@@ -337,6 +344,7 @@ impl Backend for Retex {
             Err(other) => Outcome { log: other.to_string(), ..base.clone() }.with_failure(&other.to_string()),
         };
         outcome.missing = lacked;
+        add_missing_databases(&mut outcome.diagnostics, self.blg.as_deref().unwrap_or_default());
         crate::places::place_where_started(&mut outcome.diagnostics, &outcome.log, &job.files, &job.main, main_dir.as_deref());
         if !outcome.missing.is_empty() || !self.lacked.is_empty() {
             note_downloaded(&mut outcome, &self.lacked, job.missing_packages, in_process);
@@ -382,6 +390,30 @@ fn note_downloaded(outcome: &mut Outcome, before: &[Lack], setting: MissingPacka
                 noticed: None,
             },
         );
+    }
+}
+
+/// Adds the databases biber did not find, as `blg` (its transcript) says: it then makes no
+/// bibliography at all, and retex passes on only what follows, every citation undefined.
+fn add_missing_databases(diagnostics: &mut Vec<Diagnostic>, blg: &str) {
+    if !diagnostics.iter().any(|d| d.message.starts_with("Please (re)run Biber")) {
+        return;
+    }
+    for message in blg.lines().filter_map(|l| l.split_once("> ERROR - ").map(|(_, m)| m)).filter(|m| m.starts_with("Cannot find '")) {
+        if !diagnostics.iter().any(|d| d.message == message) {
+            diagnostics.push(Diagnostic {
+                severity: Severity::Error,
+                message: message.to_owned(),
+                origin: Some("biber".to_owned()),
+                file: None,
+                line: None,
+                column: None,
+                end_column: None,
+                help: Vec::new(),
+                fixes: Vec::new(),
+                noticed: None,
+            });
+        }
     }
 }
 

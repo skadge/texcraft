@@ -1,4 +1,5 @@
-//! A problem said twice: once as an error, with its help, and again as a warning (#182).
+//! A problem said twice: once as an error, with its help, and again as a warning (#182); once at
+//! each undefined reference, and again for them all at the end of the document.
 //!
 //! An `\includegraphics` of a file that is not there stops with LaTeX's error ("File `x' not
 //! found", which retex rewrites as "image `x` not found" with where the file may be), and the
@@ -27,9 +28,36 @@ pub fn drop_repeated(diagnostics: &mut Vec<Diagnostic>) {
     diagnostics.retain(|_| !repeated.next().unwrap_or(false));
 }
 
+/// Whether `message` is what LaTeX and biblatex say at the end of a document of all its undefined
+/// references: that there were some, or that the bibliography is to be made (again).
+fn is_summary(message: &str) -> bool {
+    let run = ["Please (re)run ", "Please rerun "].iter().find_map(|p| message.strip_prefix(p));
+    message.starts_with("There were undefined ") || run.is_some_and(|tool| tool.starts_with("Biber") || tool.starts_with("BibTeX"))
+}
+
+/// Whether `d` says which reference or citation is undefined, or why the bibliography was not made.
+fn explains(d: &Diagnostic) -> bool {
+    let m = d.message.as_str();
+    let names = ["Reference ", "Citation ", "undefined reference ", "undefined citation "];
+    names.iter().any(|n| m.starts_with(n)) && m.contains("undefined")
+        || d.severity == Severity::Error && matches!(d.origin.as_deref(), Some("biber" | "BibTeX" | "bibtex"))
+}
+
+/// Leaves out the summaries of the undefined references when other messages say which they are.
+/// Without such a message a summary stays, of the whole document: where TeX says it, at
+/// `\end{document}`, there is nothing to correct.
+pub fn drop_summaries(diagnostics: &mut Vec<Diagnostic>) {
+    if diagnostics.iter().any(explains) {
+        diagnostics.retain(|d| !is_summary(&d.message));
+    }
+    for d in diagnostics.iter_mut().filter(|d| is_summary(&d.message)) {
+        (d.file, d.line, d.column, d.end_column) = (None, None, None, None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::drop_repeated;
+    use super::{drop_repeated, drop_summaries};
     use crate::{Diagnostic, Severity};
 
     fn at(severity: Severity, message: &str, line: u32) -> Diagnostic {
@@ -59,5 +87,25 @@ mod tests {
         drop_repeated(&mut d);
         let left: Vec<(&str, u32)> = d.iter().map(|d| (d.message.as_str(), d.line.unwrap_or(0))).collect();
         assert_eq!(left, [("image `figs/car.jpg` not found", 66), ("File `figs/bus.jpg' not found", 66), ("File `figs/car.jpg' not found", 70)]);
+    }
+
+    #[test]
+    fn undefined_references_are_said_where_they_are() {
+        let summaries = [
+            at(Severity::Warning, "There were undefined references", 29),
+            at(Severity::Warning, "Please (re)run Biber on the file: main and rerun LaTeX afterwards", 29),
+        ];
+        // As LaTeX, biblatex and retex word them.
+        for m in ["Citation 'ghost' on page 1 undefined", "Reference `a' on page 1 undefined", "undefined reference `a`"] {
+            let mut d = vec![at(Severity::Warning, m, 4)];
+            d.extend(summaries.clone());
+            drop_summaries(&mut d);
+            assert_eq!(d, [at(Severity::Warning, m, 4)]);
+        }
+        let mut alone = summaries.to_vec();
+        alone.push(at(Severity::Warning, "Empty bibliography", 26));
+        drop_summaries(&mut alone);
+        let lines: Vec<Option<u32>> = alone.iter().map(|d| d.line).collect();
+        assert_eq!(lines, [None, None, Some(26)], "kept, but not on a line that has no mistake");
     }
 }
