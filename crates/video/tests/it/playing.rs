@@ -62,3 +62,21 @@ fn only_the_part_asked_for_plays_and_repeats() {
         assert!(status.length.is_some_and(|l| status.position <= l && l < 0.4), "{status:?}");
     }
 }
+
+#[test]
+fn a_video_whose_pixels_are_not_square_keeps_its_shape() {
+    let file = std::fs::read(fixture("silent.mp4")).unwrap();
+    let at = file.windows(4).position(|w| w == b"pasp").unwrap() + 4;
+    let aspect = |wide: u32, high: u32| {
+        let mut file = file.clone();
+        file[at..at + 4].copy_from_slice(&wide.to_be_bytes());
+        file[at + 4..at + 8].copy_from_slice(&high.to_be_bytes());
+        let source = Source::Load(Box::new(move || Some(file)));
+        let player = Player::open_to(source, Options::default(), Nowhere, || {});
+        until(&player, "the first picture", |p| p.frame().is_some());
+        player.frame().unwrap().aspect
+    };
+    let square = aspect(1, 1);
+    assert!((aspect(4, 3) / square - 4.0 / 3.0).abs() < 0.01, "wider pixels make a wider picture");
+    assert!((aspect(0, 0) / square - 1.0).abs() < 0.01, "a shape that means nothing is passed over");
+}

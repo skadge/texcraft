@@ -173,7 +173,8 @@ fn picture(frame: VideoFrame, shown: Shown) -> Result<Frame, Problem> {
     let (width, height) = (frame.width, frame.height);
     check_size(width, height)?;
     let rgba = frame.to_rgba8().map_err(|e| damaged(e.to_string()))?;
-    let (pw, ph) = shown.pixel.unwrap_or((1, 1));
+    // The file's word on the shape of a pixel, else the video stream's.
+    let (pw, ph) = shown.pixel.filter(|&(w, h)| w > 0 && h > 0).unwrap_or(frame.par);
     let pixel = pw.max(1) as f32 / ph.max(1) as f32;
     let aspect = width.max(1) as f32 * pixel / height.max(1) as f32;
     let by = width.div_ceil(MAX_WIDTH).max(height.div_ceil(MAX_HEIGHT)).max(1);

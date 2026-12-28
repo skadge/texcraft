@@ -82,9 +82,10 @@ impl Movie {
             let file = isobmff::open(&*source).map_err(|e| damaged(e.to_string()))?;
             let video = file.track_of_kind(isobmff::TrackKind::Video).ok_or(Problem::NotAVideo)?;
             let turns = file.tracks.get(video).and_then(isobmff::Track::display_rotation).unwrap_or(0);
+            let pixel = file.tracks.get(video).and_then(|t| t.entries.first()?.video.as_ref()?.pixel_aspect);
             let sound = file.track_of_kind(isobmff::TrackKind::Audio).and_then(|i| mp4_track(&file, i));
             let video = mp4_track(&file, video);
-            (Container::Mp4(Box::new(file)), video, Shown { turns, pixel: None }, sound)
+            (Container::Mp4(Box::new(file)), video, Shown { turns, pixel }, sound)
         };
         let (video, video_end) = video.ok_or_else(|| damaged("it has no pictures".to_owned()))?;
         if let (Some(w), Some(h)) = (video.params.width, video.params.height) {

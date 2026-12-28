@@ -5,7 +5,8 @@
 //!   beside the PDF. Its `autostart` is a second, invisible annotation whose page-open action plays
 //!   the movie by its title (§12.6.4.9).
 //! - a link that launches a file (§12.6.4.5) with options after a `?`, the convention of pdfpc's
-//!   manual and of the pdfpc-movie package's: `talk.mp4?autostart&loop&noprogress&start=2&stop=5`.
+//!   manual and of the pdfpc-movie package's: `talk.mp4?autostart&loop&noprogress&start=2&stop=5`,
+//!   and `noaudio`.
 //!   Any launch link is reported; whether its file is a video is for the caller to find out, from
 //!   the file. Nothing is ever launched.
 //! - a RichMedia annotation (Adobe Supplement to ISO 32000, BaseVersion 1.7, ExtensionLevel 3,
@@ -159,6 +160,7 @@ fn launch(annot: &Dict<'_>) -> Option<Found> {
             "autostart" => options.autostart = true,
             "loop" => options.repeat = true,
             "noprogress" => options.no_progress = true,
+            "noaudio" => options.muted = true,
             "start" => options.start = value.parse().ok().and_then(time),
             "stop" => options.stop = value.parse().ok().and_then(time),
             _ => {}

@@ -36,6 +36,7 @@ fn a_launch_link_has_the_options_after_its_question_mark() {
         it.options,
         MediaOptions { autostart: true, repeat: true, no_progress: true, start: Some(1.5), stop: Some(4.0), ..MediaOptions::default() }
     );
+    assert!(one(launch("run:a.mp4?start=22&autostart&noaudio")).unwrap().1.options.muted, "asked to be silent");
     assert_eq!(one(launch("https://example.com/a.mp4")).unwrap().1.file, MediaFile::Web("https://example.com/a.mp4".to_owned()));
 }
 
