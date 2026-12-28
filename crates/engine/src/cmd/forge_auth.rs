@@ -1225,6 +1225,7 @@ impl Session {
     pub(crate) fn keep_grant(&mut self, grant: Grant) -> Option<String> {
         let kept = self.forge_auth.secrets.put(&handle(&grant.instance), &SecretString::new(grant.stored()));
         self.forge_auth.grants.insert(grant.instance.clone(), grant);
+        self.live_try_again();
         kept.err().map(|e| format!("The sign-in is kept for this session only: the keychain could not keep it ({e})."))
     }
 

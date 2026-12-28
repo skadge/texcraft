@@ -769,7 +769,9 @@ impl Session {
             {
                 log::warn!("the token kept for {host} could not be replaced: {e}");
             }
-            self.forge_tokens.insert(instance.to_owned(), token);
+            if self.forge_tokens.insert(instance.to_owned(), token.clone()) != Some(token) {
+                self.live_try_again();
+            }
         }
     }
 
@@ -851,10 +853,16 @@ impl Session {
 
 impl Session {
     /// The live backend of the project's forge link, through its web API (W1), with the key a
-    /// forge operation would use; `p` may give a token. The slot a renewed sign-in is put in.
-    pub(crate) fn live_forge_backend(&self, p: &Value) -> Result<Option<(Box<dyn texcraft_collab::Backend>, Renewed)>> {
+    /// forge operation would use; `p` may give a token. `room`: the project's, when it is known to
+    /// be live. With the slot a renewed sign-in is put in.
+    pub(crate) fn live_forge_backend(
+        &mut self,
+        p: &Value,
+        room: Option<texcraft_collab::Room>,
+    ) -> Result<Option<(Box<dyn texcraft_collab::Backend>, Renewed)>> {
         let Some(link) = self.forge.clone() else { return Ok(None) };
         let key = key_for(self, p, &link.address)?;
+        self.keep_key(&link.address.instance, key.clone());
         let renewed = Renewed::default();
         let reach = crate::live::forge::Reach {
             key,
@@ -863,7 +871,7 @@ impl Session {
             renewed: renewed.clone(),
             address: link.address.clone(),
         };
-        Ok(Some((Box::new(crate::live::forge::ForgeLive::new(reach, &link.branch, None)), renewed)))
+        Ok(Some((Box::new(crate::live::forge::ForgeLive::new(reach, &link.branch, room)), renewed)))
     }
 
     /// Opens the project live, in the background, when its forge link's repository has it live
@@ -873,8 +881,17 @@ impl Session {
         if self.live_project() || self.roots().is_some() {
             return;
         }
-        if let Ok(Some((backend, renewed))) = self.live_forge_backend(&json!({})) {
-            if self.live_open_online(backend).is_ok() {
+        if let Ok(Some((mut backend, mut renewed))) = self.live_forge_backend(&json!({}), None) {
+            // Live here before: it opens from the document kept on this computer, with or without
+            // a network, and nothing typed waits for the forge's answer.
+            if let Some(room) = self.live_room_kept(&backend.place()) {
+                if let Ok(Some(known)) = self.live_forge_backend(&json!({}), Some(room)) {
+                    (backend, renewed) = known;
+                }
+                if self.live_open_with(backend).is_ok() {
+                    self.live_keep_renewed(renewed);
+                }
+            } else if self.live_open_online(backend).is_ok() {
                 self.live_keep_renewed(renewed);
                 self.live_quiet_if_not_live(quiet);
             }

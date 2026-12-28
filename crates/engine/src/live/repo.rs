@@ -286,6 +286,8 @@ pub(crate) struct Repo {
     saved_doc: Option<(Vec<u8>, (u64, u64), f64)>,
     /// A sign-in renewed by the backend's calls, to keep.
     renewed: Option<crate::cmd::forge::Renewed>,
+    /// The next try goes with the sign-in there is then: the last one failed.
+    renew: bool,
     /// Opened online to see whether the project is live: when it is not, say nothing.
     quiet: bool,
     clock: super::Clock,
@@ -388,6 +390,7 @@ impl Repo {
             status: Status::default(),
             saved_doc: None,
             renewed: None,
+            renew: false,
             quiet: false,
             clock,
         })
@@ -591,16 +594,31 @@ impl Session {
     /// The backend's calls go with the sign-in there is now (one that expired, or was refused,
     /// was replaced): `backend` takes the place of the one there is, while no call runs.
     pub(crate) fn live_replace_backend(&mut self, backend: Box<dyn Backend>, renewed: crate::cmd::forge::Renewed) {
-        if let Some(repo) = &mut self.repo
-            && repo.running.is_none()
-            && repo.place == backend.place()
-        {
+        let Some(repo) = &mut self.repo else { return };
+        if repo.running.is_some() {
+            // Once the call that runs has ended.
+            repo.renew = true;
+            repo.retry_at = None;
+            repo.want_fetch = true;
+        } else if repo.place == backend.place() {
             repo.backend = Some(backend);
             repo.renewed = Some(renewed);
+            repo.renew = false;
             repo.retry_at = None;
             // It has not read the repository yet.
             repo.want_fetch = true;
             repo.queue.push_front(Job::Access);
+        }
+    }
+
+    /// The person signed in, or gave a token: what failed for want of it is tried again now.
+    pub(crate) fn live_try_again(&mut self) {
+        if let Some(repo) = &mut self.repo
+            && repo.status.error.is_some()
+        {
+            repo.renew = true;
+            repo.retry_at = None;
+            repo.want_fetch = true;
         }
     }
 
@@ -890,6 +908,16 @@ impl Session {
         if repo.retry_at.is_some_and(|t| (repo.clock)() < t) {
             return came;
         }
+        // Signed in meanwhile, or the sign-in renewed by another tab.
+        if std::mem::take(&mut repo.renew)
+            && let Err(e) = self.live_sign_in_again(&json!({}))
+        {
+            log::info!("live project: the sign-in is as it was: {e}");
+        }
+        let Some(repo) = &mut self.repo else { return came };
+        if !repo.queue.is_empty() {
+            return came;
+        }
         if repo.want_fetch {
             repo.want_fetch = false;
             repo.start(Job::Fetch, "fetch");
@@ -1041,7 +1069,9 @@ impl Session {
                 self.repo = None;
             }
             Done::Fetched(Err(e)) => {
+                let linked = self.forge.is_some();
                 if let Some(repo) = &mut self.repo {
+                    repo.renew = linked;
                     repo.want_fetch = true;
                     repo.failed(format!("The project's repository could not be reached ({e}). Your work is kept here."));
                 }
@@ -1088,7 +1118,9 @@ impl Session {
                 }
             }
             Done::Published(Err(e)) => {
+                let linked = self.forge.is_some();
                 if let Some(repo) = &mut self.repo {
+                    repo.renew = linked;
                     repo.publishing = None;
                     repo.want_publish = true;
                     // It may have gone through, its answer lost: what is there says.

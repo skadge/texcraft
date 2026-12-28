@@ -171,13 +171,12 @@ fn over_git_a_project_shared_live_opens_live_in_another_copy_and_turns_meet() ->
     assert_eq!(status["live"], true, "{status}");
     assert!(server.get("refs/heads/texcraft-live").is_some(), "the live branch was not pushed");
 
-    // Bob's copy of the folder (as a clone makes it) opens live; he signs in on his first fetch.
+    // Bob's copy of the folder (as a clone makes it) opens live; he signs in on his first fetch,
+    // whatever sign-in this computer has and the server refuses.
     let mut bob = clone_of(&a_dir, &b_dir, &fake, &server)?;
     bob.set_author(Some(Author::new("Bob", "b2".repeat(32))));
     bob.set_live_store(dir.join("bob-store"));
-    if !bob.live_project() {
-        bob.execute("live.fetch", &json!({"token": TOKEN}))?;
-    }
+    bob.execute("live.fetch", &json!({"token": TOKEN}))?;
     settle(&mut bob);
     assert!(bob.live_project(), "{}", bob.execute("live.status", &json!({}))?);
     assert_eq!(text(&mut bob), text(&mut ada));

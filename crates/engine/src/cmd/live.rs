@@ -410,7 +410,7 @@ fn share(s: &mut Session, p: &Value) -> Result<Value> {
         return Err("Sharing live is not available to agents: it writes to the project's repository on its forge.".to_owned());
     }
     // A project linked to a forge branch (opened from it, the browser's): through its web API.
-    if let Some((backend, renewed)) = s.live_forge_backend(p)? {
+    if let Some((backend, renewed)) = s.live_forge_backend(p, None)? {
         s.live_share_with(backend)?;
         s.live_keep_renewed(renewed);
         return Ok(json!({"started": true}));
@@ -469,8 +469,39 @@ fn fetch(s: &mut Session, p: &Value) -> Result<Value> {
             return Err(e.to_owned());
         }
     }
+    sign_in_again(s, p)?;
     s.live_fetch();
     Ok(waited(s, p))
+}
+
+/// A token given, or a repository that did not answer: its next call goes with the sign-in there
+/// is now.
+pub(super) fn sign_in_again(s: &mut Session, p: &Value) -> Result<()> {
+    let given = p.get("token").and_then(Value::as_str).is_some_and(|t| !t.trim().is_empty());
+    if !given && !s.live_failing() {
+        return Ok(());
+    }
+    match s.live_sign_in_again(p) {
+        Err(e) if given => Err(e),
+        _ => Ok(()),
+    }
+}
+
+impl Session {
+    /// The live project's repository is talked to with the sign-in there is now, or the token `p`
+    /// gives.
+    pub(crate) fn live_sign_in_again(&mut self, p: &Value) -> Result<()> {
+        if let Some((backend, renewed)) = self.live_forge_backend(p, None)? {
+            self.live_replace_backend(backend, renewed);
+            return Ok(());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (backend, renewed) = super::git::live_backend(self, p)?;
+            self.live_replace_backend(Box::new(backend), renewed);
+        }
+        Ok(())
+    }
 }
 
 /// Opening a project: it is live when its clone has the live branch, as last fetched (no network

@@ -277,6 +277,10 @@ impl Session {
     pub(crate) fn adopt_document(&mut self, doc: &mut Kept, written: &std::collections::BTreeMap<String, u64>) -> Result<()> {
         let ours_only = self.library.is_some();
         let touched = |path: &str, bytes: &[u8]| if written.is_empty() { !ours_only } else { written.get(path) != Some(&hash(bytes)) };
+        // As the forge had it when the project was opened from there (again), or at its last
+        // checkpoint: nobody's edit, whatever the document kept is of.
+        let sent = self.forge.as_ref().map(|l| l.files.clone()).unwrap_or_default();
+        let sent = |path: &str, bytes: &[u8]| sent.get(path).is_some_and(|id| texcraft_forge::blob_id(bytes).is_ok_and(|b| b == *id));
         let mut head: Option<HashMap<String, Vec<u8>>> = None;
         let mut changes = Vec::new();
         let mut merges = Vec::new();
@@ -291,6 +295,7 @@ impl Session {
                 Some(bytes) if !touched(&path, &bytes) => changes.push(Change::Text { path, text }),
                 // Only the file changed since they were both written.
                 Some(_) if written.get(&path) == Some(&hash(text.as_bytes())) => {}
+                Some(bytes) if sent(&path, &bytes) => changes.push(Change::Text { path, text }),
                 Some(bytes) if !written.is_empty() => {
                     // As the repository's last commit has it (a pull): its edits come with the
                     // others' updates. Otherwise edited on top of that commit.
