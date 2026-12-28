@@ -41,6 +41,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.44.0" date="2026-12-28" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.44.0</url>
+      <description>
+        <p>Give a talk with a presenter view on your screen (notes, next slide, time), videos that play on the slides, a laser pointer and a marker; export a project's sources as a zip; use the keyboard shortcuts of VS Code, JetBrains IDEs, TeXstudio or Kile.</p>
+      </description>
+    </release>
     <release version="0.43.0" date="2026-12-27" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.43.0</url>
       <description>

@@ -1,1 +1,0 @@
-- Formatted view: formulas typeset while you write no longer make the line jump near the end of a document, nor stop the view on its way back to the caret.

@@ -99,7 +99,8 @@
 
 **The PDF**
 - It is rebuilt as you type, and keeps its place. Ctrl+click goes from the source to the PDF and back.
-- Find text in it, zoom up to 10000 %, move it to a second screen, or present it full screen.
+- Find text in it, zoom up to 10000 %, or move it to a second screen.
+- Present slides with a presenter view on your screen (notes, next slide, timer, laser pointer, marker), and videos that play on the slides.
 - Errors and warnings are explained in words, with a link to the line.
 
 **Output**

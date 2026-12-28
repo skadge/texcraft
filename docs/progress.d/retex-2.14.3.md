@@ -1,1 +1,0 @@
-- retex 2.14.3: in the browser, a build with LuaLaTeX or pdfLaTeX chosen lists its errors and warnings again (retex #120); Japanese documents, and large ones on Linux, build faster.

@@ -5,6 +5,44 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.44.0 (2026-12-28)
+
+Give a talk from TeXCraft: a presenter view on your screen while the slides are on the projector, videos that play on the slides, a laser pointer and a marker. Also a zip of the project's sources, and the keyboard shortcuts of other editors. Live collaboration stays in the beta, which moves to 0.45.
+
+### Presenting
+
+- **A presenter view** (#76). With a second screen connected, Play puts the slides on it, and your window shows the current slide, the next one, the elapsed time and large buttons. Swap Screens exchanges the two. With one screen, a presentation is as before.
+- **Your notes under the slide.** The text of beamer's `\note` is shown on your screen only, in large type. A PDF made with notes beside or between the slides shows the audience the slides alone.
+- **Videos play on the slides** (#246), whether they were added with `\movie`, with `\includemedia`, or with a `run:` link as for pdfpc. Click a video to play or pause it; on your screen each one also has a slider to go to any moment. The formats are H.264, VP8, VP9 and AV1.
+- **All the slides at a glance**: Tab shows them on your screen, to jump to any of them, while the audience keeps seeing the current one.
+- **A laser pointer** (L) **and a marker** (D), which draws on the slide in four colours, over the videos too.
+
+### Export
+
+- **Project sources (.zip)**: the files of a project in one zip, to send to someone or to a publisher: documents, figures, bibliographies, and the styles it uses from your own TeX folders. If the document needs a file that cannot go in, TeXCraft names it and says why.
+- **File › Export to…** has the formats of the PDF pane's Export button.
+- **Save PDF As…** no longer waits for a first build: it compiles the document if needed.
+
+### Keyboard
+
+- **Import your shortcuts** from VS Code, a JetBrains IDE, TeXstudio or Kile (#86), in Settings › Shortcuts. You see what changes first, and can undo it.
+- **Shortcut schemes**: start from the default shortcuts of one of these editors instead of TeXCraft's.
+
+### Fixes
+
+- In the formatted view, formulas that are typeset while you write no longer make the text jump.
+
+### Engine
+
+- **retex 2.14.3**: documents closer to LuaLaTeX's, more packages that use Lua libraries, biblatex 3.19, and old-style digits and small capitals that can be searched and copied. In the browser, builds with LuaLaTeX or pdfLaTeX chosen list their errors and warnings again.
+
+### Known limits
+
+- The presenter view and videos on slides are for the desktop: the browser presents on one screen, without videos.
+- Videos in HEVC (H.265) do not play.
+- The presenter view was tested on simulated screens, and videos not yet on Windows and macOS. Please report what does not work with your projector.
+- What is new in this release is in English in every language for now.
+
 ## 0.43.0 (2026-12-27)
 
 Web pages and e-books come in two layouts: a simple one that adapts to the reader, and one that stays close to the PDF. Live collaboration stays in the beta, which moves to 0.44.
