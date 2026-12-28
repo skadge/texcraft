@@ -166,6 +166,34 @@ fn notes_beside_or_between_the_slides_are_shown_to_the_presenter_and_not_counted
     }
 }
 
+/// A slide jumped to is not drawn yet: the audience keeps the one before it, not a blank page.
+#[test]
+fn the_audience_sees_no_blank_slide_while_the_next_one_is_drawn() {
+    let mut h = presented("", Notes::Hidden, Err(String::new()), 2);
+    let on_screen = |h: &Harness<'_, App>| {
+        fn textures(shape: &egui::Shape, out: &mut Vec<egui::TextureId>) {
+            match shape {
+                egui::Shape::Vec(all) => all.iter().for_each(|s| textures(s, out)),
+                egui::Shape::Rect(r) => out.extend(r.brush.as_ref().map(|b| b.fill_texture_id)),
+                shape => out.push(shape.texture_id()),
+            }
+        }
+        let mut shown = Vec::new();
+        h.output().shapes.iter().for_each(|s| textures(&s.shape, &mut shown));
+        let manager = h.ctx.tex_manager();
+        let manager = manager.read();
+        shown.iter().any(|id| manager.meta(*id).is_some_and(|m| m.name.starts_with("presented-page")))
+    };
+    assert!(until(&mut h, |h| on_screen(h)), "the first slide was not drawn");
+    // The key alone: `key_press` runs a frame for its release too, by which the page may be drawn.
+    let end = egui::Event::Key { key: Key::End, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    h.input_mut().events.push(end);
+    for _ in 0..10 {
+        h.step();
+        assert!(has(&h, "Page 4 of 4") && on_screen(&h), "a blank slide");
+    }
+}
+
 /// A PDF with its notes shows them at once, and the ones set for the presenter once they are built.
 #[test]
 fn notes_of_the_pdf_give_way_to_the_second_one_s() {

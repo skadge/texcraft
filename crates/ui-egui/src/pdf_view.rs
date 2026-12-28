@@ -46,6 +46,9 @@ pub(crate) struct SlidePlace {
     pub steps: usize,
 }
 
+/// How long the audience keeps seeing a slide when the next one is not drawn yet, in seconds.
+const SLIDE_STAYS: f64 = 2.0;
+
 /// A slide to draw: its page, and the side of it its notes take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct SlideKey {
@@ -422,6 +425,8 @@ pub(crate) struct PdfView {
     upcoming: Drawings<SlideKey>,
     /// The page presented in the audience's window, or in the only one.
     stage: Drawings<SlideKey>,
+    /// The page last seen there, and since when it stays for one that is not drawn yet.
+    staged: Option<(usize, Option<f64>)>,
     /// The slides as miniatures, for the presenter's overview.
     grid: Drawings<SlideKey>,
     /// Which pages are slides, and which part of them.
@@ -491,6 +496,7 @@ impl Default for PdfView {
             desk: Drawings::new("presenter-page"),
             upcoming: Drawings::new("presenter-next"),
             stage: Drawings::new("presented-page"),
+            staged: None,
             grid: Drawings::new("presenter-overview"),
             deck: Arc::default(),
             notes: Vec::new(),
@@ -702,6 +708,7 @@ impl PdfView {
             self.desk = Drawings::new("presenter-page");
             self.upcoming = Drawings::new("presenter-next");
             self.stage = Drawings::new("presented-page");
+            self.staged = None;
             self.grid = Drawings::new("presenter-overview");
             self.tools = Arc::default();
         }
@@ -718,13 +725,31 @@ impl PdfView {
         let next = self.from(p);
         if let Some(doc) = self.doc.clone() {
             self.stage.request(ui.ctx(), &doc, self.generation, &next, ui.ctx().pixels_per_point() * shown.zoom);
-            self.stage.keep_near(&[p], PRESENTER_KEPT_BYTES);
+            self.stage.keep_near(&[p, self.staged.map_or(p, |(last, _)| last)], PRESENTER_KEPT_BYTES);
         }
-        // Until it is drawn at this size, as the pane drew it.
-        let whole = self.slide_key(p).notes.is_none();
-        paint_slide(ui, shown.slide, self.stage.texture(self.slide_key(p)).or(self.pages.texture(p).filter(|_| whole)));
         let name =
             tl!("Page {n} of {count}").replace("{n}", &(self.deck.position(p) + 1).to_string()).replace("{count}", &self.deck.len().to_string());
+        // Until it is drawn at this size, as the pane drew it.
+        let whole = self.slide_key(p).notes.is_none();
+        let drawn = self.stage.texture(self.slide_key(p)).or(self.pages.texture(p).filter(|_| whole));
+        let now = ui.input(|i| i.time);
+        // And until then the slide before it stays, for the audience not to see a blank one.
+        if drawn.is_none()
+            && let Some((last, since)) = self.staged.map(|(last, since)| (last, since.unwrap_or(now)))
+            && last != p
+            && now < since + SLIDE_STAYS
+            && let Some(old) = self.stage.texture(self.slide_key(last))
+            && let Some(place) = self.fitted(last, rect, egui::Align2::CENTER_CENTER)
+        {
+            paint_slide(ui, place.slide, Some(old));
+            let r = ui.interact(shown.slide, ui.scope_id().with("pdf-slide"), egui::Sense::hover());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &name));
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(since + SLIDE_STAYS - now));
+            self.staged = Some((last, Some(since)));
+            return;
+        }
+        paint_slide(ui, shown.slide, drawn);
+        self.staged = Some((p, None));
         self.slide_input(ui, t, p, shown, &name, false);
     }
 
