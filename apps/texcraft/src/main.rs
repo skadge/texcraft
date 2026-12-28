@@ -10,6 +10,7 @@ mod control;
 mod desktop_theme;
 #[cfg(target_os = "macos")]
 mod mac_menu;
+mod pickers;
 mod placement;
 mod screens;
 mod terminal;
@@ -22,10 +23,8 @@ use std::sync::Arc;
 use craft_ui::shell::embed::CloseDecision;
 use std::time::Instant;
 
-use craft_dialogs::{Answer, Dialogs, FileDialog};
 use craft_settings::{Location, SaveStatus, SettingsStore};
 use texcraft_ui_egui::prefs::Prefs;
-use texcraft_ui_egui::{Pick, PickKind, PickRequest};
 
 /// The preferences as stored in craft-settings' `config.toml`.
 #[derive(Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -41,7 +40,7 @@ struct Shell {
     app: texcraft_ui_egui::App,
     settings: SettingsStore<Stored>,
     /// Native pickers, shown without blocking the event loop.
-    dialogs: Dialogs<Pick>,
+    pickers: pickers::Pickers,
     control: Option<control::Control>,
     /// The last save of the preferences failed (and was said).
     save_failed: bool,
@@ -52,25 +51,6 @@ struct Shell {
     /// The screens connected, for a presentation.
     screens: screens::Screens,
     terminals: terminal::Terminals,
-}
-
-fn file_dialog(req: PickRequest) -> FileDialog {
-    let mut dialog = match req.kind {
-        PickKind::Folder => FileDialog::folder(),
-        PickKind::OpenFiles => FileDialog::open_many(),
-        PickKind::SaveFile => FileDialog::save(),
-    }
-    .title(req.title);
-    if let Some(dir) = req.directory {
-        dialog = dialog.directory(dir);
-    }
-    if let Some(name) = req.file_name {
-        dialog = dialog.file_name(name);
-    }
-    if let Some((name, extensions)) = req.filter {
-        dialog = dialog.filter(name, &extensions);
-    }
-    dialog
 }
 
 impl Shell {
@@ -93,29 +73,14 @@ impl Shell {
 
     fn pickers(&mut self, frame: &eframe::Frame) {
         for req in self.app.take_picks() {
-            let pick = req.pick;
-            self.dialogs.ask(file_dialog(req), pick);
+            self.pickers.ask(req);
         }
-        self.dialogs.show_pending(Some(frame));
-        for (pick, answer) in self.dialogs.take_answers() {
-            match picked(answer) {
-                Some(Ok(paths)) => self.app.picked(pick, paths),
-                Some(Err(reason)) => self.app.pick_failed(reason),
-                None => {}
+        for (pick, answer) in self.pickers.answers(Some(frame)) {
+            match answer {
+                Ok(paths) => self.app.picked(pick, paths),
+                Err(reason) => self.app.pick_failed(reason),
             }
         }
-    }
-}
-
-/// What a file dialog's answer hands the window: the paths chosen (a Save panel's one name
-/// included), why no dialog could be shown, or nothing (cancelled, or a message box's button,
-/// which TeXCraft does not ask for).
-fn picked(answer: Answer) -> Option<Result<Vec<std::path::PathBuf>, String>> {
-    match answer {
-        Answer::Paths(paths) if !paths.is_empty() => Some(Ok(paths)),
-        Answer::Saved { path, .. } => Some(Ok(vec![path])),
-        Answer::Unavailable(reason) => Some(Err(reason)),
-        Answer::Paths(_) | Answer::Cancelled | Answer::Message(_) => None,
     }
 }
 
@@ -395,7 +360,7 @@ fn run() -> eframe::Result {
             let mut app = mac_menu::install(app, &cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
             let wake = ctx.clone();
-            let dialogs = Dialogs::new(craft_dialogs::Wake::new(move || wake.request_repaint()));
+            let pickers = pickers::Pickers::new(craft_dialogs::Wake::new(move || wake.request_repaint()));
             let control = match args.control {
                 Some(port) => control::Control::start(port, ctx).unwrap_or_else(|e| {
                     eprintln!("{e}");
@@ -414,7 +379,7 @@ fn run() -> eframe::Result {
             Ok(Box::new(Shell {
                 app,
                 settings,
-                dialogs,
+                pickers,
                 control,
                 save_failed: false,
                 accent,
@@ -424,21 +389,4 @@ fn run() -> eframe::Result {
             }))
         }),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A Save panel answers with `Answer::Saved` (craft-dialogs since late 2026), not `Paths`: its
-    /// name must reach the window, or Export and Save as Zip would write nothing.
-    #[test]
-    fn a_save_panel_answer_hands_its_path_to_the_window() {
-        let path = std::path::PathBuf::from("/tmp/paper.pdf");
-        assert_eq!(picked(Answer::Saved { path: path.clone(), filter: Some(0) }), Some(Ok(vec![path.clone()])));
-        assert_eq!(picked(Answer::Paths(vec![path.clone()])), Some(Ok(vec![path])));
-        assert_eq!(picked(Answer::Cancelled), None);
-        assert_eq!(picked(Answer::Paths(Vec::new())), None);
-        assert!(matches!(picked(Answer::Unavailable("no portal".into())), Some(Err(_))));
-    }
 }

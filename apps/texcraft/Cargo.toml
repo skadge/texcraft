@@ -25,6 +25,7 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "
 log = { workspace = true }
 craft-settings = { workspace = true }
 craft-dialogs = { workspace = true }
+craft-host = { workspace = true }
 craft-control = { workspace = true }
 craft-update = { workspace = true }
 craft-platform = { workspace = true, features = ["appearance"] }
