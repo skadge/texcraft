@@ -242,7 +242,10 @@ impl Backend for Retex {
 
     fn exporter(&self) -> Option<crate::Exporter> {
         let dir = self.dir.join("export");
+        // One at a time: they share the folder.
+        let turn = Mutex::new(());
         Some(Arc::new(move |job: &Job, format: crate::Export, layout: Option<crate::ExportLayout>, media: &str| {
+            let _turn = turn.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             export(&dir, job, format, layout, media)
         }))
     }
@@ -298,9 +301,10 @@ impl Backend for Retex {
         let symbols = outcome.outputs.symbols().cloned();
         let synctex = outcome.outputs.synctex().map(|s| Arc::new(s.to_vec()));
         let aux = aux_of(outcome.outputs.written());
+        let nav = nav_of(outcome.outputs.written());
         let preflight = (job.options.output == Output::Print).then(|| preflight(&outcome.outputs, job.options.pdfx, &src, main_dir.as_deref()));
         let checks = outcome.outputs.checks().iter().map(|c| reported(c, &src, main_dir.as_deref())).collect();
-        let base = Outcome { symbols, synctex, aux, seconds, output: job.options.output, preflight, checks, ..Outcome::unavailable(job.id, "") };
+        let base = Outcome { symbols, synctex, aux, nav, seconds, output: job.options.output, preflight, checks, ..Outcome::unavailable(job.id, "") };
         if outcome.cancelled {
             return Outcome { status: Status::Cancelled, log: "The build was stopped.".to_owned(), ..base };
         }
@@ -391,6 +395,13 @@ pub(crate) fn aux_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
     aux.sort_by_key(|(name, _)| (name.matches('/').count(), name.len()));
     let text: String = aux.iter().map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned() + "\n").collect();
     Some(Arc::from(text))
+}
+
+/// The main document's `.nav` file among those a build wrote (the shortest name).
+fn nav_of(written: &[(String, Vec<u8>)]) -> Option<Arc<str>> {
+    let navs = written.iter().filter(|(name, _)| name.ends_with(".nav"));
+    let (_, bytes) = navs.min_by_key(|(name, _)| (name.matches('/').count(), name.len()))?;
+    Some(Arc::from(String::from_utf8_lossy(bytes)))
 }
 
 /// Builds `job` in process in `dir` (its own copy of the project, apart from the shown build's)

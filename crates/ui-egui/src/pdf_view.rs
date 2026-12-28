@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use texcraft_preview::{Document, Glyph, Link, Target};
 
+use crate::deck::{Deck, NotesIn};
 use crate::prefs::Pages;
 use crate::theme::Tokens;
 
@@ -45,8 +46,41 @@ pub(crate) struct SlidePlace {
     pub steps: usize,
 }
 
+/// How long the audience keeps seeing a slide when the next one is not drawn yet, in seconds.
+const SLIDE_STAYS: f64 = 2.0;
+
+/// A slide to draw: its page, and the side of it its notes take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct SlideKey {
+    page: usize,
+    notes: Option<texcraft_engine::Side>,
+}
+
+impl Key for SlideKey {
+    fn page(self) -> usize {
+        self.page
+    }
+
+    fn draw(self, doc: &Document, scale: f32) -> Result<texcraft_preview::Image, texcraft_preview::Error> {
+        match (self.notes, doc.page_sizes().get(self.page)) {
+            (Some(side), Some(size)) => doc.render_area(self.page, scale, crate::deck::half(*size, side, true)),
+            _ => doc.render(self.page, scale),
+        }
+    }
+}
+
+/// Where a slide is drawn.
+#[derive(Clone, Copy)]
+struct Shown {
+    slide: egui::Rect,
+    /// The whole of its page, which has its notes too in some PDFs: what is placed on the page (a
+    /// link, a video) is placed by it, and only seen within the slide.
+    page: egui::Rect,
+    zoom: f32,
+}
+
 /// A slide's paper at `page`, and its drawing once there is one.
-fn paint_slide(ui: &egui::Ui, page: egui::Rect, texture: Option<&egui::TextureHandle>) {
+pub(crate) fn paint_slide(ui: &egui::Ui, page: egui::Rect, texture: Option<&egui::TextureHandle>) {
     ui.painter().rect_filled(page, 0.0, egui::Color32::WHITE);
     if let Some(texture) = texture {
         let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
@@ -78,7 +112,7 @@ pub(crate) enum Fit {
 }
 
 /// What a renderer draws: a page (its index), or a part of one ([`tiles::Tile`]).
-trait Key: Copy + Eq + std::hash::Hash + std::fmt::Debug + Send + 'static {
+pub(crate) trait Key: Copy + Eq + std::hash::Hash + std::fmt::Debug + Send + 'static {
     fn page(self) -> usize;
     fn draw(self, doc: &Document, scale: f32) -> Result<texcraft_preview::Image, texcraft_preview::Error>;
 }
@@ -366,6 +400,8 @@ pub(crate) struct PdfView {
     /// The videos of the slide presented, shared by the windows of a presentation, and the one
     /// clicked, for the presentation to play or pause.
     pub videos: crate::slide_videos::Shared,
+    /// The laser pointer and the marker, shared likewise.
+    pub tools: crate::slide_tools::Shared,
     pub video_clicked: Option<usize>,
     /// The comments made on the PDF, for the pages to show (set by the preview pane each frame).
     pub notes: Vec<PdfNote>,
@@ -385,8 +421,16 @@ pub(crate) struct PdfView {
     /// The steps are those of every slide, so a page tells its slide's number.
     steps_known: bool,
     /// The presenter view's drawings: of the page presented, and of the ones after it, smaller.
-    desk: Drawings,
-    upcoming: Drawings,
+    desk: Drawings<SlideKey>,
+    upcoming: Drawings<SlideKey>,
+    /// The page presented in the audience's window, or in the only one.
+    stage: Drawings<SlideKey>,
+    /// The page last seen there, and since when it stays for one that is not drawn yet.
+    staged: Option<(usize, Option<f64>)>,
+    /// The slides as miniatures, for the presenter's overview.
+    grid: Drawings<SlideKey>,
+    /// Which pages are slides, and which part of them.
+    deck: Arc<Deck>,
     /// The first pages of the slides whose steps are unfolded.
     unfolded: std::collections::HashSet<usize>,
     /// The find bar over the pages, while it is open (issue #231).
@@ -445,11 +489,16 @@ impl Default for PdfView {
             presenting: None,
             presenting_since: None,
             videos: crate::slide_videos::Shared::default(),
+            tools: crate::slide_tools::Shared::default(),
             video_clicked: None,
             steps: Vec::new(),
             steps_known: false,
             desk: Drawings::new("presenter-page"),
             upcoming: Drawings::new("presenter-next"),
+            stage: Drawings::new("presented-page"),
+            staged: None,
+            grid: Drawings::new("presenter-overview"),
+            deck: Arc::default(),
             notes: Vec::new(),
             note_clicked: None,
             comment_at: None,
@@ -493,6 +542,9 @@ impl PdfView {
         self.overview.pending.clear();
         self.desk.pending.clear();
         self.upcoming.pending.clear();
+        self.stage.pending.clear();
+        self.grid.pending.clear();
+        self.deck = Arc::default();
         self.links.clear();
         self.glyphs.clear();
         self.selection = None;
@@ -507,8 +559,10 @@ impl PdfView {
                     self.pages.textures.retain(|i, _| *i < count);
                     self.thumbs.textures.retain(|i, _| *i < count);
                     self.overview.textures.retain(|i, _| *i < count);
-                    self.desk.textures.retain(|i, _| *i < count);
-                    self.upcoming.textures.retain(|i, _| *i < count);
+                    for drawn in [&mut self.desk, &mut self.upcoming, &mut self.stage, &mut self.grid] {
+                        drawn.textures.retain(|i, _| i.page < count);
+                    }
+                    self.deck = Arc::new(Deck::read(&doc, &self.sizes, None, &[], None));
                     self.doc = Some(Arc::new(doc));
                 }
                 Err(e) => self.error = Some(e.to_string()),
@@ -538,24 +592,28 @@ impl PdfView {
         self.steps.iter().find(|r| r.contains(&page)).map(|r| (r, !self.unfolded.contains(&r.start)))
     }
 
-    /// Which slide page `page` is of, and which of its steps; `None` when the slides are not known
-    /// (an article, a presentation in several files).
-    pub fn slide_place(&self, page: usize) -> Option<SlidePlace> {
-        if !self.steps_known {
-            return None;
+    /// What of the PDF a presentation shows: `source` is what the document says of its notes,
+    /// `frames` the pages of its frames. After [`Self::set_steps`], whose steps are the slides' when
+    /// the build listed no frames.
+    pub fn set_deck(&mut self, source: Option<texcraft_engine::SourceNotes>, frames: &[std::ops::Range<usize>]) {
+        if let Some(doc) = &self.doc {
+            let steps = self.steps_known.then_some(self.steps.as_slice());
+            self.deck = Arc::new(Deck::read(doc, &self.sizes, source, frames, steps));
+            self.presenting = self.presenting.map(|p| self.deck.page(self.deck.position(p)));
         }
-        // The pages before `page` that begin no slide.
-        let more = |r: &std::ops::Range<usize>, end: usize| r.len().min(end.saturating_sub(r.start)).saturating_sub(1);
-        let own = self.steps.iter().find(|r| r.contains(&page));
-        let start = own.map_or(page, |r| r.start);
-        let before: usize = self.steps.iter().map(|r| more(r, start)).sum();
-        let all: usize = self.steps.iter().map(|r| r.len() - 1).sum();
-        Some(SlidePlace {
-            slide: start - before + 1,
-            slides: self.sizes.len().saturating_sub(all),
-            step: page - start + 1,
-            steps: own.map_or(1, |r| r.len()),
-        })
+    }
+
+    pub fn deck(&self) -> &Arc<Deck> {
+        &self.deck
+    }
+
+    /// Which slide page `page` is of, and which of its steps; `None` when the slides are not known
+    /// (an article, a PDF of another engine).
+    pub fn slide_place(&self, page: usize) -> Option<SlidePlace> {
+        let slide = self.deck.slide(page)?;
+        let steps = self.deck.slides().get(slide)?;
+        let step = self.deck.position(page) - steps.start + 1;
+        Some(SlidePlace { slide: slide + 1, slides: self.deck.slides().len(), step, steps: steps.len() })
     }
 
     /// Whether the pane shows page `page`: not a step folded under its slide's last page.
@@ -592,7 +650,7 @@ impl PdfView {
     /// Starts presenting from page `page` (from 0).
     pub fn present_from(&mut self, page: usize) {
         if self.doc.is_some() {
-            self.presenting = Some(page.min(self.sizes.len().saturating_sub(1)));
+            self.presenting = Some(self.deck.page(self.deck.position(page)));
             self.presenting_since = None;
         }
     }
@@ -610,14 +668,14 @@ impl PdfView {
     /// Presents the page `by` pages on (back when negative), within the document.
     pub fn present_step(&mut self, by: isize) {
         if let Some(p) = &mut self.presenting {
-            *p = p.saturating_add_signed(by).min(self.sizes.len().saturating_sub(1));
+            *p = self.deck.page(self.deck.position(*p).saturating_add_signed(by));
         }
     }
 
-    /// Presents page `page` (from 0), or the last when there are fewer.
+    /// Presents page `page` (from 0) of the PDF, or the last slide when there are fewer.
     pub fn present_page(&mut self, page: usize) {
         if let Some(p) = &mut self.presenting {
-            *p = page.min(self.sizes.len().saturating_sub(1));
+            *p = self.deck.page(self.deck.position(page));
         }
     }
 
@@ -630,12 +688,16 @@ impl PdfView {
             self.sizes.clone_from(&other.sizes);
             self.generation = other.generation;
             self.pages.pending.clear();
-            self.pages.textures.retain(|i, _| *i < other.sizes.len());
+            self.stage.pending.clear();
+            self.stage.textures.retain(|i, _| i.page < other.sizes.len());
             self.links.clear();
         }
+        let same_deck = Arc::ptr_eq(&self.deck, &other.deck);
+        self.deck = Arc::clone(&other.deck);
         self.videos = Arc::clone(&other.videos);
+        self.tools = Arc::clone(&other.tools);
         let same_page = std::mem::replace(&mut self.presenting, other.presenting) == other.presenting;
-        !same_pdf || !same_page
+        !same_pdf || !same_page || !same_deck
     }
 
     /// Leaves presentation mode, the page presented in view.
@@ -645,6 +707,10 @@ impl PdfView {
             self.page = p;
             self.desk = Drawings::new("presenter-page");
             self.upcoming = Drawings::new("presenter-next");
+            self.stage = Drawings::new("presented-page");
+            self.staged = None;
+            self.grid = Drawings::new("presenter-overview");
+            self.tools = Arc::default();
         }
     }
 
@@ -655,75 +721,137 @@ impl PdfView {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0.0, t.presentation);
         let Some(p) = self.presenting else { return };
-        let Some((page, zoom)) = self.fitted(p, rect, egui::Align2::CENTER_CENTER) else { return };
+        let Some(shown) = self.fitted(p, rect, egui::Align2::CENTER_CENTER) else { return };
         let next = self.from(p);
-        self.request(ui.ctx(), &next, ui.ctx().pixels_per_point() * zoom);
-        paint_slide(ui, page, self.pages.texture(p));
-        let name = tl!("Page {n} of {count}").replace("{n}", &(p + 1).to_string()).replace("{count}", &self.sizes.len().to_string());
-        self.slide_input(ui, t, p, page, zoom, &name);
+        if let Some(doc) = self.doc.clone() {
+            self.stage.request(ui.ctx(), &doc, self.generation, &next, ui.ctx().pixels_per_point() * shown.zoom);
+            self.stage.keep_near(&[p, self.staged.map_or(p, |(last, _)| last)], PRESENTER_KEPT_BYTES);
+        }
+        let name =
+            tl!("Page {n} of {count}").replace("{n}", &(self.deck.position(p) + 1).to_string()).replace("{count}", &self.deck.len().to_string());
+        // Until it is drawn at this size, as the pane drew it.
+        let whole = self.slide_key(p).notes.is_none();
+        let drawn = self.stage.texture(self.slide_key(p)).or(self.pages.texture(p).filter(|_| whole));
+        let now = ui.input(|i| i.time);
+        // And until then the slide before it stays, for the audience not to see a blank one.
+        if drawn.is_none()
+            && let Some((last, since)) = self.staged.map(|(last, since)| (last, since.unwrap_or(now)))
+            && last != p
+            && now < since + SLIDE_STAYS
+            && let Some(old) = self.stage.texture(self.slide_key(last))
+            && let Some(place) = self.fitted(last, rect, egui::Align2::CENTER_CENTER)
+        {
+            paint_slide(ui, place.slide, Some(old));
+            let r = ui.interact(shown.slide, ui.scope_id().with("pdf-slide"), egui::Sense::hover());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, &name));
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(since + SLIDE_STAYS - now));
+            self.staged = Some((last, Some(since)));
+            return;
+        }
+        paint_slide(ui, shown.slide, drawn);
+        self.staged = Some((p, None));
+        self.slide_input(ui, t, p, shown, &name, false);
     }
 
-    /// The page presented in the presenter view, at the top of `rect`: links work and a click goes
-    /// on, as in the slides' own window.
-    pub fn show_current(&mut self, ui: &mut egui::Ui, t: &Tokens, rect: egui::Rect) {
+    /// The page presented in the presenter view, at the top left of `rect`: links work and a click
+    /// goes on, as in the slides' own window. Where it was drawn.
+    pub fn show_current(&mut self, ui: &mut egui::Ui, t: &Tokens, rect: egui::Rect) -> egui::Rect {
         self.receive(ui.ctx());
-        let Some(p) = self.presenting else { return };
-        let Some((page, zoom)) = self.fitted(p, rect, egui::Align2::CENTER_TOP) else { return };
-        let scale = ui.ctx().pixels_per_point() * zoom;
+        let nothing = egui::Rect::from_min_size(rect.min, egui::Vec2::ZERO);
+        let Some(p) = self.presenting else { return nothing };
+        let Some(shown) = self.fitted(p, rect, egui::Align2::LEFT_TOP) else { return nothing };
+        let scale = ui.ctx().pixels_per_point() * shown.zoom;
         if let Some(doc) = self.doc.clone() {
-            let next = self.from(p);
-            self.desk.request(ui.ctx(), &doc, self.generation, &next, scale);
-            self.desk.keep_near(&next, PRESENTER_KEPT_BYTES);
+            self.desk.request(ui.ctx(), &doc, self.generation, &self.from(p), scale);
+            self.desk.keep_near(&[p], PRESENTER_KEPT_BYTES);
         }
-        paint_slide(ui, page, self.desk.texture(p));
-        ui.painter().rect_stroke(page, 0.0, t.hairline(), egui::StrokeKind::Outside);
-        let name = tf!("Current slide, page {n} of {count}", n = p + 1, count = self.sizes.len());
-        self.slide_input(ui, t, p, page, zoom, &name);
+        paint_slide(ui, shown.slide, self.desk.texture(self.slide_key(p)));
+        ui.painter().rect_stroke(shown.slide, 0.0, t.hairline(), egui::StrokeKind::Outside);
+        let name = tf!("Current slide, page {n} of {count}", n = self.deck.position(p) + 1, count = self.deck.len());
+        self.slide_input(ui, t, p, shown, &name, true);
+        shown.slide
     }
 
     /// The page after the one presented, as large as `rect` allows, at its top; `title` is the
     /// heading over it. Where it was drawn.
     pub fn show_next(&mut self, ui: &mut egui::Ui, t: &Tokens, rect: egui::Rect, title: &str) -> egui::Rect {
         let nothing = egui::Rect::from_min_size(rect.min, egui::Vec2::ZERO);
-        let Some(p) = self.presenting.map(|p| p + 1) else { return nothing };
-        let Some((page, zoom)) = self.fitted(p, rect, egui::Align2::LEFT_TOP) else { return nothing };
-        let scale = ui.ctx().pixels_per_point() * zoom;
+        let Some(p) = self.presenting.map(|p| self.deck.page(self.deck.position(p) + 1)) else { return nothing };
+        let Some(shown) = self.fitted(p, rect, egui::Align2::LEFT_TOP) else { return nothing };
+        let scale = ui.ctx().pixels_per_point() * shown.zoom;
         if let Some(doc) = self.doc.clone() {
-            let next = self.from(p);
-            self.upcoming.request(ui.ctx(), &doc, self.generation, &next, scale);
-            self.upcoming.keep_near(&next, PRESENTER_KEPT_BYTES);
+            self.upcoming.request(ui.ctx(), &doc, self.generation, &self.from(p), scale);
+            self.upcoming.keep_near(&[p], PRESENTER_KEPT_BYTES);
         }
-        paint_slide(ui, page, self.upcoming.texture(p));
-        ui.painter().rect_stroke(page, 0.0, t.hairline(), egui::StrokeKind::Outside);
-        let name = tf!("{title}, page {n} of {count}", title = title, n = p + 1, count = self.sizes.len());
-        let r = ui.interact(page, ui.scope_id().with("pdf-next-slide"), egui::Sense::hover());
+        paint_slide(ui, shown.slide, self.upcoming.texture(self.slide_key(p)));
+        ui.painter().rect_stroke(shown.slide, 0.0, t.hairline(), egui::StrokeKind::Outside);
+        let name = tf!("{title}, page {n} of {count}", title = title, n = self.deck.position(p) + 1, count = self.deck.len());
+        let r = ui.interact(shown.slide, ui.scope_id().with("pdf-next-slide"), egui::Sense::hover());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &name));
-        page
+        shown.slide
     }
 
-    /// Page `p` and the one after it, to have it drawn when it comes.
-    fn from(&self, p: usize) -> Vec<usize> {
-        [p, p + 1].into_iter().filter(|i| *i < self.sizes.len()).collect()
+    fn slide_key(&self, page: usize) -> SlideKey {
+        let notes = match self.deck.notes {
+            NotesIn::Beside(side) => Some(side),
+            _ => None,
+        };
+        SlideKey { page, notes }
     }
 
-    /// Page `p` as large as `rect` allows, and its zoom.
-    fn fitted(&self, p: usize, rect: egui::Rect, align: egui::Align2) -> Option<(egui::Rect, f32)> {
-        let size = self.sizes.get(p)?;
-        let zoom = (rect.width() / size[0]).min(rect.height() / size[1]).max(0.01);
-        Some((align.align_size_within_rect(egui::vec2(size[0], size[1]) * zoom, rect), zoom))
+    /// Page `p` and the slide after it, to have it drawn when it comes.
+    fn from(&self, p: usize) -> Vec<SlideKey> {
+        let next = self.deck.page(self.deck.position(p) + 1);
+        let mut pages = vec![self.slide_key(p)];
+        pages.extend((next != p).then(|| self.slide_key(next)));
+        pages
     }
 
-    /// The slide `p` drawn at `page`, for the pointer and screen readers.
-    fn slide_input(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, page: egui::Rect, zoom: f32, name: &str) {
-        let r = ui.interact(page, ui.scope_id().with("pdf-slide"), egui::Sense::click());
+    /// The size of page `p`'s slide, in points.
+    pub fn slide_size(&self, p: usize) -> Option<egui::Vec2> {
+        let [l, top, r, b] = self.deck.slide_area(*self.sizes.get(p)?);
+        Some(egui::vec2(r - l, b - top))
+    }
+
+    /// The slide of page `p` as large as `rect` allows.
+    fn fitted(&self, p: usize, rect: egui::Rect, align: egui::Align2) -> Option<Shown> {
+        let [w, h] = *self.sizes.get(p)?;
+        let [l, top, r, b] = self.deck.slide_area([w, h]);
+        let size = egui::vec2(r - l, b - top);
+        let zoom = (rect.width() / size.x).min(rect.height() / size.y).max(0.01);
+        let slide = align.align_size_within_rect(size * zoom, rect);
+        let page = egui::Rect::from_min_size(slide.min - egui::vec2(l, top) * zoom, egui::vec2(w, h) * zoom);
+        Some(Shown { slide, page, zoom })
+    }
+
+    /// The slide `p` drawn at `shown`, for the pointer and screen readers; for the presenter, its
+    /// videos have their controls.
+    fn slide_input(&mut self, ui: &mut egui::Ui, t: &Tokens, p: usize, shown: Shown, name: &str, presenter: bool) {
+        let r = ui.interact(shown.slide, ui.scope_id().with("pdf-slide"), egui::Sense::click());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Document, true, name));
-        let video = crate::slide_videos::lock(&self.videos).show(ui, t, p, page, zoom);
+        let clip = ui.clip_rect();
+        ui.set_clip_rect(clip.intersect(shown.slide));
+        let video = crate::slide_videos::lock(&self.videos).show(ui, t, p, (shown.page, shown.zoom), presenter);
         self.video_clicked = self.video_clicked.or(video);
-        match self.page_links(ui, t, p, page, zoom) {
+        let link = self.page_links(ui, t, p, shown.page, shown.zoom);
+        ui.set_clip_rect(clip);
+        crate::slide_tools::lock(&self.tools).show(ui, t, self.deck.first_step(p), shown.slide);
+        match link {
             Some((_, target)) => self.follow(ui.ctx(), target),
             None if r.clicked() => self.present_step(1),
             None => {}
         }
+    }
+
+    /// The slides of `pages` drawn small for the presenter's overview, at `scale` pixels per point:
+    /// those drawn, by page. The others are asked for, in that order.
+    pub(crate) fn slide_miniatures(&mut self, ctx: &egui::Context, pages: &[usize], scale: f32) -> HashMap<usize, egui::TextureHandle> {
+        self.grid.receive(ctx, self.generation);
+        let Some(doc) = self.doc.clone() else { return HashMap::new() };
+        let keys: Vec<SlideKey> = pages.iter().map(|p| self.slide_key(*p)).collect();
+        self.grid.request(ctx, &doc, self.generation, &keys, scale);
+        self.grid.keep_near(pages.get(..1).unwrap_or_default(), PRESENTER_KEPT_BYTES);
+        keys.iter().filter_map(|k| Some((k.page, self.grid.texture(*k)?.clone()))).collect()
     }
 
     pub fn has_pdf(&self) -> bool {
@@ -1466,7 +1594,7 @@ impl PdfView {
         match target {
             Target::Page { page, y } => {
                 if self.presenting.is_some() {
-                    self.presenting = Some(page.min(self.sizes.len().saturating_sub(1)));
+                    self.present_page(page);
                 } else {
                     self.jump = Some((page, y.unwrap_or(0.0)));
                 }
@@ -1491,6 +1619,10 @@ impl PdfView {
         for (k, link) in links.iter().enumerate() {
             let [l, top, r, b] = link.rect;
             let area = egui::Rect::from_min_max(page.min + egui::vec2(l, top) * zoom, page.min + egui::vec2(r, b) * zoom);
+            // A link in the notes beside the slide.
+            if self.presenting.is_some() && !ui.clip_rect().intersects(area) {
+                continue;
+            }
             let label = link_label(&link.target);
             let response = ui.interact(area, ui.scope_id().with(("pdf-link", i, k)), egui::Sense::click());
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &label));
@@ -1736,12 +1868,13 @@ impl PdfView {
         self.thumbs.receive(ctx, self.generation);
         self.desk.receive(ctx, self.generation);
         self.upcoming.receive(ctx, self.generation);
+        self.stage.receive(ctx, self.generation);
     }
 }
 
 /// Pages drawn by a renderer of their own, at one scale at a time: the view's pages, or their
 /// miniatures beside them; or parts of them ([`tiles`]).
-struct Drawings<K = usize> {
+pub(crate) struct Drawings<K = usize> {
     /// What their textures are named after.
     name: &'static str,
     renderer: Option<Renderer<K>>,
@@ -1752,18 +1885,18 @@ struct Drawings<K = usize> {
 }
 
 impl<K: Key> Drawings<K> {
-    fn new(name: &'static str) -> Self {
+    pub(crate) fn new(name: &'static str) -> Self {
         Self { name, renderer: None, pending: HashMap::new(), textures: HashMap::new() }
     }
 
     /// Page `i` as last drawn, at whatever scale or generation.
-    fn texture(&self, i: K) -> Option<&egui::TextureHandle> {
+    pub(crate) fn texture(&self, i: K) -> Option<&egui::TextureHandle> {
         self.textures.get(&i).map(|(_, _, t)| t)
     }
 
     /// Asks for `pages` (in that order) of `doc` at `scale`, those not drawn at it yet; the
     /// renderer drops what it was asked before and is no longer wanted.
-    fn request(&mut self, ctx: &egui::Context, doc: &Arc<Document>, generation: u64, pages: &[K], scale: f32) {
+    pub(crate) fn request(&mut self, ctx: &egui::Context, doc: &Arc<Document>, generation: u64, pages: &[K], scale: f32) {
         if self.renderer.is_none() {
             self.renderer = Renderer::start(ctx);
         }
@@ -1794,7 +1927,7 @@ impl<K: Key> Drawings<K> {
     }
 
     /// Takes the pages the renderer drew.
-    fn receive(&mut self, ctx: &egui::Context, generation: u64) {
+    pub(crate) fn receive(&mut self, ctx: &egui::Context, generation: u64) {
         let drawn: Vec<Drawn<K>> = self.renderer.as_mut().map(|r| r.drawn(ctx)).unwrap_or_default();
         for d in drawn {
             self.take(ctx, generation, d);
@@ -1821,17 +1954,17 @@ impl<K: Key> Drawings<K> {
     }
 }
 
-impl Drawings {
+impl<K: Key> Drawings<K> {
     /// Lets go of the drawings farthest from `wanted` (the pages in view and around it) past
     /// `budget` bytes; those wanted are kept whatever they take. A page let go is drawn again when
     /// it comes back into view.
-    fn keep_near(&mut self, wanted: &[usize], budget: usize) {
+    pub(crate) fn keep_near(&mut self, wanted: &[usize], budget: usize) {
         let bytes = |t: &egui::TextureHandle| t.size().iter().product::<usize>() * 4;
         if self.textures.values().map(|(_, _, t)| bytes(t)).sum::<usize>() <= budget {
             return;
         }
         let distance = |i: usize| wanted.iter().map(|w| w.abs_diff(i)).min().unwrap_or(usize::MAX);
-        let mut by_distance: Vec<(usize, usize)> = self.textures.iter().map(|(i, (_, _, t))| (distance(*i), bytes(t))).collect();
+        let mut by_distance: Vec<(usize, usize)> = self.textures.iter().map(|(i, (_, _, t))| (distance(i.page()), bytes(t))).collect();
         by_distance.sort_unstable();
         // The farthest distance kept: the pages up to it fit in the budget (those wanted always).
         let mut total = 0;
@@ -1843,7 +1976,7 @@ impl Drawings {
             }
             kept = d;
         }
-        self.textures.retain(|i, _| distance(*i) <= kept);
+        self.textures.retain(|i, _| distance(i.page()) <= kept);
     }
 }
 

@@ -149,6 +149,8 @@ pub struct Prefs {
     pub dim_pdf: bool,
     /// With two screens, a presentation's slides go to one and the presenter view to the other.
     pub presenter_view: bool,
+    /// How large the speaker's notes are in the presenter view, 1 as they come.
+    pub notes_scale: f32,
     /// The PDF's page layout beside the editor (in the main window), and in its own window: each
     /// kept apart, so the own window's thumbnails do not follow the PDF back (issue #59).
     pub pdf_pane: PdfLayout,
@@ -404,6 +406,7 @@ impl Default for Prefs {
             show_tips: true,
             dim_pdf: false,
             presenter_view: true,
+            notes_scale: 1.0,
             pdf_pane: PdfLayout::PANE,
             pdf_window: PdfLayout::WINDOW,
             clone_folder: None,

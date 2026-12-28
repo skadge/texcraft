@@ -4,7 +4,7 @@
 
 use egui::ViewportCommand;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use serde_json::{Value, json};
 use texcraft_ui_egui::{App, Screen};
 
@@ -91,6 +91,22 @@ fn with_two_screens_the_window_shows_the_slide_the_next_step_and_the_number_and_
     assert!(has(&h, "main.tex source"), "the editor did not come back");
 }
 
+/// In the light theme too; the editor has its own back afterwards, and the preference is kept.
+#[test]
+fn the_presenter_view_is_dark_and_the_editor_is_as_it_was_afterwards() {
+    let mut h = shown();
+    let dark = |h: &Harness<'_, App>| h.ctx.global_style().visuals.dark_mode;
+    assert!(!dark(&h));
+    h.state_mut().set_desktop_window(true);
+    h.state_mut().set_screens(two());
+    execute(&mut h, "view.present_start", &json!({}));
+    settle(&mut h);
+    assert!(dark(&h));
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    assert!(!dark(&h) && h.state_mut().take_changed_prefs().is_none());
+}
+
 #[test]
 fn a_screen_unplugged_brings_the_slides_to_the_window_and_one_plugged_in_takes_them() {
     let (mut h, _) = presented(two());
@@ -163,4 +179,74 @@ fn space_on_a_button_presses_it_and_the_arrows_still_turn_the_slides() {
     h.key_press(egui::Key::ArrowRight);
     settle(&mut h);
     assert_eq!(presentation(&mut h)["page"], 2);
+}
+
+/// Three slides, the second with three steps on pages 2 to 4.
+#[test]
+fn tab_opens_the_overview_whose_choice_goes_to_the_slides_first_step() {
+    let (mut h, _) = presented(two());
+    h.key_press(egui::Key::PageDown);
+    h.key_press(egui::Key::PageDown);
+    h.key_press(egui::Key::Tab);
+    settle(&mut h);
+    let chosen = |h: &Harness<'_, App>| {
+        let options: Vec<_> = h.query_all_by_role(egui::accesskit::Role::ListBoxOption).collect();
+        let labels: Vec<String> = options.iter().filter(|n| n.is_focused()).filter_map(|n| n.accesskit_node().label()).collect();
+        (options.len(), labels)
+    };
+    assert_eq!(chosen(&h), (3, vec!["Slide 2, 3 steps, now shown".to_owned()]));
+    // Neither the audience's page nor the presentation moves until a slide is chosen; Escape and Tab
+    // only put it away.
+    for close in [egui::Key::Escape, egui::Key::Tab] {
+        h.key_press(egui::Key::Home);
+        settle(&mut h);
+        assert_eq!((presentation(&mut h)["page"].as_u64(), chosen(&h).1), (Some(3), vec!["Slide 1".to_owned()]));
+        h.key_press(close);
+        settle(&mut h);
+        assert!(has(&h, "Current slide, page 3 of 5") && presentation(&mut h)["overview"].is_null(), "{close:?}");
+        assert!(h.ctx.memory(|m| m.focused()).is_none(), "{close:?} left the keyboard on a control");
+        h.key_press(egui::Key::Tab);
+        settle(&mut h);
+    }
+    h.key_press(egui::Key::End);
+    h.key_press(egui::Key::ArrowLeft);
+    h.key_press(egui::Key::Enter);
+    settle(&mut h);
+    assert!(has(&h, "Current slide, page 2 of 5"));
+    // With the pointer.
+    h.key_press(egui::Key::Tab);
+    settle(&mut h);
+    h.get_by_label("Slide 3").click();
+    settle(&mut h);
+    assert!(has(&h, "Current slide, page 5 of 5"));
+    assert_eq!(execute(&mut h, "view.present.go_to", &json!({"page": 4}))["ok"], true);
+    assert_eq!(presentation(&mut h)["page"], 4);
+    assert_eq!(execute(&mut h, "view.present.go_to", &json!({"slide": 4}))["ok"], false);
+}
+
+#[test]
+fn shift_tab_reaches_every_control_and_leaves_them_again() {
+    let (mut h, _) = presented(two());
+    let mut reached = Vec::new();
+    for _ in 0..30 {
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+        settle(&mut h);
+        let label = h.query_all_by(|n| n.is_focused()).next().and_then(|n| n.accesskit_node().label());
+        assert!(presentation(&mut h)["overview"].is_null());
+        reached.extend(label);
+    }
+    for control in ["Leave Presentation", "Swap Screens", "Reset Timer", "Pause Timer", "Overview (Tab)", "Next", "Current slide, page 1 of 5"] {
+        let times = reached.iter().filter(|l| *l == control).count();
+        assert!(times >= 2, "{control} was reached {times} times: {reached:?}");
+    }
+}
+
+#[test]
+fn one_screen_has_no_overview() {
+    let (mut h, _) = presented(vec![screen(0, 0, true)]);
+    let said = execute(&mut h, "view.present.overview", &json!({}));
+    assert!(said["error"].as_str().is_some_and(|e| e.contains("audience")), "{said}");
+    h.key_press(egui::Key::Tab);
+    settle(&mut h);
+    assert!(has(&h, "Page 1 of 5") && h.query_all_by_role(egui::accesskit::Role::ListBoxOption).next().is_none());
 }

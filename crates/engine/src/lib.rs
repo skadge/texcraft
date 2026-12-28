@@ -28,6 +28,7 @@ pub mod programs;
 pub mod project_settings;
 mod search_folders;
 mod slide_file;
+mod slide_notes;
 pub mod snippets;
 pub mod spelling;
 pub mod update;
@@ -38,8 +39,10 @@ pub use edits::FileEdit;
 pub use formulas::{Formula, FormulaBox, FormulaState, Formulas};
 pub use language::{Completion, Fix, Lint, TextEdit};
 pub use slide_file::{SlideFile, SlideFileProblem};
+pub use slide_notes::NotesBuild;
 pub use sync::PageRect;
 pub use texcraft_buffer::{Change, Origin, Transaction};
+pub use texcraft_compile::slide_notes::{NOTE_GAP, NOTE_RULE, NOTE_WIDTH, Side, SourceNotes};
 pub mod guard;
 pub mod import;
 pub mod library;
@@ -218,6 +221,8 @@ pub struct Session {
     last: Option<Outcome>,
     /// The document each recent build was of, by job (#151: the one built follows the file shown).
     job_mains: Vec<(u64, ProjectPath)>,
+    /// The jobs of a presentation's builds under way, and the one `pdf` came from ([`slide_notes`]).
+    slides: slide_notes::State,
     /// The document `last`'s files are of.
     last_of: Option<ProjectPath>,
     /// The PDF of the last build that wrote one, kept when a later build fails.
@@ -393,6 +398,7 @@ impl Session {
             first_job: 1,
             last: None,
             job_mains: Vec::new(),
+            slides: slide_notes::State::default(),
             last_of: None,
             pdf: None,
             pdf_of: None,
@@ -1292,6 +1298,7 @@ impl Session {
         self.stop_build();
         self.first_job = self.next_job;
         self.job_mains.clear();
+        self.slides = slide_notes::State::default();
         self.last = None;
         self.last_of = None;
         self.pdf = None;
@@ -1326,6 +1333,7 @@ impl Session {
         job.programs = self.programs_allowed();
         job.folder = self.dir.clone();
         self.programs.building = job.programs;
+        self.slides.starts(&job, self.is_presentation());
         self.built_revision = Some(self.revision);
         self.built_review = self.review.revision;
         match &mut self.builder {
@@ -1463,6 +1471,7 @@ impl Session {
         if outcome.pdf.is_some() {
             self.sync = outcome.synctex.as_deref().and_then(|d| sync::Sync::parse(d));
             self.follow_pdf_comments();
+            self.slides.built(&outcome);
         }
         let of = self.job_mains.iter().find(|(id, _)| *id == outcome.job).map(|(_, m)| m.clone());
         self.last_of = of.clone();

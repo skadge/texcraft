@@ -23,6 +23,7 @@ pub enum Error {
 pub mod figure;
 mod links;
 mod media;
+mod notes;
 mod reading;
 mod text;
 
@@ -30,6 +31,7 @@ mod text;
 pub use craft_pdf::safe_url;
 pub use links::{Link, Target};
 pub use media::{EmbeddedFile, Media, MediaFile, MediaOptions, Placed};
+pub use notes::{Labels, Note};
 pub use reading::{Found, PageText, plain};
 pub use text::{Glyph, glyph_at, text_between};
 
@@ -117,6 +119,44 @@ impl Document {
         };
         let raster = raster::render(page, &RenderCache::new(), &Default::default(), &options).map_err(|e| Error::Render(e.to_string()))?;
         Ok(Image { width: raster.width, height: raster.height, rgba: raster.bytes().to_vec() })
+    }
+
+    /// The part `area` of page `index` (left, top, right, bottom, in points from its top left corner)
+    /// at `scale`, on white.
+    pub fn render_area(&self, index: usize, scale: f32, area: [f32; 4]) -> Result<Image, Error> {
+        let pages = self.pdf.pages();
+        let page = pages.get(index).ok_or(Error::NoSuchPage(index))?;
+        let [l, t, r, b] = area.map(|v| v * scale);
+        let side = |from: f32, to: f32| (to - from).round().max(1.0) as u32;
+        let options = Options {
+            scale: [scale, scale],
+            size: Some([side(l, r), side(t, b)]),
+            offset: [l, t],
+            background: [255, 255, 255, 255],
+            ..Options::default()
+        };
+        let raster = raster::render(page, &RenderCache::new(), &Default::default(), &options).map_err(|e| Error::Render(e.to_string()))?;
+        Ok(Image { width: raster.width, height: raster.height, rgba: raster.bytes().to_vec() })
+    }
+
+    /// How the PDF labels its pages.
+    pub fn labels(&self) -> Labels {
+        notes::labels(&self.pdf)
+    }
+
+    /// The pages of speaker's notes between the slides of a presentation that shows them there. One
+    /// that writes no text itself is a page of another PDF put in whole, which is labelled as they
+    /// are: a slide.
+    pub fn note_pages(&self) -> Vec<usize> {
+        let (labels, pages) = (self.labels(), self.pdf.pages());
+        let writes = |page: &craft_pdf::syntax::page::Page<'_>| page.page_stream().is_some_and(|s| s.windows(2).any(|w| w == b"BT"));
+        pages.iter().enumerate().filter(|(i, page)| labels.numbered(*i) && writes(page)).map(|(i, _)| i).collect()
+    }
+
+    /// The speaker's note in the part `area` of page `index`, a page or half a page of notes; `None`
+    /// when there is none.
+    pub fn note(&self, index: usize, area: [f32; 4]) -> Result<Option<Note>, Error> {
+        notes::note(self, index, area)
     }
 
     /// Page `index` at `scale` as ink: white, its alpha how much the page is covered (a

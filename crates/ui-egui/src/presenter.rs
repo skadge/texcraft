@@ -19,17 +19,21 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use egui::{Align, Layout, RichText, Sense, ViewportCommand, ViewportId, vec2};
+use egui::{Align, Layout, RichText, ViewportCommand, ViewportId, vec2};
 use serde_json::{Value, json};
 
 use crate::pdf_view::PdfView;
+use crate::slide_grid::{self, Move};
+use crate::slide_tools::{self, Tool};
 use crate::theme::Tokens;
-use crate::{App, preview, slide_videos, ui_cmd, widgets};
+use crate::{App, preview, slide_videos, speaker_notes, ui_cmd, widgets};
 
 /// How long a message about the screens stays, in seconds.
 const NOTICE: f64 = 8.0;
 /// How far Shift+Left and Shift+Right move in a video, in seconds.
 const SEEK: i32 = 5;
+/// How many lines Shift+Up and Shift+Down scroll the speaker's notes.
+const LINES: i32 = 3;
 /// How long the system has to place the windows before what it did is judged, in seconds.
 const SETTLE: f64 = 2.0;
 /// How long the screens must have stayed as they are before a presentation takes a second one just
@@ -146,6 +150,8 @@ pub(crate) struct Presenter {
     undrawn: u32,
     /// The slides' window is seen to be on another screen than asked.
     misplaced: bool,
+    /// The overview of the slides, while it is open.
+    pub grid: Option<slide_grid::Grid>,
 }
 
 impl Presenter {
@@ -181,7 +187,7 @@ impl Presenter {
         self.notice.as_ref().filter(|(_, until)| self.now < *until).map(|(text, _)| text.as_str())
     }
 
-    fn say(&mut self, text: String) {
+    pub(crate) fn say(&mut self, text: String) {
         self.notice = Some((text, self.now + NOTICE));
     }
 
@@ -260,6 +266,13 @@ pub(crate) fn follow(app: &mut App, ctx: &egui::Context) {
     app.presenter.undrawn = 0;
     exchange(app, ctx);
     slide_videos::follow(app, ctx);
+    if app.pdf.presenting().is_none() {
+        app.notes.ended();
+    }
+    if !app.presenter.on_two_screens() {
+        app.presenter.grid = None;
+        crate::host::claim_tab(ctx, false);
+    }
     if !app.desktop_window {
         return;
     }
@@ -336,7 +349,48 @@ enum Ask {
     /// Moves in it, by so many seconds.
     Seek(i32),
     Mute,
+    /// The speaker's notes larger, or smaller.
+    Notes(bool),
+    /// Scrolls them, by so many lines.
+    ScrollNotes(i32),
+    /// Opens the overview, or closes it.
+    Overview,
+    /// Chooses another slide in it, or goes to the one chosen.
+    Choose(Move),
+    Chosen,
+    /// Takes up the laser pointer or the marker, or puts it away.
+    Pointer,
+    Marker,
+    /// The marker's colour, from 0, and its other width.
+    Color(usize),
+    Width,
+    /// Takes back the last line drawn on the slide, or all of them.
+    Undo,
+    Clear,
+    /// Puts away what is open, or leaves the presentation.
+    Escape,
     End,
+}
+
+/// What the presentation's keys mean now, in both windows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Mode {
+    /// There are two windows: Tab opens the overview.
+    two_screens: bool,
+    /// The overview is open: the keys are for it.
+    overview: bool,
+    /// The marker is in hand: it has keys of its own.
+    marker: bool,
+}
+
+impl Mode {
+    fn of(app: &App) -> Self {
+        Mode {
+            two_screens: app.presenter.on_two_screens(),
+            overview: app.presenter.grid.is_some(),
+            marker: slide_tools::lock(&app.pdf.tools).tool() == Tool::Marker,
+        }
+    }
 }
 
 impl Ask {
@@ -347,13 +401,32 @@ impl Ask {
             Self::First => app.pdf.present_page(0),
             Self::Last => app.pdf.present_page(usize::MAX),
             Self::Page(page) => app.pdf.present_page(page),
-            Self::End => ui_cmd::run(app, "view.present.end"),
+            Self::Overview => ui_cmd::run(app, "view.present.overview"),
+            Self::Choose(to) => slide_grid::key(app, to),
+            Self::Chosen => slide_grid::choose(app),
+            Self::Escape if app.presenter.grid.is_some() => app.presenter.grid = None,
+            Self::Pointer => ui_cmd::run(app, "view.present.pointer"),
+            Self::Marker => ui_cmd::run(app, "view.present.marker"),
+            Self::Color(n) => ui_cmd::run_with(app, "view.present.marker", &json!({"color": n + 1})),
+            Self::Width => {
+                let other = 1 - slide_tools::lock(&app.pdf.tools).width().min(1);
+                ui_cmd::run_with(app, "view.present.marker", &json!({"width": other + 1}));
+            }
+            Self::Undo => ui_cmd::run(app, "view.present.undo_drawing"),
+            Self::Clear => ui_cmd::run(app, "view.present.clear_drawing"),
+            Self::Escape if slide_tools::put_away(app) => {}
+            Self::Escape | Self::End => ui_cmd::run(app, "view.present.end"),
             // Their keys do nothing on a slide without a video.
             Self::Video(_) | Self::Seek(_) | Self::Mute if !slide_videos::any(app) => {}
             Self::Video(None) => ui_cmd::run(app, "view.present.video_play"),
             Self::Video(Some(i)) => ui_cmd::run_with(app, "view.present.video_play", &json!({"video": i + 1})),
             Self::Seek(by) => ui_cmd::run_with(app, "view.present.video_seek", &json!({"by": by})),
             Self::Mute => ui_cmd::run(app, "view.present.video_mute"),
+            // Nor these without notes.
+            Self::Notes(_) | Self::ScrollNotes(_) if !speaker_notes::any(app) => {}
+            Self::Notes(true) => ui_cmd::run(app, "view.present.notes_larger"),
+            Self::Notes(false) => ui_cmd::run(app, "view.present.notes_smaller"),
+            Self::ScrollNotes(by) => ui_cmd::run_with(app, "view.present.notes_scroll", &json!({"by": by})),
         }
     }
 }
@@ -367,18 +440,36 @@ pub(crate) fn video_clicked(app: &mut App) {
 
 /// The keys of a presentation pressed in the window being drawn: the arrows, Space, Enter, Page Up
 /// and Page Down, Home and End move through the pages; Escape leaves. P plays or pauses the slide's
-/// video, Shift+Left and Shift+Right move in it, M mutes it. A button or a link reached with Tab
-/// keeps Space and Enter.
-fn pressed(ctx: &egui::Context) -> Vec<Ask> {
+/// videos, Shift+Left and Shift+Right move in them, M mutes them. + and - make the speaker's notes
+/// larger and smaller, Shift+Up and Shift+Down scroll them. L is the laser
+/// pointer and D the marker, with which 1 to 4 are its colours, W its width, U undoes and C clears.
+///
+/// With two screens Tab opens the overview, whose keys are its own until it closes; Shift+Tab goes
+/// to the presenter's controls, from the last. A button or a link that has the keyboard keeps Space
+/// and Enter, and there Tab and Shift+Tab move on as everywhere, out of them after the last.
+fn pressed(ctx: &egui::Context, mode: Mode) -> Vec<Ask> {
     use egui::Key;
+    if mode.overview {
+        return overview_keys(ctx);
+    }
     let on_control = ctx.memory(egui::Memory::focused).is_some();
     let mut asks = Vec::new();
+    asks.extend(std::iter::repeat_n(Ask::Overview, crate::host::claimed_tabs(ctx)));
     ctx.input_mut(|i| {
         // Before the plain arrows, which take them with Shift too.
         for (key, by) in [(Key::ArrowLeft, -SEEK), (Key::ArrowRight, SEEK)] {
             if i.consume_key(egui::Modifiers::SHIFT, key) {
                 asks.push(Ask::Seek(by));
             }
+        }
+        for (key, by) in [(Key::ArrowUp, -LINES), (Key::ArrowDown, LINES)] {
+            if i.consume_key(egui::Modifiers::SHIFT, key) {
+                asks.push(Ask::ScrollNotes(by));
+            }
+        }
+        // + is a shifted key on some keyboards.
+        if [Key::Plus, Key::Equals].iter().any(|k| i.consume_key(egui::Modifiers::SHIFT, *k) || i.consume_key(egui::Modifiers::NONE, *k)) {
+            asks.push(Ask::Notes(true));
         }
         let mut any = |keys: &[Key], ask: Ask| {
             if keys.iter().filter(|k| i.consume_key(egui::Modifiers::NONE, **k)).count() > 0 {
@@ -392,11 +483,54 @@ fn pressed(ctx: &egui::Context) -> Vec<Ask> {
         any(&[Key::ArrowLeft, Key::ArrowUp, Key::PageUp, Key::Backspace], Ask::Previous);
         any(&[Key::Home], Ask::First);
         any(&[Key::End], Ask::Last);
-        any(&[Key::Escape], Ask::End);
+        any(&[Key::Escape], Ask::Escape);
         any(&[Key::P], Ask::Video(None));
         any(&[Key::M], Ask::Mute);
+        any(&[Key::L], Ask::Pointer);
+        any(&[Key::D], Ask::Marker);
+        if mode.marker {
+            for (n, key) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4].into_iter().enumerate() {
+                any(&[key], Ask::Color(n));
+            }
+            any(&[Key::W], Ask::Width);
+            any(&[Key::U], Ask::Undo);
+            any(&[Key::C], Ask::Clear);
+        }
+        any(&[Key::Minus], Ask::Notes(false));
     });
     asks
+}
+
+/// The keys of the overview: the arrows, Page Up and Page Down, Home and End choose a slide, Enter
+/// or Space goes to it, Tab and Escape close the overview.
+fn overview_keys(ctx: &egui::Context) -> Vec<Ask> {
+    use egui::Key;
+    let keys = [
+        (Key::ArrowLeft, Ask::Choose(Move::Left)),
+        (Key::ArrowRight, Ask::Choose(Move::Right)),
+        (Key::ArrowUp, Ask::Choose(Move::Up)),
+        (Key::ArrowDown, Ask::Choose(Move::Down)),
+        (Key::PageUp, Ask::Choose(Move::PageUp)),
+        (Key::PageDown, Ask::Choose(Move::PageDown)),
+        (Key::Home, Ask::Choose(Move::First)),
+        (Key::End, Ask::Choose(Move::Last)),
+        (Key::Enter, Ask::Chosen),
+        (Key::Space, Ask::Chosen),
+        (Key::Escape, Ask::Escape),
+    ];
+    let mut asks = vec![Ask::Overview; crate::host::claimed_tabs(ctx)];
+    ctx.input_mut(|i| {
+        for (key, ask) in keys {
+            asks.extend(std::iter::repeat_n(ask, i.count_and_consume_key(egui::Modifiers::NONE, key)));
+        }
+    });
+    asks
+}
+
+/// Once the window is drawn: whether Tab is the overview's key in it, to open it when no control has
+/// the keyboard, and to close it.
+fn claim_tab(ctx: &egui::Context, mode: Mode) {
+    crate::host::claim_tab(ctx, mode.overview || (mode.two_screens && ctx.memory(|m| m.focused().is_none())));
 }
 
 /// Runs the presentation's keys pressed in the main window. An open list or dialog keeps them.
@@ -404,7 +538,7 @@ pub(crate) fn keys(app: &mut App, ctx: &egui::Context) {
     if app.view.dialog.is_some() || app.keys.dialog.is_some() || !craft_ui::runtime::overlay::open_popups(ctx).is_empty() {
         return;
     }
-    for ask in pressed(ctx) {
+    for ask in pressed(ctx, Mode::of(app)) {
         ask.run(app);
     }
 }
@@ -418,14 +552,22 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     slide_videos::follow(app, ui.ctx());
+    speaker_notes::follow(app, ui.ctx());
     slides_window(app, ui.ctx());
     let t = app.tokens;
     let margin = egui::Margin::same((3.0 * t.unit) as i8);
     egui::Panel::bottom("presenter-controls")
         .resizable(false)
-        .frame(egui::Frame::new().fill(t.frame).inner_margin(margin))
+        .frame(egui::Frame::new().fill(t.surface).inner_margin(margin))
         .show(ui, |ui| controls(app, ui));
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas).inner_margin(margin)).show(ui, |ui| slides(app, ui));
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.frame).inner_margin(margin)).show(ui, |ui| {
+        if app.presenter.grid.is_some() {
+            slide_grid::show(app, ui);
+        } else {
+            slides(app, ui);
+        }
+    });
+    claim_tab(ui.ctx(), Mode::of(app));
     // The time's next second; paused, a look at the screens now and then.
     let elapsed = app.presenter.timer.elapsed(app.presenter.now);
     let wait = if app.presenter.timer.paused { 1.0 } else { 1.0 - elapsed.fract() };
@@ -447,6 +589,9 @@ struct Stage {
     /// What was asked in the slides' window, for the main one to run.
     asked: Vec<Ask>,
     focused: bool,
+    mode: Mode,
+    /// The changes to the tools it was drawn with ([`slide_tools::Tools::changes`]).
+    changes: u64,
     /// Whether the window is on its screen ([`is_on`]); none until the system says, which it never
     /// does for a window opened behind another.
     on: Option<bool>,
@@ -465,7 +610,7 @@ impl Stage {
         let ctx = ui.ctx().clone();
         if own_window {
             crate::host::give_back_window_keys(&ctx, false);
-            self.asked.extend(pressed(&ctx));
+            self.asked.extend(pressed(&ctx, self.mode));
             self.on = is_on(&ctx, &self.screen, &self.screens);
         } else {
             self.on = Some(true);
@@ -477,6 +622,9 @@ impl Stage {
         }
         if let Some(i) = self.pdf.video_clicked.take() {
             self.asked.push(Ask::Video(Some(i)));
+        }
+        if own_window {
+            claim_tab(&ctx, self.mode);
         }
         let (closed, focused) = ctx.input(|i| (i.viewport().close_requested(), i.viewport().focused == Some(true)));
         if closed {
@@ -498,7 +646,10 @@ fn exchange(app: &mut App, ctx: &egui::Context) {
     }
     let Some(id) = app.slides_window() else { return };
     let mut stage = lock(&stage);
-    if stage.pdf.present_as(&app.pdf) {
+    stage.mode = Mode::of(app);
+    let changes = slide_tools::lock(&app.pdf.tools).changes;
+    let changed = std::mem::replace(&mut stage.changes, changes) != changes;
+    if stage.pdf.present_as(&app.pdf) || changed {
         ctx.request_repaint_of(id);
     }
 }
@@ -522,6 +673,8 @@ fn slides_window(app: &mut App, ctx: &egui::Context) {
             screens: Vec::new(),
             asked: Vec::new(),
             focused: false,
+            mode: Mode::default(),
+            changes: 0,
             on: None,
         }))
     });
@@ -580,59 +733,82 @@ fn is_on(ctx: &egui::Context, screen: &Screen, screens: &[Screen]) -> Option<boo
     Some(same(screen) || !screens.iter().any(same))
 }
 
-/// The current slide, and beside it (below it in a tall window) the next one, its number and the
-/// elapsed time.
+/// The current slide with the speaker's notes under it, and the next slide beside them; in a tall
+/// window the slide has its width, and the notes and the next slide are side by side under it.
 fn slides(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     let Some(page) = app.pdf.presenting() else { return };
     let (all, gap) = (ui.available_rect_before_wrap(), 4.0 * t.unit);
-    let (main, side) = if all.width() > all.height() {
-        let x = all.left() + (all.width() - gap) * 0.64;
-        (all.with_max_x(x), all.with_min_x(x + gap))
-    } else {
-        let y = all.top() + (all.height() - gap) * 0.55;
-        (all.with_max_y(y), all.with_min_y(y + gap))
-    };
+    let notes = speaker_notes::any(app);
+    let wide = all.width() > all.height();
     let column = |rect: egui::Rect| egui::UiBuilder::new().max_rect(rect).layout(Layout::top_down(Align::Min));
-    let heading = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).font(t.strong()).color(t.text));
+    let heading = |ui: &mut egui::Ui, text: &str| ui.label(RichText::new(text).font(t.strong()).color(t.text_muted));
+    let split = |rect: egui::Rect, part: f32| {
+        let x = rect.left() + (rect.width() - gap) * part;
+        (rect.with_max_x(x), rect.with_min_x(x + gap))
+    };
 
-    ui.scope_builder(column(main), |ui| {
+    let (main, side) = if wide { split(all, 0.66) } else { (all, all) };
+    // The notes keep some of the height, whatever the slide's shape.
+    let part = match (wide, notes) {
+        (true, false) => 1.0,
+        (true, true) => 0.74,
+        (false, _) => 0.55,
+    };
+    let drawn = ui.scope_builder(column(main.with_max_y(main.top() + main.height() * part)), |ui| {
         heading(ui, tl!("Current slide"));
         let room = ui.available_rect_before_wrap();
-        app.pdf.show_current(ui, &t, room);
-        video_clicked(app);
+        app.pdf.show_current(ui, &t, room)
     });
+    video_clicked(app);
+    slide_videos::run_asked(app, ui.ctx());
+    let under = main.with_min_y((drawn.inner.bottom() + gap).min(main.bottom()));
+    let (under, side) = match (wide, notes) {
+        (true, _) => (under, side),
+        (false, true) => split(under, 0.6),
+        (false, false) => (under, under),
+    };
+    if notes {
+        ui.scope_builder(column(under), |ui| speaker_notes::show(app, ui));
+    }
     ui.scope_builder(column(side), |ui| {
-        let last = page + 1 >= app.pdf.page_count();
+        let deck = app.pdf.deck();
+        let last = deck.position(page) + 1 >= deck.len();
         let step = app.pdf.slide_place(page).is_some_and(|p| p.step < p.steps);
         let title = if step { tl!("Next step") } else { tl!("Next slide") };
         heading(ui, title);
-        let mut room = ui.available_rect_before_wrap();
-        // The number and the time under it, as tall as their text.
-        let below = 24.0 * t.unit + t.heading_sizes[0] + t.page_title_size;
-        room.max.y = (room.max.y - below).max(room.min.y + 1.0);
         if last {
-            let (rect, _) = ui.allocate_exact_size(vec2(room.width(), 10.0 * t.unit), Sense::hover());
-            let text = RichText::new(tl!("This is the last slide.")).font(t.body()).color(t.text_muted);
-            ui.put(rect, egui::Label::new(text));
+            ui.add_space(2.0 * t.unit);
+            ui.label(RichText::new(tl!("This is the last slide.")).font(t.title()).color(t.text));
         } else {
-            let drawn = app.pdf.show_next(ui, &t, room, title);
-            ui.advance_cursor_after_rect(drawn);
+            // The marker's controls come under it, so that nothing moves when it is taken up.
+            let mut room = ui.available_rect_before_wrap();
+            room.max.y = (room.max.y - t.presenter_button_height - gap).max(room.min.y + 1.0);
+            let next = app.pdf.show_next(ui, &t, room, title);
+            ui.advance_cursor_after_rect(next);
         }
-        ui.add_space(gap);
-        let text = place_text(app, page);
-        let number = ui.label(RichText::new(&text).font(t.page_title()).color(t.text));
-        crate::status::announce(ui, &number, &text);
-        ui.add_space(gap);
-        ui.label(RichText::new(tl!("Elapsed time")).font(t.small()).color(t.text_muted));
-        let time = clock(app.presenter.timer.elapsed(app.presenter.now));
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(&time).font(egui::FontId::new(t.heading_sizes[0], crate::fonts::semibold())).color(t.text));
-            if app.presenter.timer.paused {
-                ui.label(RichText::new(tl!("Paused")).font(t.body()).color(t.warning));
-            }
-        });
+        if slide_tools::lock(&app.pdf.tools).tool() == Tool::Marker {
+            ui.add_space(gap);
+            marker_controls(app, ui);
+        }
     });
+}
+
+/// The elapsed time, and the slide's number beside it, to be read at a glance.
+fn time_and_place(app: &App, ui: &mut egui::Ui, page: usize) {
+    let t = app.tokens;
+    let large = |size: f32| egui::FontId::new(size, crate::fonts::semibold());
+    let paused = app.presenter.timer.paused;
+    let time = clock(app.presenter.timer.elapsed(app.presenter.now));
+    let color = if paused { t.text_muted } else { t.text };
+    ui.label(RichText::new(&time).font(large(t.presenter_time_size)).color(color)).on_hover_text(tl!("Elapsed time"));
+    if paused {
+        ui.label(RichText::new(tl!("Paused")).font(t.title()).color(t.warning));
+    }
+    ui.add_space(4.0 * t.unit);
+    let text = place_text(app, page);
+    let number = ui.label(RichText::new(&text).font(large(t.presenter_place_size)).color(t.text));
+    crate::status::announce(ui, &number, &text);
 }
 
 /// "Slide 3 of 12, step 2 of 4"; its page when the PDF's slides are not known.
@@ -642,7 +818,7 @@ fn place_text(app: &App, page: usize) -> String {
             tf!("Slide {n} of {count}, step {step} of {steps}", n = p.slide, count = p.slides, step = p.step, steps = p.steps)
         }
         Some(p) => tf!("Slide {n} of {count}", n = p.slide, count = p.slides),
-        None => tf!("Page {n} of {count}", n = page + 1, count = app.pdf.page_count()),
+        None => tf!("Page {n} of {count}", n = app.pdf.deck().position(page) + 1, count = app.pdf.deck().len()),
     }
 }
 
@@ -660,33 +836,107 @@ fn controls(app: &mut App, ui: &mut egui::Ui) {
         crate::status::announce(ui, &said, &text);
         ui.add_space(2.0 * t.unit);
     }
-    slide_videos::rows(app, ui);
-    let (page, count) = (app.pdf.presenting().unwrap_or_default(), app.pdf.page_count());
+    slide_videos::problems(app, ui);
+    let tool = slide_tools::lock(&app.pdf.tools).tool();
     let mut run: Option<(&str, Value)> = None;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
-        let mut button = |ui: &mut egui::Ui, icon: Option<&str>, text: &str, id: &'static str, enabled: bool| {
-            let name = app.keys.shortcut_text(id).map_or_else(|| text.to_owned(), |k| format!("{text} ({k})"));
-            if widgets::framed_button(ui, &t, icon, text, &name, enabled).clicked() {
-                run = Some((id, json!({})));
-            }
-        };
-        button(ui, Some("chevron-left"), tl!("Previous"), "view.present.previous", page > 0);
-        button(ui, Some("chevron-right"), tl!("Next"), "view.present.next", page + 1 < count);
-        let (icon, text) = if app.presenter.timer.paused { (Some("play"), tl!("Resume Timer")) } else { (None, tl!("Pause Timer")) };
-        button(ui, icon, text, "view.present.pause_timer", true);
-        button(ui, Some("rotate-ccw"), tl!("Reset Timer"), "view.present.reset_timer", true);
-        button(ui, Some("arrow-up-down"), tl!("Swap Screens"), "view.present.swap_screens", true);
-        button(ui, Some("x"), tl!("Leave Presentation"), "view.present.end", true);
-        // With three screens or more, which one has the slides.
-        if app.presenter.screens.len() > 2
-            && let Some(placed) = &app.presenter.placed
-        {
-            let choices: Vec<(usize, String)> = app.presenter.screens.iter().enumerate().map(|(i, s)| (i + 1, s.describe(i + 1))).collect();
-            let now = app.presenter.screen(&placed.slides).map_or(0, |(n, _)| n);
+    // With three screens or more, which one has the slides.
+    if app.presenter.screens.len() > 2
+        && let Some(placed) = &app.presenter.placed
+    {
+        let choices: Vec<(usize, String)> = app.presenter.screens.iter().enumerate().map(|(i, s)| (i + 1, s.describe(i + 1))).collect();
+        let now = app.presenter.screen(&placed.slides).map_or(0, |(n, _)| n);
+        ui.horizontal(|ui| {
             ui.label(RichText::new(tl!("Slides on")).font(t.body()).color(t.text));
             if let (_, Some(n)) = widgets::select(ui, "slides-screen", tl!("Slides on"), t.settings_field_width, &now, None, &choices) {
                 run = Some(("view.present.swap_screens", json!({"slides": n})));
+            }
+        });
+        ui.add_space(2.0 * t.unit);
+    }
+    let presented = app.pdf.presenting().unwrap_or_default();
+    let (page, count) = (app.pdf.deck().position(presented), app.pdf.deck().len());
+    let overview = if app.presenter.grid.is_some() { tl!("Close Overview") } else { tl!("Overview") };
+    let timer = if app.presenter.timer.paused { ("play", tl!("Resume Timer")) } else { ("pause", tl!("Pause Timer")) };
+    // Its icon, its text, its command, whether it can run, and whether it is on.
+    let groups = [
+        vec![
+            ("chevron-left", tl!("Previous"), "view.present.previous", page > 0, None),
+            ("chevron-right", tl!("Next"), "view.present.next", page + 1 < count, None),
+        ],
+        vec![
+            ("layout-grid", overview, "view.present.overview", true, None),
+            ("circle-dot", tl!("Laser Pointer"), "view.present.pointer", true, Some(tool == Tool::Pointer)),
+            ("pencil", tl!("Marker"), "view.present.marker", true, Some(tool == Tool::Marker)),
+        ],
+        vec![(timer.0, timer.1, "view.present.pause_timer", true, None), ("rotate-ccw", tl!("Reset Timer"), "view.present.reset_timer", true, None)],
+        vec![("arrow-left-right", tl!("Swap Screens"), "view.present.swap_screens", true, None), ("x", tl!("Leave"), "view.present.end", true, None)],
+    ];
+    let (between, apart) = (2.0 * t.unit, 6.0 * t.unit);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(between, between);
+        ui.set_min_height(t.presenter_button_height);
+        time_and_place(app, ui, presented);
+        // At the right end when they fit beside the time, else under it.
+        let widths: f32 = groups.iter().flatten().map(|b| widgets::large_button_width(ui, &t, b.1) + between).sum();
+        let all = widths - between + (groups.len() - 1) as f32 * (apart - between) + 1.0;
+        let left = ui.available_size_before_wrap().x;
+        if left >= all {
+            ui.add_space(left - all);
+        } else {
+            ui.end_row();
+        }
+        for (i, group) in groups.iter().enumerate() {
+            if i > 0 {
+                ui.add_space(apart - between);
+            }
+            for (icon, text, id, enabled, on) in group {
+                let key = match *id {
+                    "view.present.overview" => Some("Tab".to_owned()),
+                    "view.present.pointer" => Some("L".to_owned()),
+                    "view.present.marker" => Some("D".to_owned()),
+                    id => app.keys.shortcut_text(id),
+                };
+                let full = if *id == "view.present.end" { tl!("Leave Presentation") } else { text };
+                let name = key.map_or_else(|| full.to_owned(), |k| format!("{full} ({k})"));
+                if widgets::large_button(ui, &t, icon, (text, &name), *enabled, *on).clicked() {
+                    run = Some((id, json!({})));
+                }
+            }
+        }
+    });
+    if let Some((id, params)) = run {
+        ui_cmd::run_with(app, id, &params);
+        ui.ctx().request_repaint();
+    }
+}
+
+/// The marker's own controls: its colours, its width, and what it drew on the slide taken back.
+fn marker_controls(app: &mut App, ui: &mut egui::Ui) {
+    let t = app.tokens.enlarged();
+    let (color, width, (drawn, undo)) = {
+        let tools = slide_tools::lock(&app.pdf.tools);
+        (tools.color(), tools.width(), tools.drawn(slide_tools::sheet(app)))
+    };
+    let mut run = None;
+    let names: Vec<String> = slide_tools::color_names().iter().enumerate().map(|(i, name)| format!("{name} ({})", i + 1)).collect();
+    let colors: Vec<widgets::Swatch<'_>> =
+        names.iter().zip(t.markers).map(|(name, color)| widgets::Swatch { name, color: Some(color), caption: None, disabled: None }).collect();
+    if let Some(i) = widgets::swatches(ui, &t, "marker-color", &colors, color, 0) {
+        run = Some(("view.present.marker", json!({"color": i + 1})));
+    }
+    ui.add_space(t.unit);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0 * t.unit, 2.0 * t.unit);
+        let widths = slide_tools::width_names().map(|name| (name, None));
+        if let Some(i) = widgets::segmented(ui, &t, "marker-width", &widths, width) {
+            run = Some(("view.present.marker", json!({"width": i + 1})));
+        }
+        for (icon, text, key, id, enabled) in [
+            ("undo-2", tl!("Undo Drawing"), "U", "view.present.undo_drawing", undo),
+            ("eraser", tl!("Clear Slide"), "C", "view.present.clear_drawing", drawn),
+        ] {
+            if widgets::framed_button(ui, &t, Some(icon), text, &format!("{text} ({key})"), enabled).clicked() {
+                run = Some((id, json!({})));
             }
         }
     });
@@ -710,6 +960,11 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
     }
     if app.pdf.presenting().is_none() {
         return Err(tl!("No presentation is running: start one with Present the PDF.").to_owned());
+    }
+    if id == "view.present.overview" && !app.presenter.on_two_screens() {
+        return Err(
+            tl!("The overview is in the presenter view, which a presentation has on two screens: on one, the audience would see it.").to_owned()
+        );
     }
     if id == "view.present.swap_screens" && !app.presenter.on_two_screens() {
         let why = match app.presenter.screens.len() {
@@ -749,6 +1004,11 @@ pub(crate) fn command(app: &mut App, id: &str, params: &Value) {
             app.presenter.timer.pause(now, on);
         }
         "view.present.reset_timer" => app.presenter.timer.reset(now),
+        "view.present.pointer" => slide_tools::command(app, params),
+        "view.present.marker" | "view.present.draw" | "view.present.undo_drawing" | "view.present.clear_drawing" => {
+            slide_tools::marker_command(app, id, params);
+        }
+        "view.present.overview" | "view.present.go_to" => slide_grid::command(app, id, params),
         "view.present.swap_screens" => {
             let p = &mut app.presenter;
             let Some(placed) = p.placed.clone() else { return };
@@ -788,8 +1048,9 @@ pub(crate) fn inspect(app: &App) -> Value {
         .map(|s| json!({"name": s.name, "size": s.size, "slides": is(s, |p| &p.slides), "presenter": is(s, |p| &p.presenter)}))
         .collect();
     json!({
-        "page": page + 1,
-        "pages": app.pdf.page_count(),
+        "page": app.pdf.deck().position(page) + 1,
+        "pages": app.pdf.deck().len(),
+        "pdf_page": page + 1,
         "place": place_text(app, page),
         "presenter_view": p.on_two_screens(),
         "elapsed_seconds": p.timer.elapsed(p.now) as u64,
@@ -798,6 +1059,9 @@ pub(crate) fn inspect(app: &App) -> Value {
         "misplaced": p.misplaced,
         "notice": p.notice(),
         "videos": slide_videos::inspect(app),
+        "notes": speaker_notes::inspect(app),
+        "overview": slide_grid::inspect(app),
+        "tools": slide_tools::inspect(app),
     })
 }
 
@@ -860,9 +1124,17 @@ mod tests {
     }
 
     #[test]
-    fn the_presenter_views_texts_are_readable_in_both_themes() {
-        for t in [Tokens::light(), Tokens::dark()] {
-            for (text, on) in [(t.text, t.canvas), (t.text_muted, t.canvas), (t.warning, t.canvas), (t.text, t.frame), (t.warning, t.frame)] {
+    fn the_presenter_views_texts_are_readable() {
+        {
+            let t = Tokens::dark();
+            for (text, on) in [
+                (t.text, t.frame),
+                (t.text_muted, t.frame),
+                (t.warning, t.frame),
+                (t.text, t.surface),
+                (t.text_muted, t.surface),
+                (t.warning, t.surface),
+            ] {
                 assert!(crate::theme::contrast(text, on) >= 4.5, "{text:?} on {on:?}");
             }
         }
