@@ -453,7 +453,7 @@ fn publish(s: &mut Session, p: &Value) -> Result<Value> {
     if !s.live_is_committer() {
         return Err("The session's host saves to the repository for everyone in it.".to_owned());
     }
-    s.live_checkpoint_soon();
+    s.live_save_now(None)?;
     Ok(waited(s, p))
 }
 

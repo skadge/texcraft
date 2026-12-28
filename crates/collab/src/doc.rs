@@ -3,8 +3,9 @@
 //! messages, [`crate::Msg::Say`]), so that it never reaches the repository with the document's
 //! updates (docs/collaboration.md §5.8).
 //!
-//! The editor speaks in character offsets; yrs here counts UTF-8 bytes. Each text keeps a mirror
-//! of its contents, equal to the shared text after every call, through which offsets are turned
+//! The editor speaks in character offsets; yrs here counts UTF-16 units, as the ids of its
+//! characters do (counting bytes, it misplaces sticky positions in accented text). Each text
+//! keeps a mirror of its contents, equal to the shared text after every call, through which offsets are turned
 //! one way and the other.
 
 use std::collections::{BTreeMap, HashMap};
@@ -121,7 +122,7 @@ impl Shared {
     /// 32 bits are used: Yjs's ids are 32-bit, and yrs cannot place the edits of a copy whose id
     /// is wider.
     pub fn new(client: u64) -> Self {
-        let doc = Doc::with_options(Options { client_id: client & u64::from(u32::MAX), offset_kind: OffsetKind::Bytes, ..Options::default() });
+        let doc = Doc::with_options(Options { client_id: client & u64::from(u32::MAX), offset_kind: OffsetKind::Utf16, ..Options::default() });
         let files = doc.get_or_insert_map("files");
         let blobs = doc.get_or_insert_map("blobs");
         let meta = doc.get_or_insert_map("meta");
@@ -292,12 +293,12 @@ impl Shared {
     pub fn edit(&mut self, path: &str, tx: &Transaction) -> Result<Vec<u8>> {
         let text = self.files_text(path)?;
         let mirror = self.mirrors.get(path).ok_or_else(|| Error(format!("`{path}` is not a shared text")))?;
-        let bytes = char_to_byte_table(mirror, tx.changes().iter().flat_map(|c| [c.start, c.end]))
+        let offsets = offset_table(mirror, tx.changes().iter().flat_map(|c| [c.start, c.end]))
             .ok_or_else(|| Error(format!("the edits do not fit in `{path}`")))?;
-        let spans: Vec<(u32, u32, &str)> = tx
+        let spans: Vec<(Offset, Offset, &str)> = tx
             .changes()
             .iter()
-            .map(|c| Some((*bytes.get(&c.start)?, *bytes.get(&c.end)?, c.text.as_str())))
+            .map(|c| Some((*offsets.get(&c.start)?, *offsets.get(&c.end)?, c.text.as_str())))
             .collect::<Option<_>>()
             .ok_or_else(|| Error(format!("the edits do not fit in `{path}`")))?;
         let new = apply(mirror, &spans).ok_or_else(|| Error(format!("the edits do not fit in `{path}`")))?;
@@ -305,7 +306,7 @@ impl Shared {
             let mut txn = self.doc.transact_mut();
             // From the end, so that earlier offsets stay right.
             for (s, e, inserted) in spans.iter().rev() {
-                let (s, e) = (*s, *e);
+                let (s, e) = (s.units, e.units);
                 if e > s {
                     text.remove_range(&mut txn, s, e - s);
                 }
@@ -596,10 +597,10 @@ impl Shared {
     /// before it) or before it (`Before`: text typed at it goes after it).
     fn sticky_at(&self, path: &str, at: usize, assoc: Assoc) -> Option<Vec<u8>> {
         let mirror = self.mirrors.get(path)?;
-        let byte = *char_to_byte_table(mirror, [at])?.get(&at)?;
+        let at = offset_table(mirror, [at])?.get(&at)?.units;
         let txn = self.doc.transact();
         let Some(Out::YText(text)) = self.files.get(&txn, path) else { return None };
-        let index = text.sticky_index(&txn, byte, assoc)?;
+        let index = text.sticky_index(&txn, at, assoc)?;
         Some(index.encode_v1())
     }
 
@@ -609,8 +610,16 @@ impl Shared {
         let txn = self.doc.transact();
         let offset = index.get_offset(&txn)?;
         let mirror = self.mirrors.get(path)?;
-        let byte = (offset.index as usize).min(mirror.len());
-        Some(mirror.get(..byte).map_or_else(|| mirror.chars().count(), |s| s.chars().count()))
+        let mut units = 0;
+        Some(
+            mirror
+                .chars()
+                .take_while(|c| {
+                    units += c.len_utf16();
+                    units <= offset.index as usize
+                })
+                .count(),
+        )
     }
 
     fn files_text(&self, path: &str) -> Result<TextRef> {
@@ -649,20 +658,24 @@ fn steps(delta: &[Delta]) -> Vec<Step> {
         .collect()
 }
 
-/// The edits a delta (byte counts) makes to `old`, in characters, and the new text.
+/// The edits a delta (counts of UTF-16 units) makes to `old`, in characters, and the new text.
 fn from_delta(old: &str, delta: &[Step]) -> (Transaction, String) {
     let mut new = String::with_capacity(old.len());
     let mut spans = Vec::new();
     let (mut byte, mut chars) = (0usize, 0usize);
-    // Moves `n` bytes forward in `old` (to a character boundary), counting characters.
+    // Moves `n` UTF-16 units forward in `old` (to a whole character), counting characters.
     let advance = |byte: &mut usize, chars: &mut usize, n: usize| -> std::ops::Range<usize> {
         let start = *byte;
-        let mut end = (start + n).min(old.len());
-        while !old.is_char_boundary(end) {
-            end += 1;
+        let mut units = 0;
+        for c in old.get(start..).unwrap_or_default().chars() {
+            if units >= n {
+                break;
+            }
+            units += c.len_utf16();
+            *byte += c.len_utf8();
+            *chars += 1;
         }
-        *chars += old.get(start..end).map_or(0, |s| s.chars().count());
-        *byte = end;
+        let end = *byte;
         start..end
     };
     for step in delta {
@@ -697,33 +710,42 @@ fn from_delta(old: &str, delta: &[Step]) -> (Transaction, String) {
     (Transaction::new(merged).unwrap_or_default(), new)
 }
 
-/// Byte offsets of the character offsets `wanted` in `text`; `None` when one is past its end.
-fn char_to_byte_table(text: &str, wanted: impl IntoIterator<Item = usize>) -> Option<HashMap<usize, u32>> {
+/// A place in a text: in bytes, for the mirror, and in UTF-16 units, for yrs.
+#[derive(Debug, Clone, Copy, Default)]
+struct Offset {
+    byte: usize,
+    units: u32,
+}
+
+/// Where the character offsets `wanted` are in `text`; `None` when one is past its end.
+fn offset_table(text: &str, wanted: impl IntoIterator<Item = usize>) -> Option<HashMap<usize, Offset>> {
     let mut wanted: Vec<usize> = wanted.into_iter().collect();
     wanted.sort_unstable();
     wanted.dedup();
     let mut out = HashMap::with_capacity(wanted.len());
     let mut next = wanted.iter().peekable();
-    for (chars, (byte, _)) in text.char_indices().chain(std::iter::once((text.len(), ' '))).enumerate() {
+    let mut units = 0usize;
+    for (chars, (byte, c)) in text.char_indices().chain(std::iter::once((text.len(), ' '))).enumerate() {
         while next.peek().is_some_and(|w| **w == chars) {
-            out.insert(chars, u32::try_from(byte).ok()?);
+            out.insert(chars, Offset { byte, units: u32::try_from(units).ok()? });
             next.next();
         }
         if next.peek().is_none() {
             break;
         }
+        units += c.len_utf16();
     }
     next.peek().is_none().then_some(out)
 }
 
-/// `text` with sorted byte spans replaced; `None` when one does not fit.
-fn apply(text: &str, spans: &[(u32, u32, &str)]) -> Option<String> {
+/// `text` with sorted spans replaced; `None` when one does not fit.
+fn apply(text: &str, spans: &[(Offset, Offset, &str)]) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut at = 0usize;
     for (s, e, inserted) in spans {
-        out.push_str(text.get(at..*s as usize)?);
+        out.push_str(text.get(at..s.byte)?);
         out.push_str(inserted);
-        at = *e as usize;
+        at = e.byte;
     }
     out.push_str(text.get(at..)?);
     Some(out)

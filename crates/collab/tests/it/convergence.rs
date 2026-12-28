@@ -175,6 +175,30 @@ fn a_sticky_position_follows_edits_before_it() {
     assert_eq!(a.resolve("main.tex", &caret), Some(at));
 }
 
+/// Every place in a text with accents, wide characters and emoji, whatever edits made it, is
+/// found again where it was, on the copy that says it and on another one.
+#[test]
+fn a_sticky_position_is_where_it_was_put_in_any_text() {
+    for seed in 1..40 {
+        let mut rng = Rng(seed);
+        let mut a = Shared::new(1);
+        let mut b = Shared::new(2);
+        b.apply(&a.put_text("main.tex", "déjà vu, 日本 🙂 naïve")).unwrap();
+        for _ in 0..12 {
+            let tx = random_edit(&mut rng, a.text("main.tex").unwrap());
+            b.apply(&a.edit("main.tex", &tx).unwrap()).unwrap();
+            let tx = random_edit(&mut rng, b.text("main.tex").unwrap());
+            a.apply(&b.edit("main.tex", &tx).unwrap()).unwrap();
+        }
+        let text = a.text("main.tex").unwrap().to_owned();
+        assert_eq!(b.text("main.tex"), Some(text.as_str()));
+        for at in 0..text.chars().count() {
+            let caret = a.sticky("main.tex", at).unwrap();
+            assert_eq!((a.resolve("main.tex", &caret), b.resolve("main.tex", &caret)), (Some(at), Some(at)), "seed {seed}, in {text:?}");
+        }
+    }
+}
+
 #[test]
 fn removing_a_file_reaches_the_others() {
     let mut a = Shared::new(1);

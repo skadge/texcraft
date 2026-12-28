@@ -236,7 +236,7 @@ fn a_commit_made_with_plain_git_is_given_as_made_outside() {
     texcraft_gitwire::push(&server, &Remote::new(URL, None), h.git_dir(), &c, "refs/heads/main", false).unwrap();
     let state = ada.fetch();
     let outside = state.outside.expect("the commit made with git alone is not reported");
-    assert_eq!(outside.id, c);
+    assert_eq!(outside.id(), c);
     let after = outside.after().iter().find(|(p, _)| p == "main.tex").map(|(_, b)| String::from_utf8_lossy(b).into_owned());
     assert_eq!(after.as_deref(), Some(edited.as_str()));
     let before = outside.before.iter().find(|(p, _)| p == "main.tex").map(|(_, b)| String::from_utf8_lossy(b).into_owned());

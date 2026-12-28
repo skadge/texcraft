@@ -28,6 +28,10 @@ pub(crate) struct Kept {
     pub(crate) review_ids: HashSet<texcraft_review::Id>,
     /// Updates made while the others' were taken in, for the others.
     pub(crate) outbox: Vec<Vec<u8>>,
+    /// The text changed since the comments were put where the document has them, and when that
+    /// was.
+    pub(crate) threads_moved: bool,
+    pub(crate) threads_at: f64,
 }
 
 impl std::fmt::Debug for Kept {
@@ -59,6 +63,8 @@ impl Kept {
             review_rev: None,
             review_ids: HashSet::new(),
             outbox: Vec::new(),
+            threads_moved: false,
+            threads_at: 0.0,
         })
     }
 
@@ -131,6 +137,7 @@ impl Session {
         let Some(mut doc) = self.doc.take() else { return Vec::new() };
         let mut out = std::mem::take(&mut doc.outbox);
         if doc.seen != self.revision {
+            doc.threads_moved = true;
             if doc.seen != 0
                 && let Some(edits) = self.edits.all_since(doc.seen)
             {

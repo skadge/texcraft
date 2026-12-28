@@ -38,6 +38,9 @@ pub fn mdns() -> MakeDiscovery {
 
 use crate::{Result, Session};
 
+/// How often the comments are put where the document has them while the text changes, in seconds.
+const THREADS_EVERY: f64 = 0.5;
+
 /// How long to wait before asking again for updates yrs is missing, in seconds: at first, then
 /// twice as long each time none came, up to [`HEARTBEAT`].
 const RESYNC_EVERY: f64 = 1.0;
@@ -707,9 +710,18 @@ impl Session {
         }
         if self.receive(&mut live) {
             arrived = true;
-            self.threads_follow_document();
+            if let Some(doc) = &mut self.doc {
+                doc.threads_moved = true;
+            }
         }
         let t = (live.clock)();
+        if let Some(doc) = &mut self.doc
+            && doc.threads_moved
+            && (t - doc.threads_at).abs() >= THREADS_EVERY
+        {
+            (doc.threads_moved, doc.threads_at) = (false, t);
+            self.threads_follow_document();
+        }
         if live.online() {
             // A turn after a long pause: the others were not heard because this copy did not
             // listen, and they may have taken it for gone.

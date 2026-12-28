@@ -166,7 +166,7 @@ pub(crate) fn make_version(s: &mut Session, message: Option<&str>, automatic: bo
         if !s.live_is_committer() {
             return Ok(json!({"commit": null, "live": true, "why": "the session's host saves to the repository for everyone in it"}));
         }
-        s.live_checkpoint_soon();
+        s.live_save_now(message.map(str::to_owned))?;
         return Ok(json!({"commit": null, "live": true, "queued": true, "automatic": automatic}));
     }
     if s.library.is_some() {

@@ -378,9 +378,15 @@ impl World {
             }
         }
         for (id, doc, state) in p.s.take_live_kept() {
+            // The words that write holds are safe from now on; one made before they were is not.
+            let mut held = texcraft_collab::Shared::new(1);
+            if held.apply(&doc).is_ok() {
+                let text: String = held.texts().into_values().collect::<Vec<_>>().join("\n");
+                let has = |m: &String| words(&text).any(|w| w == m);
+                p.fresh.retain(|m| !has(m));
+                p.fresh_erased.retain(has);
+            }
             p.disk.live.insert(id, (doc, state));
-            p.fresh.clear();
-            p.fresh_erased.clear();
         }
     }
 
@@ -399,9 +405,11 @@ impl World {
             self.say(i, format!("has in conflict: {torn:?}"));
             self.people[i].torn.clone_from(&torn);
         }
+        // `TEXCRAFT_STORM_MARK=ada12` says who has that mark, too.
+        let traced = std::env::var("TEXCRAFT_STORM_MARK").ok();
         let marks: BTreeSet<String> = files_of(&self.people[i].s)
             .values()
-            .flat_map(|t| words(t).filter(|w| w.starts_with("git")).map(str::to_owned).collect::<Vec<_>>())
+            .flat_map(|t| words(t).filter(|w| w.starts_with("git") || traced.as_deref() == Some(*w)).map(str::to_owned).collect::<Vec<_>>())
             .collect();
         if marks != self.people[i].git_marks {
             let (gone, new): (Vec<_>, Vec<_>) =
@@ -745,7 +753,7 @@ impl World {
             return Err(format!("someone who opens the project now has another text:\n{:#?}\n{texts:#?}", files_of(&new)));
         }
         if threads_of(&new) != threads {
-            return Err("someone who opens the project now has other comments".to_owned());
+            return Err(format!("someone who opens the project now has other comments:\n{:#?}\n{threads:#?}", threads_of(&new)));
         }
         Ok(())
     }
@@ -795,7 +803,15 @@ fn storm(seed: u64, names: &[&str], steps: usize) -> Result<(), String> {
     }
     w.heal();
     w.check().map_err(|e| {
-        let told = w.log.iter().rev().take(80).rev().cloned().collect::<Vec<_>>().join("\n");
+        let told = w
+            .log
+            .iter()
+            .rev()
+            .take(if std::env::var_os("TEXCRAFT_STORM_MARK").is_some() { 2000 } else { 80 })
+            .rev()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
         format!("seed {seed}: {e}\n--- what happened\n{told}")
     })
 }

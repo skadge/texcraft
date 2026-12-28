@@ -192,16 +192,10 @@ impl Session {
             Some(mut shared) => {
                 // Two copies that put the thread in the document at once leave one of the two
                 // there, without what only the other had: messages are never taken out, so those
-                // of this copy go back in.
-                let lost: BTreeMap<String, String> = self
-                    .review
-                    .review
-                    .get(tid)
-                    .and_then(parts_of)
-                    .into_iter()
-                    .flatten()
-                    .filter(|(k, _)| k.starts_with("m:") && !shared.parts.contains_key(k))
-                    .collect();
+                // of this copy go back in. So does a part that was replaced by one that
+                // cannot arrive any more (its page died, and an update before it was lost).
+                let lost: BTreeMap<String, String> =
+                    self.review.review.get(tid).and_then(parts_of).into_iter().flatten().filter(|(k, _)| !shared.parts.contains_key(k)).collect();
                 if !lost.is_empty() && !self.live_watching() {
                     doc.outbox.extend(doc.shared.thread_set(id, &lost, None));
                     shared.parts.extend(lost);
