@@ -69,6 +69,7 @@ impl App {
                 }
                 Entry::Separator => children.push(Node::Separator),
                 Entry::Recent => children.push(self.recent_submenu()),
+                Entry::Export => children.push(self.export_submenu()),
                 Entry::Rewrite if crate::ai::offered(self) => children.push(self.rewrite_submenu()),
                 Entry::Snippets => children.push(self.snippets_submenu()),
                 _ => {}
@@ -102,6 +103,20 @@ impl App {
         children.push(Node::Separator);
         children.push(Item::new("project.clear_recent", t("Clear Recent Projects")).into());
         Node::submenu(t("Open Recent"), children)
+    }
+
+    /// Export to…: the entries of the window's Export menus, each `build.export` with its format,
+    /// which asks where to write.
+    fn export_submenu(&self) -> Node {
+        let mut children: Vec<Node> = Vec::new();
+        for e in crate::preview::export_entries(self) {
+            if e.starts_group {
+                children.push(Node::Separator);
+            }
+            let command = CommandRef::with_params("build.export", json!({"format": e.format, "layout": e.layout}));
+            children.push(Item::new(command, e.label).enabled(e.enabled.is_ok()).into());
+        }
+        Node::submenu(t("Export to…"), children)
     }
 
     /// My Snippets: those the user put in the menu, each `snippet.insert` with its id; a disabled

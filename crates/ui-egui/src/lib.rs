@@ -31,6 +31,7 @@ mod dialogs;
 mod dispatch;
 mod drop;
 mod editor;
+mod export_report;
 mod fields;
 mod figure_dialog;
 mod figure_view;
@@ -1360,10 +1361,7 @@ impl App {
         }
         self.poll_gallery();
         match self.session.poll_export() {
-            Some(Ok(done)) => {
-                let path = done["path"].as_str().unwrap_or_default().to_owned();
-                self.view.status = Some((tl!("Exported to {path}.").replace("{path}", &path), false));
-            }
+            Some(Ok(done)) => ui_cmd::export_done(self, &done),
             Some(Err(e)) => self.view.status = Some((e, true)),
             None => {}
         }

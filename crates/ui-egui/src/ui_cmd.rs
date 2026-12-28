@@ -422,6 +422,8 @@ pub enum Entry {
     Submenu(&'static str, &'static [Entry]),
     /// Open Recent: the recent projects.
     Recent,
+    /// Export to…: the formats of the PDF pane's Export menu.
+    Export,
     /// Rewrite with AI: the ways of rewriting the selection, when a model is connected.
     Rewrite,
     /// My Snippets: the user's snippets in their menu, then New Snippet from Selection… and,
@@ -429,7 +431,7 @@ pub enum Entry {
     Snippets,
 }
 
-use Entry::{Command as C, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
+use Entry::{Command as C, Export, Recent, Rewrite, Separator as S, Snippets, Submenu as Sub};
 
 /// The menus' entries, the one definition the in-window menus and the system's menu bar (macOS)
 /// are built from. They keep what is used often; the rest is a level down, and every command,
@@ -449,6 +451,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("project.save_as"),
             C("project.download_zip"),
             C("build.save_pdf"),
+            Export,
             C("view.checks"),
             C("view.word_count"),
             C("view.project_settings"),
@@ -696,7 +699,7 @@ pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
     entries.iter().any(|e| match e {
         Entry::Command(id) => in_menus(app, id),
         Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent | Entry::Snippets => true,
+        Entry::Recent | Entry::Snippets | Entry::Export => true,
         Entry::Rewrite => crate::ai::offered(app),
         Entry::Separator => false,
     })
@@ -1274,6 +1277,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.save_as" => ask(app, tl!("Save Project As"), tl!("The folder to write the project's files to"), tl!("Save"), "project.save_as"),
         "build.save_pdf" => ask(app, tl!("Save PDF As"), tl!("The file to write the PDF to"), tl!("Save"), "build.save_pdf"),
         "project.save" if app.session.dir().is_none() => run(app, "project.save_as"),
+        // The system's Export to… menu: which format; where, it asks.
+        "build.export" if params["path"].is_null() => ask_export(app, params),
         "file.new" => ask(app, tl!("New File"), tl!("Its path in the project, such as chapters/intro.tex"), tl!("Create"), "file.new"),
         "file.new_folder" => ask(app, tl!("New Folder"), tl!("Its path in the project, such as chapters/figures"), tl!("Create"), "file.new_folder"),
         // Compiling from the button, its shortcut, a menu or All Commands shows the PDF again
@@ -1373,7 +1378,7 @@ pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Opt
     }
     // In the browser there is no file to choose: the shell downloads what the export makes.
     if app.session.library().is_some() {
-        let name = format!("{}.{}", app.main_stem(), format.extension());
+        let name = app.export_name(format);
         if let Some(done) = app.run("build.export", json!({"format": format, "layout": layout, "path": name, "background": true})) {
             export_started(app, &done);
         }
@@ -1395,15 +1400,40 @@ pub(crate) fn export(app: &mut App, format: texcraft_engine::Export, layout: Opt
     app.view.dialog = Some(Dialog::Prompt(prompt));
 }
 
+/// `build.export` without a `path`: [`export`] to the format `params` name.
+fn ask_export(app: &mut App, params: &serde_json::Value) {
+    match serde_json::from_value(params["format"].clone()) {
+        Ok(format) => export(app, format, serde_json::from_value(params["layout"].clone()).unwrap_or_default()),
+        Err(_) => app.view.status = Some((tl!("Name the format to export to.").to_owned(), true)),
+    }
+}
+
 /// After `build.export`: an export started on its thread is said on the status line, which says
 /// again when it ends (`App::draw`).
 pub(crate) fn export_started(app: &mut App, done: &serde_json::Value) {
     if done["started"] != true {
-        return;
+        // Made at once: a zip in the browser.
+        return export_done(app, done);
     }
     let Ok(format) = serde_json::from_value::<texcraft_engine::Export>(done["format"].clone()) else { return };
     let label = crate::preview::export_label(format, serde_json::from_value(done["layout"].clone()).unwrap_or_default());
     app.view.status = Some((tl!("Exporting as {format}…").replace("{format}", label), false));
+}
+
+/// Says what an export that ended wrote, and for a zip of the sources what was added to it from
+/// outside the project, or what the document needs that is not in it.
+pub(crate) fn export_done(app: &mut App, done: &serde_json::Value) {
+    let path = done["path"].as_str().unwrap_or_default();
+    let added: Vec<&str> = done["added"].as_array().into_iter().flatten().filter_map(|a| a["file"].as_str()).collect();
+    let said = if done["download"] == true {
+        tl!("Downloading {file}.").replace("{file}", path)
+    } else if added.is_empty() {
+        tl!("Exported to {path}.").replace("{path}", path)
+    } else {
+        tf!("Exported to {path}, with files from your TeX folders: {files}.", path = path, files = added.join(", "))
+    };
+    app.view.status = Some((said, false));
+    crate::export_report::open(app, done);
 }
 
 /// The kind of build output `params` names (`{"output": "pdf"}`), as listed by `build.outputs`.

@@ -159,14 +159,14 @@
       <p>The checks are the engine's, not a validation by a printer's own preflight tool, which remains the reference for what a press accepts.</p>
 
       <h2 id="save-pdf">Saving the PDF</h2>
-      <p><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser) keeps the last build's PDF: the first entry of the PDF pane's <span class="ui">Export</span> menu, or <span class="ui">File › Save PDF As…</span>. On the desktop it asks where to save; in the browser the file is downloaded. For a print build it is the PDF/X.</p>
+      <p><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser) keeps the last build's PDF: the first entry of the PDF pane's <span class="ui">Export</span> menu, <span class="ui">File › Export to…</span>, or <span class="ui">File › Save PDF As…</span>. On the desktop it asks where to save; in the browser the file is downloaded. For a print build it is the PDF/X.</p>
 
       <h2 id="export">Exporting to other formats</h2>
       <!-- screenshot: the Export menu open over the PDF pane -->
-      <p><span class="ui">Export</span>, in the PDF pane, saves the document in another format:</p>
+      <p><span class="ui">Export</span>, in the PDF pane, and <span class="ui">File › Export to…</span> save the document in another format:</p>
       <div class="table-wrap" role="region" aria-label="Export formats" tabindex="0">
       <table>
-        <caption>The Export menu</caption>
+        <caption>The Export menus</caption>
         <thead><tr><th scope="col">Entry</th><th scope="col">What you get</th></tr></thead>
         <tbody>
           <tr><td><span class="ui">Save PDF As…</span> (<span class="ui">Download PDF</span> in the browser)</td><td>The last build's PDF (the same as <span class="ui">File › Save PDF As…</span>).</td></tr>
@@ -180,11 +180,20 @@
           <tr><td><span class="ui">E-book (.epub, faithful layout)</span></td><td>The same, with the layout kept as close to the PDF's as a book for e-readers allows.</td></tr>
           <tr><td><span class="ui">Markdown (.md)</span></td><td>A Markdown file of the document.</td></tr>
           <tr><td><span class="ui">SVG image (.svg)</span></td><td>The document as an SVG image.</td></tr>
+          <tr><td><span class="ui">Project sources (.zip)</span></td><td>The files the document is made from, for someone else to compile: see <a href="#export-sources">below</a>.</td></tr>
         </tbody>
       </table>
       </div>
       <p>For a beamer presentation the presentation formats come first in the menu. On the desktop TeXCraft asks where to save; in the browser the file is downloaded. The button reads <span class="ui">Exporting…</span> while the file is made, and the status line says when it is done. The PDF pane always shows the PDF: the other formats are exports only.</p>
       <p>The conversions are retex's: a document using packages the converter does not know comes out simpler than its PDF. Check an export before sending it.</p>
+      <h3 id="export-sources">The project's sources, as a zip</h3>
+      <p><span class="ui">Project sources (.zip)</span> puts the project's files in one zip file, in their folders: the documents, bibliographies, figures, styles, classes, fonts, data and films, as the editor shows them, changes not saved yet included. Unzipped in a folder elsewhere, the project compiles there. It needs no build. What is left out:</p>
+      <ul>
+        <li>What a build writes (<code>.aux</code>, <code>.log</code> and the like, and the main document's own PDF). A PDF that is a figure stays, and so does any of these files that the document names.</li>
+        <li>Hidden files and folders, such as <code>.git</code>, and the project's review comments.</li>
+        <li>The packages, classes and fonts of TeX Live: whoever compiles the document needs a TeX Live, or an editor that has one, such as TeXCraft.</li>
+      </ul>
+      <p><span class="tag">Desktop only</span> A style, class or other file that the main document reads from your own TeX folders (<code>~/texmf</code>, or those of <code>TEXINPUTS</code>) is added beside the main document, where TeX finds it, and the status line names it. Some files cannot go in so that the document compiles; when it needs one, TeXCraft lists them once the zip is written, each with the reason: a file named by its place outside the project (<code>/home/me/logo.png</code>, <code>../shared/logo.png</code>), one the project does not have, a link to something outside the project's folder, or a font installed on your computer. Fonts, and files whose names a macro makes, are known only from a finished build: compile the document before you export its sources.</p>
 
       <h2 id="command-line">Building without a window</h2>
       <p>The command-line tool builds a project folder: <code>texcraft-cli compile FOLDER</code> (the PDF goes to <code>FOLDER/output.pdf</code>), or <code>texcraft-cli compile FOLDER --output paper.pdf</code> to choose where the PDF goes. Given a file, <code>texcraft-cli compile paper.tex</code> builds it as the main document of its folder, and the PDF goes beside it (<code>paper.pdf</code>). TeX Live packages that are not installed are downloaded only with <code>--missing-packages auto</code> (<code>manual</code> and <code>off</code> do not download, as in Settings › Building). <code>--shell-escape</code> lets the document <a href="#programs">run programs</a> during that build, only for documents you trust; without it none is run, even for a project allowed in the window. The AppImage is the command-line tool too when run through a link named <code>texcraft-cli</code>. <span class="tag">Desktop only</span></p>

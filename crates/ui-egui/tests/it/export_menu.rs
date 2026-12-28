@@ -205,3 +205,70 @@ fn web_pages_and_books_are_exported_in_the_layout_chosen_in_the_menu() -> Result
     assert_eq!(written("Web page (.html, faithful layout)")?, "accurate");
     Ok(())
 }
+
+/// A window on `main` with an engine that converts nothing.
+fn plain(main: &str, size: egui::Vec2) -> Result<Harness<'static, App>, String> {
+    let mut s = Session::with_backend(Box::new(texcraft_compile::Unavailable("tests".into())));
+    s.execute("file.write", &json!({"path": "main.tex", "text": main}))?;
+    s.execute("file.set_main", &json!({"path": "main.tex"}))?;
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(size)
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    h.run();
+    Ok(h)
+}
+
+/// The sources are exported from File › Export to… with the keyboard, without an engine to
+/// convert anything, and what the zip lacks is said in a dialog.
+#[test]
+fn the_sources_are_exported_from_the_file_menu_and_what_is_missing_is_said() -> Result<(), String> {
+    use egui_kittest::kittest::NodeT as _;
+    let mut h =
+        plain("\\documentclass{article}\n\\begin{document}\n\\includegraphics{/elsewhere/logo.png}\n\\end{document}\n", egui::vec2(1400.0, 900.0))?;
+    h.get_by_label("File").click();
+    h.run();
+    h.get_by_label_contains("Export to…").focus();
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert!(h.get_by_label("DOCX document (.docx)").accesskit_node().is_disabled(), "a conversion this engine cannot do is offered");
+    h.get_by_label("Project sources (.zip)").focus();
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    let out = std::env::temp_dir().join(format!("texcraft-export-sources-{}.zip", std::process::id()));
+    h.get_by_label("The file to write the export to").type_text(&out.to_string_lossy());
+    h.run();
+    h.key_press(egui::Key::Enter);
+    for _ in 0..400 {
+        h.step();
+        if h.query_by_label("/elsewhere/logo.png").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let written = out.is_file();
+    let _ = std::fs::remove_file(&out);
+    assert!(written, "no zip was written");
+    assert!(h.query_by_label("/elsewhere/logo.png").is_some(), "the picture that is not in the zip is not named");
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert!(h.query_by_label("/elsewhere/logo.png").is_none(), "Close does not have the keyboard");
+    Ok(())
+}
+
+/// The system's menu bar (macOS) has the same formats, each entry asking where to write.
+#[test]
+fn the_system_s_file_menu_exports_too() -> Result<(), String> {
+    let mut h = plain("\\documentclass{article}\n", egui::vec2(1400.0, 800.0))?;
+    let command = craft_menu::CommandRef::with_params("build.export", json!({"format": "zip", "layout": null}));
+    let tree = h.state().menu_tree();
+    assert!(tree.find(&command).is_some_and(|i| i.enabled), "the sources are not in the system's menu");
+    texcraft_ui_egui::ui_cmd::run_with(h.state_mut(), &command.id, &command.params);
+    h.run();
+    assert!(h.query_by_label("The file to write the export to").is_some(), "the entry does not ask where to write");
+    Ok(())
+}

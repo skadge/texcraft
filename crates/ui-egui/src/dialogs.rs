@@ -112,6 +112,8 @@ pub(crate) enum Dialog {
     ImportShortcuts(Box<crate::shortcut_import::Form>),
     /// Shortcut Scheme…: the schemes, and what one changes (#86).
     ShortcutScheme(Box<crate::shortcut_schemes::Form>),
+    /// After an export of the sources: what the document needs that is not in the zip.
+    ExportReport(Box<crate::export_report::Form>),
 }
 
 impl Dialog {
@@ -154,6 +156,7 @@ impl Dialog {
             Dialog::ProjectSettings(_) => "project_settings",
             Dialog::ImportShortcuts(_) => "import_shortcuts",
             Dialog::ShortcutScheme(_) => "shortcut_scheme",
+            Dialog::ExportReport(_) => "export_report",
         }
     }
 }
@@ -176,6 +179,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::ProjectSettings(_)) => crate::project_settings::dialog,
         Some(Dialog::ImportShortcuts(_)) => crate::shortcut_import::dialog,
         Some(Dialog::ShortcutScheme(_)) => crate::shortcut_schemes::dialog,
+        Some(Dialog::ExportReport(_)) => crate::export_report::dialog,
         Some(Dialog::BibRegenerate(_)) => crate::bib_tools::regenerate_dialog,
         Some(Dialog::BibAdd(_)) => crate::bib_tools::add_dialog,
         Some(Dialog::GoToFile(_)) => crate::goto_file::show,
@@ -251,6 +255,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::ProjectSettings(_)
         | Dialog::ImportShortcuts(_)
         | Dialog::ShortcutScheme(_)
+        | Dialog::ExportReport(_)
         | Dialog::BibRegenerate(_)
         | Dialog::BibAdd(_)
         | Dialog::Updates => {}
