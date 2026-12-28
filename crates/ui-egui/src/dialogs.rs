@@ -772,6 +772,9 @@ pub(crate) fn shortcuts_dialog(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// Where people can write to the project, as on the website.
+const CONTACT: &str = "info@texcraft.online";
+
 fn about(ui: &mut egui::Ui, t: &Tokens, engine: &str) -> Outcome {
     // Titled as its menu entry, as every dialog is; the name under the icon.
     title(ui, t, crate::i18n::tid("help.about", "About TeXCraft"));
@@ -782,6 +785,7 @@ fn about(ui: &mut egui::Ui, t: &Tokens, engine: &str) -> Outcome {
         ui.label(RichText::new("TeXCraft").font(t.title()));
         ui.label(tf!("Version {version}", version = env!("CARGO_PKG_VERSION")));
         ui.label(RichText::new(tf!("Typesetting engine: {engine}", engine = engine)).color(t.text_muted));
+        ui.hyperlink_to(CONTACT, format!("mailto:{CONTACT}"));
         ui.add_space(t.unit * 2.0);
         ui.label(
             RichText::new(tl!("Free software under the MIT or Apache 2.0 licence. Icons from Lucide (ISC).")).font(t.small()).color(t.text_muted),
