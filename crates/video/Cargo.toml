@@ -11,10 +11,10 @@ publish = false
 workspace = true
 
 [features]
-default = ["h264", "hevc"]
+default = ["h264"]
 # A feature each for the two formats whose patents a distributor may have to license (craft-libs'
 # crates/heif/README.md, "HEVC patents are a distributor's call"): a build without one says that
-# the format is not supported.
+# the format is not supported. TeXCraft is built without HEVC.
 h264 = ["craft-video/h264-decode"]
 hevc = ["craft-video/hevc-decode"]
 

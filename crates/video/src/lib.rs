@@ -3,7 +3,7 @@
 //! user interface, and no program is started and nothing fetched.
 //!
 //! - **Files:** MP4, MOV and M4V, WebM and Matroska, told by their contents and not their name
-//!   ([`movie`]), through craft-libs' demuxers and decoders: H.264, HEVC, VP8, VP9 and AV1, with
+//!   ([`movie`]), through craft-libs' demuxers and decoders: H.264, HEVC (with its feature, off in TeXCraft), VP8, VP9 and AV1, with
 //!   AAC, MP3, Opus, Vorbis or PCM sound.
 //! - **Threads:** one decodes pictures ahead ([`pictures`]), one the sound ([`audio`]); the caller's
 //!   never waits for either. Both keep a bounded number ahead ([`FRAMES_AHEAD`], [`SOUND_AHEAD`]),
