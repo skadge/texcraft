@@ -23,8 +23,9 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.gitlab.severin_lemaignan.TeXCraft.desktop</launchable>
-  <url type="homepage">https://gitlab.com/severin-lemaignan/texcraft</url>
+  <url type="homepage">https://texcraft.online</url>
   <url type="bugtracker">https://gitlab.com/severin-lemaignan/texcraft/-/issues</url>
+  <update_contact>dev@texcraft.online</update_contact>
   <screenshots>
     <screenshot type="default">
       <caption>retex's magazine sample in TeXCraft</caption>

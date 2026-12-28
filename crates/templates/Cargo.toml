@@ -3,6 +3,7 @@ name = "texcraft-templates"
 description = "Project templates: TeXCraft's catalogue, downloading them from their source with TeX Live's checks, and keeping them for offline use"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

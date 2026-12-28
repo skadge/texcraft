@@ -1,0 +1,1 @@
+- 2026-12-28: **dev@texcraft.online is the maintainers' address**, in the app catalogue description (`update_contact`) and the crates' `authors`; the homepage there is now texcraft.online.

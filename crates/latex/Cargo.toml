@@ -3,6 +3,7 @@ name = "texcraft-latex"
 description = "LaTeX source analysis for the editor: highlighting tokens and the document outline"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false

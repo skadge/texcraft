@@ -3,6 +3,7 @@ name = "texcraft-web"
 description = "TeXCraft in the browser (eframe web runner)"
 version.workspace = true
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
