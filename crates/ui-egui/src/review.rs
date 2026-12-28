@@ -987,18 +987,31 @@ fn card(app: &mut App, ui: &mut egui::Ui, th: &Thread, in_panel: bool, actions: 
             if selected && th.is_open() {
                 reply_field(app, ui, th, actions);
             }
+            if !th.is_open() {
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if link_button(ui, &t, tl!("Show Less")).clicked() {
+                            actions.push(Action::Fold(th.id, true));
+                        }
+                    });
+                });
+            }
         });
     });
     let response = r.response;
-    app.region(if in_panel { crate::Region::Side } else { crate::Region::Review }, response.id);
-    if response.clicked() {
-        actions.push(Action::Select(th.id));
-        if folded {
-            actions.push(Action::Fold(th.id, false));
-        }
+    widgets::group_bounds(ui.ctx(), response.id, response.rect);
+    if !th.is_open() {
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_expanded(!folded));
     }
-    if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        actions.push(Action::Select(th.id));
+    app.region(if in_panel { crate::Region::Side } else { crate::Region::Review }, response.id);
+    if response.clicked() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+        // A closed thread opens and folds in turn (#263).
+        if th.is_open() || folded {
+            actions.push(Action::Select(th.id));
+        }
+        if !th.is_open() {
+            actions.push(Action::Fold(th.id, !folded));
+        }
     }
     widgets::focus_ring(ui, &t, &response, response.rect, t.corner_large());
     response.rect
@@ -1248,6 +1261,9 @@ fn apply(app: &mut App, actions: Vec<Action>) {
             Action::Fold(id, fold) => {
                 if fold {
                     app.review.unfolded.remove(&id);
+                    if app.review.selected == Some(id) {
+                        app.review.selected = None;
+                    }
                 } else {
                     app.review.unfolded.insert(id);
                 }

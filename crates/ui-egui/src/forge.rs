@@ -15,10 +15,10 @@ use serde_json::{Value, json};
 use texcraft_engine::forge::{Choice, ConflictKind, Service};
 use texcraft_engine::{ForgeProblem, SignInProgress, SignInUnavailable};
 
+use crate::App;
 use crate::dialogs::{Dialog, Outcome, actions, buttons, title};
 use crate::i18n::trn;
 use crate::theme::Tokens;
-use crate::{App, icons};
 
 /// Import a Project's GitLab, GitHub and GitLab Server page: its fields.
 pub(crate) struct OpenForm {
@@ -1253,30 +1253,5 @@ pub(crate) fn changed_count(app: &mut App, now: f64) -> usize {
             app.forge_count.0 = Some((revision, now, n));
             n
         }
-    }
-}
-
-/// The forge's project and branch in the top bar, with how many files changed: a button to the
-/// Commit dialog.
-pub(crate) fn badge(app: &mut App, ui: &mut egui::Ui) {
-    let Some(link) = app.session.forge().cloned() else { return };
-    let t = app.tokens;
-    let now = ui.input(|i| i.time);
-    let n = changed_count(app, now);
-    let conflicts = app.session.forge_conflicts().len();
-    let changed = match (conflicts, n) {
-        (1.., _) => trn(conflicts, "{n} file in conflict", "{n} files in conflict"),
-        (0, 0) => tl!("up to date").to_owned(),
-        (0, n) => trn(n, "{n} changed file", "{n} changed files"),
-    };
-    let text = format!("{} · {} · {changed}", link.address.path, link.branch);
-    let button = egui::Button::image_and_text(icons::image("git-commit-horizontal", t.icon_size, t.text_muted), RichText::new(&text).font(t.small()))
-        .frame_when_inactive(false)
-        .min_size(egui::vec2(0.0, t.toolbar_height - 8.0));
-    let response = ui.add(button);
-    let commit = say(link.address.service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{text}: {commit}")));
-    if response.on_hover_text(commit).clicked() {
-        crate::ui_cmd::run(app, "forge.commit");
     }
 }

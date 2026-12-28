@@ -76,6 +76,9 @@ pub struct Prefs {
     /// When each recent project was last opened or saved here, in milliseconds since 1970 (UTC),
     /// by folder: the start page's "changed" time and its order (issue #63).
     pub recent_times: std::collections::BTreeMap<String, i64>,
+    /// The projects shared live, by folder (in the browser, by name), as seen when they were last
+    /// open: the start page marks them (#257).
+    pub live_projects: std::collections::BTreeSet<String>,
     /// The start page's projects as cards or as a list, and their order.
     pub projects_view: ProjectsView,
     pub projects_sort: ProjectsSort,
@@ -390,6 +393,7 @@ impl Default for Prefs {
             side: "files".to_owned(),
             recent: Vec::new(),
             recent_times: std::collections::BTreeMap::new(),
+            live_projects: std::collections::BTreeSet::new(),
             projects_view: ProjectsView::Auto,
             projects_sort: ProjectsSort::Recent,
             shortcuts: craft_keymap::Overrides::default(),

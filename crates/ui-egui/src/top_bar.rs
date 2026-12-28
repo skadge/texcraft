@@ -88,13 +88,12 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         let rect = egui::Rect::from_min_max(egui::pos2(bar.center().x, bar.top()), bar.max);
-        // At the bar's end, in reading order: the repository's badge, the layout switch, then the
+        // At the bar's end, in reading order: who else is here, the layout switch, then the
         // window's buttons.
         let end = ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(EguiLayout::left_to_right(Align::Center)), |ui| {
             widgets::right_aligned(ui, "bar-end-controls", |ui| {
                 if !app.start {
                     crate::live::badges(app, ui);
-                    crate::forge::badge(app, ui);
                     if !app.view.narrow {
                         ui.add_space(t.unit * 2.0);
                         layout_switch(app, ui);

@@ -42,7 +42,7 @@ enum RowAction {
     CancelRemove,
 }
 
-/// The section: its heading with + Invite, the invite card (or what it did), then the people.
+/// The section: its heading, the people, then Invite Someone, or its card (or what it did).
 pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let live = app.session.live_project();
     let status = if live { app.session.execute("live.status", &json!({})).unwrap_or_default() } else { Value::Null };
@@ -59,18 +59,9 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     take_outcome(app, &v);
     let people = gather(app, &status, &v);
     ui.add_space(t.unit * 4.0);
-    heading_row(app, ui, t, people.len(), manage);
+    heading_row(ui, t, people.len());
     if app.live.row_change {
         row_outcome(ui, t, &v["invited"]);
-    }
-    if manage && app.live.inviting {
-        ui.add_space(t.unit);
-        invite_card(app, ui, t, &v, forge.as_deref());
-        ui.add_space(t.unit * 2.0);
-    } else if let Some(done) = app.live.invited.clone() {
-        ui.add_space(t.unit);
-        invited_card(app, ui, t, &done, &people, forge.as_deref());
-        ui.add_space(t.unit * 2.0);
     }
     let online = app.session.live_role().is_some();
     let mut actions = Vec::new();
@@ -93,45 +84,42 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     for action in actions {
         act(app, action, &people);
     }
+    // Inviting, under everyone who takes part already (#255).
+    ui.add_space(t.unit * 2.0);
+    if manage && app.live.inviting {
+        invite_card(app, ui, t, &v, forge.as_deref());
+    } else if let Some(done) = app.live.invited.clone() {
+        invited_card(app, ui, t, &done, &people, forge.as_deref());
+    } else if manage {
+        invite_button(app, ui, t);
+    }
 }
 
-/// "People", how many, and + Invite (Cancel while the card is open).
-fn heading_row(app: &mut App, ui: &mut egui::Ui, t: &Tokens, count: usize, manage: bool) {
+/// "People", and how many.
+fn heading_row(ui: &mut egui::Ui, t: &Tokens, count: usize) {
     ui.horizontal(|ui| {
         ui.add_space(t.unit);
         ui.spacing_mut().item_spacing.x = 1.5 * t.unit;
         crate::live::heading(ui, t, tl!("People"), t.font_size);
         ui.label(RichText::new(crate::i18n::number(count as f64, 0)).font(t.small()).color(t.text_muted));
-        if !manage {
-            return;
-        }
-        widgets::right_aligned(ui, "live-invite", |ui| {
-            let open = app.live.inviting;
-            let r = if open {
-                widgets::text_button(ui, t, tl!("Cancel"), true).on_hover_text(tl!("Close the invitation"))
-            } else {
-                widgets::link_button(ui, t, Some("plus"), tl!("Invite"), tl!("Invite"))
-                    .on_hover_text(tl!("Invite someone by their user name on the forge"))
-            };
-            ui.ctx().accesskit_node_builder(r.id, |node| node.set_expanded(open));
-            if std::mem::take(&mut app.live.focus_invite_button) {
-                r.request_focus();
-            }
-            if r.clicked() {
-                if open {
-                    app.live.inviting = false;
-                    app.live.suggestion = None;
-                } else {
-                    app.live.inviting = true;
-                    app.live.invited = None;
-                    app.live.invite_failed = false;
-                    app.live.row_change = false;
-                    app.live.focus_invite = true;
-                }
-                app.live.focus_invite_button = open;
-            }
-        });
     });
+}
+
+/// Invite Someone…: opens the invite card in its place.
+fn invite_button(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let text = tl!("Invite Someone…");
+    let r = widgets::accent_button(ui, t, Some("plus"), (text, text), true, t.toolbar_height - 2.0 * t.unit)
+        .on_hover_text(tl!("Invite someone by their user name on the forge"));
+    if std::mem::take(&mut app.live.focus_invite_button) {
+        r.request_focus();
+        r.scroll_to_me(None);
+    }
+    if r.clicked() {
+        app.live.inviting = true;
+        app.live.invite_failed = false;
+        app.live.row_change = false;
+        app.live.focus_invite = true;
+    }
 }
 
 /// How the card's invitation went, once the forge answered: done, the card gives way to the
@@ -477,8 +465,8 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
     };
     let found = suggestions(app, &v["previous"]);
     let pending = app.live.invite_sent.is_some();
-    let mut add = false;
-    crate::live::card_frame(t).show(ui, |ui| {
+    let (mut add, mut appeared) = (false, false);
+    let card = crate::live::card_frame(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = t.unit;
         let label = ui.label(RichText::new(&label_text).font(t.small()).color(t.text_muted));
@@ -514,6 +502,7 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         let field = ui.add(edit).labelled_by(label.id);
         if std::mem::take(&mut app.live.focus_invite) {
             field.request_focus();
+            appeared = true;
         }
         if field.changed() {
             app.live.suggestion = None;
@@ -531,11 +520,8 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
             app.live.suggestion = None;
             app.live.focus_invite = true;
         }
-        if escape {
-            app.live.inviting = false;
-            app.live.focus_invite_button = true;
-        }
         ui.add_space(t.unit);
+        let mut close = false;
         let ready = !app.live.invite.trim().trim_start_matches('@').is_empty() && !pending;
         ui.horizontal(|ui| {
             let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Access"));
@@ -550,7 +536,15 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
                 add = widgets::accent_button(ui, t, None, (tl!("Add"), tl!("Add to the Project")), ready, height).clicked();
             });
         });
+        if widgets::text_button(ui, t, tl!("Cancel"), true).on_hover_text(tl!("Close the invitation")).clicked() {
+            close = true;
+        }
         add |= entered && ready && chosen.is_none();
+        if escape || close {
+            app.live.inviting = false;
+            app.live.suggestion = None;
+            app.live.focus_invite_button = true;
+        }
         if pending {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
@@ -574,6 +568,10 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         };
         crate::live::note(ui, t, &hint, t.text_muted);
     });
+    // The whole card in view, under the people.
+    if appeared {
+        card.response.scroll_to_me(None);
+    }
     if add {
         let user = app.live.invite.trim().trim_start_matches('@').to_owned();
         let view = app.live.invite_view;
@@ -677,9 +675,9 @@ fn invited_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, done: &Invited, pe
         (false, false) => tl!("{name} can now edit the project. Send them the link to open it.").to_owned(),
     }
     .replace("{name}", &name);
-    let mut action = None;
+    let (mut action, mut appeared) = (None, false);
     let region = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::Status).accessibility_label(&said);
-    ui.scope_builder(region, |ui| {
+    let card = ui.scope_builder(region, |ui| {
         crate::live::card_frame(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 2.0 * t.unit;
@@ -701,6 +699,7 @@ fn invited_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, done: &Invited, pe
                 let copy = widgets::accent_button(ui, t, Some("link"), (tl!("Copy Link"), tl!("Copy Link")), true, t.toolbar_height - 3.0 * t.unit);
                 if std::mem::take(&mut app.live.focus_invited) {
                     copy.request_focus();
+                    appeared = true;
                 }
                 if copy.clicked() {
                     action = Some(1);
@@ -717,6 +716,9 @@ fn invited_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, done: &Invited, pe
             });
         });
     });
+    if appeared {
+        card.response.scroll_to_me(None);
+    }
     match action {
         Some(0) => {
             app.live.invited = None;

@@ -16,6 +16,8 @@ pub(crate) struct Form {
     pub email: String,
     /// The command that needed the email, with its parameters: run again once it is given.
     retry: Option<(String, Value)>,
+    /// Asked for a live project (#256): the others see the name, and the email may wait.
+    live: bool,
     /// The version was TeXCraft's own (after a pause in typing): after Cancel, the next ones are
     /// not asked about again while the window is open.
     automatic: bool,
@@ -34,12 +36,37 @@ pub(crate) fn ask(app: &mut App, error: &str, retry: Option<(&str, Value)>, auto
         name: known["name"].as_str().filter(|_| known["name_from"] != "default").unwrap_or_default().to_owned(),
         email: String::new(),
         retry: retry.map(|(id, p)| (id.to_owned(), p)),
+        live: false,
         automatic,
         focus: true,
         error: None,
     };
     app.view.dialog = Some(Dialog::GitIdentity(Box::new(form)));
     true
+}
+
+/// Joining a live project without a name (#256): asks for it, and for the email versions carry.
+pub(crate) fn ask_name(app: &mut App) {
+    let known = app.session.execute("git.identity", &json!({})).unwrap_or_default();
+    let form = Form {
+        name: known["name"].as_str().filter(|_| known["name_from"] != "default").unwrap_or_default().to_owned(),
+        email: known["email"].as_str().unwrap_or_default().to_owned(),
+        retry: None,
+        live: true,
+        automatic: false,
+        focus: true,
+        error: None,
+    };
+    app.view.dialog = Some(Dialog::GitIdentity(Box::new(form)));
+}
+
+/// The name and email given for a live project, kept.
+fn keep_name(app: &mut App, name: &str, email: &str) -> Result<(), String> {
+    if !email.is_empty() {
+        app.session.execute("git.set_identity", &json!({"name": name, "email": email}))?;
+        app.view.email_declined = false;
+    }
+    crate::prefs::set_name(app, name)
 }
 
 /// The dialog, while it is open.
@@ -58,6 +85,10 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
         Outcome::Open | Outcome::Discard => {}
         Outcome::Cancel => {
             let Some(Dialog::GitIdentity(form)) = app.view.dialog.take() else { return };
+            if form.live {
+                app.view.status = Some((tl!("Your work in this project waits here until you give your name.").to_owned(), true));
+                return;
+            }
             app.view.email_declined |= form.automatic;
             let said = tl!("No version was made: versions carry your email. Give it in Settings › General to make them.");
             app.view.status = Some((said.to_owned(), true));
@@ -65,6 +96,14 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
         Outcome::Run => {
             let Some(Dialog::GitIdentity(mut form)) = app.view.dialog.take() else { return };
             let name = form.name.trim().to_owned();
+            if form.live {
+                if let Err(e) = keep_name(app, &name, form.email.trim()) {
+                    form.error = Some(crate::i18n::msg(&e));
+                    form.focus = true;
+                    app.view.dialog = Some(Dialog::GitIdentity(form));
+                }
+                return;
+            }
             match app.session.execute("git.set_identity", &json!({"name": name, "email": form.email.trim()})) {
                 Ok(_) => {
                     rename_comments(app, &name);
@@ -110,10 +149,17 @@ fn rerun(app: &mut App, id: &str, params: Value) {
 }
 
 fn form_ui(ui: &mut egui::Ui, t: &Tokens, form: &mut Form) -> Outcome {
-    title(ui, t, tl!("Your email for versions"));
-    ui.label(tl!(
-        "Versions are git commits, which carry your name and email: those who share the project see them, and GitLab and GitHub link them to your account. TeXCraft keeps them for every project."
-    ));
+    if form.live {
+        title(ui, t, tl!("Who are you?"));
+        ui.label(tl!(
+            "This project is shared: the others see your name beside your cursor, your comments and your changes. Your email goes with the versions you make, and you can give it later. TeXCraft keeps both for every project."
+        ));
+    } else {
+        title(ui, t, tl!("Your email for versions"));
+        ui.label(tl!(
+            "Versions are git commits, which carry your name and email: those who share the project see them, and GitLab and GitHub link them to your account. TeXCraft keeps them for every project."
+        ));
+    }
     let name = crate::forge::field(ui, t, tl!("Your name"), &mut form.name, "", false);
     let email = crate::forge::field(ui, t, tl!("Your email"), &mut form.email, "name@example.org", false);
     if std::mem::take(&mut form.focus) {
@@ -126,9 +172,10 @@ fn form_ui(ui: &mut egui::Ui, t: &Tokens, form: &mut Form) -> Outcome {
     }
     ui.add_space(t.unit * 2.0);
     ui.label(RichText::new(tl!("Settings › General changes them later.")).font(t.small()).color(t.text_muted));
-    let ready = !form.email.trim().is_empty();
+    let ready = if form.live { !form.name.trim().is_empty() } else { !form.email.trim().is_empty() };
     let enter = (name.lost_focus() || email.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    match buttons(ui, t, tl!("Make the version"), false, ready) {
+    let action = if form.live { tl!("Continue") } else { tl!("Make the version") };
+    match buttons(ui, t, action, false, ready) {
         Outcome::Open if enter && ready => Outcome::Run,
         o => o,
     }

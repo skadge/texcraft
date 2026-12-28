@@ -75,6 +75,8 @@ pub(crate) struct State {
     no_auto_online: bool,
     /// This person went offline (Go Offline): the project stays so until Go Online.
     offline_by_choice: bool,
+    /// The project a name was asked for (#256): once each, by itself.
+    name_asked: Option<String>,
     /// The live project this copy last went online with by itself, so it tries once per project.
     online_tried: Option<String>,
     /// The people remembered, as last kept in the preferences.
@@ -109,6 +111,8 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
         app.live.waker = true;
     }
     keep_collaborators(app);
+    remember_live(app);
+    crate::sync::tick_live(app);
     if app.session.live_role().is_none() {
         app.live.following = None;
         app.live.last_state = None;
@@ -139,6 +143,17 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     say_messages(app);
     // Flags fade, and what was typed meanwhile goes out, without waiting for input.
     ctx.request_repaint_after(std::time::Duration::from_millis(250));
+}
+
+/// The start page marks the projects shared live (#257): the one open, once it is known to be.
+fn remember_live(app: &mut App) {
+    if !app.session.live_shared() {
+        return;
+    }
+    let Some(name) = app.session.dir().map(|d| d.display().to_string()) else { return };
+    if app.prefs.live_projects.insert(name) {
+        app.prefs_changed = true;
+    }
 }
 
 /// The people invited or met in live projects, kept in the preferences when they change.
@@ -409,7 +424,7 @@ fn more_menu(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let saved = saved_at(&s).map(|time| tl!("saved {time}").replace("{time}", &time));
         let idle = s["running"].is_null();
         if widgets::menu_row(ui, t, Some("refresh-cw"), tl!("Sync Now"), saved.as_deref(), idle) {
-            sync_now(app, &s);
+            crate::sync::start(app, json!({}));
         }
         if online {
             if widgets::menu_row(ui, t, Some("cloud-off"), tl!("Go Offline"), None, true) {
@@ -420,6 +435,12 @@ fn more_menu(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         }
     } else if online && widgets::menu_row(ui, t, Some("x"), tl!("Leave the Session"), None, true) {
         go_offline(app);
+    }
+    if live {
+        let can = crate::ui_cmd::command_enabled(app, "live.link");
+        if widgets::menu_row(ui, t, Some("link"), tl!("Copy Link"), None, can.is_ok()) {
+            send_link(app, &ui.ctx().clone(), false);
+        }
     }
     if live || online {
         ui.separator();
@@ -461,15 +482,6 @@ pub(crate) fn forge_of(status: &serde_json::Value) -> Option<(String, String)> {
 fn saved_at(s: &serde_json::Value) -> Option<String> {
     let at = chrono::DateTime::parse_from_rfc3339(s["publishedAt"].as_str()?).ok()?;
     Some(at.with_timezone(&chrono::Local).format("%H:%M").to_string())
-}
-
-/// Sync Now: this copy's work saved to the repository and the others' fetched at once (saving
-/// is automatic: this is for when one wants it now).
-fn sync_now(app: &mut App, s: &serde_json::Value) {
-    if s["committer"] == json!(true) {
-        app.run("live.publish", json!({}));
-    }
-    app.run("live.fetch", json!({}));
 }
 
 /// Go Offline (a live project stays so until Go Online), or Leave the Session (one on the
@@ -517,12 +529,12 @@ enum CardAction {
     GoOnline,
     TryNow,
     CopyAddress(String),
-    Link { email: bool },
+    GiveName,
 }
 
 /// The status card: online or offline in a word, with a dot that is not the only sign of it;
 /// how many are here and when the work was last saved; what went wrong, in the error colour;
-/// then Copy Link and Email Link (a live project), or the address to give (the local network).
+/// then the address to give (a session on the local network).
 fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let live = app.session.live_project();
     let s = if live { app.session.execute("live.status", &json!({})).unwrap_or_default() } else { serde_json::Value::Null };
@@ -547,11 +559,7 @@ fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             if !live {
                 network_lines(app, ui, t, &mut action);
             }
-            repo_lines(ui, t, &s);
-            if live {
-                ui.add_space(t.unit);
-                link_buttons(app, ui, t, &mut action);
-            }
+            repo_lines(ui, t, &s, app.session.live_needs_name(), &mut action);
         });
     });
     match action {
@@ -564,7 +572,7 @@ fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             ui.ctx().copy_text(address.clone());
             app.view.status = Some((tl!("Copied {address}.").replace("{address}", &address), false));
         }
-        Some(CardAction::Link { email }) => send_link(app, ui.ctx(), email),
+        Some(CardAction::GiveName) => crate::git_identity::ask_name(app),
         None => {}
     }
 }
@@ -689,8 +697,13 @@ fn network_lines(app: &App, ui: &mut egui::Ui, t: &Tokens, action: &mut Option<C
 
 /// The live project's problems, in the error colour with what to do, and the access of one who
 /// may only view.
-fn repo_lines(ui: &mut egui::Ui, t: &Tokens, s: &serde_json::Value) {
-    if let Some(e) = s["error"].as_str() {
+fn repo_lines(ui: &mut egui::Ui, t: &Tokens, s: &serde_json::Value, nameless: bool, action: &mut Option<CardAction>) {
+    if nameless {
+        note(ui, t, tl!("The others don't know who you are yet: your work is sent once you give your name."), t.text);
+        if outlined_button(ui, t, tl!("Give Your Name…")).clicked() {
+            *action = Some(CardAction::GiveName);
+        }
+    } else if let Some(e) = s["error"].as_str() {
         note(ui, t, &tl!("Problem: {why}").replace("{why}", &crate::i18n::msg(e)), t.error);
     }
     if let Some(files) = s["conflicts"].as_array().filter(|f| !f.is_empty()) {
@@ -709,25 +722,8 @@ fn repo_lines(ui: &mut egui::Ui, t: &Tokens, s: &serde_json::Value) {
     }
 }
 
-/// Copy Link and Email Link (a message with the link, in the mail app). The link holds no
-/// secret: only those the forge lets in open the project.
-fn link_buttons(app: &App, ui: &mut egui::Ui, t: &Tokens, action: &mut Option<CardAction>) {
-    let why = crate::ui_cmd::command_enabled(app, "live.link").err();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(t.unit, 1.5 * t.unit);
-        if widgets::framed_button(ui, t, Some("link"), tl!("Copy Link"), tl!("Copy Link"), why.is_none()).clicked() {
-            *action = Some(CardAction::Link { email: false });
-        }
-        if widgets::framed_button(ui, t, Some("mail"), tl!("Email Link"), tl!("Email Link"), why.is_none()).clicked() {
-            *action = Some(CardAction::Link { email: true });
-        }
-    });
-    if let Some(why) = &why {
-        note(ui, t, &crate::i18n::msg(why), t.text_muted);
-    }
-}
-
-/// The project's link copied, or put in a new email in the mail app.
+/// The project's link copied, or put in a new email in the mail app. The link holds no secret:
+/// only those the forge lets in open the project.
 pub(crate) fn send_link(app: &mut App, ctx: &egui::Context, email: bool) {
     let Some(link) = app.run("live.link", json!({})).and_then(|r| r["link"].as_str().map(str::to_owned)) else { return };
     if email {
@@ -747,7 +743,17 @@ pub(crate) fn send_link(app: &mut App, ctx: &egui::Context, email: bool) {
 /// files merged in with conflicts), so it is announced away from the panel.
 fn say_repo(app: &mut App) {
     let Some(status) = app.session.live_repo_status() else { return };
-    let now = (status.error.clone(), status.conflicts.clone());
+    let error = status.error.clone();
+    if app.session.live_needs_name() {
+        // Asked for once by itself; then the panel's card offers it.
+        let project = Some(app.session.live_project_id().unwrap_or_else(|| app.project_name()));
+        if app.live.name_asked != project && app.view.dialog.is_none() && !app.start {
+            app.live.name_asked = project;
+            crate::git_identity::ask_name(app);
+        }
+        return;
+    }
+    let now = (error, app.session.live_conflicts());
     if app.live.repo_said.as_ref() == Some(&now) {
         return;
     }

@@ -280,10 +280,11 @@ fn invite_field(w: &Window) -> egui_kittest::Node<'_> {
     w.get_by(|n| n.role() == egui::accesskit::Role::TextInput && n.label().is_some_and(|l| l.contains("user name")))
 }
 
-/// Opens the invite card (+ Invite): its field has the keyboard.
+/// Opens the invite card (Invite Someone…): its field has the keyboard.
 fn open_invite(w: &mut Window) {
-    w.get_by_role_and_label(egui::accesskit::Role::Button, "Invite").click();
-    w.run_steps(2);
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Invite Someone…").click();
+    // The panel scrolls the card into view.
+    w.run_steps(30);
 }
 
 /// Inviting a name the forge does not know (issue #110): the panel says so in a few words, in
@@ -367,34 +368,37 @@ fn a_live_project_goes_online_by_itself() {
     w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
 }
 
-/// The link is the panel's first thing (issue #109): Copy Link, in the status card, above the
-/// people and inviting, copying the link, and Email Link, a message carrying it.
+/// The link alone lets nobody in: the panel puts inviting forward, under the people, and offers
+/// the link once someone is invited (#255), to copy or by email; ⋯ has it for later.
 #[test]
-fn the_link_comes_first_and_goes_by_email() {
+fn inviting_comes_first_and_the_link_once_someone_is_invited() {
     use egui::accesskit::Role;
-    let (mut s, _fake) = shared_on_gitlab("link");
+    let (mut s, fake) = shared_on_gitlab("link");
+    fake.add_user("bob");
     let link = s.execute("live.link", &json!({})).unwrap()["link"].as_str().unwrap_or_default().to_owned();
     let mut w = window(s);
     ui_cmd::run(w.state_mut(), "view.side.live");
     idle(&mut w);
-    let copy = w.get_by_role_and_label(Role::Button, "Copy Link").rect().top();
-    for other in ["People", "Invite"] {
-        let below = w.get_by(|n| matches!(n.role(), Role::Heading | Role::Button) && n.label().as_deref() == Some(other)).rect().top();
-        assert!(copy < below, "Copy Link is not above {other}");
+    for label in ["Copy Link", "Email Link"] {
+        assert!(w.query_by_role_and_label(Role::Button, label).is_none(), "{label} is offered before anyone is invited");
     }
+    let people = w.get_by(|n| n.role() == Role::ListItem).rect();
+    let invite = w.get_by_role_and_label(Role::Button, "Invite Someone…").rect();
+    assert!(invite.top() >= people.bottom(), "inviting is not under the people");
+    more(&mut w);
+    w.get_by_role_and_label(Role::MenuItem, "Copy Link").click();
+    w.step();
+    assert!(copied(&w).contains(&link), "⋯ Copy Link did not copy the link");
+    w.run_steps(2);
+    open_invite(&mut w);
+    invite_field(&w).type_text("bob");
+    w.run();
+    w.get_by_label("Add to the Project").click();
+    idle(&mut w);
     w.get_by_role_and_label(Role::Button, "Copy Link").click();
     w.step();
-    let copied: Vec<String> = w
-        .output()
-        .platform_output
-        .commands
-        .iter()
-        .filter_map(|c| match c {
-            egui::OutputCommand::CopyText(t) => Some(t.clone()),
-            _ => None,
-        })
-        .collect();
-    assert!(copied.contains(&link), "Copy Link did not copy the link: {copied:?}");
+    assert!(copied(&w).contains(&link), "Copy Link did not copy the link");
+    w.run_steps(2);
     w.get_by_role_and_label(Role::Button, "Email Link").click();
     w.step();
     let opened = w.output().platform_output.commands.iter().find_map(|c| match c {
@@ -404,6 +408,69 @@ fn the_link_comes_first_and_goes_by_email() {
     let opened = opened.unwrap_or_default();
     assert!(opened.starts_with("mailto:"), "Email Link opened {opened:?}");
     assert!(opened.contains(&texcraft_engine::forge::encode(&link)), "the email does not carry the link: {opened}");
+}
+
+/// What the last frame copied.
+fn copied(w: &Window) -> Vec<String> {
+    let commands = w.output().platform_output.commands.iter();
+    commands
+        .filter_map(|c| match c {
+            egui::OutputCommand::CopyText(t) => Some(t.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Joining a live project without a name (#256): the window asks who one is, once, instead of
+/// saying there is a problem; the name given, the person becomes a member and their work goes.
+#[test]
+fn joining_without_a_name_asks_for_it_and_goes_on() {
+    use egui::accesskit::Role;
+    let backend = texcraft_collab::Memory::new();
+    let mut ada = Session::with_backend(Box::new(Unavailable("tests".into())));
+    ada.set_author(Some(texcraft_engine::review::Author::new("Ada", "a1".repeat(32))));
+    ada.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"})).unwrap();
+    ada.live_share_with(Box::new(backend.clone())).unwrap();
+    assert!(ada.live_repo_wait(10.0));
+    let mut bob = Session::with_backend(Box::new(Unavailable("tests".into())));
+    bob.set_git_globals(Default::default());
+    assert!(bob.live_open_with(Box::new(backend.clone())).unwrap());
+    bob.live_repo_wait(10.0);
+    let mut w = window(bob);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    assert!(!shows(&w, "Problem:"), "a missing name is said as a problem");
+    w.run_steps(3);
+    let name = w.get_by_role_and_label(Role::TextInput, "Your name");
+    assert!(name.is_focused(), "the name's field does not have the keyboard");
+    name.type_text("Bob");
+    w.run_steps(2);
+    w.get_by_role_and_label(Role::TextInput, "Your email").focus();
+    w.run_steps(2);
+    w.get_by_role_and_label(Role::TextInput, "Your email").type_text("bob@example.org");
+    w.run_steps(2);
+    w.get_by_role_and_label(Role::Button, "Continue").click();
+    idle(&mut w);
+    assert!(backend.store.lock().unwrap().members.iter().any(|m| m.name == "Bob"), "Bob is not a member once named");
+    let identity = w.state_mut().control("engine.execute", &json!({"command": "git.identity"}));
+    assert!(identity.to_string().contains("bob@example.org"), "the email is not kept: {identity}");
+}
+
+/// Sync in a live project (#259, #260): the one button that saves it, with what waits beside it.
+#[test]
+fn sync_saves_a_live_project_and_says_what_waits() {
+    use egui::accesskit::Role;
+    let (mut s, fake) = shared_on_gitlab("sync-both");
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n% synced\n"})).unwrap();
+    let mut w = window(s);
+    idle(&mut w);
+    assert!(w.query_by_role_and_label(Role::Button, "Commit to GitLab…").is_none());
+    assert!(shows(&w, "Changes to send"), "what waits is not said beside Sync");
+    w.get_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Sync with"))).click();
+    idle(&mut w);
+    w.run_steps(3);
+    assert!(fake.files("main")["main.tex"].ends_with(b"% synced\n"), "Sync did not save the project");
+    assert!(!shows(&w, "Changes to send"), "something still waits after Sync");
 }
 
 /// Previous collaborators (issue #109): someone invited is remembered in the preferences, and
@@ -532,7 +599,7 @@ fn an_invitation_offers_the_link_next_and_access_changes_from_the_row() {
     assert!(w.query_by_label_contains("bob, Invited just now").is_some(), "bob's row does not say he was just invited");
 
     w.get_by_role_and_label(Role::Button, "Close").click();
-    w.run_steps(2);
+    w.run_steps(30);
     w.get_by_label("More for bob").click();
     w.run_steps(2);
     w.get_by_role_and_label(Role::MenuItemRadio, "Can edit").click();
@@ -540,7 +607,7 @@ fn an_invitation_offers_the_link_next_and_access_changes_from_the_row() {
     assert!(fake.members().get("bob").is_some_and(|level| *level >= 30), "bob may still only view: {:?}", fake.members());
     assert!(w.query_by_label_contains("bob can now edit the project.").is_some(), "the change is not said");
 
-    w.get_by_role_and_label(Role::Button, "Invite").click();
+    w.get_by_role_and_label(Role::Button, "Invite Someone…").click();
     w.run_steps(2);
     assert!(invite_field(&w).is_focused(), "+ Invite does not open the card again");
 }

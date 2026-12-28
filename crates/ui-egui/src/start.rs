@@ -175,8 +175,11 @@ pub(crate) struct Entry {
     /// The folder, or in the browser the project's name.
     pub path: String,
     pub name: String,
-    /// Where it is: its folder's parent (`~/papers`), or "In this browser".
+    /// Where it is: its folder's parent (`~/papers`), or in the browser the forge it is kept on
+    /// ("GitHub"), else "In this browser".
     pub place: String,
+    /// It is shared live (#257).
+    pub live: bool,
     /// When it last changed here, in milliseconds since 1970 (UTC).
     pub time: Option<i64>,
 }
@@ -188,7 +191,13 @@ pub(crate) fn entries(app: &App) -> Vec<Entry> {
         Some(library) => library
             .names()
             .into_iter()
-            .map(|name| Entry { time: library.saved(&name), path: name.clone(), name, place: tl!("In this browser").to_owned() })
+            .map(|name| Entry {
+                time: library.saved(&name),
+                path: name.clone(),
+                live: app.prefs.live_projects.contains(&name),
+                place: library.forge(&name).map_or_else(|| tl!("In this browser").to_owned(), |link| crate::sync::forge_partner(&link.address).name),
+                name,
+            })
             .collect(),
         None => app
             .prefs
@@ -197,7 +206,8 @@ pub(crate) fn entries(app: &App) -> Vec<Entry> {
             .map(|path| {
                 let p = std::path::Path::new(path);
                 let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                Entry { path: path.clone(), name, place: home_parent(p), time: app.prefs.recent_times.get(path).copied() }
+                let live = app.prefs.live_projects.contains(path);
+                Entry { path: path.clone(), name, place: home_parent(p), live, time: app.prefs.recent_times.get(path).copied() }
             })
             .collect(),
     };
@@ -953,6 +963,7 @@ fn list(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entries: &[Entry]) -> Opti
             let r = ui.interact(rect, id, if selected { Sense::click() } else { Sense::CLICK });
             let there = exists(app, ui, &entry.path);
             let place = if there { entry.place.clone() } else { tl!("Folder not found").to_owned() };
+            let place = if entry.live { format!("{place} · {}", tl!("shared live")) } else { place };
             let when = changed(entry);
             let label = match &when {
                 Some(when) => tf!("{name}, {place}, changed {when}", name = entry.name, place = place, when = when),
@@ -1081,6 +1092,9 @@ fn row(
             icons::paint(ui, room, "file-text", 16.0, t.text_muted);
         }
     }
+    if entry.live {
+        live_mark(ui, t, room.right_bottom() - vec2(3.0, 5.0), 8.0);
+    }
     let x = room.right() + 14.0;
     let end = rect.right() - 44.0;
     let when_width = if narrow { 0.0 } else { 140.0 };
@@ -1152,6 +1166,7 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<C
     let exists = exists(app, ui, path);
     let (rect, r) = ui.allocate_exact_size(CARD, if exists { Sense::click() } else { Sense::hover() });
     let label = if exists { name.clone() } else { format!("{name} ({})", tl!("folder not found")) };
+    let label = if entry.live { format!("{label}, {}", tl!("shared live")) } else { label };
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, exists, &label));
     let hovered = r.hovered() || r.has_focus();
     let fill = if hovered && exists { blend(t.surface, t.hover) } else { t.surface };
@@ -1180,6 +1195,9 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<C
             ui.painter().rect_stroke(page, 2, t.hairline(), egui::StrokeKind::Inside);
             icons::paint(ui, page, "file-text", 28.0, t.text_muted);
         }
+    }
+    if entry.live {
+        live_mark(ui, t, page.right_bottom() - vec2(17.0, 17.0), 13.0);
     }
     let text_top = room.bottom() + 10.0;
     let color = if exists { t.text } else { t.text_muted };
@@ -1212,6 +1230,14 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<C
         return Some(CardAction::Forget(path.to_owned()));
     }
     if r.clicked() { Some(CardAction::Open(path.to_owned())) } else { None }
+}
+
+/// The mark of a project shared live, on its page's corner: people, on a disc (#257). The card's
+/// or the row's words say it too.
+fn live_mark(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32) {
+    ui.painter().circle_filled(center, radius, t.accent);
+    ui.painter().circle_stroke(center, radius, egui::Stroke::new(1.5, t.surface));
+    icons::paint(ui, egui::Rect::from_center_size(center, egui::Vec2::splat(2.0 * radius)), "people", 1.25 * radius, t.on_accent);
 }
 
 /// The largest rectangle of `size`'s proportions in `room`, centred in it.

@@ -246,6 +246,24 @@ impl Live {
         self.messages.iter().filter(|m| m.peer == self.me).cloned().collect()
     }
 
+    /// Where a peer is now, and how much it has said.
+    fn take_presence(&mut self, p: Presence) {
+        // Some of what they wrote in the chat did not arrive.
+        if p.said > self.messages.iter().filter(|m| m.peer == p.peer).count() {
+            self.link.send(&Msg::ChatAsk { peer: self.me, to: p.peer });
+        }
+        let t = (self.clock)();
+        match self.peers.get_mut(&p.peer) {
+            Some(k) if k.presence == p => k.heard = t,
+            _ => {
+                if !self.order.contains(&p.peer) {
+                    self.order.push(p.peer);
+                }
+                self.peers.insert(p.peer, Known { presence: p, changed: t, heard: t });
+            }
+        }
+    }
+
     /// Takes in `messages`, those not here yet, in the order they were written.
     fn take_messages(&mut self, messages: Vec<Message>) {
         let first = self.messages.is_empty();
@@ -831,48 +849,7 @@ impl Session {
 
     fn take(&mut self, live: &mut Live, msg: Msg) {
         match msg {
-            Msg::Hello { peer, name, project, was, watcher } if peer != live.me => {
-                let ours = self.live_project_id();
-                if let (Some(ours), Some(theirs)) = (&ours, &project)
-                    && ours != theirs
-                {
-                    live.state = State::Lost("that session is for another project".to_owned());
-                    return;
-                }
-                // The same person, whose page was loaded again: who they were is gone. (A page
-                // opened twice says so too: the first, still here, says hello again.)
-                match was {
-                    Some(was) if was == live.me => {
-                        live.greet = true;
-                        live.greeted = f64::NEG_INFINITY;
-                    }
-                    Some(was) if was != peer => {
-                        live.peers.remove(&was);
-                        live.order.retain(|p| *p != was);
-                    }
-                    _ => {}
-                }
-                let t = (live.clock)();
-                let known =
-                    live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, ..Presence::default() }, changed: t, heard: t });
-                known.presence.name = name;
-                known.presence.watcher = watcher;
-                live.heard(peer);
-                if !live.order.contains(&peer) {
-                    live.order.push(peer);
-                }
-                // The newcomer learns who is here and where, and what was said.
-                live.sent = None;
-                if live.commits() && !live.messages.is_empty() {
-                    live.link.send(&Msg::Chat { to: peer, messages: live.messages.clone() });
-                }
-                // Online, everyone asks the newcomer for what it did while apart.
-                if live.online()
-                    && let Some(doc) = &self.doc
-                {
-                    live.link.send(&Msg::Sync1 { peer: live.me, to: Some(peer), sv: doc.shared.state_vector() });
-                }
-            }
+            Msg::Hello { peer, name, project, was, watcher } if peer != live.me => self.hello(live, peer, name, project, was, watcher),
             Msg::Sync1 { peer, to, sv } if peer != live.me && live.state != State::Joining => {
                 live.heard(peer);
                 if to.is_none_or(|to| to == live.me)
@@ -903,22 +880,7 @@ impl Session {
                     log::warn!("live session: {e}");
                 }
             }
-            Msg::Presence(p) if p.peer != live.me => {
-                // Some of what they wrote in the chat did not arrive.
-                if p.said > live.messages.iter().filter(|m| m.peer == p.peer).count() {
-                    live.link.send(&Msg::ChatAsk { peer: live.me, to: p.peer });
-                }
-                let t = (live.clock)();
-                match live.peers.get_mut(&p.peer) {
-                    Some(k) if k.presence == p => k.heard = t,
-                    _ => {
-                        if !live.order.contains(&p.peer) {
-                            live.order.push(p.peer);
-                        }
-                        live.peers.insert(p.peer, Known { presence: p, changed: t, heard: t });
-                    }
-                }
-            }
+            Msg::Presence(p) if p.peer != live.me => live.take_presence(p),
             Msg::Say { message } if message.peer != live.me => {
                 live.heard(message.peer);
                 if !live.messages.contains(&message) {
@@ -953,6 +915,49 @@ impl Session {
             }
             Msg::Bye { peer } if peer != live.me => self.peer_left(live, peer),
             _ => {}
+        }
+    }
+
+    /// `peer` says hello: a newcomer, someone back, or (`was`) a page loaded again.
+    fn hello(&mut self, live: &mut Live, peer: u64, name: String, project: Option<String>, was: Option<u64>, watcher: bool) {
+        let ours = self.live_project_id();
+        if let (Some(ours), Some(theirs)) = (&ours, &project)
+            && ours != theirs
+        {
+            live.state = State::Lost("that session is for another project".to_owned());
+            return;
+        }
+        // The same person, whose page was loaded again: who they were is gone. (A page
+        // opened twice says so too: the first, still here, says hello again.)
+        match was {
+            Some(was) if was == live.me => {
+                live.greet = true;
+                live.greeted = f64::NEG_INFINITY;
+            }
+            Some(was) if was != peer => {
+                live.peers.remove(&was);
+                live.order.retain(|p| *p != was);
+            }
+            _ => {}
+        }
+        let t = (live.clock)();
+        let known = live.peers.entry(peer).or_insert_with(|| Known { presence: Presence { peer, ..Presence::default() }, changed: t, heard: t });
+        known.presence.name = name;
+        known.presence.watcher = watcher;
+        live.heard(peer);
+        if !live.order.contains(&peer) {
+            live.order.push(peer);
+        }
+        // The newcomer learns who is here and where, and what was said.
+        live.sent = None;
+        if live.commits() && !live.messages.is_empty() {
+            live.link.send(&Msg::Chat { to: peer, messages: live.messages.clone() });
+        }
+        // Online, everyone asks the newcomer for what it did while apart.
+        if live.online()
+            && let Some(doc) = &self.doc
+        {
+            live.link.send(&Msg::Sync1 { peer: live.me, to: Some(peer), sv: doc.shared.state_vector() });
         }
     }
 

@@ -485,6 +485,12 @@ impl Session {
         self.repo.as_ref().is_some_and(|r| r.room.is_some())
     }
 
+    /// Whether this person takes part in the live project without having given a name: nothing
+    /// of theirs goes to the repository until they do. False while what they may do is not known.
+    pub fn live_needs_name(&self) -> bool {
+        self.repo.as_ref().is_some_and(|r| r.room.is_some() && r.me.key.is_empty() && r.access == Access::Write && r.status.fetched_at.is_some())
+    }
+
     /// Whether the project is live here (shared through its backend).
     pub fn live_project(&self) -> bool {
         self.repo.is_some()
@@ -492,7 +498,7 @@ impl Session {
 
     fn live_member(&self) -> Result<Member> {
         let author = self.author.as_ref().filter(|a| !a.key.is_empty());
-        let author = author.ok_or("Choose your name first (Settings › General).")?;
+        let author = author.ok_or(super::NAME_NEEDED)?;
         Ok(Member { key: author.key.clone(), name: author.name.clone(), user: None })
     }
 

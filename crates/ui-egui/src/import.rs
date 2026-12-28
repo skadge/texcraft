@@ -2183,8 +2183,10 @@ pub(crate) fn card_of_import(app: &mut App, ui: &mut egui::Ui, t: &Tokens, size:
         .accessibility_role(egui::accesskit::Role::Group)
         .accessibility_label(&group);
     ui.scope_builder(builder, |ui| {
+        widgets::group_bounds(ui.ctx(), ui.unique_id(), rect);
         ui.spacing_mut().item_spacing.y = t.unit * 2.0;
-        let (page, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+        // A failure needs the room for its words.
+        let (page, _) = ui.allocate_exact_size(vec2(ui.available_width(), if error.is_some() { 48.0 } else { 120.0 }), Sense::hover());
         match &error {
             None => {
                 widgets::spinner(ui, page.center(), 14.0, t.accent);
@@ -2210,7 +2212,14 @@ pub(crate) fn card_of_import(app: &mut App, ui: &mut egui::Ui, t: &Tokens, size:
             }
             Some(e) => {
                 let words = crate::i18n::msg(e);
-                egui::ScrollArea::vertical().id_salt("import-card-error").max_height(64.0).show(ui, |ui| {
+                // The words have what the buttons leave (on two lines when they are too wide for one).
+                let button = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), t.body(), t.text).size() + 2.0 * ui.spacing().button_padding;
+                let (again, dismiss) = (button(tl!("Try Again")), button(tl!("Dismiss")));
+                let gap = ui.spacing().item_spacing;
+                let line = again.y.max(dismiss.y).max(ui.spacing().interact_size.y) + gap.y;
+                let lines = if again.x + gap.x + dismiss.x <= ui.available_width() { 1.0 } else { 2.0 };
+                let most = (ui.available_height() - lines * line).max(line);
+                egui::ScrollArea::vertical().id_salt("import-card-error").max_height(most).show(ui, |ui| {
                     let said = ui.add(egui::Label::new(RichText::new(&words).font(t.small()).color(t.error)).wrap());
                     crate::status::announce(ui, &said, &words);
                 });

@@ -866,6 +866,9 @@ impl App {
         if let Some(time) = self.prefs.recent_times.remove(old) {
             self.prefs.recent_times.insert(new.to_owned(), time);
         }
+        if self.prefs.live_projects.remove(old) {
+            self.prefs.live_projects.insert(new.to_owned());
+        }
         self.prefs_changed = true;
         self.move_thumbnail(old, new);
         self.remember_project();
@@ -1115,6 +1118,9 @@ impl App {
         self.prefs.recent_times.insert(path, now_ms());
         let kept = &self.prefs.recent;
         self.prefs.recent_times.retain(|p, _| kept.contains(p));
+        if self.session.library().is_none() {
+            self.prefs.live_projects.retain(|p| kept.contains(p));
+        }
         self.prefs_changed = true;
     }
 
@@ -1122,6 +1128,7 @@ impl App {
     pub(crate) fn forget_recent(&mut self, path: &str) {
         self.prefs.recent.retain(|p| p != path);
         self.prefs.recent_times.remove(path);
+        self.prefs.live_projects.remove(path);
         self.prefs_changed = true;
     }
 

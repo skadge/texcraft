@@ -1301,6 +1301,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.import_dialog" => crate::import::run(app, params),
         "app.add_connection" => crate::accounts::run(app, params),
         "forge.open" => crate::import::run_forge_open(app, params),
+        // A live project's changes are saved for everyone together, by Sync.
+        "forge.commit" | "forge.pull" if app.session.live_shared() => crate::sync::start(app, json!({})),
         "forge.commit" => crate::forge::ask_commit(app),
         "forge.pull" => crate::forge::pull(app),
         "forge.save_to_github" => crate::forge_save::ask(app, texcraft_engine::forge::Service::GitHub),
@@ -1411,7 +1413,7 @@ pub(crate) fn label(app: &App, id: &'static str, english: &'static str) -> &'sta
 pub fn in_menus(app: &App, id: &str) -> bool {
     match id {
         "project.download_zip" | "help.desktop_app" => app.session.library().is_some(),
-        "forge.commit" | "forge.pull" => app.session.forge().is_some(),
+        "forge.commit" | "forge.pull" => app.session.forge().is_some() && !app.session.live_shared(),
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),
         "forge.save_to_gitlab" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitLab),

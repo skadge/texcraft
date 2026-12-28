@@ -28,6 +28,8 @@ pub(crate) struct SyncView {
     pub key: Option<String>,
     /// A Sync was started and has not ended: its failure opens what gets it through.
     pub running: bool,
+    /// When a live project's Sync began, on egui's clock, while it runs.
+    live_since: Option<f64>,
     /// Where the branch and the remote branch were (`Session::git_stamp`), and when that was
     /// looked at: git run outside TeXCraft moves them (#177).
     stamp: Option<String>,
@@ -49,6 +51,10 @@ pub(crate) struct Counts {
     pub down: usize,
     /// The project is linked to a forge branch: `up` counts files.
     pub files: bool,
+    /// The project is shared live: `up` is 1 while something is not in its repository yet.
+    pub live: bool,
+    /// Files in conflict, to settle before a Sync.
+    pub conflicts: usize,
     /// The hosting service the remote is on, by name.
     pub hosting: Option<&'static str>,
     /// The remote's name and branch (`origin/main`), or the forge branch.
@@ -74,7 +80,7 @@ impl Partner {
 
 /// The partner of a forge-linked project: GitLab or GitHub by name and mark on their public
 /// instances, a self-managed server by its host.
-fn forge_partner(address: &texcraft_engine::forge::Address) -> Partner {
+pub(crate) fn forge_partner(address: &texcraft_engine::forge::Address) -> Partner {
     use texcraft_engine::forge::Service;
     let public = Some(address.instance.as_str()) == texcraft_engine::forge::oauth::instance(address.service);
     match (address.service, public) {
@@ -131,6 +137,33 @@ fn git_stamp(_: &App) -> Option<String> {
 
 /// The counts, when the project has a remote to sync with.
 pub(crate) fn counts(app: &mut App) -> Option<Counts> {
+    if app.session.live_shared() {
+        let status = app.session.execute("live.status", &json!({})).unwrap_or_default();
+        let place = status["where"].as_str().unwrap_or_default().to_owned();
+        let to = match (app.session.forge(), crate::live::forge_of(&status)) {
+            (Some(link), _) => forge_partner(&link.address),
+            (None, Some((name, _))) => {
+                let icon = match name.as_str() {
+                    "GitHub" => "brand-github",
+                    "GitLab" => "brand-gitlab",
+                    _ => "server",
+                };
+                Partner::new(&name, icon)
+            }
+            (None, None) => Partner::new(tl!("the repository"), "git-commit-horizontal"),
+        };
+        return Some(Counts {
+            up: Some(usize::from(status["unsaved"] == true)),
+            down: 0,
+            files: false,
+            live: true,
+            conflicts: app.session.live_conflicts().len(),
+            hosting: None,
+            url: place.clone(),
+            place,
+            to,
+        });
+    }
     if let Some(link) = app.session.forge().cloned() {
         let now = app.ctx.input(|i| i.time);
         let changed = crate::forge::changed_count(app, now);
@@ -138,6 +171,8 @@ pub(crate) fn counts(app: &mut App) -> Option<Counts> {
             up: Some(changed),
             down: 0,
             files: true,
+            live: false,
+            conflicts: app.session.forge_conflicts().len(),
             hosting: None,
             place: format!("{} · {}", link.address.path, link.branch),
             url: link.web_url.clone(),
@@ -154,6 +189,8 @@ pub(crate) fn counts(app: &mut App) -> Option<Counts> {
         up,
         down: remote["behind"].as_u64().unwrap_or(0) as usize,
         files: false,
+        live: false,
+        conflicts: 0,
         hosting,
         place: format!("{name}/{}", remote["remote_branch"].as_str().unwrap_or_default()),
         url: remote["url"].as_str().unwrap_or_default().to_owned(),
@@ -163,7 +200,7 @@ pub(crate) fn counts(app: &mut App) -> Option<Counts> {
 
 /// Whether the project has a remote to sync with, as last read (the top bar reads it each frame).
 pub(crate) fn has_remote(app: &App) -> bool {
-    app.session.forge().is_some() || app.sync.remote["remote"].is_string()
+    app.session.live_shared() || app.session.forge().is_some() || app.sync.remote["remote"].is_string()
 }
 
 /// The button's text after "Sync": the counts, as arrows and numbers.
@@ -193,7 +230,11 @@ pub(crate) fn said(c: &Counts) -> String {
 /// The counts in words, exactly (versions, or a forge branch's changed files).
 fn counts_said(c: &Counts) -> String {
     let mut parts = Vec::new();
+    if c.conflicts > 0 {
+        parts.push(trn(c.conflicts, "{n} file in conflict", "{n} files in conflict"));
+    }
     match (c.up, c.files) {
+        (Some(1..), _) if c.live => parts.push(tl!("changes to send").to_owned()),
         (None, _) => parts.push(tl!("nothing sent to the remote yet").to_owned()),
         (Some(0), _) => {}
         (Some(n), false) => parts.push(trn(n, "{n} version to send", "{n} versions to send")),
@@ -213,6 +254,12 @@ fn counts_said(c: &Counts) -> String {
 /// waits. A change is what Sync sends or takes in: a version, or a forge branch's changed file;
 /// the button's name says which.
 pub(crate) fn pending(c: &Counts, short: bool) -> Option<String> {
+    if c.conflicts > 0 {
+        return Some(trn(c.conflicts, "{n} file in conflict", "{n} files in conflict"));
+    }
+    if c.live {
+        return c.up.is_some_and(|n| n > 0).then(|| tl!("Changes to send").to_owned());
+    }
     let up = match c.up {
         None => return Some(tl!("Not sent yet").to_owned()),
         Some(n) => n,
@@ -243,7 +290,7 @@ pub(crate) fn compact_width(app: &mut App, ui: &egui::Ui) -> Option<f32> {
 pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
     let Some(c) = counts(app) else { return false };
     let t = app.tokens;
-    let busy = app.session.git_busy() == Some("sync") || (app.sync.running && app.session.forge_busy().is_some());
+    let busy = app.session.git_busy() == Some("sync") || app.sync.live_since.is_some() || (app.sync.running && app.session.forge_busy().is_some());
     let can = texcraft_engine::cmd::find("project.sync").map_or(Ok(()), |s| (s.enabled)(&app.session));
     let full = if busy { tf!("Syncing with {partner}…", partner = c.to.name) } else { tf!("Sync with {partner}", partner = c.to.name) };
     let text = match (compact, busy) {
@@ -262,6 +309,9 @@ pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
     if r.clicked() {
         start(app, json!({}));
     }
+    if !compact && app.session.forge().is_some() {
+        more(app, ui, &t, &c);
+    }
     // Narrow, only when it fits whole (the button's name says it all the same).
     if let Some(words) = pending(&c, compact) {
         let text = RichText::new(&words).font(t.small()).color(t.text_muted);
@@ -272,6 +322,57 @@ pub(crate) fn button(app: &mut App, ui: &mut egui::Ui, compact: bool) -> bool {
         }
     }
     false
+}
+
+/// Beside Sync, for a project on a forge, what else there is to do with it (#259): a commit with
+/// a message of one's own, taking in the others' changes only, and the project's page.
+fn more(app: &mut App, ui: &mut egui::Ui, t: &Tokens, c: &Counts) {
+    let button = crate::widgets::icon_button(ui, t, "chevron-down", tl!("More ways to sync"), true);
+    crate::widgets::keyboard_menu(ui, &button);
+    egui::Popup::menu(&button).show(|ui| {
+        ui.set_min_width(60.0 * t.unit);
+        ui.horizontal(|ui| {
+            ui.add_space(2.0 * t.unit);
+            ui.label(RichText::new(&c.place).font(t.small()).color(t.text_muted));
+        });
+        // A live project is saved with Sync alone, for everyone.
+        if !c.live {
+            for (id, icon) in [("forge.commit", "git-commit-horizontal"), ("forge.pull", "refresh-cw")] {
+                let (label, can) = crate::ui_cmd::menu_entry(app, id);
+                if crate::widgets::menu_row(ui, t, Some(icon), label, None, can.is_ok()) {
+                    crate::ui_cmd::run(app, id);
+                }
+            }
+        }
+        let label = tl!("Open on {forge}").replace("{forge}", &c.to.name);
+        let url = if c.url.contains("://") { c.url.clone() } else { format!("https://{}", c.url) };
+        if crate::widgets::menu_row(ui, t, Some("external-link"), &label, None, !c.url.is_empty()) {
+            app.ctx.open_url(egui::OpenUrl::new_tab(url));
+        }
+    });
+}
+
+/// Each frame: a live project's Sync ends once its repository has everything (the copy that
+/// saves for everyone may be another), and that is said.
+pub(crate) fn tick_live(app: &mut App) {
+    /// In seconds: after this the others' copy that saves does not answer.
+    const PATIENCE: f64 = 60.0;
+    let Some(since) = app.sync.live_since else { return };
+    let now = app.ctx.input(|i| i.time);
+    let status = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    let error = status["error"].is_string();
+    let done = status["unsaved"] == false && status["running"].is_null();
+    if app.session.live_shared() && !error && !done && now - since < PATIENCE {
+        return;
+    }
+    app.sync.live_since = None;
+    app.sync.running = false;
+    let Some(c) = counts(app).filter(|c| c.live && !error) else { return };
+    app.view.status = Some(if done {
+        (tl!("Synced with {remote}.").replace("{remote}", &c.to.name), false)
+    } else {
+        (tl!("Your changes are kept here, but {remote} does not have them yet. They are sent by themselves.").replace("{remote}", &c.to.name), true)
+    });
 }
 
 /// What a Sync would send and take in, in words: the changes, as a version's message says them,
@@ -294,6 +395,13 @@ fn summary(app: &mut App) -> String {
 
 /// `project.sync_summary`'s answer in words.
 pub(crate) fn summary_words(v: &Value) -> String {
+    if v["to"] == "live" {
+        return if v["unsaved"] == true {
+            tl!("Saves everyone's changes to the repository now. They are also saved by themselves.").to_owned()
+        } else {
+            tl!("Everyone's changes are in the repository.").to_owned()
+        };
+    }
     let mut parts = Vec::new();
     match v["send"].as_str() {
         Some(what) => parts.push(format!("{}\n{what}", tl!("Sync sends:"))),
@@ -343,6 +451,12 @@ pub(crate) fn start(app: &mut App, extra: Value) {
 
 /// A Sync ended: what it did, on the status line.
 pub(crate) fn synced(app: &mut App, done: &Value) {
+    if done["live"] == true {
+        app.sync.running = true;
+        app.sync.live_since = Some(app.ctx.input(|i| i.time));
+        app.view.status = Some((tl!("Syncing…").to_owned(), false));
+        return;
+    }
     app.sync.running = false;
     app.sync.key = None;
     let at = format!("{}/{}", done["pulled"]["remote"].as_str().unwrap_or("origin"), done["pulled"]["branch"].as_str().unwrap_or_default());
@@ -505,7 +619,17 @@ mod tests {
     use super::*;
 
     fn counts(up: Option<usize>, down: usize) -> Counts {
-        Counts { up, down, files: false, hosting: None, place: String::new(), url: String::new(), to: Partner::new("GitLab", "brand-gitlab") }
+        Counts {
+            up,
+            down,
+            files: false,
+            live: false,
+            conflicts: 0,
+            hosting: None,
+            place: String::new(),
+            url: String::new(),
+            to: Partner::new("GitLab", "brand-gitlab"),
+        }
     }
 
     #[test]

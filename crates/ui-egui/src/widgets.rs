@@ -333,6 +333,15 @@ pub fn large_button_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
     (text + 5.0 * t.unit).max(t.presenter_button_height * 1.15)
 }
 
+/// Says where the group `id` (a scope with a role) is on screen, which egui does not: a screen
+/// reader's highlight and a magnifier go by it.
+pub fn group_bounds(ctx: &egui::Context, id: egui::Id, rect: Rect) {
+    ctx.accesskit_node_builder(id, |node| {
+        let (min, max) = (rect.min, rect.max);
+        node.set_bounds(egui::accesskit::Rect { x0: min.x.into(), y0: min.y.into(), x1: max.x.into(), y1: max.y.into() });
+    });
+}
+
 /// The width of a [`framed_button`] whose text is `text` wide, with an icon or not.
 pub fn framed_button_width(t: &Tokens, text: f32, icon: bool) -> f32 {
     let icon_room = if icon { t.icon_size + t.unit } else { 0.0 };
