@@ -17,7 +17,7 @@ texcraft-latex = { workspace = true }
 texcraft-preview = { workspace = true }
 texcraft-templates = { workspace = true }
 # The videos of slides; in the browser it only says that they do not play there.
-texcraft-video = { workspace = true, features = ["h264", "hevc"] }
+texcraft-video = { workspace = true, features = ["h264"] }
 texcraft-buffer = { workspace = true }
 texcraft-vim = { workspace = true }
 craft-i18n = { workspace = true }
