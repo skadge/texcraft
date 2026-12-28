@@ -332,6 +332,11 @@ impl Shared {
         self.doc.transact().state_vector().encode_v1()
     }
 
+    /// Whether something replica `client` wrote is in the document.
+    pub fn holds(&self, client: u64) -> bool {
+        self.doc.transact().state_vector().get(&(client & u64::from(u32::MAX))) > 0
+    }
+
     /// What a replica at state vector `sv` lacks (sync step 2).
     pub fn missing(&self, sv: &[u8]) -> Result<Vec<u8>> {
         let sv = StateVector::decode_v1(sv).map_err(|e| Error(format!("a state vector that cannot be read: {e}")))?;

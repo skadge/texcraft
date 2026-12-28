@@ -328,7 +328,7 @@ impl Session {
                 Some(merged) => self.write_text(&path, merged, Origin::External)?,
                 None => {
                     self.write_text(&path, text, Origin::External)?;
-                    self.live_conflict(&path, base.and_then(utf8), utf8(theirs));
+                    self.live_conflict(&path, base.and_then(utf8), utf8(theirs), None);
                 }
             }
         }

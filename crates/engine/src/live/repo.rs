@@ -145,6 +145,8 @@ struct Unsettled {
     path: String,
     base: Option<String>,
     theirs: Option<String>,
+    #[serde(default)]
+    replica: Option<u64>,
 }
 
 enum Job {
@@ -569,7 +571,7 @@ impl Session {
             if let Ok(path) = ProjectPath::new(&u.path)
                 && self.project.get(&path).is_some()
             {
-                self.live_conflict(&path, u.base, u.theirs);
+                self.live_conflict(&path, u.base, u.theirs, u.replica);
             }
         }
         self.refresh_live_conflicts();
@@ -639,6 +641,8 @@ impl Session {
     pub(crate) fn live_checkpoint_as(&mut self, message: Option<String>) {
         if let Some(repo) = &mut self.repo {
             repo.want_publish = true;
+            // What was committed outside TeXCraft comes in too, even when nothing here is new.
+            repo.want_fetch = true;
             repo.retry_at = None;
             if message.is_some() {
                 repo.message = message;
@@ -1153,7 +1157,7 @@ impl Session {
                 let Ok(live) = self.project.text(&path).map(str::to_owned) else { continue };
                 match texcraft_forge::merge::merge3(was.as_bytes(), live.as_bytes(), typed.as_bytes()).and_then(|m| String::from_utf8(m).ok()) {
                     Some(merged) => self.write_text(&path, merged, Origin::Local)?,
-                    None => self.live_conflict(&path, Some(was), Some(typed)),
+                    None => self.live_conflict(&path, Some(was), Some(typed), None),
                 }
             }
             if let Some(repo) = &mut self.repo {
@@ -1190,13 +1194,19 @@ impl Session {
             }
         }
         let digest = there.whole_digest();
+        let holds = b64(&there.shared.state_vector());
         let opening = self.repo.as_mut().is_some_and(|r| {
             r.saved_digest = Some(digest);
             std::mem::take(&mut r.opening)
         });
         // In a session, the one that saves for all takes in what was committed outside.
+        let committer = self.live_is_committer();
+        // One this copy leaves to that person: were it to save for all later, it must not write
+        // over the commit, so it does not know this version and has to fetch again.
+        let left =
+            !committer && state.outside.as_ref().is_some_and(|o| self.repo.as_ref().is_some_and(|r| r.saved.outside.as_deref() != Some(o.id())));
         if let Some(o) = state.outside
-            && self.live_is_committer()
+            && committer
         {
             let taken = self.repo.as_ref().and_then(|r| r.saved.outside.clone());
             if taken.as_deref() != Some(o.id()) {
@@ -1219,7 +1229,9 @@ impl Session {
             self.live_checkpoint_soon();
         }
         let Some(repo) = &mut self.repo else { return Ok(()) };
-        repo.saved.version = state.version;
+        repo.saved.version = if left { None } else { state.version };
+        // The next update holds what the repository's document lacks, whatever was sent before.
+        repo.saved.published = holds;
         let member = !repo.me.key.is_empty() && repo.members.iter().any(|m| m.key == repo.me.key && m.name == repo.me.name);
         if !member && !repo.me.key.is_empty() && repo.access == Access::Write {
             let me = repo.me.clone();
@@ -1283,7 +1295,16 @@ impl Session {
                 // until it is settled.
                 let text = |b: &Option<Vec<u8>>| b.as_ref().and_then(|b| String::from_utf8(b.clone()).ok());
                 if matches!(self.project.get(&p), Some(Contents::Text(_))) && (theirs.is_none() || text(&theirs).is_some()) {
-                    self.live_conflict(&p, text(&base), text(&theirs));
+                    let mut was = get(&o.before, path);
+                    let mut replica = None;
+                    for (id, files) in &o.commits {
+                        let now = get(files, path);
+                        if now != was {
+                            replica = Some(replica_of(id, path));
+                            was = now;
+                        }
+                    }
+                    self.live_conflict(&p, text(&base), text(&theirs), replica);
                 } else {
                     conflicts.push(path.clone());
                 }
@@ -1381,7 +1402,7 @@ impl Session {
             .conflict_files()
             .iter()
             .filter(|(_, c)| c.source == crate::conflicts::Source::Live)
-            .map(|(p, c)| Unsettled { path: p.as_str().to_owned(), base: c.base.clone(), theirs: c.theirs.clone() })
+            .map(|(p, c)| Unsettled { path: p.as_str().to_owned(), base: c.base.clone(), theirs: c.theirs.clone(), replica: c.replica })
             .collect();
         let Some(repo) = &mut self.repo else { return };
         repo.saved.unsettled = unsettled;
@@ -1440,6 +1461,11 @@ impl Session {
     }
 }
 
+/// The replica that writes commit `id`'s changes of file `path`: the same on every copy.
+fn replica_of(id: &str, path: &str) -> u64 {
+    super::doc::hash(format!("{id}\n{path}").as_bytes())
+}
+
 /// The updates that make the commits' changes of file `path` in the repository's document `there`,
 /// the same whichever copy makes them: each by a replica named after its commit and the file. None
 /// when the changes do not fit there.
@@ -1450,7 +1476,7 @@ fn outside_updates(there: &Kept, o: &Outside, path: &str) -> Option<Vec<Vec<u8>>
     for (id, files) in &o.commits {
         let theirs = get(files);
         if theirs != base {
-            let mut doc = texcraft_collab::Shared::new(super::doc::hash(format!("{id}\n{path}").as_bytes()));
+            let mut doc = texcraft_collab::Shared::new(replica_of(id, path));
             doc.apply(&state).ok()?;
             updates.push(outside_update(&mut doc, path, base.as_deref(), theirs.as_deref())?);
             state = doc.snapshot();

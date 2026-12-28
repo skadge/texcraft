@@ -112,6 +112,9 @@ pub struct FileConflict {
     pub(crate) theirs: Option<String>,
     /// The blob id of theirs (a remote's).
     theirs_id: Option<String>,
+    /// For a commit made outside a live project: the replica that writes it in the shared
+    /// document. Once it is there, someone merged the commit, and nothing is in conflict any more.
+    pub(crate) replica: Option<u64>,
     /// The session's text the pieces were made from.
     mine: Option<String>,
     pieces: Vec<Piece>,
@@ -143,8 +146,19 @@ impl FileConflict {
         theirs: Option<String>,
         theirs_id: Option<String>,
     ) -> Self {
-        let mut out =
-            Self { source, why, base, theirs, theirs_id, mine: None, pieces: Vec::new(), settled: Vec::new(), undo: Vec::new(), redo: Vec::new() };
+        let mut out = Self {
+            source,
+            why,
+            base,
+            theirs,
+            theirs_id,
+            replica: None,
+            mine: None,
+            pieces: Vec::new(),
+            settled: Vec::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        };
         out.merge(mine);
         out
     }
@@ -423,7 +437,9 @@ impl Session {
     pub(crate) fn refresh_live_conflicts(&mut self) {
         if self.conflicts.files.values().any(|c| c.source == Source::Live) {
             let project = &self.project;
-            self.conflicts.files.retain(|p, c| c.source != Source::Live || project.get(p).is_some());
+            let doc = self.doc.as_ref();
+            let merged = |c: &FileConflict| c.replica.is_some_and(|r| doc.is_some_and(|d| d.shared.holds(r)));
+            self.conflicts.files.retain(|p, c| c.source != Source::Live || (project.get(p).is_some() && !merged(c)));
             self.refresh_conflicts();
         }
     }
@@ -511,13 +527,15 @@ impl Session {
 
     /// A live project's file that a commit made outside TeXCraft changed in the same passages as
     /// the live text: in conflict, the live text kept until settled.
-    pub(crate) fn live_conflict(&mut self, path: &ProjectPath, base: Option<String>, theirs: Option<String>) {
+    /// `replica`: see [`FileConflict::replica`].
+    pub(crate) fn live_conflict(&mut self, path: &ProjectPath, base: Option<String>, theirs: Option<String>, replica: Option<u64>) {
         let mine = match self.project.get(path) {
             Some(Contents::Text(t)) => Some(t.clone()),
             _ => None,
         };
         let why = if theirs.is_none() { "deleted" } else { "overlap" };
-        let made = FileConflict::new(Source::Live, why, base, mine, theirs, None);
+        let mut made = FileConflict::new(Source::Live, why, base, mine, theirs, None);
+        made.replica = replica;
         self.conflicts.files.insert(path.clone(), made);
     }
 

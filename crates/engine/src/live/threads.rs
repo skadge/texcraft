@@ -115,8 +115,16 @@ impl Session {
         let mut moved = Vec::new();
         for t in self.review.review.threads() {
             let a = &t.anchor;
-            let Some((start, end)) = doc.shared.thread_place(&t.id.to_string(), &a.path) else { continue };
-            let placement = placement_at(&a.quote.exact, start, end);
+            let id = t.id.to_string();
+            let (start, end, placement) = match doc.shared.thread_place(&id, &a.path) {
+                Some((start, end)) => (start, end, placement_at(&a.quote.exact, start, end)),
+                // The document does not say: found by its quote in the text all have.
+                None => {
+                    let text = texcraft_project::ProjectPath::new(&a.path).ok().and_then(|p| self.project.text(&p).ok());
+                    let Some(found) = doc.shared.thread(&id).and_then(|shared| thread_of(t.id, &shared, text)) else { continue };
+                    (found.anchor.start, found.anchor.end, found.anchor.placement)
+                }
+            };
             if (a.start, a.end, a.placement) != (start, end, placement) {
                 let anchor = texcraft_review::Anchor { start, end, placement, ..a.clone() };
                 moved.push(Thread { anchor, ..t.clone() });
@@ -181,7 +189,23 @@ impl Session {
                     self.review_changed(tid)?;
                 }
             }
-            Some(shared) => {
+            Some(mut shared) => {
+                // Two copies that put the thread in the document at once leave one of the two
+                // there, without what only the other had: messages are never taken out, so those
+                // of this copy go back in.
+                let lost: BTreeMap<String, String> = self
+                    .review
+                    .review
+                    .get(tid)
+                    .and_then(parts_of)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(k, _)| k.starts_with("m:") && !shared.parts.contains_key(k))
+                    .collect();
+                if !lost.is_empty() && !self.live_watching() {
+                    doc.outbox.extend(doc.shared.thread_set(id, &lost, None));
+                    shared.parts.extend(lost);
+                }
                 let path = shared
                     .parts
                     .get("anchor")
