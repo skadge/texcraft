@@ -27,6 +27,7 @@ fn message(severity: Severity, text: &str, file: &str, help: &[&str]) -> Diagnos
         help: help.iter().map(|h| (*h).to_owned()).collect(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     }
 }
 

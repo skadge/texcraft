@@ -37,6 +37,7 @@ impl Backend for StaleAux {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         }];
         outcome
     }

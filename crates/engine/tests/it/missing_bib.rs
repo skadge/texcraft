@@ -24,6 +24,7 @@ impl Backend for NoDatabase {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         };
         let diagnostics = vec![
             said(Severity::Warning, "LaTeX", "Citation 'a' on page 1 undefined", Some(6)),

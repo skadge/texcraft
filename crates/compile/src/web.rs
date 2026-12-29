@@ -689,6 +689,7 @@ fn failure(job: u64, message: &str) -> Outcome {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     };
     Outcome { status: crate::Status::Failed, diagnostics: vec![diagnostic], ..Outcome::unavailable(job, "") }
 }

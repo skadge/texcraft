@@ -62,6 +62,7 @@ pub fn advise(outcome: &mut Outcome, advice: &str) -> bool {
             help: vec![advice.to_owned()],
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         });
         found = true;
     }

@@ -36,6 +36,7 @@ mod import;
 mod language;
 mod library;
 mod link;
+mod message_categories;
 mod missing_bib;
 mod missing_packages;
 mod new_project;

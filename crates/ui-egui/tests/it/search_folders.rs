@@ -38,6 +38,7 @@ impl Backend for LooksNextToMain {
             help: vec!["add the directory to the search path: TEXINPUTS=./style//: retex …".into()],
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         }];
         outcome
     }

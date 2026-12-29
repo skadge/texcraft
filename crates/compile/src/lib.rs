@@ -231,6 +231,9 @@ pub struct Diagnostic {
     /// in an included file, noticed at the main document's `\end{document}`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub noticed: Option<Place>,
+    /// What it is about (`layout`, `references`, `fonts`), when retex says: its `Category::id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
 }
 
 /// A place in the project: a file, and a line from 1 when known.

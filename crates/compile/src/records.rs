@@ -110,6 +110,7 @@ fn diagnostic(v: &Value, main_dir: Option<&str>) -> Option<Diagnostic> {
         help: texts(v, "help"),
         fixes,
         noticed: None,
+        category: text(v, "category"),
     })
 }
 
@@ -308,7 +309,7 @@ mod tests {
 {"type":"progress","pass":1,"pages":0,"file":"/texlive/texmf-dist/tex/latex/base/article.cls"}
 {"type":"progress","pass":1,"pages":1,"expected":2}
 {"type":"pass","pass":2,"reason":[".retex/doc-6924a2cb/doc.aux"]}
-{"type":"diagnostic","severity":"warning","message":"undefined reference `x`","origin":null,"file":"./doc.tex","line":3,"column":12,"end_column":13,"source":"Hello","notes":[],"help":["did you mean `a`?"],"fixes":[{"column":12,"end_column":13,"replacement":"a","title":"Use a"}]}
+{"type":"diagnostic","severity":"warning","category":"references","message":"undefined reference `x`","origin":null,"file":"./doc.tex","line":3,"column":12,"end_column":13,"source":"Hello","notes":[],"help":["did you mean `a`?"],"fixes":[{"column":12,"end_column":13,"replacement":"a","title":"Use a"}]}
 {"type":"diagnostic","severity":"error","message":"File `nope.sty' not found","origin":"LaTeX","file":"/texlive/texmf-dist/tex/latex/base/latex.ltx","line":10,"notes":[],"help":[],"fixes":[]}
 {"type":"symbols","files":[]}
 {"type":"finished","status":"errors","pages":2,"seconds":0.3}
@@ -327,6 +328,7 @@ mod tests {
         assert_eq!(w.file.as_deref(), Some("paper/doc.tex"), "relative to the main document's folder");
         assert_eq!((w.line, w.column, w.end_column), (Some(3), Some(12), Some(13)));
         assert_eq!(w.fixes[0].replacement, "a");
+        assert_eq!((w.category.as_deref(), o.diagnostics[1].category.as_deref()), (Some("references"), None));
         assert_eq!(o.diagnostics[1].file, None, "a file of the TeX tree is not in the project");
         assert!(o.symbols.is_some());
         assert!(o.log.contains("This is retex") && !o.log.contains("\"type\""), "the log keeps the text, not the records");

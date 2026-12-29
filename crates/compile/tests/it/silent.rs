@@ -30,6 +30,7 @@ fn a_failure_with_an_error_or_a_build_is_not_silent() {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     });
     assert_eq!(with_error.silent_failure(), None);
     assert_eq!(Outcome { status: Status::Built, ..failed("") }.silent_failure(), None);
