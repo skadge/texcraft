@@ -5,10 +5,35 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.0-beta.4 (2026-12-29)
 
-- **Sign in to GitHub in the browser.** Sign In with GitHub now works in the web editor, as it does for GitLab: you let TeXCraft in on GitHub's page and come back signed in, with no token to make and paste.
+Signing in to GitHub in the browser, with no token to make. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** signing in to GitHub at https://beta.texcraft.online (Import… › GitHub › Sign In with GitHub), then importing a repository, a private one too, and syncing it.
+- Live collaboration is as in beta.3: projects shared from it go on working.
+
+### GitHub in the browser
+
+- **Sign In with GitHub works in the web editor**, as it does for GitLab: you let TeXCraft in on GitHub's page and come back signed in, to the dialog you left. There is no token to make and paste; you can still use one.
+- The end of the sign-in passes once through TeXCraft's server, which keeps nothing. Your files go directly between your browser and GitHub.
+
+### The start page
+
 - **Back to your project from the start page.** When you open the start page from a project, a button at its top, or Escape, takes you back to it.
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
 
 ## 0.45.0-beta.3 (2026-12-29)
 
