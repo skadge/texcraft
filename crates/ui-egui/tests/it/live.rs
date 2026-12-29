@@ -467,8 +467,15 @@ fn sync_saves_a_live_project_and_says_what_waits() {
     assert!(w.query_by_role_and_label(Role::Button, "Commit to GitLab…").is_none());
     assert!(shows(&w, "Changes to send"), "what waits is not said beside Sync");
     w.get_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with("Sync with"))).click();
-    idle(&mut w);
-    w.run_steps(3);
+    // Until the app says the Sync ended: between two steps of a save nothing runs for a moment.
+    for _ in 0..200 {
+        w.run_steps(1);
+        if shows(&w, "Synced with") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(shows(&w, "Synced with"), "the end of the Sync is not said");
     assert!(fake.files("main")["main.tex"].ends_with(b"% synced\n"), "Sync did not save the project");
     assert!(!shows(&w, "Changes to send"), "something still waits after Sync");
 }
