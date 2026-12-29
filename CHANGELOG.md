@@ -5,13 +5,35 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.0-beta.3 (2026-12-29)
+
+Files renamed, deleted and created while others write in them. The test that plays two and four people over a bad network now does all of this too. In the browser it is at https://beta.texcraft.online.
+
+### Before you start
+
+- **Projects shared from beta.1 or beta.2 must be shared again:** delete the branch `texcraft-live` of their repository first. Everyone in a project needs beta.3.
+
+### What to try
+
+- **Please try:** renaming a file while someone writes in it; deleting one, and bringing it back; two people creating a file with the same name.
+
+### Files
 
 - **Renaming a file while someone writes in it** no longer loses what they write: it goes with the file, and so do their tab, their caret and the comments.
 - **A file deleted while someone writes in it** can be brought back from the Live panel, with their text.
 - **Two files created under one name at the same time** are both kept, one of them as `intro-2.tex`.
 - A commit made outside TeXCraft to a file that was renamed or deleted live is no longer lost.
-- **Projects shared from beta.1 or beta.2 must be shared again:** delete the branch `texcraft-live` of their repository first. Everyone in a project needs the same beta.
+- Copies no longer end up with different texts when a commit made outside comes in while someone writes.
+
+### Known limits
+
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
 
 ## 0.45.0-beta.2 (2026-12-29)
 
