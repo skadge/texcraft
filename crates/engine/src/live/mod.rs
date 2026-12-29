@@ -101,6 +101,8 @@ pub enum State {
 pub struct Peer {
     pub id: u64,
     pub name: String,
+    /// Their user name on the project's forge, when their copy says it.
+    pub user: Option<String>,
     pub file: Option<ProjectPath>,
     /// Their selection's fixed end and caret, in characters of `file` as it is here.
     pub anchor: Option<usize>,
@@ -108,6 +110,18 @@ pub struct Peer {
     pub following: Option<u64>,
     /// Seconds since their presence last changed.
     pub idle: f64,
+}
+
+/// A person in the session, on one device or several (the desktop app and a browser): the copies
+/// signed in to one account of the project's forge are one person's.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Here {
+    /// The copy they used last.
+    pub peer: Peer,
+    /// All their copies but this one, by peer id.
+    pub copies: Vec<u64>,
+    /// This person, on another device.
+    pub me: bool,
 }
 
 struct Known {
@@ -625,9 +639,9 @@ impl Session {
         self.live.as_ref().is_none_or(Live::commits)
     }
 
-    /// The others in the session, by name.
+    /// The others in the session, by name, each person once.
     pub(crate) fn live_names(&self) -> Vec<String> {
-        self.live.as_ref().map(|l| l.peers.values().map(|k| k.presence.name.clone()).collect()).unwrap_or_default()
+        self.live_here().into_iter().filter(|h| !h.me).map(|h| h.peer.name).collect()
     }
 
     pub fn live_role(&self) -> Option<&Role> {
@@ -656,6 +670,7 @@ impl Session {
                 Peer {
                     id: *id,
                     name: p.name.clone(),
+                    user: p.user.clone(),
                     file: p.file.as_deref().and_then(|f| ProjectPath::new(f).ok()),
                     anchor: at(&p.anchor),
                     head: at(&p.head),
@@ -664,6 +679,26 @@ impl Session {
                 }
             })
             .collect()
+    }
+
+    /// The others in the session, each person once whatever the number of their devices, and this
+    /// person when on another device too (`me`).
+    pub fn live_here(&self) -> Vec<Here> {
+        let mine = self.repo.as_ref().and_then(|r| r.login.as_deref());
+        let mut here: Vec<Here> = Vec::new();
+        for peer in self.live_peers() {
+            let same = |user: &str| peer.user.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(user));
+            match here.iter_mut().find(|h| h.peer.user.as_deref().is_some_and(same)) {
+                Some(h) => {
+                    h.copies.push(peer.id);
+                    if peer.idle < h.peer.idle {
+                        h.peer = peer;
+                    }
+                }
+                None => here.push(Here { copies: vec![peer.id], me: mine.is_some_and(same), peer }),
+            }
+        }
+        here
     }
 
     /// The session's chat, oldest first.
@@ -730,6 +765,7 @@ impl Session {
             return arrived;
         };
         live.wanted.watcher = self.live_watching();
+        live.wanted.user = self.repo.as_ref().and_then(|r| r.login.clone());
         // A watcher's own changes (files added or removed) stay here.
         if live.state != State::Joining && !self.live_watching() {
             for update in self.doc_take_local() {
@@ -986,11 +1022,13 @@ impl Session {
             State::Connected => json!("connected"),
             State::Lost(why) => json!({"lost": why}),
         };
+        let here = self.live_here();
+        let mine = |id: u64| here.iter().any(|h| h.me && h.copies.contains(&id));
         let peers: Vec<Value> = self
             .live_peers()
             .iter()
             .map(|p| {
-                json!({"id": p.id.to_string(), "name": p.name, "file": p.file.as_ref().map(ProjectPath::as_str),
+                json!({"id": p.id.to_string(), "name": p.name, "user": p.user, "me": mine(p.id), "file": p.file.as_ref().map(ProjectPath::as_str),
                        "caret": p.head, "anchor": p.anchor, "following": p.following.map(|f| f.to_string()), "idleSeconds": p.idle})
             })
             .collect();

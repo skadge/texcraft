@@ -5,7 +5,7 @@
 
 use egui::{Color32, Rect, RichText, Sense, vec2};
 use serde_json::{Value, json};
-use texcraft_engine::live::Peer;
+use texcraft_engine::live::{Here, Peer};
 
 use crate::theme::{Tokens, contrast};
 use crate::{App, icons, widgets};
@@ -26,8 +26,11 @@ struct Person {
     login: Option<String>,
     /// May they only view (`Some(true)`), edit, or is it unknown.
     view: Option<bool>,
-    /// Here now: where they are.
+    /// Here now: where they are (the copy they used last).
     peer: Option<Peer>,
+    /// Their copies here, by peer id: one for each device.
+    copies: Vec<u64>,
+    /// This person: this copy, or (with a `peer`) theirs on another device.
     me: bool,
     colour: Color32,
     picture: Option<egui::TextureHandle>,
@@ -61,7 +64,7 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let mut people = gather(app, &status, &v);
     add_pictures(app, &v, &mut people);
     ui.add_space(t.unit * 4.0);
-    heading_row(ui, t, people.len());
+    heading_row(ui, t, people.iter().filter(|p| !(p.me && p.peer.is_some())).count());
     if app.live.row_change {
         row_outcome(ui, t, &v["invited"]);
     }
@@ -170,8 +173,17 @@ fn take_outcome(app: &mut App, v: &Value) {
     }
 }
 
-/// Everyone in one list: this person first, then those here now (each matched to their forge
-/// user name through the project's members, or their name), then the others who take part.
+/// What this person's copies on other devices go by.
+pub(crate) fn my_other_copies(count: usize) -> String {
+    match count {
+        1 => tl!("You, on another device").to_owned(),
+        n => tl!("You, on {n} other devices").replace("{n}", &n.to_string()),
+    }
+}
+
+/// Everyone in one list: this person first (then their other devices), then those here now (each
+/// with the forge user name their copy says, or matched to it through the project's members or
+/// their name), then the others who take part.
 fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
     let colours = crate::live::colours(app);
     let me_login = v["me"].as_str().or_else(|| status["login"].as_str()).filter(|l| !l.is_empty()).map(str::to_owned);
@@ -207,9 +219,33 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
         None => None,
     };
     let my_colour = me.and_then(|(id, _)| colours.get(&id).copied()).unwrap_or(app.tokens.accent);
-    out.push(Person { name: my_name, login: me_login.clone(), view: my_view, peer: None, me: true, colour: my_colour, picture: None });
+    out.push(Person {
+        name: my_name,
+        login: me_login.clone(),
+        view: my_view,
+        peer: None,
+        copies: Vec::new(),
+        me: true,
+        colour: my_colour,
+        picture: None,
+    });
     let mut taken: Vec<String> = me_login.iter().map(|l| l.to_lowercase()).collect();
-    for peer in app.session.live_peers() {
+    for here in app.session.live_here() {
+        if here.me {
+            let mine = Person {
+                name: tl!("You").to_owned(),
+                login: me_login.clone(),
+                view: my_view,
+                peer: Some(here.peer),
+                copies: here.copies,
+                me: true,
+                colour: my_colour,
+                picture: None,
+            };
+            out.insert(1, mine);
+            continue;
+        }
+        let Here { peer, copies, .. } = here;
         let by_member = members.iter().find(|(name, _)| *name == peer.name).map(|(_, user)| user.clone());
         let by_name = || {
             forge
@@ -219,13 +255,13 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
                 })
                 .map(|(login, ..)| login.clone())
         };
-        let login = by_member.or_else(by_name).filter(|l| !taken.contains(&l.to_lowercase()));
+        let login = peer.user.clone().or(by_member).or_else(by_name).filter(|l| !taken.contains(&l.to_lowercase()));
         if let Some(l) = &login {
             taken.push(l.to_lowercase());
         }
         let view = login.as_deref().and_then(access_of);
         let colour = colours.get(&peer.id).copied().unwrap_or(Color32::GRAY);
-        out.push(Person { name: peer.name.clone(), login, view, peer: Some(peer), me: false, colour, picture: None });
+        out.push(Person { name: peer.name.clone(), login, view, peer: Some(peer), copies, me: false, colour, picture: None });
     }
     let away: Vec<&(String, Option<String>, Option<bool>)> = forge.iter().filter(|(l, ..)| !taken.contains(&l.to_lowercase())).collect();
     let keys: Vec<String> = away.iter().map(|(l, ..)| l.clone()).collect();
@@ -236,6 +272,7 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
             login: Some(login.clone()),
             view: *view,
             peer: None,
+            copies: Vec::new(),
             me: false,
             colour,
             picture: None,
@@ -247,7 +284,7 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
 /// A row's second line: where they are when here, else what they may do and that they are not
 /// here (or that they were just invited).
 fn detail(app: &App, p: &Person, online: bool) -> String {
-    if p.me {
+    if p.me && p.peer.is_none() {
         return match app.session.current().filter(|_| online) {
             Some(file) => tl!("You, {file}").replace("{file}", file.as_str()),
             // A person with no name yet is "You" already.
@@ -256,7 +293,15 @@ fn detail(app: &App, p: &Person, online: bool) -> String {
         };
     }
     if let Some(peer) = &p.peer {
-        return crate::live::place(app, peer);
+        let place = crate::live::place(app, peer);
+        // The devices first: the panel is narrow, and the end is cut.
+        let said = match (p.me, p.copies.len()) {
+            (true, 1) => tl!("another device, {place}"),
+            (true, _) => tl!("{n} other devices, {place}"),
+            (false, 0 | 1) => return place,
+            (false, _) => tl!("{n} devices, {place}"),
+        };
+        return said.replace("{n}", &p.copies.len().to_string()).replace("{place}", &place);
     }
     let just_invited = p.login.as_ref().is_some_and(|l| app.live.invited_now.iter().any(|i| i.eq_ignore_ascii_case(l)));
     match (just_invited, p.view, online) {
@@ -277,7 +322,8 @@ fn detail(app: &App, p: &Person, online: bool) -> String {
 fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manage: bool, actions: &mut Vec<RowAction>) {
     let height = 11.0 * t.unit;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let key = p.peer.as_ref().map_or_else(|| p.login.clone().unwrap_or_else(|| p.name.clone()), |peer| peer.id.to_string());
+    // The same row whichever of their devices they are on.
+    let key = p.copies.iter().min().map_or_else(|| p.login.clone().unwrap_or_else(|| p.name.clone()), u64::to_string);
     let id = ui.scope_id().with(("live-person", key, p.me));
     let item = ui.interact(rect, id, Sense::hover());
     let label = if detail.is_empty() { p.name.clone() } else { format!("{}, {detail}", p.name) };
@@ -296,15 +342,16 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
         _ => None,
     };
     // Follow, for those here.
+    let whom = if p.me { my_other_copies(p.copies.len()) } else { p.name.clone() };
     let follow = p.peer.as_ref().map(|peer| {
-        let following = app.live.following == Some(peer.id);
+        let following = app.live.following.is_some_and(|f| p.copies.contains(&f));
         let text = if following { tl!("Following") } else { tl!("Follow") };
         let galley = ui.painter().layout_no_wrap(text.to_owned(), t.small(), t.text);
         let width = galley.size().x + t.icon_size - 2.0 + 4.0 * t.unit;
         let at = Rect::from_min_max(egui::pos2(right - width, cy - 3.0 * t.unit), egui::pos2(right, cy + 3.0 * t.unit));
         right = at.left() - 2.0 * t.unit;
         let r = ui.interact(at, id.with("follow"), Sense::click());
-        let name = if following { tl!("Following {name}") } else { tl!("Follow {name}") }.replace("{name}", &p.name);
+        let name = if following { tl!("Following {name}") } else { tl!("Follow {name}") }.replace("{name}", &whom);
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, following, &name));
         (r, at, galley, following, peer.id)
     });
@@ -350,7 +397,7 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
         widgets::focus_ring(ui, t, &r, at, t.corner());
         let tip = if following { tl!("Stop following") } else { tl!("Show their file and line as they move: typing stops it") };
         if r.on_hover_text(tip).clicked() {
-            actions.push(if following { RowAction::Unfollow } else { RowAction::Follow(peer, p.name.clone()) });
+            actions.push(if following { RowAction::Unfollow } else { RowAction::Follow(peer, whom.clone()) });
         }
     }
     if let Some((r, at, login)) = more {
@@ -388,13 +435,16 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
         (Some(login), None) => format!("{} (@{login})", p.name),
         (None, _) => p.name.clone(),
     };
+    let tip = if p.copies.is_empty() { tip } else { format!("{tip}\n{detail}") };
     let _ = item.on_hover_text(tip);
 }
 
 /// A person's picture in a ring of their colour (dashed when not here); without one, their
 /// initial on a disc of their colour when here; when not, in a dashed ring of it.
 fn avatar(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, p: &Person) {
-    let initial: String = p.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".to_owned());
+    // One's own other device has one's own initial, not that of "You".
+    let name = p.peer.as_ref().filter(|_| p.me).map_or(&p.name, |peer| &peer.name);
+    let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".to_owned());
     let here = p.me || p.peer.is_some();
     let font = egui::FontId::new(t.small_size, crate::fonts::semibold());
     let painter = ui.painter();

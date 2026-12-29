@@ -251,7 +251,7 @@ pub(crate) struct Repo {
     members: Vec<Member>,
     access: Access,
     /// This person's name on the forge.
-    login: Option<String>,
+    pub(super) login: Option<String>,
     /// Those who may write, as the forge last said.
     people: Vec<Person>,
     /// The last search for people: its words and what it found.
