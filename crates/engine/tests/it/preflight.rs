@@ -19,6 +19,7 @@ fn diagnostic(severity: Severity, message: &str, origin: &str, line: Option<u32>
         help: vec!["use a larger image".to_owned()],
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     }
 }
 

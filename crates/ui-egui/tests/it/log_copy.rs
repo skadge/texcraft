@@ -30,6 +30,7 @@ impl Backend for Failing {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         }];
         outcome
     }
@@ -92,6 +93,7 @@ impl Backend for NoticedElsewhere {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: Some(texcraft_compile::Place { file: "main.tex".into(), line: Some(6) }),
+            category: Some("structure".into()),
         }];
         outcome
     }

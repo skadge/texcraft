@@ -92,6 +92,7 @@ fn diagnostic(problem: &Problem) -> Diagnostic {
         help,
         fixes: Vec::new(),
         noticed: None,
+        category: Some("fonts".to_owned()),
     }
 }
 

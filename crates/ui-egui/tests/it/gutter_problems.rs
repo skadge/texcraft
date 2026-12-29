@@ -37,6 +37,7 @@ impl Backend for Messages {
             help: Vec::new(),
             fixes: vec![DiagnosticFix { column, end_column: end, replacement: replacement.into(), title: None }],
             noticed: None,
+            category: None,
         };
         let diagnostics = vec![message(Severity::Error, ERROR, (1, 5), "Same"), message(Severity::Warning, WARNING, (23, 27), "there")];
         Outcome { status: Status::Failed, diagnostics, ..Outcome::unavailable(job.id, "") }

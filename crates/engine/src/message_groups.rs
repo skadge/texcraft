@@ -2,17 +2,17 @@
 //! a few kinds (overfull and underfull boxes above all), so the Build Log lists them in groups,
 //! each with its count, the groups with errors first.
 //!
-//! A message's category comes from its origin and its wording, as TeX, LaTeX, its packages, BibTeX
-//! and retex word them (TeX's `Overfull \hbox`, LaTeX's `Reference `x' on page 1 undefined`,
-//! retex's `undefined reference `x``): build messages carry no code to go by.
+//! A message's category is retex's ([`Diagnostic::category`]), whatever its wording; a message retex
+//! gives none is in [`Category::Other`].
 
 use texcraft_compile::{Diagnostic, Severity};
 
-/// What a build message is about.
+/// What a build message is about: retex's categories, and the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
-    /// Overfull and underfull boxes: lines and pages too wide, too loose.
-    Boxes,
+    /// Overfull and underfull boxes: lines, tables, images and pages that do not fit, or are
+    /// stretched.
+    Layout,
     /// Cross-references and labels: undefined, multiply defined, changed.
     References,
     /// Citations and the bibliography.
@@ -42,7 +42,7 @@ impl Category {
         Category::References,
         Category::Citations,
         Category::Fonts,
-        Category::Boxes,
+        Category::Layout,
         Category::Accessibility,
         Category::Print,
         Category::Other,
@@ -51,7 +51,7 @@ impl Category {
     /// Its id, for agents (`build.result`'s `category`).
     pub fn id(self) -> &'static str {
         match self {
-            Category::Boxes => "boxes",
+            Category::Layout => "layout",
             Category::References => "references",
             Category::Citations => "citations",
             Category::Files => "files",
@@ -64,49 +64,11 @@ impl Category {
         }
     }
 
-    /// The category of message `d`.
+    /// The category of message `d`: the one retex gives it, [`Category::Other`] when it gives none, or
+    /// one this version does not know.
     pub fn of(d: &Diagnostic) -> Category {
-        if d.is_accessibility() {
-            return Category::Accessibility;
-        }
-        if d.is_print() {
-            return Category::Print;
-        }
-        let m = d.message.to_lowercase();
-        let origin = d.origin.as_deref().unwrap_or_default().to_lowercase();
-        let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
-        if m.starts_with("overfull") || m.starts_with("underfull") {
-            Category::Boxes
-        } else if has(&["font", "shape"]) {
-            Category::Fonts
-        } else if has(&["citation", "bibliography", "@string", "bibtex", "biber", ".bbl"]) || origin == "bibtex" || origin.contains("biblatex") {
-            Category::Citations
-        } else if has(&["reference", "label"]) {
-            Category::References
-        } else if has(&["undefined control sequence", "undefined command", "undefined in luatex"])
-            || (m.contains("environment") && m.contains("undefined"))
-        {
-            Category::Commands
-        } else if has(&["not found", "is missing", "no file", "cannot be found", "can't find"]) {
-            Category::Files
-        } else if has(&[
-            "never closed",
-            "missing `}`",
-            "missing } inserted",
-            "missing $ inserted",
-            "missing \\endgroup",
-            "extra }",
-            "extra alignment tab",
-            "runaway argument",
-            "ended by \\end",
-            "\\begin{",
-            "paragraph ended before",
-            "display math should end",
-        ]) {
-            Category::Structure
-        } else {
-            Category::Other
-        }
+        let id = d.category.as_deref();
+        Category::ALL.into_iter().find(|c| Some(c.id()) == id).unwrap_or(Category::Other)
     }
 }
 
@@ -144,11 +106,11 @@ pub fn groups<'a>(listed: impl IntoIterator<Item = (usize, &'a Diagnostic)>) -> 
 mod tests {
     use super::*;
 
-    fn message(severity: Severity, origin: Option<&str>, text: &str) -> Diagnostic {
+    fn message(severity: Severity, category: Option<&str>) -> Diagnostic {
         Diagnostic {
             severity,
-            message: text.to_owned(),
-            origin: origin.map(str::to_owned),
+            message: "What is wrong".to_owned(),
+            origin: None,
             file: None,
             line: None,
             column: None,
@@ -156,53 +118,30 @@ mod tests {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: category.map(str::to_owned),
         }
     }
 
     #[test]
-    fn messages_of_each_wording_fall_in_their_category() {
-        let cases = [
-            (None, "Overfull \\hbox (12.0pt too wide) in paragraph at lines 3--5", Category::Boxes),
-            (None, "Underfull \\vbox (badness 10000) has occurred while \\output is active", Category::Boxes),
-            (Some("LaTeX"), "Reference `fig:a' on page 1 undefined on input line 2", Category::References),
-            (None, "undefined reference `sec:x`", Category::References),
-            (Some("LaTeX"), "Label `a' multiply defined", Category::References),
-            (None, "label `a` is defined more than once", Category::References),
-            (Some("LaTeX"), "Citation `knuth' on page 1 undefined on input line 4", Category::Citations),
-            (None, "undefined citation `knuth`", Category::Citations),
-            (None, "bibliography database `refs.bib` not found", Category::Citations),
-            (Some("LaTeX"), "File `beamerthemex.sty' not found.", Category::Files),
-            (None, "package `lab` not found", Category::Files),
-            (None, "image `figs/car.jpg` not found", Category::Files),
-            (Some("LaTeX Font"), "Font shape `OT1/cmr/bx/sc' undefined", Category::Fonts),
-            (None, "font `foo` not found", Category::Fonts),
-            (None, "Undefined control sequence", Category::Commands),
-            (None, "undefined command \\foo", Category::Commands),
-            (Some("LaTeX"), "Environment foo undefined.", Category::Commands),
-            (None, "No file main.bbl.", Category::Citations),
-            (None, "\\begin{itemize} is never closed", Category::Structure),
-            (None, "Missing } inserted.", Category::Structure),
-            (None, "Missing $ inserted.", Category::Structure),
-            (Some("Package hyperref"), "Token not allowed in a PDF string", Category::Other),
-        ];
-        for (origin, text, want) in cases {
-            assert_eq!(Category::of(&message(Severity::Warning, origin, text)), want, "{text}");
+    fn a_message_without_a_known_category_is_among_the_others() {
+        for category in [None, Some("one of a later retex")] {
+            assert_eq!(Category::of(&message(Severity::Warning, category)), Category::Other);
         }
     }
 
     #[test]
     fn groups_count_their_messages_and_put_errors_first_then_the_larger() {
         let ds = [
-            message(Severity::Warning, None, "Overfull \\hbox (1.0pt too wide) in paragraph at lines 1--2"),
-            message(Severity::Warning, Some("LaTeX"), "Reference `a' on page 1 undefined on input line 2"),
-            message(Severity::Warning, None, "Underfull \\hbox (badness 10000) in paragraph at lines 3--5"),
-            message(Severity::Note, None, "Something to note"),
-            message(Severity::Error, None, "Undefined control sequence"),
-            message(Severity::Warning, None, "Overfull \\hbox (2.0pt too wide) in paragraph at lines 7--9"),
+            message(Severity::Warning, Some("layout")),
+            message(Severity::Warning, Some("references")),
+            message(Severity::Warning, Some("layout")),
+            message(Severity::Note, None),
+            message(Severity::Error, Some("commands")),
+            message(Severity::Warning, Some("layout")),
         ];
         let got = groups(ds.iter().enumerate());
         let order: Vec<(Category, usize)> = got.iter().map(|g| (g.category, g.messages.len())).collect();
-        assert_eq!(order, [(Category::Commands, 1), (Category::Boxes, 3), (Category::References, 1), (Category::Other, 1)]);
+        assert_eq!(order, [(Category::Commands, 1), (Category::Layout, 3), (Category::References, 1), (Category::Other, 1)]);
         assert_eq!(got[1].messages, [0, 2, 5], "a group's messages are not in the build's order");
         assert_eq!(got.iter().map(|g| g.messages.len()).sum::<usize>(), ds.len(), "a message in no group, or in two");
     }

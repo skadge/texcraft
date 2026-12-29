@@ -388,6 +388,7 @@ fn note_downloaded(outcome: &mut Outcome, before: &[Lack], setting: MissingPacka
                 help: Vec::new(),
                 fixes: Vec::new(),
                 noticed: None,
+                category: None,
             },
         );
     }
@@ -412,6 +413,7 @@ fn add_missing_databases(diagnostics: &mut Vec<Diagnostic>, blg: &str) {
                 help: Vec::new(),
                 fixes: Vec::new(),
                 noticed: None,
+                category: None,
             });
         }
     }
@@ -538,6 +540,7 @@ fn failure(job: u64, message: &str) -> Outcome {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     };
     Outcome { status: Status::Failed, diagnostics: vec![diagnostic], ..Outcome::unavailable(job, "") }
 }
@@ -579,6 +582,7 @@ fn convert(d: &retex::Diagnostic, src: &Path, main_dir: Option<&str>) -> Diagnos
             .map(|f| DiagnosticFix { column: f.column, end_column: f.end_column, replacement: f.replacement.clone(), title: f.title.clone() })
             .collect(),
         noticed: None,
+        category: d.category.map(|c| c.id().to_owned()),
     }
 }
 

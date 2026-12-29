@@ -824,7 +824,7 @@ pub(crate) fn group_open_by_default(group: &Group, alone: bool) -> bool {
 /// A category's name in the Build Log.
 pub(crate) fn category_name(category: Category) -> &'static str {
     match category {
-        Category::Boxes => tl!("Overfull and underfull boxes"),
+        Category::Layout => tl!("Layout issues"),
         Category::References => tl!("References and labels"),
         Category::Citations => tl!("Citations and bibliography"),
         Category::Files => tl!("Missing files and packages"),

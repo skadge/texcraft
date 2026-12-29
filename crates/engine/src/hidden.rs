@@ -296,6 +296,7 @@ mod tests {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         }
     }
 

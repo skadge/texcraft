@@ -8,6 +8,11 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 ## Unreleased
 
 - **Switching to another browser tab no longer stops the web editor** (since beta.2). It stopped as soon as its tab was hidden, and had to be reloaded.
+- **Layout issues have their own group in the build log.** Lines that stick into the margin, tables, images and slides that do not fit, and stretched lines (overfull and underfull boxes) are together under Layout issues. Most of them were among Other messages.
+- **Build messages are grouped by what the engine says they are about,** and no longer by their wording, so fewer are in the wrong group. For agents, layout issues' `category` is now `layout` (it was `boxes`).
+- **Formulas can be edited in exports to Word and LibreOffice** (#265). They were pictures; one with a part that cannot be converted still is.
+- **Exports to Word and LibreOffice keep more:** cross-references are fields the word processor updates, and end notes and margin notes are notes.
+- A font's opacity (fontspec's `Opacity`) is written to the PDF.
 
 ## 0.45.0-beta.4 (2026-12-29)
 

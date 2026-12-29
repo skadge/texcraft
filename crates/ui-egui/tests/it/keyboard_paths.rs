@@ -387,6 +387,7 @@ impl Backend for Failing {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         }];
         outcome
     }

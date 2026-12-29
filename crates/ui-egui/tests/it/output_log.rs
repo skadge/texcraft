@@ -22,6 +22,7 @@ fn diagnostic(severity: Severity, message: &str, origin: Option<&str>, line: u32
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     }
 }
 
