@@ -59,11 +59,7 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let manage = live && status["watching"] != json!(true);
     take_outcome(app, &v);
     let mut people = gather(app, &status, &v);
-    if let Some(host) = v["forge"].as_str() {
-        for p in &mut people {
-            p.picture = p.login.as_ref().and_then(|l| crate::pictures::of(app, [&(host.to_owned(), l.clone())]));
-        }
-    }
+    add_pictures(app, &v, &mut people);
     ui.add_space(t.unit * 4.0);
     heading_row(ui, t, people.len());
     if app.live.row_change {
@@ -99,6 +95,27 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     } else if manage {
         invite_button(app, ui, t);
     }
+}
+
+/// The pictures of those whose user name on the project's forge is known.
+fn add_pictures(app: &mut App, v: &Value, people: &mut [Person]) {
+    let Some(host) = v["forge"].as_str() else { return };
+    for p in people {
+        p.picture = p.login.as_ref().and_then(|l| crate::pictures::of(app, [&(host.to_owned(), l.clone())]));
+    }
+}
+
+/// The pictures of the others here now, by their session number, for the top bar.
+pub(crate) fn peer_pictures(app: &mut App) -> std::collections::HashMap<u64, egui::TextureHandle> {
+    if !app.session.live_project() {
+        return Default::default();
+    }
+    let status = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    let v = app.session.execute("live.people", &json!({"refresh": false})).unwrap_or_default();
+    let mut people = gather(app, &status, &v);
+    people.retain(|p| p.peer.is_some());
+    add_pictures(app, &v, &mut people);
+    people.into_iter().filter_map(|p| Some((p.peer?.id, p.picture?))).collect()
 }
 
 /// "People", and how many.

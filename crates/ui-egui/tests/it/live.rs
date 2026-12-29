@@ -676,6 +676,59 @@ fn the_people_list_shows_who_is_here_and_who_may_take_part() {
     }
 }
 
+/// The fake forge as Bob's account sees it.
+struct AsBob(Box<dyn texcraft_engine::forge::Transport>);
+
+impl texcraft_engine::forge::Transport for AsBob {
+    fn send(&self, request: texcraft_engine::forge::Request) -> texcraft_engine::forge::Sending<'_> {
+        if request.url.ends_with("/user") {
+            let body = json!({"id": 100, "username": "bob", "name": "bob"}).to_string().into_bytes();
+            return Box::pin(std::future::ready(Ok(texcraft_engine::forge::Response { status: 200, body, ..Default::default() })));
+        }
+        self.0.send(request)
+    }
+}
+
+/// Those in a live session have their forge's picture in the top bar (#272), the Live panel open
+/// or not.
+#[test]
+fn those_here_have_their_picture_in_the_top_bar() {
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let (mut ada, fake) = shared_on_gitlab("top-bar");
+    let png = include_bytes!("../../../../assets/app-icon/hicolor/128x128/apps/io.gitlab.severin_lemaignan.TeXCraft.png");
+    fake.add_user("bob");
+    fake.set_profile("bob", "Bob Lee", "https://gitlab.example/uploads/bob.png", png);
+    ada.look_up_collaborators(true);
+    ada.execute("live.invite", &json!({"user": "bob", "wait": 10})).unwrap();
+    let link = ada.execute("live.link", &json!({})).unwrap()["link"].as_str().unwrap_or_default().to_owned();
+    let mut bob = Session::with_backend(Box::new(Unavailable("tests".into())));
+    bob.set_author(Some(texcraft_engine::review::Author::new("Robert", "b2".repeat(32))));
+    let store = std::env::temp_dir().join(format!("texcraft-live-panel-top-bar-bob-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&store);
+    bob.set_live_store(store);
+    let served = fake.clone();
+    bob.set_forge_transport(move || Box::new(AsBob(served.transport())));
+    bob.execute("live.open_link", &json!({"link": link, "token": "tok"})).unwrap();
+    assert!(bob.live_repo_wait(10.0) && bob.live_project(), "Bob's copy is not live");
+    let relays = json!({"relays": [relay.url()]});
+    ada.execute("session.online", &relays).unwrap();
+    bob.execute("session.online", &relays).unwrap();
+    let (mut a, mut b) = (window(ada), window(bob));
+    let asked = || fake.requests().iter().any(|r| r.contains("bob.png"));
+    for _ in 0..200 {
+        settle(&mut a, &mut b);
+        if a.query_by_label("Robert: click to follow").is_some() && asked() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(a.query_by_label("Robert: click to follow").is_some(), "Bob is not in the top bar");
+    assert!(asked(), "Bob's picture is not asked for while the Live panel is closed");
+    for w in [&mut a, &mut b] {
+        w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
+    }
+}
+
 /// Inviting from the card (issue #116): + Invite opens it, Add with Can view gives read access
 /// on the forge, and the card then offers the next step, the link; the new person's row says
 /// they were just invited. Their access then changes from their row's ⋯ menu.

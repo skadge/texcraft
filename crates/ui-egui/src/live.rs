@@ -343,6 +343,7 @@ pub(crate) fn badges(app: &mut App, ui: &mut egui::Ui) {
     }
     let peers = app.session.live_peers();
     let colours = colours(app);
+    let pictures = if peers.is_empty() { HashMap::new() } else { crate::live_people::peer_pictures(app) };
     let t = app.tokens;
     let mut chosen = None;
     ui.horizontal(|ui| {
@@ -353,17 +354,23 @@ pub(crate) fn badges(app: &mut App, ui: &mut egui::Ui) {
             let size = egui::vec2(24.0, 24.0);
             let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
             let following = app.live.following == Some(p.id);
-            ui.painter().circle_filled(rect.center(), 12.0, color);
+            if let Some(picture) = pictures.get(&p.id) {
+                // In a ring of their colour, their caret's.
+                crate::pictures::paint(ui, rect.center(), 10.0, picture);
+                ui.painter().circle_stroke(rect.center(), 11.0, egui::Stroke::new(2.0, color));
+            } else {
+                ui.painter().circle_filled(rect.center(), 12.0, color);
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    initial,
+                    egui::FontId::new(t.small().size, egui::FontFamily::Proportional),
+                    Color32::WHITE,
+                );
+            }
             if following {
                 ui.painter().circle_stroke(rect.center(), 13.5, egui::Stroke::new(2.0, t.text));
             }
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                initial,
-                egui::FontId::new(t.small().size, egui::FontFamily::Proportional),
-                Color32::WHITE,
-            );
             let name = if following {
                 tl!("{name}, followed: click to stop following").replace("{name}", &p.name)
             } else {

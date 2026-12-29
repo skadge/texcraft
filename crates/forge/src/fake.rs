@@ -503,12 +503,13 @@ impl State {
         };
         let login = decode(login?);
         let (name, url) = self.profiles.get(&login)?;
+        let id = self.users.iter().position(|u| *u == login).map(|i| i as u64 + 100);
         Some(json_response(
             200,
             &match self.service {
-                Service::GitLab => json!([{"username": login, "name": name, "avatar_url": url}]),
-                Service::GitHub => json!({"login": login, "name": name, "avatar_url": url}),
-                Service::Gitea => json!({"login": login, "full_name": name, "avatar_url": url}),
+                Service::GitLab => json!([{"id": id, "username": login, "name": name, "avatar_url": url}]),
+                Service::GitHub => json!({"id": id, "login": login, "name": name, "avatar_url": url}),
+                Service::Gitea => json!({"id": id, "login": login, "full_name": name, "avatar_url": url}),
             },
         ))
     }
