@@ -14,7 +14,20 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 /// The live branch's format version written by this build.
-pub const FORMAT: u32 = 1;
+///
+/// 2: files are known by ids, and their paths are names (0.45.0-beta.3).
+pub const FORMAT: u32 = 2;
+
+/// Whether this build reads a live branch of format version `format`, or why not.
+pub fn readable(format: u32) -> Result<()> {
+    match format.cmp(&FORMAT) {
+        std::cmp::Ordering::Equal => Ok(()),
+        std::cmp::Ordering::Greater => {
+            Err("This project was shared live by a newer TeXCraft: update TeXCraft to take part.".to_owned())
+        }
+        std::cmp::Ordering::Less => Err("This project was shared live by an older beta of TeXCraft, which kept it another way: delete the branch texcraft-live of its repository, then share it live again.".to_owned()),
+    }
+}
 
 /// What one may do in a live project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +44,7 @@ pub enum Access {
 /// A live project's room: made once, when the project is first shared (`room.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Room {
-    /// [`FORMAT`] when it was written; a newer one is refused.
+    /// [`FORMAT`] when it was written; another one is refused ([`readable`]).
     pub format: u32,
     /// The project's id: names its kept document on each person's disk.
     pub project: String,
@@ -216,10 +229,8 @@ pub fn read_live_files(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Re
             _ => {}
         }
     }
-    if let Some(r) = &room
-        && r.format > FORMAT
-    {
-        return Err("This project was shared live by a newer TeXCraft: update TeXCraft to open it live.".to_owned());
+    if let Some(r) = &room {
+        readable(r.format)?;
     }
     let updates = bins
         .into_iter()

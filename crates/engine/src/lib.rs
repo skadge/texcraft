@@ -53,6 +53,7 @@ pub mod live;
 mod review_store;
 pub use texcraft_review as review;
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -194,6 +195,9 @@ enum Builder {
     Web(Box<texcraft_compile::web::WebWorker>),
 }
 
+/// How many renames the session remembers: a folder of every file a project may have.
+const RENAMES_KEPT: usize = texcraft_project::MAX_FILES;
+
 pub struct Session {
     project: Project,
     /// The folder the project was opened from or saved to.
@@ -209,6 +213,9 @@ pub struct Session {
     /// Tabs closed with `file.close` and its kin, the latest last, for Reopen Closed Tab (at most
     /// `CLOSED_KEPT` in `cmd::file`).
     closed: Vec<ProjectPath>,
+    /// The files renamed, oldest first, with the session's revision just after (at most
+    /// [`RENAMES_KEPT`]).
+    renames: VecDeque<(u64, ProjectPath, ProjectPath)>,
     /// Bumped by every change to a file, so the UI and the auto-build know what is stale.
     revision: u64,
     /// The revision the last finished build was started from.
@@ -415,6 +422,7 @@ impl Session {
             open: current.iter().cloned().collect(),
             current,
             closed: Vec::new(),
+            renames: VecDeque::new(),
             project,
             dir: None,
             dirty: false,
@@ -1334,6 +1342,30 @@ impl Session {
         self.edits.since(path, revision)
     }
 
+    /// The files renamed after `revision`, oldest first: from which path, to which.
+    pub fn renames_since(&self, revision: u64) -> impl Iterator<Item = (&ProjectPath, &ProjectPath)> {
+        self.renames.iter().filter(move |(at, _, _)| *at > revision).map(|(_, from, to)| (from, to))
+    }
+
+    /// Gives file `from` the path `to`; its tab, edits, comments and conflict go with it.
+    pub(crate) fn rename_file(&mut self, from: &ProjectPath, to: &ProjectPath) -> Result<()> {
+        self.project.rename(from, to.clone()).map_err(|e| e.to_string())?;
+        for o in self.open.iter_mut().chain(&mut self.closed).chain(&mut self.current).filter(|o| *o == from) {
+            *o = to.clone();
+        }
+        self.edits.rename(from, to);
+        self.live_conflict_renamed(from, to);
+        self.touch();
+        if self.renames.len() >= RENAMES_KEPT {
+            self.renames.pop_front();
+        }
+        self.renames.push_back((self.revision, from.clone(), to.clone()));
+        for id in self.review.review.rename(from.as_str(), to.as_str()) {
+            self.review_changed(id)?;
+        }
+        Ok(())
+    }
+
     fn touch(&mut self) {
         self.git_marks_stale();
         self.dirty = true;
@@ -1356,6 +1388,7 @@ impl Session {
         self.current = self.project.main().cloned();
         self.open = self.current.iter().cloned().collect();
         self.closed.clear();
+        self.renames.clear();
         self.folders.clear();
         // A project of the library has a name, not a folder on disk.
         let folder = dir.as_deref().filter(|_| self.library.is_none());

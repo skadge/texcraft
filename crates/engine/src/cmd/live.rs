@@ -90,6 +90,26 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: false,
         },
         CommandSpec {
+            id: "live.restore_file",
+            label: "Bring Back a Deleted File",
+            menu: &[],
+            shortcut: None,
+            params: lost_schema,
+            enabled: has_lost,
+            run: restore_file,
+            changes: true,
+        },
+        CommandSpec {
+            id: "live.discard_file",
+            label: "Let a Deleted File Go",
+            menu: &[],
+            shortcut: None,
+            params: lost_schema,
+            enabled: has_lost,
+            run: discard_file,
+            changes: true,
+        },
+        CommandSpec {
             id: "live.publish",
             label: "Save to the Repository Now",
             menu: &["File"],
@@ -381,6 +401,31 @@ fn online(s: &mut Session, p: &Value) -> Result<Value> {
     let name = name(s, p);
     s.live_go_online(link, relays.clone(), &name)?;
     Ok(json!({"relays": relays}))
+}
+
+fn lost_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "id": {"type": "string", "description": "The file's id, as `live.status` (or `session.status`) lists it under `lost`: text files deleted while someone else typed in them, with that text."}
+    }, "required": ["id"], "additionalProperties": false})
+}
+
+/// Whether there are deleted files to bring back, and this copy may.
+fn has_lost(s: &Session) -> Result<()> {
+    if s.live_lost().is_empty() {
+        return Err("No file was deleted while someone typed in it.".to_owned());
+    }
+    can_save(s)
+}
+
+fn restore_file(s: &mut Session, p: &Value) -> Result<Value> {
+    let path = s.live_restore(super::string(p, "id")?)?;
+    super::file_show(s, &path);
+    Ok(json!({"path": path.as_str()}))
+}
+
+fn discard_file(s: &mut Session, p: &Value) -> Result<Value> {
+    s.live_discard(super::string(p, "id")?)?;
+    Ok(json!({}))
 }
 
 fn is_live(s: &Session) -> Result<()> {

@@ -119,3 +119,45 @@ fn a_guest_that_leaves_is_gone_for_the_others() {
     // The guest keeps the project.
     assert!(!read(&mut guest, "intro.tex").is_empty());
 }
+
+/// Bob types in the file Ada renames, at the same time (it was lost, for everyone): it goes with
+/// the file, as do his tab and the comments.
+#[test]
+fn what_is_typed_in_a_file_while_it_is_renamed_is_kept_with_its_tab_and_comments() {
+    let (mut host, mut guest) = pair("rename-typing");
+    guest.execute("file.open", &json!({"path": "intro.tex"})).unwrap();
+    guest.set_author(Some(texcraft_engine::review::Author::new("Bob", "b2".repeat(32))));
+    guest.execute("review.comment", &json!({"path": "intro.tex", "start": 0, "end": 4, "text": "Alive?"})).unwrap();
+    settle(&mut [&mut host, &mut guest]);
+    host.execute("file.rename", &json!({"from": "intro.tex", "to": "start.tex"})).unwrap();
+    guest.execute("file.edit", &json!({"path": "intro.tex", "edits": [{"start": 0, "end": 0, "text": "Bob was here. "}]})).unwrap();
+    settle(&mut [&mut host, &mut guest]);
+    for s in [&mut host, &mut guest] {
+        assert_eq!(read(s, "start.tex"), "Bob was here. Live editing, together.\n");
+        assert!(s.project().get(&ProjectPath::new("intro.tex").unwrap()).is_none(), "the old file is still there");
+        let anchor = &s.review().threads()[0].anchor;
+        assert_eq!((anchor.path.as_str(), anchor.start), ("start.tex", 14), "the comment is off its passage");
+    }
+    assert_eq!(guest.current().map(ProjectPath::as_str), Some("start.tex"), "Bob's tab did not follow");
+}
+
+/// Ada deletes the file Bob types in, at the same time: it is gone, and either can bring it back
+/// with what Bob typed; the other sees it then, and there is nothing left to bring back.
+#[test]
+fn a_file_deleted_while_someone_types_in_it_can_be_brought_back() {
+    let (mut host, mut guest) = pair("delete-typing");
+    host.execute("file.delete", &json!({"path": "intro.tex"})).unwrap();
+    guest.execute("file.edit", &json!({"path": "intro.tex", "edits": [{"start": 0, "end": 0, "text": "Bob was here. "}]})).unwrap();
+    settle(&mut [&mut host, &mut guest]);
+    for s in [&host, &guest] {
+        assert!(s.project().get(&ProjectPath::new("intro.tex").unwrap()).is_none(), "the deletion did not win");
+        assert_eq!(s.live_lost().len(), 1, "what Bob typed is nowhere");
+    }
+    let id = host.live_lost()[0].id.clone();
+    host.execute("live.restore_file", &json!({"id": id})).unwrap();
+    settle(&mut [&mut host, &mut guest]);
+    for s in [&mut host, &mut guest] {
+        assert_eq!(read(s, "intro.tex"), "Bob was here. Live editing, together.\n");
+        assert!(s.live_lost().is_empty());
+    }
+}

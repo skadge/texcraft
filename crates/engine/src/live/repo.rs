@@ -716,6 +716,13 @@ impl Session {
         Some(digest)
     }
 
+    /// The document changed, perhaps in a deleted file only, which no revision tells.
+    pub(crate) fn live_digest_stale(&mut self) {
+        if let Some(repo) = &mut self.repo {
+            repo.digest = None;
+        }
+    }
+
     /// Whether the live project has work its repository does not hold yet, as far as this copy
     /// knows.
     pub fn live_unsaved(&mut self) -> bool {
@@ -1177,15 +1184,13 @@ impl Session {
             }
             return Err("The project is no longer live in its repository.".to_owned());
         };
+        texcraft_collab::backend::readable(room.format)?;
         // Opened online: the document kept on this computer, if this copy took part before.
         if self.doc.is_none()
             && self.repo.as_ref().is_some_and(|r| r.room.is_none())
             && let Some((kept, saved)) = self.load_kept(&room.project)
         {
             self.take_kept(kept, saved)?;
-        }
-        if room.format > texcraft_collab::backend::FORMAT {
-            return Err("This project was shared live by a newer TeXCraft: update TeXCraft to take part.".to_owned());
         }
         let Some(repo) = &mut self.repo else { return Ok(()) };
         if repo.saved.project != room.project {
@@ -1321,11 +1326,35 @@ impl Session {
         let taken = self.repo.as_ref().and_then(|r| r.saved.outside.clone());
         let before = o.commits.iter().find(|(id, _)| taken.as_ref() == Some(id)).map_or(&o.before, |(_, files)| files).clone();
         for path in paths {
-            let Ok(p) = ProjectPath::new(path) else { continue };
             let (base, theirs) = (get(&before, path), get(o.after(), path));
             if base == theirs {
                 continue;
             }
+            // The file they changed, by the path it has now: it may have been renamed live. The
+            // repository's document can know of that before its sources do: then it is the one with
+            // the text they changed.
+            let shared = self.doc.as_ref().map(|d| &d.shared);
+            let same_text = |text: &Vec<u8>| there.shared.texts().into_iter().find(|(_, t)| t.as_bytes() == text).map(|(p, _)| p.to_owned());
+            let at = there.shared.id_of(path).map(|_| path.clone()).or_else(|| same_text(get(&o.before, path).as_ref()?));
+            let id = at.as_ref().and_then(|at| there.shared.id_of(at));
+            let now = id.and_then(|id| shared?.path_of(id)).unwrap_or(path);
+            let Ok(p) = ProjectPath::new(now) else { continue };
+            // Deleted live meanwhile: it stays so, with their text to have back.
+            if base.is_some() && self.project.get(&p).is_none() {
+                let updates = at.and_then(|at| outside_updates(there, o, path, &at));
+                let updates = updates.or_else(|| Some(vec![outside_beside(there, o, path, theirs.as_deref()?)?]));
+                if updates.is_none() && theirs.is_some() {
+                    conflicts.push(path.clone());
+                }
+                for update in updates.unwrap_or_default() {
+                    self.live_forward(&update);
+                    if let Err(e) = self.doc_apply(&update) {
+                        log::warn!("live project: {path}: {e}");
+                    }
+                }
+                continue;
+            }
+            let at = at.unwrap_or_else(|| path.clone());
             let ours = self.project.get(&p).map(|c| c.as_bytes().to_vec());
             if ours == theirs {
                 continue;
@@ -1357,7 +1386,7 @@ impl Session {
                 _ => None,
             };
             let outcome = match merged {
-                Some(merged) => match outside_updates(there, o, path) {
+                Some(merged) => match outside_updates(there, o, path, &at) {
                     Some(updates) => updates.iter().try_for_each(|update| {
                         self.live_forward(update);
                         self.doc_apply(update)
@@ -1454,6 +1483,8 @@ impl Session {
     fn load_kept(&self, id: &str) -> Option<(Kept, Saved)> {
         let (state, saved) = self.live_store.as_ref()?.read(id)?;
         let saved: Saved = serde_json::from_slice(&saved).ok()?;
+        // Kept by another version, whose document would read as an empty one.
+        texcraft_collab::backend::readable(saved.room.as_ref()?.format).ok()?;
         let kept = Kept::load(&state).ok()?;
         Some((kept, saved))
     }
@@ -1518,6 +1549,8 @@ impl Session {
             "fetchedAt": repo.status.fetched_at,
             "publishedAt": repo.status.published_at,
             "conflicts": self.live_conflicts(),
+            "lost": self.live_lost_json(),
+            "doubled": self.live_doubled_json(),
             "published": repo.saved.seq,
             "committer": self.live_is_committer(),
             "access": match repo.access { Access::Write => "write", Access::Read => "read", Access::None => "none" },
@@ -1539,10 +1572,10 @@ fn replica_of(id: &str, path: &str) -> u64 {
     super::doc::hash(format!("{id}\n{path}").as_bytes())
 }
 
-/// The updates that make the commits' changes of file `path` in the repository's document `there`,
+/// The updates that make the commits' changes of file `path` (`at` there) in the repository's document `there`,
 /// the same whichever copy makes them: each by a replica named after its commit and the file. None
 /// when the changes do not fit there.
-fn outside_updates(there: &Kept, o: &Outside, path: &str) -> Option<Vec<Vec<u8>>> {
+fn outside_updates(there: &Kept, o: &Outside, path: &str, at: &str) -> Option<Vec<Vec<u8>>> {
     let get = |files: &[(String, Vec<u8>)]| files.iter().find(|(p, _)| p == path).map(|(_, b)| b.clone());
     let (mut state, mut base) = (there.shared.snapshot(), get(&o.before));
     let mut updates = Vec::new();
@@ -1551,12 +1584,22 @@ fn outside_updates(there: &Kept, o: &Outside, path: &str) -> Option<Vec<Vec<u8>>
         if theirs != base {
             let mut doc = texcraft_collab::Shared::new(replica_of(id, path));
             doc.apply(&state).ok()?;
-            updates.push(outside_update(&mut doc, path, base.as_deref(), theirs.as_deref())?);
+            updates.push(outside_update(&mut doc, at, base.as_deref(), theirs.as_deref())?);
             state = doc.snapshot();
             base = theirs;
         }
     }
     Some(updates)
+}
+
+/// The update that keeps `theirs`, the commits' text of file `path`, beside the file itself, which
+/// was deleted live and changed where they changed it: to have back, as a file of its own. The
+/// same whichever copy makes it. None for a binary file.
+fn outside_beside(there: &Kept, o: &Outside, path: &str, theirs: &[u8]) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(theirs).ok().filter(|t| !t.contains('\0'))?;
+    let mut doc = texcraft_collab::Shared::new(replica_of(o.id(), path));
+    doc.apply(&there.shared.snapshot()).ok()?;
+    Some(doc.put_lost(path, text))
 }
 
 /// The update that makes the change from `base` to `theirs` of file `path` in `doc`.

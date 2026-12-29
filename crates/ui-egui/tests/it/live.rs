@@ -621,3 +621,41 @@ fn shows(w: &Window, text: &str) -> bool {
 fn invite_field_absent(w: &Window) -> bool {
     w.query_by(|n| n.role() == egui::accesskit::Role::TextInput && n.label().is_some_and(|l| l.contains("user name"))).is_none()
 }
+
+/// Ada renames the file Bob is typing in: he goes on where he was, in the file under its new name.
+#[test]
+fn someone_renaming_the_file_does_not_interrupt_who_types_in_it() {
+    let (mut ada, mut bob, _hub) = pair();
+    bob.get_by_label("intro.tex source").focus();
+    bob.run();
+    bob.get_by_label("intro.tex source").type_text("Bob says ");
+    settle(&mut ada, &mut bob);
+    ada.state_mut().control("engine.execute", &json!({"command": "file.rename", "params": {"from": "intro.tex", "to": "start.tex"}}));
+    settle(&mut ada, &mut bob);
+    let editor = bob.get_by_label("start.tex source");
+    assert!(editor.accesskit_node().is_focused(), "Bob's editor lost the keyboard");
+    editor.type_text("hello. ");
+    settle(&mut ada, &mut bob);
+    for w in [&ada, &bob] {
+        assert!(text(w, "start.tex").contains("Bob says hello. "), "Bob's caret moved: {:?}", text(w, "start.tex"));
+    }
+}
+
+/// Ada deletes the file Bob is typing in: both are told, and the Live panel brings it back with
+/// what Bob typed.
+#[test]
+fn a_file_deleted_under_someones_typing_is_brought_back_from_the_panel() {
+    let (mut ada, mut bob, _hub) = pair();
+    ada.state_mut().control("engine.execute", &json!({"command": "file.delete", "params": {"path": "intro.tex"}}));
+    let edit = json!({"path": "intro.tex", "edits": [{"start": 0, "end": 0, "text": "Bob was here. "}]});
+    bob.state_mut().control("engine.execute", &json!({"command": "file.edit", "params": edit}));
+    settle(&mut ada, &mut bob);
+    assert_eq!(text(&bob, "intro.tex"), "", "the deletion did not reach Bob");
+    assert!(ada.query_by_label_contains("intro.tex was deleted while someone was writing in it: the Live panel").is_some(), "Ada is not told");
+    bob.get_by_role_and_label(egui::accesskit::Role::Button, "Bring It Back: intro.tex").click();
+    settle(&mut ada, &mut bob);
+    for w in [&ada, &bob] {
+        assert!(text(w, "intro.tex").starts_with("Bob was here. Live editing"), "it is not back: {:?}", text(w, "intro.tex"));
+        assert!(w.query_by_label_contains("Bring It Back").is_none(), "it is still offered");
+    }
+}

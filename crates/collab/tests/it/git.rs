@@ -148,7 +148,7 @@ fn shared(scratch: &Scratch) -> (Server, Copy, Copy) {
     texcraft_gitwire::push(&server, &Remote::new(URL, None), h.git_dir(), &first, "refs/heads/main", false).unwrap();
     h.set_ref("refs/remotes/origin/main", &first, "push").unwrap();
     // Sharing: the room, Ada as first member, the document's first state.
-    let room = Room { format: 1, project: "p-1".into(), key: "00".repeat(32), relays: Vec::new() };
+    let room = Room { format: texcraft_collab::backend::FORMAT, project: "p-1".into(), key: "00".repeat(32), relays: Vec::new() };
     let first = Update { author: ada.me.id(), seq: 1, bytes: ada.doc.snapshot(), sources: None };
     now(ada.git.create(&room, &ada.me, &first)).unwrap();
     ada.seq = 1;

@@ -14,6 +14,8 @@ use texcraft_project::{Contents, ProjectPath};
 
 use crate::{Result, Session};
 
+const NOT_LOST: &str = "There is no such deleted file to bring back: someone may have settled it already.";
+
 /// The project's shared document, and how far the project is in it.
 pub(crate) struct Kept {
     pub(crate) shared: Shared,
@@ -102,6 +104,15 @@ impl Kept {
     }
 }
 
+impl Kept {
+    fn rename_blob(&mut self, from: &str, to: &str) {
+        self.blobs.remove(to);
+        if let Some(mark) = self.blobs.remove(from) {
+            self.blobs.insert(to.to_owned(), mark);
+        }
+    }
+}
+
 impl Session {
     /// The project's document: the one there is, or one made now of the project's files.
     pub(crate) fn doc_or_make(&mut self) -> Result<()> {
@@ -138,6 +149,15 @@ impl Session {
         let mut out = std::mem::take(&mut doc.outbox);
         if doc.seen != self.revision {
             doc.threads_moved = true;
+            if doc.seen != 0 {
+                // Before the edits, which are kept under their files' paths as they are now.
+                for (from, to) in self.renames_since(doc.seen) {
+                    if let Some(update) = doc.shared.rename(from.as_str(), to.as_str()) {
+                        doc.rename_blob(from.as_str(), to.as_str());
+                        out.push(update);
+                    }
+                }
+            }
             if doc.seen != 0
                 && let Some(edits) = self.edits.all_since(doc.seen)
             {
@@ -217,6 +237,7 @@ impl Session {
                 failed = Some(e);
             }
         }
+        self.live_digest_stale();
         // What arrived is in the document already.
         doc.seen = self.revision;
         if synced {
@@ -256,6 +277,10 @@ impl Session {
                     self.touch();
                 }
             }
+            Change::Renamed { from, to } => {
+                doc.rename_blob(&from, &to);
+                self.rename_file(&path(&from)?, &path(&to)?)?;
+            }
             Change::Main { path: p } => {
                 let p = path(&p)?;
                 if self.project.get(&p).is_some() {
@@ -265,6 +290,54 @@ impl Session {
             }
             Change::Thread { id } => self.take_thread(doc, &id)?,
         }
+        Ok(())
+    }
+
+    /// The files someone deleted that hold what they had not seen, to have back or let go.
+    pub fn live_lost(&self) -> &[texcraft_collab::Lost] {
+        self.doc.as_ref().map_or(&[], |d| d.shared.lost())
+    }
+
+    /// The files that go by another path than the one given to them, as another file was given it
+    /// at the same time: that path, and theirs.
+    pub fn live_doubled(&self) -> &[(String, String)] {
+        self.doc.as_ref().map_or(&[], |d| d.shared.doubled())
+    }
+
+    pub(crate) fn live_lost_json(&self) -> serde_json::Value {
+        self.live_lost().iter().map(|l| serde_json::json!({"id": l.id, "path": l.path, "text": l.text})).collect()
+    }
+
+    pub(crate) fn live_doubled_json(&self) -> serde_json::Value {
+        self.live_doubled().iter().map(|(name, path)| serde_json::json!({"name": name, "path": path})).collect()
+    }
+
+    /// Brings deleted file `id` (of [`Session::live_lost`]) back, for everyone; its path.
+    pub(crate) fn live_restore(&mut self, id: &str) -> Result<ProjectPath> {
+        self.live_send_edits();
+        let mut doc = self.doc.take().ok_or(NOT_LOST)?;
+        let done = self.restore_in(&mut doc, id);
+        doc.seen = self.revision;
+        self.doc = Some(doc);
+        let (path, update) = done?;
+        self.live_digest_stale();
+        self.live_forward(&update);
+        self.threads_follow_document();
+        Ok(path)
+    }
+
+    fn restore_in(&mut self, doc: &mut Kept, id: &str) -> Result<(ProjectPath, Vec<u8>)> {
+        let (update, path) = doc.shared.restore(id).ok_or(NOT_LOST)?;
+        let text = doc.shared.text(&path).unwrap_or_default().to_owned();
+        self.take_change(doc, Change::Text { path: path.clone(), text })?;
+        Ok((ProjectPath::new(&path).map_err(|e| e.to_string())?, update))
+    }
+
+    /// Lets deleted file `id` (of [`Session::live_lost`]) go with what was typed in it, for everyone.
+    pub(crate) fn live_discard(&mut self, id: &str) -> Result<()> {
+        let update = self.doc.as_mut().and_then(|d| d.shared.discard(id)).ok_or(NOT_LOST)?;
+        self.live_digest_stale();
+        self.live_forward(&update);
         Ok(())
     }
 

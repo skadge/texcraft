@@ -295,8 +295,10 @@ fn files_of(s: &Session) -> BTreeMap<String, String> {
     s.project().files().filter_map(|(p, _)| Some((p.as_str().to_owned(), text_of(s, p.as_str())?))).collect()
 }
 
-fn texts_have(s: &Session, mark: &str) -> bool {
-    files_of(s).values().any(|t| words(t).any(|w| w == mark))
+/// The text files, and those deleted while someone typed in them, which anyone can have back.
+fn texts_and_lost(s: &Session) -> BTreeMap<String, String> {
+    let lost = s.live_lost().iter().map(|l| (format!("deleted {} {}", l.id, l.path), l.text.clone()));
+    files_of(s).into_iter().chain(lost).collect()
 }
 
 /// The comments of a copy, as far as everyone must agree on them.
@@ -306,7 +308,9 @@ fn threads_of(s: &Session) -> BTreeMap<String, Value> {
         let mut messages: Vec<[&str; 2]> = t.messages.iter().map(|m| [m.author.name.as_str(), m.text.as_str()]).collect();
         messages.sort();
         let a = &t.anchor;
-        (t.id.to_string(), json!({"at": [a.path, a.start, a.end], "open": t.is_open(), "messages": messages}))
+        // In a deleted file, it is nowhere.
+        let at = text_of(s, &a.path).map(|_| json!([a.path, a.start, a.end]));
+        (t.id.to_string(), json!({"at": at, "open": t.is_open(), "messages": messages}))
     });
     threads.collect()
 }
@@ -418,9 +422,9 @@ impl World {
             self.say(i, told);
             self.people[i].git_marks = marks;
         }
-        let git: Vec<String> = self.written.kept.iter().filter(|(m, p)| m.starts_with("git") && torn.contains(p)).map(|(m, _)| m.clone()).collect();
+        let git: Vec<String> = self.written.kept.iter().filter(|(m, _)| m.starts_with("git") && !torn.is_empty()).map(|(m, _)| m.clone()).collect();
         for mark in git {
-            let there = texts_have(&self.people[i].s, &mark);
+            let there = texts_and_lost(&self.people[i].s).values().any(|t| words(t).any(|w| w == mark));
             if !there {
                 self.say(i, format!("has a conflict with {mark}"));
                 self.written.kept.remove(&mark);
@@ -505,8 +509,7 @@ impl World {
             .kept
             .iter()
             .filter(|(m, _)| !self.people[i].fresh.contains(*m))
-            .filter(|(m, p)| files.get(*p).is_some_and(|t| words(t).filter(|w| w == m).count() == 1))
-            .map(|(m, p)| (m.clone(), p.clone()))
+            .filter_map(|(m, _)| Some((m.clone(), files.iter().find(|(_, t)| words(t).filter(|w| w == m).count() == 1)?.0.clone())))
             .collect();
         if here.is_empty() {
             return;
@@ -534,7 +537,13 @@ impl World {
             let id = &threads[self.rng.below(threads.len())];
             self.people[i].s.execute("review.reply", &json!({"id": id, "text": mark}))
         } else {
-            self.people[i].s.execute("review.comment", &json!({"path": "main.tex", "start": 0, "end": 14, "text": mark}))
+            let files: Vec<(String, String)> = files_of(&self.people[i].s).into_iter().filter(|(_, t)| t.chars().count() > 4).collect();
+            if files.is_empty() {
+                return;
+            }
+            let (path, text) = &files[self.rng.below(files.len())];
+            let end = text.chars().count().min(14);
+            self.people[i].s.execute("review.comment", &json!({"path": path, "start": 0, "end": end, "text": mark}))
         };
         if done.is_ok() {
             self.say(i, format!("comments {mark}"));
@@ -549,6 +558,69 @@ impl World {
             self.say(i, format!("adds {path} with {mark}"));
             self.people[i].fresh.insert(mark.clone());
             self.written.kept.insert(mark, path);
+        }
+    }
+
+    /// A new file under one of a few names, so that others give theirs the same one.
+    fn add_namesake(&mut self, i: usize) {
+        let (path, mark) = (format!("same{}.tex", self.rng.below(3)), self.mark(i));
+        if self.people[i].s.execute("file.new", &json!({"path": path, "text": format!("{mark} \n")})).is_ok() {
+            self.say(i, format!("adds {path} with {mark}"));
+            self.people[i].fresh.insert(mark.clone());
+            self.written.kept.insert(mark, path);
+        }
+    }
+
+    /// Any file, the main document too, renamed: to a new name or to one others may take.
+    fn rename(&mut self, i: usize) {
+        let files: Vec<String> = files_of(&self.people[i].s).into_keys().collect();
+        if files.is_empty() {
+            return;
+        }
+        let from = &files[self.rng.below(files.len())];
+        self.files += 1;
+        let to = if self.rng.chance(40) { format!("same{}.tex", self.rng.below(3)) } else { format!("sub/named{}.tex", self.files) };
+        if self.people[i].s.execute("file.rename", &json!({"from": from, "to": to})).is_ok() {
+            self.say(i, format!("renames {from} to {to}"));
+        }
+    }
+
+    /// A file deleted, not the main document: what this copy saw in it goes; what others write
+    /// there meanwhile must not.
+    fn delete(&mut self, i: usize) {
+        let main = self.people[i].s.project().main().map(|m| m.as_str().to_owned());
+        let files: Vec<(String, String)> = files_of(&self.people[i].s).into_iter().filter(|(p, _)| Some(p) != main.as_ref()).collect();
+        if files.is_empty() {
+            return;
+        }
+        let (path, text) = &files[self.rng.below(files.len())];
+        if self.people[i].s.execute("file.delete", &json!({"path": path})).is_ok() {
+            self.say(i, format!("deletes {path}"));
+            self.nobody_promises(text);
+        }
+    }
+
+    /// The marks in `text` may be there at the end or not.
+    fn nobody_promises(&mut self, text: &str) {
+        for w in words(text) {
+            if self.written.kept.remove(w).is_some() || self.written.deleted.remove(w) {
+                self.written.maybe.insert(w.to_owned());
+            }
+        }
+    }
+
+    /// A file deleted while someone typed in it is brought back, or let go.
+    fn settle_lost(&mut self, i: usize) {
+        let Some(lost) = self.people[i].s.live_lost().first().cloned() else { return };
+        let back = self.rng.chance(70);
+        let command = if back { "live.restore_file" } else { "live.discard_file" };
+        match self.people[i].s.execute(command, &json!({"id": lost.id})) {
+            Ok(_) if back => self.say(i, format!("brings back {}", lost.path)),
+            Ok(_) => {
+                self.say(i, format!("lets {} go", lost.path));
+                self.nobody_promises(&lost.text);
+            }
+            Err(e) => self.say(i, format!("could not settle {}: {e}", lost.path)),
         }
     }
 
@@ -619,22 +691,31 @@ impl World {
             store.outside.last().map(|(_, s)| s.clone()).or_else(|| store.checkpoints.last().map(|(_, s, _)| s.clone()))
         };
         let Some(Sources { mut files, main, owned_dirs }) = last else { return };
+        // In the document, whatever it is called by now.
+        let mut changed = None;
         for (path, bytes) in &mut files {
-            if path == "main.tex" {
-                let text = String::from_utf8_lossy(bytes).replace("\\end{document}", &format!("\\end{{document}}\n% {mark} "));
-                *bytes = text.into_bytes();
+            let text = String::from_utf8_lossy(bytes);
+            if text.contains("\\end{document}") {
+                *bytes = text.replace("\\end{document}", &format!("\\end{{document}}\n% {mark} ")).into_bytes();
+                changed = Some(path.clone());
+                break;
             }
         }
+        let Some(path) = changed else { return };
         self.backend.memory.edit_outside(Sources { files, main, owned_dirs });
-        self.log.push(format!("         git   commits {mark}"));
-        self.written.kept.insert(mark, "main.tex".into());
+        self.log.push(format!("         git   commits {mark} in {path}"));
+        self.written.kept.insert(mark, path);
     }
 
     /// One thing happens.
     fn event(&mut self) {
         let i = self.rng.below(self.people.len());
         match self.rng.below(100) {
-            0..45 => self.write(i),
+            0..35 => self.write(i),
+            35..38 => self.add_namesake(i),
+            38..41 => self.rename(i),
+            41..43 => self.delete(i),
+            43..45 => self.settle_lost(i),
             45..52 => self.erase(i),
             52..60 => self.comment(i),
             60..63 => self.add_file(i),
@@ -689,11 +770,19 @@ impl World {
     fn check(&mut self) -> Result<(), String> {
         let n = self.people.len();
         let texts = files_of(&self.people[0].s);
+        let whole = texts_and_lost(&self.people[0].s);
         let threads = threads_of(&self.people[0].s);
         for i in 1..n {
             let there = files_of(&self.people[i].s);
             if there != texts {
                 return Err(format!("{} and {} have different texts:\n{texts:#?}\n{there:#?}", self.people[0].name, self.people[i].name));
+            }
+            let there = texts_and_lost(&self.people[i].s);
+            if there != whole {
+                return Err(format!(
+                    "{} and {} have different files to bring back:\n{whole:#?}\n{there:#?}",
+                    self.people[0].name, self.people[i].name
+                ));
             }
             let there = threads_of(&self.people[i].s);
             if there != threads {
@@ -709,7 +798,7 @@ impl World {
                 ));
             }
         }
-        self.check_written(&texts, "everyone's text")?;
+        self.check_written(&texts, &whole)?;
         let said: Vec<String> = threads
             .values()
             .flat_map(|t| t["messages"].as_array().cloned().unwrap_or_default())
@@ -755,30 +844,30 @@ impl World {
         if files_of(&new) != texts {
             return Err(format!("someone who opens the project now has another text:\n{:#?}\n{texts:#?}", files_of(&new)));
         }
+        if texts_and_lost(&new) != whole {
+            return Err(format!("someone who opens the project now has other files to bring back:\n{:#?}\n{whole:#?}", texts_and_lost(&new)));
+        }
         if threads_of(&new) != threads {
             return Err(format!("someone who opens the project now has other comments:\n{:#?}\n{threads:#?}", threads_of(&new)));
         }
         Ok(())
     }
 
-    fn check_written(&self, texts: &BTreeMap<String, String>, whose: &str) -> Result<(), String> {
-        let mut times: BTreeMap<&str, usize> = BTreeMap::new();
-        for text in texts.values() {
-            for w in words(text) {
-                *times.entry(w).or_default() += 1;
-            }
-        }
-        let all = |m: &String| times.get(m.as_str()).copied().unwrap_or_default();
+    /// `texts` are the files, `whole` those and the deleted ones to have back.
+    fn check_written(&self, texts: &BTreeMap<String, String>, whole: &BTreeMap<String, String>) -> Result<(), String> {
+        let times = |texts: &BTreeMap<String, String>, m: &str| texts.values().flat_map(|t| words(t)).filter(|w| *w == m).count();
         for (m, path) in &self.written.kept {
-            if all(m) != 1 {
-                return Err(format!("{m} ({path}) is {} times in {whose}", all(m)));
+            // In a file, or, when that was deleted by someone who had not seen it, to have back.
+            let n = times(texts, m);
+            if n > 1 || n == 0 && times(whole, m) == 0 {
+                return Err(format!("{m} ({path}) is {n} times in everyone's text"));
             }
         }
-        if let Some(m) = self.written.deleted.iter().find(|m| all(m) > 0) {
-            return Err(format!("{m} was erased and is in {whose}"));
+        if let Some(m) = self.written.deleted.iter().find(|m| times(texts, m) > 0) {
+            return Err(format!("{m} was erased and is in everyone's text"));
         }
-        if let Some(m) = self.written.maybe.iter().find(|m| all(m) > 1) {
-            return Err(format!("{m} is doubled in {whose}"));
+        if let Some(m) = self.written.maybe.iter().find(|m| times(texts, m) > 1) {
+            return Err(format!("{m} is doubled in everyone's text"));
         }
         Ok(())
     }

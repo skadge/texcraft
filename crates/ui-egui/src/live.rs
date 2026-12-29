@@ -37,6 +37,9 @@ pub(crate) struct State {
     last_state: Option<String>,
     /// The chat's field takes the keyboard next frame.
     focus_draft: bool,
+    /// The files deleted while someone wrote in them, and those that got another name, said on the
+    /// status line.
+    files_said: (Vec<String>, Vec<(String, String)>),
     /// The repository's last error and conflicts said on the status line.
     repo_said: Option<(Option<String>, Vec<String>)>,
     /// The forge user name to invite.
@@ -126,6 +129,7 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
                 ctx.request_repaint();
             }
             say_repo(app);
+            say_files(app);
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
         }
         return;
@@ -140,6 +144,7 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     follow(app);
     say_state(app);
     say_repo(app);
+    say_files(app);
     say_messages(app);
     // Flags fade, and what was typed meanwhile goes out, without waiting for input.
     ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -530,6 +535,9 @@ enum CardAction {
     TryNow,
     CopyAddress(String),
     GiveName,
+    /// A deleted file (its id) brought back, or let go.
+    Restore(String),
+    Discard(String),
 }
 
 /// The status card: online or offline in a word, with a dot that is not the only sign of it;
@@ -560,6 +568,7 @@ fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 network_lines(app, ui, t, &mut action);
             }
             repo_lines(ui, t, &s, app.session.live_needs_name(), &mut action);
+            file_lines(app, ui, t, &mut action);
         });
     });
     match action {
@@ -571,6 +580,12 @@ fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         Some(CardAction::CopyAddress(address)) => {
             ui.ctx().copy_text(address.clone());
             app.view.status = Some((tl!("Copied {address}.").replace("{address}", &address), false));
+        }
+        Some(CardAction::Restore(id)) => {
+            app.run("live.restore_file", json!({"id": id}));
+        }
+        Some(CardAction::Discard(id)) => {
+            app.run("live.discard_file", json!({"id": id}));
         }
         Some(CardAction::GiveName) => crate::git_identity::ask_name(app),
         None => {}
@@ -719,6 +734,52 @@ fn repo_lines(ui: &mut egui::Ui, t: &Tokens, s: &serde_json::Value, nameless: bo
             None => tl!("You can view this project, not edit it. Ask its owner for edit access.").to_owned(),
         };
         note(ui, t, &said, t.text);
+    }
+}
+
+/// Files that two people changed at once in ways that cannot both hold: deleted while someone
+/// typed in them, with that text to have back, or given one name.
+fn file_lines(app: &App, ui: &mut egui::Ui, t: &Tokens, action: &mut Option<CardAction>) {
+    for lost in app.session.live_lost() {
+        let said = tl!("{file} was deleted while someone was writing in it. Their text is kept: bring the file back, or let it go.");
+        note(ui, t, &said.replace("{file}", &lost.path), t.text);
+        if app.session.live_watching() {
+            continue;
+        }
+        ui.horizontal_wrapped(|ui| {
+            let bring = outlined_button(ui, t, tl!("Bring It Back"));
+            let go = outlined_button(ui, t, tl!("Delete It Anyway"));
+            for (r, what) in [(&bring, tl!("Bring It Back: {file}")), (&go, tl!("Delete It Anyway: {file}"))] {
+                ui.ctx().accesskit_node_builder(r.id, |node| node.set_label(what.replace("{file}", &lost.path)));
+            }
+            if bring.clicked() {
+                *action = Some(CardAction::Restore(lost.id.clone()));
+            } else if go.clicked() {
+                *action = Some(CardAction::Discard(lost.id.clone()));
+            }
+        });
+    }
+    for (name, path) in app.session.live_doubled() {
+        let said = tl!("Two files were named {name} at the same time: one of them is now {path}.");
+        note(ui, t, &said.replace("{name}", name).replace("{path}", path), t.text);
+    }
+}
+
+/// A file deleted while someone wrote in it, or two given one name, said on the status line once,
+/// so that it is announced away from the panel.
+fn say_files(app: &mut App) {
+    let lost: Vec<String> = app.session.live_lost().iter().map(|l| l.path.clone()).collect();
+    let now = (lost, app.session.live_doubled().to_vec());
+    if app.live.files_said == now {
+        return;
+    }
+    let before = std::mem::replace(&mut app.live.files_said, now.clone());
+    if let Some(file) = now.0.iter().find(|f| !before.0.contains(f)) {
+        let said = tl!("{file} was deleted while someone was writing in it: the Live panel can bring it back.").replace("{file}", file);
+        app.view.status = Some((said, true));
+    } else if let Some((name, path)) = now.1.iter().find(|d| !before.1.contains(d)) {
+        let said = tl!("Two files were named {name} at the same time: one of them is now {path}.").replace("{name}", name).replace("{path}", path);
+        app.view.status = Some((said, false));
     }
 }
 

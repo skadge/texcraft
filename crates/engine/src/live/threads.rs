@@ -56,6 +56,10 @@ fn thread_of(id: Id, shared: &SharedThread, text: Option<&str>) -> Option<Thread
     let first = v.as_object_mut()?.remove(FIRST).and_then(|f| f.as_str().map(str::to_owned));
     v["id"] = Value::from(id.to_string());
     v["anchor"] = serde_json::from_str(shared.parts.get("anchor")?).ok()?;
+    // Its file may have been renamed since the thread was written.
+    if let Some((path, _)) = &shared.anchor {
+        v["anchor"]["path"] = Value::from(path.as_str());
+    }
     let mut messages: Vec<Value> =
         shared.parts.iter().filter(|(k, _)| k.starts_with("m:")).filter_map(|(_, m)| serde_json::from_str(m).ok()).collect();
     // Ids are time-ordered; the message that opened the thread stays first.
@@ -89,7 +93,8 @@ impl Session {
         for id in doc.shared.thread_ids() {
             let (Some(tid), Some(shared)) = (Id::parse(&id), doc.shared.thread(&id)) else { continue };
             let Some(filed) = self.review.review.get(tid).cloned() else { continue };
-            let text = texcraft_project::ProjectPath::new(&filed.anchor.path).ok().and_then(|p| self.project.text(&p).ok().map(str::to_owned));
+            let path = shared.anchor.as_ref().map_or(&filed.anchor.path, |(path, _)| path);
+            let text = texcraft_project::ProjectPath::new(path).ok().and_then(|p| self.project.text(&p).ok().map(str::to_owned));
             let Some(kept) = thread_of(tid, &shared, text.as_deref()) else { continue };
             let (mut thread, other) =
                 if filed.updated() > kept.updated() { (Thread { anchor: kept.anchor.clone(), ..filed }, kept) } else { (kept, filed) };
@@ -116,17 +121,19 @@ impl Session {
         for t in self.review.review.threads() {
             let a = &t.anchor;
             let id = t.id.to_string();
-            let (start, end, placement) = match doc.shared.thread_place(&id, &a.path) {
-                Some((start, end)) => (start, end, placement_at(&a.quote.exact, start, end)),
+            let (path, start, end, placement) = match doc.shared.thread_place(&id) {
+                Some((path, (start, end))) => (path.to_owned(), start, end, placement_at(&a.quote.exact, start, end)),
                 // The document does not say: found by its quote in the text all have.
                 None => {
-                    let text = texcraft_project::ProjectPath::new(&a.path).ok().and_then(|p| self.project.text(&p).ok());
-                    let Some(found) = doc.shared.thread(&id).and_then(|shared| thread_of(t.id, &shared, text)) else { continue };
-                    (found.anchor.start, found.anchor.end, found.anchor.placement)
+                    let Some(shared) = doc.shared.thread(&id) else { continue };
+                    let path = shared.anchor.as_ref().map_or(&a.path, |(path, _)| path);
+                    let text = texcraft_project::ProjectPath::new(path).ok().and_then(|p| self.project.text(&p).ok());
+                    let Some(found) = thread_of(t.id, &shared, text) else { continue };
+                    (found.anchor.path, found.anchor.start, found.anchor.end, found.anchor.placement)
                 }
             };
-            if (a.start, a.end, a.placement) != (start, end, placement) {
-                let anchor = texcraft_review::Anchor { start, end, placement, ..a.clone() };
+            if (&a.path, a.start, a.end, a.placement) != (&path, start, end, placement) {
+                let anchor = texcraft_review::Anchor { path, start, end, placement, ..a.clone() };
                 moved.push(Thread { anchor, ..t.clone() });
             }
         }
@@ -200,11 +207,8 @@ impl Session {
                     doc.outbox.extend(doc.shared.thread_set(id, &lost, None));
                     shared.parts.extend(lost);
                 }
-                let path = shared
-                    .parts
-                    .get("anchor")
-                    .and_then(|a| serde_json::from_str::<Value>(a).ok())
-                    .and_then(|a| a["path"].as_str().map(str::to_owned));
+                let written = || serde_json::from_str::<Value>(shared.parts.get("anchor")?).ok()?["path"].as_str().map(str::to_owned);
+                let path = shared.anchor.as_ref().map(|(path, _)| path.clone()).or_else(written);
                 let text = path.and_then(|p| texcraft_project::ProjectPath::new(&p).ok()).and_then(|p| self.project.text(&p).ok().map(str::to_owned));
                 let Some(thread) = thread_of(tid, &shared, text.as_deref()) else {
                     return Err(format!("A review thread from the others could not be read ({id})."));

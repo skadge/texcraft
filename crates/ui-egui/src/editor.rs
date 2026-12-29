@@ -65,6 +65,21 @@ impl Editor {
     /// shown file's own edits must have gone to the session first ([`send_edits`]).
     pub(crate) fn sync(&mut self, path: Option<&ProjectPath>, session: &texcraft_engine::Session) {
         let project = session.project();
+        // Files renamed (perhaps by someone else, live) keep their text, caret and undo history.
+        for (from, to) in session.renames_since(self.revision) {
+            if let Some(shown) = &mut self.path
+                && shown == from
+            {
+                shown.clone_from(to);
+            }
+            if let Some(shown) = self.shown.as_mut().filter(|s| &s.path == from) {
+                shown.path.clone_from(to);
+            }
+            if let Some(parked) = self.parked.remove(from) {
+                self.parked.insert(to.clone(), parked);
+            }
+            self.formatted.renamed(from, to);
+        }
         // The text shown in Suggest mode is not the file's: it is made again from the session
         // (`suggest::refresh`) while suggesting, and gives way to the file's otherwise.
         if let Some(shown) = &self.shown {

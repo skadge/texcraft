@@ -556,6 +556,20 @@ impl Session {
         self.conflicts.files.insert(path.clone(), made);
     }
 
+    /// File `from` is `to` now: its conflict with a commit made outside TeXCraft too.
+    pub(crate) fn live_conflict_renamed(&mut self, from: &ProjectPath, to: &ProjectPath) {
+        if self.conflicts.files.get(from).is_some_and(|c| c.source == Source::Live)
+            && let Some(c) = self.conflicts.files.remove(from)
+        {
+            self.conflicts.files.insert(to.clone(), c);
+        }
+        if self.conflicts.finished.get(from).is_some_and(|f| f.conflict.source == Source::Live)
+            && let Some(f) = self.conflicts.finished.remove(from)
+        {
+            self.conflicts.finished.insert(to.clone(), f);
+        }
+    }
+
     /// The project was replaced: nothing of the old one is in conflict.
     pub(crate) fn forget_conflicts(&mut self) {
         self.conflicts = Conflicts::default();

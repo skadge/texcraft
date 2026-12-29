@@ -995,6 +995,6 @@ impl Session {
             })
             .collect();
         json!({"state": state, "role": role, "address": address, "me": live.me.to_string(), "name": live.name,
-               "syncAsked": live.save_asked.is_some(), "peers": peers, "messages": live.messages.len(), "unread": live.unread, "encrypted": self.live_sealed()})
+               "syncAsked": live.save_asked.is_some(), "lost": self.live_lost_json(), "doubled": self.live_doubled_json(), "peers": peers, "messages": live.messages.len(), "unread": live.unread, "encrypted": self.live_sealed()})
     }
 }

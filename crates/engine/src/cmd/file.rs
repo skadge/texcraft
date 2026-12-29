@@ -807,17 +807,7 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     if s.folders.contains(&to) {
         return Err(format!("a folder `{to}` already exists"));
     }
-    s.project.rename(&from, to.clone()).map_err(|e| e.to_string())?;
-    for o in s.open.iter_mut().filter(|o| **o == from) {
-        *o = to.clone();
-    }
-    if s.current.as_ref() == Some(&from) {
-        s.current = Some(to.clone());
-    }
-    s.touch();
-    for id in s.review.review.rename(from.as_str(), to.as_str()) {
-        s.review_changed(id)?;
-    }
+    s.rename_file(&from, &to)?;
     Ok(json!({}))
 }
 

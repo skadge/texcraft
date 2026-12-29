@@ -730,3 +730,25 @@ fn a_conflict_once_settled_is_no_longer_said() {
         assert_eq!(status["conflicts"], json!([]), "the status still says it: {status}");
     }
 }
+
+/// A commit made with git changes a file that was renamed live meanwhile: the change goes into the
+/// file under its new name.
+#[test]
+fn a_commit_outside_follows_a_file_renamed_live() {
+    let (backend, mut ada, _bob, _) = shared("outside-rename");
+    write(&mut ada, &MAIN.replace("\\end{document}", "Bye.\n\\end{document}"));
+    ada.execute("live.publish", &json!({"wait": 10.0})).unwrap();
+    let Some((_, mut sources, _)) = backend.store.lock().unwrap().checkpoints.last().cloned() else { panic!("nothing was published") };
+    for (path, bytes) in &mut sources.files {
+        if path == "main.tex" {
+            *bytes = String::from_utf8_lossy(bytes).replace("Hello.", "Hello from git.").into_bytes();
+        }
+    }
+    backend.edit_outside(sources);
+    ada.execute("file.rename", &json!({"from": "main.tex", "to": "thesis.tex"})).unwrap();
+    ada.execute("live.fetch", &json!({"wait": 10.0})).unwrap();
+    settle(&mut ada);
+    let text = ada.execute("file.read", &json!({"path": "thesis.tex"})).unwrap();
+    assert!(text["text"].as_str().unwrap().contains("Hello from git."), "the commit's change is lost: {text}");
+    assert!(ada.live_conflicts().is_empty(), "{:?}", ada.live_conflicts());
+}
