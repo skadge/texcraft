@@ -5,6 +5,10 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Back to your project from the start page.** When you open the start page from a project, a button at its top, or Escape, takes you back to it.
+
 ## 0.44.1 (2026-12-28)
 
 On Linux, a PDF or an export could be saved without its extension: this is fixed. More documents build without a download, beamer's slides among them.

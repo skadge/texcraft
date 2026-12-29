@@ -90,7 +90,7 @@ fn text_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
 }
 
 /// `text` fitting `max_width` in `font`, ending in `…` when it has to be shortened.
-fn elide(ui: &egui::Ui, text: &str, font: &egui::FontId, max_width: f32) -> String {
+pub(crate) fn elide(ui: &egui::Ui, text: &str, font: &egui::FontId, max_width: f32) -> String {
     if text_width(ui, text, font) <= max_width {
         return text.to_owned();
     }

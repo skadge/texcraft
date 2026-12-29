@@ -234,3 +234,60 @@ fn delete_on_a_row_forgets_the_project() {
     assert!(!rows(&h).contains(&first), "Delete did not take the project out of the list");
     assert_eq!(rows(&h).len(), PAPERS.len() - 1);
 }
+
+/// Opened over a project, the start page goes back to it as it was: with its button, and with
+/// Escape, which the search field and a dialog take first.
+#[test]
+fn the_start_page_goes_back_to_the_project_it_was_opened_over() {
+    for size in [egui::vec2(400.0, 820.0), egui::vec2(1400.0, 900.0)] {
+        // Started on, it has no project to go back to.
+        let (prefs, _folders) = projects("back", &[("thesis", 1)], ProjectsView::List);
+        let thesis = prefs.recent[0].clone();
+        let mut h = harness(prefs, size);
+        let shown = |h: &Harness<'_, App>| h.query_all_by_role_and_label(Role::Button, "New Project").next().is_some();
+        assert!(h.query_by_label_contains("Back to ").is_none(), "a way back to no project");
+        h.key_press(egui::Key::Escape);
+        run(&mut h);
+        assert!(shown(&h), "Escape left the page for no project");
+
+        h.state_mut().open_project(&thesis);
+        run(&mut h);
+        let file = h.state().session().current().cloned();
+        assert!(file.is_some());
+        let open = |h: &mut Harness<'_, App>| {
+            texcraft_ui_egui::ui_cmd::run(h.state_mut(), "app.start");
+            run(h);
+            assert!(shown(h), "the start page is not shown");
+        };
+
+        open(&mut h);
+        h.get_by_role_and_label(Role::Button, "Back to thesis").click();
+        run(&mut h);
+        assert!(!shown(&h), "the button did not go back");
+
+        open(&mut h);
+        h.key_press(egui::Key::Escape);
+        run(&mut h);
+        assert!(!shown(&h), "Escape did not go back");
+        assert_eq!(h.state().session().current().cloned(), file);
+
+        // From the search field, the first Escape leaves the field.
+        open(&mut h);
+        texcraft_ui_egui::ui_cmd::run(h.state_mut(), "start.search");
+        run(&mut h);
+        h.key_press(egui::Key::Escape);
+        run(&mut h);
+        assert!(shown(&h), "Escape in the search left the page");
+        h.key_press(egui::Key::Escape);
+        run(&mut h);
+        assert!(!shown(&h));
+
+        // A dialog over the page is what Escape closes.
+        open(&mut h);
+        texcraft_ui_egui::ui_cmd::run(h.state_mut(), "project.import_dialog");
+        run(&mut h);
+        h.key_press(egui::Key::Escape);
+        run(&mut h);
+        assert!(shown(&h), "Escape closed the dialog and the page");
+    }
+}

@@ -166,6 +166,63 @@ pub(crate) struct StartPage {
     exists: HashMap<String, (bool, f64)>,
     /// How the projects were shown last (the automatic choice resolved), for `ui.inspect`.
     pub shown: Option<ProjectsView>,
+    /// Whether the page was opened over a project, which Back returns to: not when TeXCraft
+    /// started on it.
+    pub over_project: bool,
+    /// Whether the search field had the keyboard last frame: its Escape leaves the field, not
+    /// the page (egui has taken the focus away by the time the frame sees the key).
+    searching: bool,
+}
+
+/// Whether there is a project to go back to from the start page: the one open when it was shown,
+/// unless it was deleted from the browser since.
+pub(crate) fn can_go_back(app: &App) -> Result<(), String> {
+    let gone = || app.session.library().is_some() && app.session.dir().is_some_and(|d| !app.project_exists(&d.display().to_string()));
+    if app.start && app.start_page.over_project && !gone() { Ok(()) } else { Err(tl!("There is no open project to go back to.").to_owned()) }
+}
+
+/// Back to the project the start page was opened over, as it was left.
+fn go_back(app: &mut App) {
+    match can_go_back(app) {
+        Ok(()) => {
+            app.start = false;
+            app.editor.focus = true;
+        }
+        Err(why) => app.view.status = Some((why, true)),
+    }
+}
+
+/// Escape on the start page goes back to the project, when nothing else is there to close: a
+/// menu, a dialog, or the search field, which it leaves first.
+pub(crate) fn escape(app: &mut App, ctx: &egui::Context) {
+    if can_go_back(app).is_err()
+        || app.view.dialog.is_some()
+        || app.gallery.open
+        || app.view.menu_nav.is_some()
+        || app.start_page.searching
+        || ctx.memory(|m| m.top_modal_layer().is_some())
+        || egui::Popup::is_any_open(ctx)
+    {
+        return;
+    }
+    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        go_back(app);
+    }
+}
+
+/// The button back to the project the page was opened over, at the page's top.
+fn back_button(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    if can_go_back(app).is_err() {
+        return;
+    }
+    let words = tl!("Back to {project}");
+    let full = words.replace("{project}", &app.project_name());
+    let room = (ui.available_width() - widgets::framed_button_width(t, 0.0, true)).min(360.0);
+    let text = crate::breadcrumbs::elide(ui, &full, &t.body(), room);
+    if widgets::framed_button(ui, t, Some("arrow-left"), &text, &full, true).clicked() {
+        go_back(app);
+    }
+    ui.add_space(t.unit * 4.0);
 }
 
 /// A project the start page lists.
@@ -238,9 +295,14 @@ pub(crate) fn takes(app: &App, id: &str) -> bool {
 }
 
 /// `start.view`, `start.sort` and `start.search`: what the start page's toolbar does, for the
-/// automation interface. Each shows the start page. Find (`edit.find`) on it goes to the search.
+/// automation interface. Each shows the start page; `start.back` leaves it for the project it was
+/// opened over. Find (`edit.find`) on it goes to the search.
 pub(crate) fn command(app: &mut App, id: &str, params: &serde_json::Value) {
     let word = |key: &str| params.get(key).and_then(serde_json::Value::as_str);
+    if id == "start.back" {
+        go_back(app);
+        return;
+    }
     app.start = true;
     match id {
         "start.view" => {
@@ -296,11 +358,12 @@ pub(crate) fn inspect(app: &App) -> serde_json::Value {
     };
     let sort = if app.prefs.projects_sort == ProjectsSort::Name { "name" } else { "recent" };
     let listed: Vec<String> = matching(entries(app), &app.start_page.search).into_iter().map(|e| e.path).collect();
-    serde_json::json!({"shown": app.start, "view": view, "sort": sort, "search": app.start_page.search, "projects": listed})
+    serde_json::json!({"shown": app.start, "back": can_go_back(app).is_ok(), "view": view, "sort": sort, "search": app.start_page.search, "projects": listed})
 }
 
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
+    app.start_page.searching = false;
     egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas)).show(ui, |ui| {
         keys(app, ui);
         if ui.available_width() >= WIDE {
@@ -337,6 +400,7 @@ fn wide(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let left = full.center().x - content / 2.0;
     let area = egui::Rect::from_min_max(egui::pos2(left, full.top() + 28.0), egui::pos2(left + content, full.bottom()));
     ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Min)), |ui| {
+        back_button(app, ui, t);
         compact_header(ui, t);
         ui.add_space(t.unit * 4.0);
         if app.prefs.show_tips {
@@ -379,6 +443,7 @@ fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             ui.set_max_width(width);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.add_space(if phone { 24.0 } else { 48.0 });
+                back_button(app, ui, t);
                 header(app, ui, t);
                 ui.add_space(t.unit * 6.0);
                 if app.prefs.show_tips {
@@ -779,6 +844,7 @@ fn search_field(app: &mut App, ui: &mut egui::Ui, t: &Tokens, width: f32) {
         r.request_focus();
     }
     let r = r.accessible_name(tl!("Search projects"));
+    app.start_page.searching = r.has_focus();
     if !r.has_focus() {
         return;
     }
