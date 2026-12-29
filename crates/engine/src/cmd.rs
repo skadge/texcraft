@@ -16,6 +16,7 @@ mod ai;
 pub(crate) mod bib;
 mod build;
 pub(crate) mod clone;
+mod collaborators;
 pub(crate) mod conflict;
 mod file;
 mod floats;
@@ -123,6 +124,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(forge::specs());
         v.extend(forge_auth::specs());
         v.extend(accounts::specs());
+        v.extend(collaborators::specs());
         v.extend(forge_pick::specs());
         v.extend(git::specs());
         v.extend(identity::specs());

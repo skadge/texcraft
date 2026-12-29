@@ -7,6 +7,7 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 
 ## Unreleased
 
+- **A list of your collaborators** (#272), in Settings › Collaborators: the people you work with and their user names on GitLab, GitHub and others, several for one person. Those you invite to, or meet in, shared projects are added by themselves; add, name, edit and remove them there. When you invite someone, names and user names complete from it, also for people you know on another forge only: TeXCraft then asks for their user name on this one.
 - **Share the Project signs you in first when it has to** (#266). On a project whose forge you were not signed in to, it only said so on the status line. It now goes to the sign-in, then shares the project.
 - **The Live panel of a project not shared yet** has just the button to share it (#267). Joining someone else's project is on the start page.
 - **The menus on the start page** have only what works without a project (#268): new, open, recent and import, all commands, settings, the theme, and help.

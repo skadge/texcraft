@@ -133,6 +133,9 @@ fn take_outcome(app: &mut App, v: &Value) {
         app.live.invite_sent = None;
         app.live.invite.clear();
         app.live.suggestion = None;
+        if let (Some(((there, theirs), _)), Some(here)) = (app.live.invite_for.take(), v["forge"].as_str()) {
+            app.run("collaborators.save", json!({"forge": here, "user": login, "same_as": {"forge": there, "user": theirs}}));
+        }
         if !app.live.invited_now.contains(&login) {
             app.live.invited_now.push(login);
         }
@@ -463,7 +466,8 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         Some(forge) => tl!("Their user name on {forge}").replace("{forge}", forge),
         None => tl!("Their user name on the forge").to_owned(),
     };
-    let found = suggestions(app, &v["previous"]);
+    let found = suggestions(app, v);
+    let mut manage = false;
     let pending = app.live.invite_sent.is_some();
     let (mut add, mut appeared) = (false, false);
     let card = crate::live::card_frame(t).show(ui, |ui| {
@@ -513,10 +517,28 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
             if let Some(i) = suggestion_list(app, ui, t, &found, &field) {
                 chosen = Some(i);
             }
-            ui.label(RichText::new(tl!("From your other projects")).font(egui::FontId::proportional(t.small_size - 1.0)).color(t.text_muted));
         }
-        if let Some((login, _)) = chosen.and_then(|i| found.get(i)) {
-            app.live.invite.clone_from(login);
+        if let Some((_, name)) = &app.live.invite_for {
+            let said = match forge {
+                Some(forge) => tf!("Type {name}'s user name on {forge}: TeXCraft does not know it yet.", name = name, forge = forge),
+                None => tf!("Type {name}'s user name on the forge: TeXCraft does not know it yet.", name = name),
+            };
+            let label = crate::live::note(ui, t, &said, t.text);
+            crate::status::announce(ui, &label, &said);
+            if widgets::link_button(ui, t, None, tl!("Someone Else"), tl!("Invite someone else")).clicked() {
+                app.live.invite_for = None;
+                app.live.focus_invite = true;
+            }
+        } else {
+            manage = widgets::link_button(ui, t, None, tl!("Your Collaborators…"), tl!("Your Collaborators…")).clicked();
+        }
+        if let Some(s) = chosen.and_then(|i| found.get(i)) {
+            app.live.invite.clear();
+            app.live.invite_for = None;
+            match &s.login {
+                Some(login) => app.live.invite.clone_from(login),
+                None => app.live.invite_for = s.there.clone().map(|there| (there, s.shown())),
+            }
             app.live.suggestion = None;
             app.live.focus_invite = true;
         }
@@ -546,6 +568,7 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         if escape || close {
             app.live.inviting = false;
             app.live.suggestion = None;
+            app.live.invite_for = None;
             app.live.focus_invite_button = true;
         }
         if pending {
@@ -575,6 +598,9 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
     if appeared {
         card.response.scroll_to_me(None);
     }
+    if manage {
+        crate::ui_cmd::run_with(app, "app.settings", &json!({"tab": "collaborators"}));
+    }
     if add {
         let user = app.live.invite.trim().trim_start_matches('@').to_owned();
         let view = app.live.invite_view;
@@ -586,41 +612,83 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
     }
 }
 
-/// The people remembered from this forge's other projects whose name or user name has what is
-/// typed (a few of them while nothing is): (user name, name).
-fn suggestions(app: &App, previous: &Value) -> Vec<(String, Option<String>)> {
+/// Someone offered under the invite field.
+struct Suggestion {
+    /// Their user name on this forge, when known.
+    login: Option<String>,
+    name: Option<String>,
+    /// Else one of theirs on another forge.
+    there: Option<(String, String)>,
+}
+
+impl Suggestion {
+    fn shown(&self) -> String {
+        let login = self.login.as_ref().or(self.there.as_ref().map(|(_, l)| l));
+        self.name.as_ref().or(login).cloned().unwrap_or_default()
+    }
+
+    /// Their user name, with its forge when it is another.
+    fn handle(&self) -> String {
+        match (&self.login, &self.there) {
+            (Some(login), _) => format!("@{login}"),
+            (None, Some(there)) => crate::collaborators::handle_words(there),
+            (None, None) => String::new(),
+        }
+    }
+
+    /// What stands beside their name in the row: their user name, or the forge they are known on.
+    fn beside(&self) -> String {
+        match (&self.login, &self.there) {
+            (None, Some((forge, _))) => forge.clone(),
+            _ => self.handle(),
+        }
+    }
+}
+
+/// The people remembered on this forge whose name or user name has what is typed (a few of them
+/// while nothing is), then those it finds that are known on other forges only: at most five.
+fn suggestions(app: &App, v: &Value) -> Vec<Suggestion> {
     let typed = app.live.invite.trim().trim_start_matches('@').to_lowercase();
-    previous
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| {
-            let login = p["login"].as_str()?.to_owned();
-            let name = p["name"].as_str().map(str::to_owned);
-            let matches =
-                typed.is_empty() || login.to_lowercase().contains(&typed) || name.as_deref().is_some_and(|n| n.to_lowercase().contains(&typed));
-            (matches && !login.eq_ignore_ascii_case(&typed)).then_some((login, name))
-        })
-        .take(5)
-        .collect()
+    let has = |text: &str| text.to_lowercase().contains(&typed);
+    let name_of = |p: &Value| p["name"].as_str().map(str::to_owned);
+    let mut out: Vec<Suggestion> = Vec::new();
+    if app.live.invite_for.is_none() || !typed.is_empty() {
+        let here = v["previous"].as_array().into_iter().flatten().filter_map(|p| {
+            let (login, name) = (p["login"].as_str()?.to_owned(), name_of(p));
+            let matches = typed.is_empty() || has(&login) || name.as_deref().is_some_and(has);
+            (matches && !login.eq_ignore_ascii_case(&typed)).then_some(Suggestion { login: Some(login), name, there: None })
+        });
+        out.extend(here.take(5));
+    }
+    if !typed.is_empty() && app.live.invite_for.is_none() {
+        let elsewhere = v["elsewhere"].as_array().into_iter().flatten().filter_map(|p| {
+            let (name, handles) = (name_of(p), crate::collaborators::handles_of(&p["handles"]));
+            let by_login = handles.iter().find(|(_, l)| has(l));
+            let matches = by_login.is_some() || name.as_deref().is_some_and(has);
+            let there = by_login.or(handles.first())?.clone();
+            matches.then_some(Suggestion { login: None, name, there: Some(there) })
+        });
+        out.extend(elsewhere.take(5_usize.saturating_sub(out.len())));
+    }
+    out
 }
 
 /// The suggestions under the field, a list box: the one the arrows are on is highlighted, and is
 /// the field's active option for screen readers. Returns the one clicked.
-fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[(String, Option<String>)], field: &egui::Response) -> Option<usize> {
+fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[Suggestion], field: &egui::Response) -> Option<usize> {
     let mut clicked = None;
-    let keys: Vec<String> = found.iter().map(|(l, _)| l.clone()).collect();
+    let keys: Vec<String> = found.iter().map(Suggestion::handle).collect();
     let colours = craft_ui::presence::colours_for(&keys);
     let list = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::ListBox).accessibility_label(tl!("Previous collaborators"));
     ui.scope_builder(list, |ui| {
         egui::Frame::new().stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(t.unit as i8)).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (i, ((login, name), colour)) in found.iter().zip(colours).enumerate() {
+            for (i, (s, colour)) in found.iter().zip(colours).enumerate() {
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.5 * t.unit), Sense::hover());
                 let r = ui.interact(rect, ui.scope_id().with(("live-suggestion", i)), Sense::CLICK);
-                let shown = name.clone().unwrap_or_else(|| login.clone());
+                let (shown, handle_text) = (s.shown(), s.handle());
                 let selected = app.live.suggestion == Some(i);
-                widgets::item_info(&r, egui::Role::ListBoxOption, true, selected, &format!("{shown}, @{login}"));
+                widgets::item_info(&r, egui::Role::ListBoxOption, true, selected, &format!("{shown}, {handle_text}"));
                 if selected {
                     ui.ctx().accesskit_node_builder(field.id, |node| node.set_active_descendant(r.id.accesskit_id()));
                 }
@@ -641,7 +709,7 @@ fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[(String, O
                         egui::FontId::new(t.small_size - 1.0, crate::fonts::semibold()),
                         ink,
                     );
-                    let handle = ui.painter().layout_no_wrap(format!("@{login}"), t.small(), t.text_muted);
+                    let handle = ui.painter().layout_no_wrap(s.beside(), t.small(), t.text_muted);
                     let x = center.x + 11.0 + 2.0 * t.unit;
                     let room = (rect.right() - 2.0 * t.unit - handle.size().x - 2.0 * t.unit - x).max(24.0);
                     let mut job = egui::text::LayoutJob::simple_singleline(shown.clone(), t.body(), t.text);

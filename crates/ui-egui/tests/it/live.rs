@@ -486,8 +486,8 @@ fn sync_saves_a_live_project_and_says_what_waits() {
 fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     let (s, fake) = shared_on_gitlab("previous");
     fake.add_user("bob");
-    let carol = texcraft_engine::live::Collaborator { forge: "gitlab.example".into(), login: "carol".into(), name: Some("Carol Shaw".into()) };
-    let elsewhere = texcraft_engine::live::Collaborator { forge: "github.com".into(), login: "cara".into(), name: None };
+    let carol = texcraft_engine::live::Collaborator::new("gitlab.example", "carol", Some("Carol Shaw".into()));
+    let elsewhere = texcraft_engine::live::Collaborator::new("github.com", "cara", None);
     let prefs = Prefs { auto_compile: false, collaborators: vec![carol, elsewhere], ..Prefs::default() };
     let mut w = window_with(s, prefs, false);
     ui_cmd::run(w.state_mut(), "view.side.live");
@@ -495,7 +495,7 @@ fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     open_invite(&mut w);
     invite_field(&w).type_text("car");
     w.run_steps(2);
-    assert!(w.query_by_label_contains("cara").is_none(), "someone from another forge is offered");
+    assert!(w.query_by_label("cara, @cara").is_none(), "a user name on another forge is offered as one here");
     w.get_by_label_contains("Carol Shaw").click();
     w.run_steps(2);
     assert_eq!(invite_field(&w).value().as_deref(), Some("carol"), "choosing Carol did not give her user name");
@@ -520,6 +520,77 @@ fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     idle(&mut w);
     let kept = w.state_mut().take_changed_prefs().map(|p| p.collaborators).unwrap_or_default();
     assert!(kept.iter().any(|c| c.login == "bob" && c.forge == "gitlab.example"), "Bob is not remembered: {kept:?}");
+}
+
+/// Someone known on another forge only (#272): choosing them asks for their user name on this one,
+/// and once invited, both user names are theirs.
+#[test]
+fn inviting_someone_known_on_another_forge_learns_their_user_name_here() {
+    let (s, fake) = shared_on_gitlab("elsewhere");
+    fake.add_user("bob");
+    let bee = texcraft_engine::live::Collaborator::new("github.com", "bee", Some("Bob Lee".into()));
+    let mut w = window_with(s, Prefs { auto_compile: false, collaborators: vec![bee], ..Prefs::default() }, false);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    open_invite(&mut w);
+    invite_field(&w).type_text("lee");
+    w.run_steps(2);
+    w.get_by_label("Bob Lee, @bee on github.com").click();
+    w.run_steps(3);
+    assert_eq!(invite_field(&w).value().unwrap_or_default(), "", "their user name elsewhere is taken for one here");
+    assert!(shows(&w, "Type Bob Lee's user name"), "their user name here is not asked for");
+    invite_field(&w).type_text("bob");
+    w.run_steps(2);
+    w.get_by_label("Add to the Project").click();
+    idle(&mut w);
+    let list = w.state_mut().control("engine.execute", &json!({"command": "collaborators.list", "params": {"search": "bee"}})).to_string();
+    assert!(list.contains("Bob Lee") && list.contains("gitlab.example"), "the two user names are not one person's: {list}");
+}
+
+/// Settings › Collaborators (#272): someone added by hand with two user names, renamed, and
+/// removed, all kept in the preferences.
+#[test]
+fn collaborators_are_added_edited_and_removed_in_the_settings() {
+    use egui::accesskit::Role;
+    let mut w = window(Session::with_backend(Box::new(Unavailable("tests".into()))));
+    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "collaborators"}));
+    w.run_steps(3);
+    let fill = |w: &mut Window, field: &str, text: &str| {
+        w.get_all_by_role_and_label(Role::TextInput, field).last().expect("no such field").focus();
+        w.run_steps(2);
+        w.get_all_by_role_and_label(Role::TextInput, field).last().expect("no such field").type_text(text);
+        w.run_steps(2);
+    };
+    let kept = |w: &mut Window| w.state_mut().take_changed_prefs().map(|p| p.collaborators).unwrap_or_default();
+    w.get_by_label("Add a Collaborator…").click();
+    w.run_steps(3);
+    fill(&mut w, "Name", "Bob Lee");
+    fill(&mut w, "User name", "@bee");
+    w.get_by_label("Add Another User Name").click();
+    w.run_steps(2);
+    fill(&mut w, "User name", "bob");
+    w.get_by_label("Save the Collaborator").click();
+    w.run_steps(3);
+    let list = kept(&mut w);
+    assert_eq!(list.len(), 2, "{list:?}");
+    assert!(list.iter().all(|c| c.name.as_deref() == Some("Bob Lee") && c.person.is_some() && c.person == list[0].person), "{list:?}");
+    assert!(list.iter().any(|c| c.login == "bee"), "the @ is kept, or Bob is not: {list:?}");
+
+    w.get_by_label("Edit Bob Lee").click();
+    w.run_steps(3);
+    w.get_by_label("Remove the user name bee").click();
+    w.run_steps(2);
+    fill(&mut w, "Name", " Jr");
+    w.get_by_label("Save the Collaborator").click();
+    w.run_steps(3);
+    let list = kept(&mut w);
+    assert_eq!(list.iter().map(|c| (c.login.as_str(), c.name.as_deref())).collect::<Vec<_>>(), [("bob", Some("Bob Lee Jr"))]);
+
+    w.get_by_label("Remove Bob Lee Jr").click();
+    w.run_steps(3);
+    w.get_by_label("Remove from the List").click();
+    w.run_steps(3);
+    assert!(w.state_mut().take_changed_prefs().is_some_and(|p| p.collaborators.is_empty()), "Bob is still kept");
 }
 
 /// One list of people (issue #116): those who take part on the forge and those here now merged,

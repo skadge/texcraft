@@ -13,7 +13,7 @@ pub(crate) mod collaborators;
 pub(crate) mod doc;
 pub mod forge;
 pub(crate) mod repo;
-pub use collaborators::Collaborator;
+pub use collaborators::{Collaborator, check_handle};
 pub use repo::Invited;
 pub(crate) mod threads;
 

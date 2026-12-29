@@ -18,6 +18,7 @@ use crate::{App, widgets};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     General,
+    Collaborators,
     Appearance,
     Keyboard,
     Shortcuts,
@@ -44,9 +45,16 @@ const PAGES: &[PageInfo] = &[
     PageInfo {
         page: Page::General,
         label: tn!("General"),
-        icon: "people",
+        icon: "user",
         group: tn!("You"),
         about: tn!("Your name and email, which comments, versions and live sessions carry, and your key."),
+    },
+    PageInfo {
+        page: Page::Collaborators,
+        label: tn!("Collaborators"),
+        icon: "people",
+        group: tn!("You"),
+        about: tn!("The people you work with, by their user names on GitLab, GitHub and others, to invite them again."),
     },
     PageInfo {
         page: Page::Appearance,
@@ -438,7 +446,7 @@ fn results(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         (filter.section, filter.heading) = (name, true);
         ui.data_mut(|d| d.insert_temp(filter_key(), filter.clone()));
         match p.page {
-            Page::Ai | Page::Accounts => {
+            Page::Ai | Page::Accounts | Page::Collaborators => {
                 let terms = whole_page_terms(p.page);
                 let mut texts = vec![name];
                 texts.extend(terms.iter().map(|t| crate::i18n::t(t)));
@@ -486,6 +494,7 @@ fn whole_page_terms(page: Page) -> &'static [&'static str] {
             tn!("Suggest the next words as I type"),
             tn!("Use AI in this project"),
         ],
+        Page::Collaborators => &[tn!("Add a Collaborator…"), tn!("People"), tn!("User name"), tn!("Invite")],
         _ => &[
             tn!("Add a Connection…"),
             tn!("Sign In with GitLab"),
@@ -643,6 +652,7 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool, first: bool
 fn section_at(app: &mut App, ui: &mut egui::Ui, t: &Tokens, tab: usize) {
     match PAGES.get(tab).map_or(Page::Appearance, |p| p.page) {
         Page::General => general(app, ui, t),
+        Page::Collaborators => crate::collaborators::settings(app, ui, t),
         Page::Appearance => appearance(app, ui, t),
         Page::Editor => editor(app, ui, t),
         Page::Building => building(app, ui, t),

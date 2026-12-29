@@ -831,13 +831,17 @@ impl Session {
             let access = p.access.map(|a| if a == Access::Write { "edit" } else { "view" });
             json!({"login": p.login, "name": p.name, "access": access})
         };
+        let forge = super::collaborators::host(&repo.describe);
         json!({
             "me": repo.login,
             "people": repo.people.iter().map(person).collect::<Vec<_>>(),
             "search": repo.found.as_ref().map(|(q, found)| json!({"query": q, "found": found.iter().map(person).collect::<Vec<_>>()})),
             "invited": repo.status.invited.as_ref().map(Invited::json),
             // People remembered from this forge, not in the project: to invite again.
-            "previous": self.previous_collaborators(&super::collaborators::host(&repo.describe), &here, search),
+            "previous": self.previous_collaborators(&forge, &here, search),
+            // Those known on other forges only: their user name on this one is still to be asked.
+            "elsewhere": self.collaborators_elsewhere(&forge, search),
+            "forge": forge,
         })
     }
 
@@ -1032,7 +1036,7 @@ impl Session {
                             met = people
                                 .iter()
                                 .filter(|p| repo.login.as_deref().is_none_or(|me| !me.eq_ignore_ascii_case(&p.login)))
-                                .map(|p| Collaborator { forge: forge.clone(), login: p.login.clone(), name: p.name.clone() })
+                                .map(|p| Collaborator::new(forge.clone(), p.login.clone(), p.name.clone()))
                                 .collect();
                             repo.people = people;
                         }
@@ -1054,7 +1058,7 @@ impl Session {
                     let known = |p: &Person| p.login.eq_ignore_ascii_case(&login);
                     let name =
                         repo.people.iter().chain(repo.found.iter().flat_map(|(_, f)| f.iter())).find(|p| known(p)).and_then(|p| p.name.clone());
-                    let who = Collaborator { forge: super::collaborators::host(&repo.describe), login: login.clone(), name };
+                    let who = Collaborator::new(super::collaborators::host(&repo.describe), login.clone(), name);
                     self.remember_collaborator(who);
                 }
                 if let Some(repo) = &mut self.repo {

@@ -216,7 +216,7 @@ fn focus_if_asked(ui: &egui::Ui, r: &egui::Response, name: &str) {
 }
 
 /// The account's initial in a circle, standing for its picture.
-fn initial(ui: &mut egui::Ui, t: &Tokens, name: &str) {
+pub(crate) fn initial(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
     if !ui.is_rect_visible(rect) {
         return;

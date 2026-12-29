@@ -254,7 +254,7 @@ fn remove_schema() -> Value {
 
 fn people_schema() -> Value {
     json!({"type": "object", "properties": {
-        "search": {"type": "string", "description": "Find the forge's users whose name has these letters, to invite; `previous` (people remembered from this forge's other projects, not in this one) is narrowed to them too."},
+        "search": {"type": "string", "description": "Find the forge's users whose name has these letters, to invite; `previous` (people remembered from this forge's other projects, not in this one) is narrowed to them too, as is `elsewhere` (people known on other forges only, with their `handles` there: ask for their user name on this one)."},
         "refresh": {"type": "boolean", "description": "Ask the forge again (default true); false answers with what was last known."},
         "wait": {"type": "number", "description": "Seconds to wait for the forge to answer (default 0: the answer has what was known)."}
     }, "additionalProperties": false})

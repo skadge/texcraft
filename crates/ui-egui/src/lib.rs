@@ -23,6 +23,7 @@ mod app_icon;
 mod autosave;
 mod bib_tools;
 mod bib_view;
+mod collaborators;
 mod combo;
 pub mod commands;
 mod conflicts;
@@ -436,6 +437,7 @@ pub struct App {
     conflict_view: conflicts::ConflictView,
     /// The project's remote and the Sync under way.
     sync: sync::SyncView,
+    collaborators: collaborators::View,
     /// The system's documents folder, where Import a Project puts new folders until another is
     /// chosen (the shell says where it is).
     documents: Option<std::path::PathBuf>,
@@ -609,6 +611,7 @@ impl App {
             outside: outside::Outside::default(),
             conflict_view: conflicts::ConflictView::default(),
             sync: sync::SyncView::default(),
+            collaborators: collaborators::View::default(),
             documents: None,
             waiting_link: None,
             zip_into: None,

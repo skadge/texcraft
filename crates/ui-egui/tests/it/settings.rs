@@ -226,7 +226,7 @@ fn every_page_is_reached_from_the_sidebar_by_keyboard() {
     let mut h = harness(egui::vec2(1200.0, 800.0), "en");
     ui_cmd::run(h.state_mut(), "app.settings");
     h.run();
-    let pages = ["General", "Appearance", "Keyboard", "Shortcuts", "Editor", "AI", "Building", "Accounts"];
+    let pages = ["General", "Collaborators", "Appearance", "Keyboard", "Shortcuts", "Editor", "AI", "Building", "Accounts"];
     // Whether the sidebar's row for `page` has the keyboard (the window behind has tabs of the
     // same names).
     let focused = |h: &Harness<'static, App>, page: &str| {

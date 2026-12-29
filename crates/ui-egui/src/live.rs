@@ -67,6 +67,9 @@ pub(crate) struct State {
     pub(crate) invited_now: Vec<String>,
     /// The previous collaborator the arrows are on, under the invite field.
     pub(crate) suggestion: Option<usize>,
+    /// Someone known on another forge is being invited: a user name of theirs there, and their
+    /// name. Once added, the user name typed is theirs too (#272).
+    pub(crate) invite_for: Option<((String, String), String)>,
     /// The keyboard goes to + Invite, to the invitation's Copy Link, or to Remove's confirmation,
     /// next frame.
     pub(crate) focus_invite_button: bool,
