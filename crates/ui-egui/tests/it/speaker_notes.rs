@@ -138,7 +138,8 @@ fn a_page_with_a_slide_and_its_notes_shows_the_audience_the_slide_only() {
         assert!(until(&mut h, drawn), "{notes:?}: the slides were not drawn");
         let slide = h.get_by_label("Page 4 of 4").rect();
         assert!((slide.width() / slide.height() - 320.0 / 180.0).abs() < 0.01, "{slide:?}");
-        // The link, on the slide's left, is where it is drawn.
+        // The link, on the slide's left, is where it is drawn. Links are read apart from the picture.
+        assert!(until(&mut h, |h| has(h, "Link to https://example.com/")), "{notes:?}: the slide's link was not read");
         let link = h.get_by_label("Link to https://example.com/").rect();
         assert!(slide.contains_rect(link) && link.left() < slide.left() + slide.width() * 0.1, "{link:?} in {slide:?}");
     }
