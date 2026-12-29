@@ -206,7 +206,7 @@ race, a new branch with a merge or pull request and a protected branch run again
 
 A changed or moved file keeps its mode (read from the parent's tree when the commit has one), so
 an executable file stays one. Step 4 added signing in on the desktop (the device flow); in the
-browser GitHub keeps the pasted token (its OAuth token endpoint does not answer browsers).
+browser GitHub kept the pasted token until the relay (step 4).
 
 ## Step 4: signing in (done)
 
@@ -246,14 +246,17 @@ What it does:
   - **Who**: `/api/v4/user` (name, username), shown in the dialogs and in Settings › Accounts.
   - Another GitLab signs in the same way once it is added, with its own application (below,
     "Self-managed servers").
-- **Sign In with GitHub** (desktop only; `forge.sign_in {service: "github"}`): the device flow
+- **Sign In with GitHub** (`forge.sign_in {service: "github"}`): on the desktop, the device flow
   (RFC 8628). `POST https://github.com/login/device/code` (`scope=repo`); the dialog shows the
   code to enter, with Copy Code and Open GitHub's Page, and the page is opened once by itself.
   TeXCraft polls `POST https://github.com/login/oauth/access_token`
   (`grant_type=urn:ietf:params:oauth:grant-type:device_code`) every `interval`, slower from
   `slow_down` on; `expired_token` and `access_denied` end it in words; Cancel stops it. Who is
-  signed in comes from `GET https://api.github.com/user`. In the browser GitHub keeps the personal
-  access token, and the dialog says why: GitHub's token endpoint does not answer web pages.
+  signed in comes from `GET https://api.github.com/user`.
+  - **In the browser** the page goes to GitHub and comes back, as for GitLab (code, `state`, PKCE),
+    and the code is exchanged through the GitHub relay (below). Only on TeXCraft's own pages
+    (`oauth::GITHUB_PAGES`): a site at another address, one with its own GitHub application, and a
+    GitHub Enterprise Server keep the personal access token, and the dialog says why.
 - **The dialogs** offer Sign In first; "Use a personal access token instead" shows the token field
   (step 1's path, unchanged). A build whose client id is still a placeholder (ending in `_PENDING`)
   shows the button off, with "This build has no GitLab application yet" (or GitHub's), and the
@@ -301,9 +304,19 @@ The applications (their client ids are public):
   `https://texcraft-893d51.gitlab.io/edit/` (the frozen copy at the old address),
   `http://127.0.0.1:8768/` and `http://127.0.0.1:47321/callback`).
 - GitHub: `GITHUB_CLIENT_ID` in the same file (an OAuth App with the device flow enabled; its
-  callback URL `http://127.0.0.1:47321/callback` is unused by the device flow).
+  callback URLs `https://app.texcraft.online/`, `https://beta.texcraft.online/`,
+  `http://127.0.0.1:8768/`, and `http://127.0.0.1:47321/callback`, unused by the device flow).
 - A fork or another deployment sets its own there; an id ending in `_PENDING` turns signing in off.
   A web build served from another address needs that address registered as a redirect URI.
+
+**The GitHub relay** (`oauth::GITHUB_RELAY`, `https://app.texcraft.online/oauth/github/token`):
+GitHub's token endpoint wants the application's secret, even with PKCE, and does not answer web
+pages. TeXCraft's nginx takes the page's form (`POST`, 4 kB at most, a few a minute per address),
+adds the client id and the secret, passes it to `https://github.com/login/oauth/access_token` and
+returns the answer with CORS for `oauth::GITHUB_PAGES`. No program runs for it and it keeps
+nothing: the token passes through and is in no log, and everything after goes from the page to
+api.github.com. A stolen code is of no use there without the PKCE verifier, which stays in the tab
+until the exchange. The secret is in a file only root reads, on the server alone; the configuration is the operator's.
 
 How it is built: `texcraft_forge::oauth` (PKCE, the authorize URL, the exchange, refresh and
 revocation, `/user`, the device flow over an injected `sleep`, and the desktop's `Loopback`), all
@@ -313,7 +326,7 @@ sign-ins in the background (`Session::poll_forge` gives their outcome), keeps th
 (a token, or a sign-in renewed on the operation's thread). The web shell's `TabStorage` and its
 return from GitLab are in `apps/texcraft-web/src/main.rs`.
 
-Not yet: GitHub in the browser (it needs a token exchange on a server); the branch checked
+Not yet: GitHub in the browser on a self-hosted site (it needs a relay of its own); the branch checked
 when a stored browser project opens again; in the browser, the dialog the user was in when the page
 left for GitLab is not opened again on return.
 

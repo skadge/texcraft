@@ -151,7 +151,9 @@ TeXCraft's addresses, so on your site signing in to gitlab.com in the browser ne
 application: register it on gitlab.com (User Settings › Applications, or your group's) with the
 same fields as above, your app's address as the redirect, and put its Application ID under
 `[forges.client_id]` as `"gitlab.com" = "…"`. Likewise `"github.com" = "…"` names your own OAuth
-App on github.com (with Device Flow enabled), which the desktop app then signs in as. People who
+App on github.com (with Device Flow enabled), which the desktop app then signs in as. In the
+browser, your site takes a personal access token for github.com: signing in there goes through
+TeXCraft's own server, which serves only TeXCraft's addresses. People who
 signed in before keep their sign-in until they sign out.
 
 ## TeX Live packages

@@ -46,7 +46,7 @@ TeXCraft has no analytics and no tracking. Clearing the browser’s data also cl
 ### What leaves your computer, when you ask
 
 Sync  
-A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Overleaf sync is on the desktop only.
+A project you link to GitLab or GitHub is sent to that forge when you sync, under your own sign-in; from the browser the page talks to the forge directly. Signing in to GitHub in the browser passes once through TeXCraft's server, which keeps nothing of it. Overleaf sync is on the desktop only.
 
 AI  
 Off by default. Once you connect a model, the text each AI feature works on is sent to the provider you chose.
