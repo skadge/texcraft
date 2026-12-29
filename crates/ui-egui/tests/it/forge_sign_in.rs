@@ -240,6 +240,9 @@ fn in_the_browser_signing_in_to_github_comes_back_to_the_dialog() {
     s.use_library(texcraft_engine::library::Library::default());
     s.set_forge_redirect("https://beta.texcraft.online/");
     let mut h = window(s, None);
+    ui_cmd::run_with(h.state_mut(), "project.import_dialog", &json!({}));
+    h.run();
+    assert!(h.query_by_label_contains("Personal access token").is_none(), "GitHub's card offers a token only");
     ui_cmd::run_with(h.state_mut(), "project.import_dialog", &json!({"source": "github", "address": "https://github.com/octo/paper"}));
     h.run();
     h.get_by_role_and_label(Role::Button, "Sign In with GitHub").click();
