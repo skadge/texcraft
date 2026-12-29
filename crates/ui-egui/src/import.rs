@@ -589,9 +589,8 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         match source {
             Source::GitLab | Source::GitHub => match account(source.service().unwrap_or_default()) {
                 Some(who) => Line { text: tl!("Signed in as {username}").replace("{username}", &who), signed_in: true, unavailable: false },
-                None => token_line(app, source.service().unwrap_or_default()).unwrap_or_else(|| {
-                    plain(if browser && source == Source::GitHub { tl!("Personal access token") } else { tl!("Sign in or use a token") })
-                }),
+                None => token_line(app, source.service().unwrap_or_default())
+                    .unwrap_or_else(|| plain(access_line(app, source.service().unwrap_or_default()))),
             },
             Source::Overleaf | Source::Git if browser => off(),
             Source::Overleaf => plain(tl!("Clone address and token")),
@@ -663,6 +662,15 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         now: ctx.input(|i| i.time),
         link: linked,
         linking,
+    }
+}
+
+/// How to reach `service` from a card, not signed in: its sign-in or a token, or a token alone where
+/// the browser cannot sign in to it.
+pub(crate) fn access_line(app: &App, service: Service) -> &'static str {
+    match app.session.forge_sign_in_unavailable(service) {
+        Some(texcraft_engine::SignInUnavailable::Browser) => tl!("Personal access token"),
+        _ => tl!("Sign in or use a token"),
     }
 }
 
