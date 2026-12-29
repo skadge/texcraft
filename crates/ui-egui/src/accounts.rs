@@ -913,9 +913,7 @@ fn line(app: &App, kind: Kind, browser: bool) -> Line {
             let service = if kind == Kind::GitLab { Service::GitLab } else { Service::GitHub };
             match account(service) {
                 Some(who) => Line { text: tl!("Signed in as {username}").replace("{username}", &who), signed_in: true, unavailable: false },
-                None => crate::import::token_line(app, service).unwrap_or_else(|| {
-                    plain(if browser && service == Service::GitHub { tl!("Personal access token") } else { tl!("Sign in or use a token") })
-                }),
+                None => crate::import::token_line(app, service).unwrap_or_else(|| plain(crate::import::access_line(app, service))),
             }
         }
         Kind::GitHubServer | Kind::Overleaf | Kind::Git if browser => off(),
