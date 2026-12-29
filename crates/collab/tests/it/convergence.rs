@@ -305,6 +305,10 @@ fn a_rename_that_arrives_early_does_not_take_the_file_away() {
     let renamed = a.rename("ch.tex", "new.tex").unwrap();
     assert_eq!(b.apply(&renamed).unwrap(), vec![]);
     assert_eq!(b.text("ch.tex"), Some("One two."));
+    // Nor when the copy is opened again meanwhile.
+    let mut again = Shared::new(3);
+    again.apply(&b.snapshot()).unwrap();
+    assert_eq!(again.text("ch.tex"), Some("One two."));
     b.apply(&first).unwrap();
     assert_eq!(b.texts(), a.texts());
 }

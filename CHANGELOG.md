@@ -5,6 +5,14 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Renaming a file while someone writes in it** no longer loses what they write: it goes with the file, and so do their tab, their caret and the comments.
+- **A file deleted while someone writes in it** can be brought back from the Live panel, with their text.
+- **Two files created under one name at the same time** are both kept, one of them as `intro-2.tex`.
+- A commit made outside TeXCraft to a file that was renamed or deleted live is no longer lost.
+- **Projects shared from beta.1 or beta.2 must be shared again:** delete the branch `texcraft-live` of their repository first. Everyone in a project needs the same beta.
+
 ## 0.45.0-beta.2 (2026-12-29)
 
 Live collaboration made solid. A new test plays two and four people at once over a bad network, with pages reloaded, connections lost and commits made with git meanwhile. What it found is fixed, with the eleven issues reported on beta.1. In the browser it is at https://beta.texcraft.online.

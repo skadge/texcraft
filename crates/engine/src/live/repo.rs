@@ -1330,13 +1330,12 @@ impl Session {
             if base == theirs {
                 continue;
             }
-            // The file they changed, by the path it has now: it may have been renamed live. The
-            // repository's document can know of that before its sources do: then it is the one with
-            // the text they changed.
+            // The file they changed, by the path it has now: it may have been renamed live, and the
+            // repository's document may know of that before its sources do.
             let shared = self.doc.as_ref().map(|d| &d.shared);
-            let same_text = |text: &Vec<u8>| there.shared.texts().into_iter().find(|(_, t)| t.as_bytes() == text).map(|(p, _)| p.to_owned());
-            let at = there.shared.id_of(path).map(|_| path.clone()).or_else(|| same_text(get(&o.before, path).as_ref()?));
-            let id = at.as_ref().and_then(|at| there.shared.id_of(at));
+            let id = there.shared.id_once(path);
+            let id = id.as_deref();
+            let at = id.and_then(|id| there.shared.path_of(id)).map(str::to_owned);
             let now = id.and_then(|id| shared?.path_of(id)).unwrap_or(path);
             let Ok(p) = ProjectPath::new(now) else { continue };
             // Deleted live meanwhile: it stays so, with their text to have back.

@@ -35,6 +35,9 @@ pub(crate) struct Editor {
     pub find: Option<crate::find_bar::FindBar>,
     /// Give the editor the keyboard next frame.
     pub focus: bool,
+    /// The path the shown file had before it was renamed, until the editor is drawn under its new
+    /// one and takes the keyboard over.
+    renamed_from: Option<ProjectPath>,
     /// The tab the pointer drags along the tab strip (#228).
     tab_drag: Option<ProjectPath>,
     /// Vim's last message (an error when true) and when it came, for the Vim line.
@@ -71,6 +74,9 @@ impl Editor {
                 && shown == from
             {
                 shown.clone_from(to);
+                self.renamed_from.get_or_insert_with(|| from.clone());
+                self.source.reveal = true;
+                self.formatted.editing.reveal = true;
             }
             if let Some(shown) = self.shown.as_mut().filter(|s| &s.path == from) {
                 shown.path.clone_from(to);
@@ -1920,6 +1926,11 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let markers = markers(app, path);
     let id = editor_id(path);
     app.region(crate::Region::Editor, id);
+    if let Some(from) = app.editor.renamed_from.take()
+        && ui.memory(|m| m.has_focus(editor_id(&from)))
+    {
+        ui.memory_mut(|m| m.request_focus(id));
+    }
     if let Some((goto_path, line)) = app.view.goto.take() {
         if &goto_path == path {
             let b = &app.editor.source.doc.buffer;

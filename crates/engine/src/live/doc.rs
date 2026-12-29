@@ -220,6 +220,14 @@ impl Session {
     /// Applies an update from the others: into the document, then the project (edits of origin
     /// `Remote`).
     pub(crate) fn doc_apply(&mut self, update: &[u8]) -> Result<()> {
+        // Afterwards everything here counts as in the document: a change made since the last
+        // bridging (a commit made outside, merged into another file) goes in first.
+        if self.doc.as_ref().is_some_and(|d| d.seen != 0 && d.seen != self.revision) && !self.live_watching() {
+            let made = self.doc_take_local();
+            if let Some(doc) = &mut self.doc {
+                doc.outbox = made;
+            }
+        }
         let Some(mut doc) = self.doc.take() else { return Err("There is no shared document.".to_owned()) };
         let changes = doc.shared.apply(update).map_err(|e| e.to_string());
         let changes = match changes {

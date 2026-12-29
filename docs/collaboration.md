@@ -130,7 +130,7 @@ RFC-0020's constraints were written for a relay. With peers and no server, they 
 | Sequence state is reconciled with a persistent counter on join. | Text is lock-free CRDT, so it needs no sequencing. The durable state is each copy's document on disk (§5.4) and the updates on the repository's live branch (§5.5). A joining peer syncs by state vectors (yrs sync step 1 and 2), which is idempotent. |
 | CRDT replica ids are granted by the relay, never self-assigned. | Without a relay, ids are random 64-bit values per session, as Yjs does. Collisions are improbable but not impossible, so we detect a clash on join (two peers announcing the same id) and re-key. This departs from the RFC; the departure goes in the contracts PR. |
 | Opaque frames pass through unparsed. | Frames are encrypted end to end, so relays cannot parse them anyway. |
-| Structural commands win over text in removed scopes. | Deleting or renaming a file while someone types in it: the delete wins everywhere, and the typist's text is kept locally as a recoverable copy and shown to them. |
+| Structural commands win over text in removed scopes. | Deleting a file while someone types in it: the delete wins everywhere, and what the one who deleted it had not seen can be had back, by anyone (§5.1). Renaming it takes nothing away: what is typed goes with the file. |
 
 ## 5. Live editing: the design
 
@@ -144,7 +144,9 @@ RFC-0020's constraints were written for a relay. With peers and no server, they 
 - **RFC-0020 names it** among the mature libraries. A differential test against a second engine (loro) is part of the contracts work (§9).
 
 **The project as one document:**
-- `files`: a map from path to `Y.Text` for text files. Binary files (figures) are not merged: the map holds the SHA-256 of their contents, the bytes are sent whole to the peers that lack them, and replacing a file is a new hash, last writer wins.
+- **A file is known by an id** for as long as it lives (the replica that made it, and its clock then); its path is only its name. `names` maps ids to paths, `texts` ids to `Y.Text`, `bytes` ids to the contents of binary files (figures), which are not merged: replacing one is new bytes, last writer wins. So renaming a file while someone types in it changes nothing for them, and carets, comments and the main document name the file by its id.
+- **Deleting a file marks its id** in `gone`, with a hash of its name and text as the one who deleted it saw them. The delete wins over anything done to the file at the same time. Its text stays in the document: when it is not what the hash says, someone had typed what was not seen, and every copy offers the file to be brought back or let go (`live.restore_file`, `live.discard_file`, listed as `lost` in `live.status`). Two people who bring it back at once bring back one file.
+- **Two files given one path at once** are both kept: the first by id has the path, the other goes by it with a number (`intro-2.tex`). Every copy works that out from the same ids, so nothing is sent for it; the next copy that renames, adds or deletes a file writes such names down, so that none changes by itself later.
 - `review`: comment threads and suggestions (§6.1).
 - `meta`: main document, project settings that are shared (the build options), the project id.
 

@@ -138,6 +138,8 @@ pub struct Shared {
     names: MapRef,
     /// The files deleted, by id: what each was then ([`Shared::mark_of`]); empty once restored.
     gone: MapRef,
+    /// By path, the file that had it last, for those who know a file by a path it had.
+    had: MapRef,
     meta: MapRef,
     review: MapRef,
     /// The texts, by id, those of deleted files too.
@@ -171,6 +173,7 @@ impl Shared {
         let bytes = doc.get_or_insert_map("bytes");
         let names = doc.get_or_insert_map("names");
         let gone = doc.get_or_insert_map("gone");
+        let had = doc.get_or_insert_map("had");
         let meta = doc.get_or_insert_map("meta");
         let review = doc.get_or_insert_map("review");
         let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
@@ -248,6 +251,7 @@ impl Shared {
             bytes,
             names,
             gone,
+            had,
             meta,
             review,
             mirrors: HashMap::new(),
@@ -300,9 +304,13 @@ impl Shared {
         self.shown.get(self.main.as_ref()?).map(String::as_str)
     }
 
-    /// The id of the file at `path`, which it keeps whatever its path becomes.
-    pub fn id_of(&self, path: &str) -> Option<&str> {
-        self.paths.get(path).map(String::as_str)
+    /// The id of the file at `path` or, when none is there now, of the last that was, which may
+    /// have been renamed or deleted since.
+    pub fn id_once(&self, path: &str) -> Option<String> {
+        self.paths.get(path).cloned().or_else(|| match self.had.get(&self.doc.transact(), path)? {
+            Out::Any(Any::String(id)) => Some(id.to_string()),
+            _ => None,
+        })
     }
 
     /// The path of file `id` now; none when it was deleted (or never was).
@@ -341,7 +349,7 @@ impl Shared {
                     buried = Some(self.bury(&mut txn, old));
                 }
                 self.texts.insert(&mut txn, new.as_str(), TextPrelim::new(text));
-                self.names.insert(&mut txn, new.as_str(), path);
+                self.name(&mut txn, new, path);
             }
             txn.encode_update_v1()
         };
@@ -369,7 +377,7 @@ impl Shared {
                 if let Some(old) = &old {
                     buried = Some(self.bury(&mut txn, old));
                 }
-                self.names.insert(&mut txn, new.as_str(), path);
+                self.name(&mut txn, new, path);
             }
             if let Some(id) = new.as_ref().or(id.as_ref()) {
                 self.bytes.insert(&mut txn, id.as_str(), Any::Buffer(bytes.into()));
@@ -416,7 +424,7 @@ impl Shared {
             if let Some(over) = over {
                 buried = Some(self.bury(&mut txn, over));
             }
-            self.names.insert(&mut txn, id.as_str(), to);
+            self.name(&mut txn, &id, to);
             txn.encode_update_v1()
         };
         self.forget_seen();
@@ -435,7 +443,7 @@ impl Shared {
             let mut txn = self.doc.transact_mut();
             self.settle_names(&mut txn);
             self.gone.insert(&mut txn, id, "");
-            self.names.insert(&mut txn, id, path.as_str());
+            self.name(&mut txn, id, &path);
             txn.encode_update_v1()
         };
         self.forget_seen();
@@ -500,12 +508,23 @@ impl Shared {
         format!("{client:x}.{:x}", self.doc.transact().state_vector().get(&client))
     }
 
+    /// Gives file `id` the path `path`.
+    fn name(&self, txn: &mut TransactionMut<'_>, id: &str, path: &str) {
+        self.names.insert(txn, id, path);
+        self.had.insert(txn, path, id);
+    }
+
     /// The path file `id` was given.
     fn name_of<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<String> {
         match self.names.get(txn, id)? {
             Out::Any(Any::String(path)) => Some(path.to_string()),
             _ => None,
         }
+    }
+
+    /// A path file `id` had: for a document just loaded in which the file's path is on its way.
+    fn name_it_had<T: ReadTxn>(&self, txn: &T, id: &str) -> Option<String> {
+        self.had.iter(txn).filter(|(_, had)| matches!(had, Out::Any(Any::String(had)) if **had == *id)).map(|(path, _)| path.to_owned()).min()
     }
 
     /// What file `id` is: its path and text.
@@ -530,7 +549,7 @@ impl Shared {
     fn settle_names(&self, txn: &mut TransactionMut<'_>) {
         for (_, path) in &self.doubled {
             if let Some(id) = self.paths.get(path) {
-                self.names.insert(txn, id.as_str(), path.as_str());
+                self.name(txn, id, path);
             }
         }
     }
@@ -561,7 +580,8 @@ impl Shared {
             // holds. (Names and marks are never taken out for good.)
             let ids: BTreeSet<&str> = self.texts.keys(&txn).chain(self.bytes.keys(&txn)).chain(self.shown.keys().map(String::as_str)).collect();
             for id in ids {
-                let Some(name) = self.name_of(&txn, id).or_else(|| self.shown.get(id).cloned()) else { continue };
+                let known = || self.shown.get(id).cloned().or_else(|| self.name_it_had(&txn, id));
+                let Some(name) = self.name_of(&txn, id).or_else(known) else { continue };
                 let mark = match self.gone.get(&txn, id) {
                     Some(Out::Any(Any::String(mark))) => Some(mark.to_string()).filter(|m| !m.is_empty()),
                     _ => self.buried.get(id).cloned(),
@@ -679,6 +699,7 @@ impl Shared {
         add(self.main().unwrap_or_default().as_bytes());
         for l in &self.lost {
             add(l.id.as_bytes());
+            add(l.path.as_bytes());
             add(l.text.as_bytes());
         }
         let mut threads = self.thread_ids();
