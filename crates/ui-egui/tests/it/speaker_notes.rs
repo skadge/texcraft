@@ -189,7 +189,8 @@ fn the_audience_sees_no_blank_slide_while_the_next_one_is_drawn() {
     // The key alone: `key_press` runs a frame for its release too, by which the page may be drawn.
     let end = egui::Event::Key { key: Key::End, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
     h.input_mut().events.push(end);
-    for _ in 0..10 {
+    // A frame is a quarter of a second here, and the slide before stays for two seconds at most.
+    for _ in 0..7 {
         h.step();
         assert!(has(&h, "Page 4 of 4") && on_screen(&h), "a blank slide");
     }
