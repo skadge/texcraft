@@ -5,14 +5,46 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.0-beta.5 (2026-12-29)
+
+The web editor keeps running when you switch tabs, layout issues have their own group in the build log, and formulas can be edited in exports to Word and LibreOffice. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** exporting a document with formulas and cross-references to Word or LibreOffice, and editing them there.
+- **If you use https://beta.texcraft.online,** reload it to have this version: beta.2 to beta.4 stop when their tab is hidden.
+- Live collaboration is as in beta.3: projects shared from it go on working.
+
+### Fixes
 
 - **Switching to another browser tab no longer stops the web editor** (since beta.2). It stopped as soon as its tab was hidden, and had to be reloaded.
+
+### The build log
+
 - **Layout issues have their own group in the build log.** Lines that stick into the margin, tables, images and slides that do not fit, and stretched lines (overfull and underfull boxes) are together under Layout issues. Most of them were among Other messages.
 - **Build messages are grouped by what the engine says they are about,** and no longer by their wording, so fewer are in the wrong group. For agents, layout issues' `category` is now `layout` (it was `boxes`).
+
+### Exports and PDF
+
 - **Formulas can be edited in exports to Word and LibreOffice** (#265). They were pictures; one with a part that cannot be converted still is.
 - **Exports to Word and LibreOffice keep more:** cross-references are fields the word processor updates, and end notes and margin notes are notes.
 - A font's opacity (fontspec's `Opacity`) is written to the PDF.
+
+### Engine
+
+- **retex 2.14.6.**
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
 
 ## 0.45.0-beta.4 (2026-12-29)
 

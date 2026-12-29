@@ -4,7 +4,7 @@ members = ["crates/*", "apps/*", "xtask"]
 default-members = ["crates/*", "apps/texcraft", "apps/texcraft-cli", "xtask"]
 
 [workspace.package]
-version = "0.45.0-beta.4"
+version = "0.45.0-beta.5"
 edition = "2024"
 authors = ["The TeXCraft contributors <dev@texcraft.online>"]
 license = "MIT OR Apache-2.0"
