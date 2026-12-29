@@ -189,6 +189,8 @@ fn in_the_browser_unreachable_sources_stay_and_say_the_way_out() {
     let dir = temp("browser");
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.use_library(texcraft_engine::library::Library::default());
+    // A site's own TeXCraft: GitHub's sign-in serves TeXCraft's own addresses only.
+    s.set_forge_redirect("https://texcraft.university.example/");
     let mut h = window(s, &dir, WIDE);
     open(&mut h, None);
     for name in ["Overleaf, Desktop app only", "Git Address, Desktop app only", "GitHub, Personal access token", "Folder, Copied into this browser"] {
