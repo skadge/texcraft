@@ -8,8 +8,7 @@ use serde_json::{Value, json};
 use crate::theme::Tokens;
 use crate::{App, widgets};
 
-/// A forge's host and a user name there.
-type Handle = (String, String);
+use crate::pictures::Handle;
 
 /// The forges offered whatever the accounts.
 const FORGES: [&str; 3] = ["github.com", "gitlab.com", "codeberg.org"];
@@ -164,7 +163,14 @@ fn row(app: &mut App, ui: &mut egui::Ui, t: &Tokens, i: usize, p: &Person, act: 
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = t.unit * 2.0;
-                crate::accounts::initial(ui, t, p.shown());
+                let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
+                // Asked for only once their row is seen.
+                if ui.is_rect_visible(rect) {
+                    match crate::pictures::of(app, &p.handles) {
+                        Some(picture) => crate::pictures::paint(ui, rect.center(), 14.0, &picture),
+                        None => crate::accounts::paint_initial(ui, t, rect.center(), 14.0, p.shown()),
+                    }
+                }
                 let buttons = 2.0 * t.toolbar_height;
                 ui.vertical(|ui| {
                     ui.set_width((ui.available_width() - buttons).max(80.0));

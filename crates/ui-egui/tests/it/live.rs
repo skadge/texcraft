@@ -593,6 +593,32 @@ fn collaborators_are_added_edited_and_removed_in_the_settings() {
     assert!(w.state_mut().take_changed_prefs().is_some_and(|p| p.collaborators.is_empty()), "Bob is still kept");
 }
 
+/// The forge's name and picture of someone in the list (#272), asked for once they are shown.
+#[test]
+fn a_collaborators_name_and_picture_come_from_their_forge_once_shown() {
+    let (mut s, fake) = shared_on_gitlab("picture");
+    let png = include_bytes!("../../../../assets/app-icon/hicolor/128x128/apps/io.gitlab.severin_lemaignan.TeXCraft.png");
+    fake.set_profile("bob", "Bob Lee", "https://gitlab.example/uploads/bob.png", png);
+    s.set_forge_transport({
+        let fake = fake.clone();
+        move || fake.transport()
+    });
+    s.look_up_collaborators(true);
+    let bob = texcraft_engine::live::Collaborator::new("gitlab.example", "bob", None);
+    let mut w = window_with(s, Prefs { auto_compile: false, collaborators: vec![bob], ..Prefs::default() }, false);
+    idle(&mut w);
+    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "collaborators"}));
+    for _ in 0..200 {
+        w.run_steps(1);
+        if shows(&w, "Bob Lee") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(shows(&w, "Bob Lee"), "their name did not come from the forge");
+    assert!(fake.requests().iter().any(|r| r.contains("bob.png")), "their picture was not asked for");
+}
+
 /// One list of people (issue #116): those who take part on the forge and those here now merged,
 /// each row saying where they are when here (with Follow), or what they may do and that they are
 /// not here.

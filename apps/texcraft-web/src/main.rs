@@ -1004,6 +1004,7 @@ mod web {
                 log::warn!("the site's texcraft.toml: {problem}");
             }
             session.set_forge_site(site, problems);
+            session.look_up_collaborators(true);
             session.set_site_package_server(packages);
             // A new version of the site: its version.txt, once a day (docs/ROADMAP.md, A8).
             session.enable_updates(texcraft_engine::update::Install::Browser);

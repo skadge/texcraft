@@ -30,6 +30,7 @@ struct Person {
     peer: Option<Peer>,
     me: bool,
     colour: Color32,
+    picture: Option<egui::TextureHandle>,
 }
 
 /// What a row asked for.
@@ -57,7 +58,12 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let forge = crate::live::forge_of(&status).map(|(name, _)| name);
     let manage = live && status["watching"] != json!(true);
     take_outcome(app, &v);
-    let people = gather(app, &status, &v);
+    let mut people = gather(app, &status, &v);
+    if let Some(host) = v["forge"].as_str() {
+        for p in &mut people {
+            p.picture = p.login.as_ref().and_then(|l| crate::pictures::of(app, [&(host.to_owned(), l.clone())]));
+        }
+    }
     ui.add_space(t.unit * 4.0);
     heading_row(ui, t, people.len());
     if app.live.row_change {
@@ -184,7 +190,7 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
         None => None,
     };
     let my_colour = me.and_then(|(id, _)| colours.get(&id).copied()).unwrap_or(app.tokens.accent);
-    out.push(Person { name: my_name, login: me_login.clone(), view: my_view, peer: None, me: true, colour: my_colour });
+    out.push(Person { name: my_name, login: me_login.clone(), view: my_view, peer: None, me: true, colour: my_colour, picture: None });
     let mut taken: Vec<String> = me_login.iter().map(|l| l.to_lowercase()).collect();
     for peer in app.session.live_peers() {
         let by_member = members.iter().find(|(name, _)| *name == peer.name).map(|(_, user)| user.clone());
@@ -202,7 +208,7 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
         }
         let view = login.as_deref().and_then(access_of);
         let colour = colours.get(&peer.id).copied().unwrap_or(Color32::GRAY);
-        out.push(Person { name: peer.name.clone(), login, view, peer: Some(peer), me: false, colour });
+        out.push(Person { name: peer.name.clone(), login, view, peer: Some(peer), me: false, colour, picture: None });
     }
     let away: Vec<&(String, Option<String>, Option<bool>)> = forge.iter().filter(|(l, ..)| !taken.contains(&l.to_lowercase())).collect();
     let keys: Vec<String> = away.iter().map(|(l, ..)| l.clone()).collect();
@@ -215,6 +221,7 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
             peer: None,
             me: false,
             colour,
+            picture: None,
         });
     }
     out
@@ -367,12 +374,22 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
     let _ = item.on_hover_text(tip);
 }
 
-/// A person's initial on a disc of their colour when here; when not, in a dashed ring of it.
+/// A person's picture in a ring of their colour (dashed when not here); without one, their
+/// initial on a disc of their colour when here; when not, in a dashed ring of it.
 fn avatar(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, p: &Person) {
     let initial: String = p.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".to_owned());
     let here = p.me || p.peer.is_some();
     let font = egui::FontId::new(t.small_size, crate::fonts::semibold());
     let painter = ui.painter();
+    if let Some(picture) = &p.picture {
+        crate::pictures::paint(ui, center, radius - 2.5, picture);
+        if here {
+            painter.circle_stroke(center, radius - 0.75, egui::Stroke::new(1.5, p.colour));
+        } else {
+            dashed_ring(painter, center, radius, p.colour);
+        }
+        return;
+    }
     if here {
         painter.circle_filled(center, radius, p.colour);
         // White or the text colour, whichever reads on the colour.
@@ -381,15 +398,19 @@ fn avatar(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, p: &Person
         painter.text(center, egui::Align2::CENTER_CENTER, initial, font, ink);
     } else {
         painter.circle_filled(center, radius, t.surface);
-        let points: Vec<egui::Pos2> = (0..=48)
-            .map(|i| {
-                let a = i as f32 / 48.0 * std::f32::consts::TAU;
-                center + (radius - 0.75) * vec2(a.cos(), a.sin())
-            })
-            .collect();
-        painter.extend(egui::Shape::dashed_line(&points, egui::Stroke::new(1.5, p.colour), 3.0, 2.5));
+        dashed_ring(painter, center, radius, p.colour);
         painter.text(center, egui::Align2::CENTER_CENTER, initial, font, t.text);
     }
+}
+
+fn dashed_ring(painter: &egui::Painter, center: egui::Pos2, radius: f32, colour: Color32) {
+    let points: Vec<egui::Pos2> = (0..=48)
+        .map(|i| {
+            let a = i as f32 / 48.0 * std::f32::consts::TAU;
+            center + (radius - 0.75) * vec2(a.cos(), a.sin())
+        })
+        .collect();
+    painter.extend(egui::Shape::dashed_line(&points, egui::Stroke::new(1.5, colour), 3.0, 2.5));
 }
 
 /// Remove's confirmation, under its row: the keyboard comes to it.
@@ -514,7 +535,7 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         }
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if !found.is_empty()
-            && let Some(i) = suggestion_list(app, ui, t, &found, &field)
+            && let Some(i) = suggestion_list(app, ui, t, v["forge"].as_str(), &found, &field)
         {
             chosen = Some(i);
         }
@@ -675,7 +696,7 @@ fn suggestions(app: &App, v: &Value) -> Vec<Suggestion> {
 
 /// The suggestions under the field, a list box: the one the arrows are on is highlighted, and is
 /// the field's active option for screen readers. Returns the one clicked.
-fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[Suggestion], field: &egui::Response) -> Option<usize> {
+fn suggestion_list(app: &mut App, ui: &mut egui::Ui, t: &Tokens, forge: Option<&str>, found: &[Suggestion], field: &egui::Response) -> Option<usize> {
     let mut clicked = None;
     let keys: Vec<String> = found.iter().map(Suggestion::handle).collect();
     let colours = craft_ui::presence::colours_for(&keys);
@@ -698,17 +719,23 @@ fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[Suggestion
                         ui.painter().rect_filled(rect, t.corner(), fill);
                     }
                     let center = egui::pos2(rect.left() + 1.5 * t.unit + 11.0, rect.center().y);
-                    ui.painter().circle_filled(center, 11.0, colour);
-                    let (light, dark) = (Tokens::light().surface, Tokens::light().text);
-                    let ink = if contrast(light, colour) >= contrast(dark, colour) { light } else { dark };
-                    let initial: String = shown.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-                    ui.painter().text(
-                        center,
-                        egui::Align2::CENTER_CENTER,
-                        initial,
-                        egui::FontId::new(t.small_size - 1.0, crate::fonts::semibold()),
-                        ink,
-                    );
+                    let here = s.login.as_ref().zip(forge).map(|(l, f)| (f.to_owned(), l.clone()));
+                    let picture = here.or_else(|| s.there.clone()).and_then(|h| crate::pictures::of(app, [&h]));
+                    if let Some(picture) = &picture {
+                        crate::pictures::paint(ui, center, 11.0, picture);
+                    } else {
+                        ui.painter().circle_filled(center, 11.0, colour);
+                        let (light, dark) = (Tokens::light().surface, Tokens::light().text);
+                        let ink = if contrast(light, colour) >= contrast(dark, colour) { light } else { dark };
+                        let initial: String = shown.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                        ui.painter().text(
+                            center,
+                            egui::Align2::CENTER_CENTER,
+                            initial,
+                            egui::FontId::new(t.small_size - 1.0, crate::fonts::semibold()),
+                            ink,
+                        );
+                    }
                     let handle = ui.painter().layout_no_wrap(s.beside(), t.small(), t.text_muted);
                     let x = center.x + 11.0 + 2.0 * t.unit;
                     let room = (rect.right() - 2.0 * t.unit - handle.size().x - 2.0 * t.unit - x).max(24.0);

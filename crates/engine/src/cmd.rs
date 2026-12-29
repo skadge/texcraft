@@ -41,7 +41,10 @@ pub fn live_link_repo(link: &str) -> Option<String> {
 }
 mod outside;
 mod pdf;
+mod profiles;
 mod project;
+pub use profiles::Picture;
+pub(crate) use profiles::Profiles;
 mod project_settings;
 mod review;
 mod search;

@@ -127,6 +127,7 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
         app.session.set_live_waker(Arc::new(move || ctx.request_repaint()));
         app.live.waker = true;
     }
+    crate::pictures::tick(app);
     keep_collaborators(app);
     remember_live(app);
     crate::sync::tick_live(app);

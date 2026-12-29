@@ -12,6 +12,7 @@ mod members;
 mod merge;
 mod oauth;
 mod open;
+mod profile;
 mod pull;
 mod servers;
 mod site;

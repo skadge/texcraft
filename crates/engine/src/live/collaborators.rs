@@ -129,6 +129,20 @@ impl Remembered {
         Ok(())
     }
 
+    /// The name the forge gives `login`, for someone who has none yet.
+    pub(crate) fn name(&mut self, forge: &str, login: &str, name: &str) {
+        let Some(at) = self.position(forge, login) else { return };
+        let person = self.list.get(at).and_then(|c| c.person);
+        let theirs = |i: usize, c: &Collaborator| i == at || (person.is_some() && c.person == person);
+        if self.list.iter().enumerate().any(|(i, c)| theirs(i, c) && c.name.is_some()) {
+            return;
+        }
+        for (_, c) in self.list.iter_mut().enumerate().filter(|(i, c)| theirs(*i, c)) {
+            c.name = Some(name.to_owned());
+        }
+        self.revision += 1;
+    }
+
     /// Forgets `login` on `forge`; whether it was there.
     fn forget(&mut self, forge: &str, login: &str) -> bool {
         let Some(at) = self.position(forge, login) else { return false };
@@ -145,7 +159,7 @@ pub(crate) fn host(describe: &str) -> String {
 
 /// The host of a forge as typed: its address (`https://gitlab.com/`), its host, or the name of
 /// one everybody knows.
-fn typed_host(forge: &str) -> Result<String> {
+pub(crate) fn typed_host(forge: &str) -> Result<String> {
     let forge = forge.trim();
     let named = match forge.to_ascii_lowercase().as_str() {
         "github" => "github.com",
@@ -161,7 +175,7 @@ fn typed_host(forge: &str) -> Result<String> {
 }
 
 /// A user name as typed, with or without its @.
-fn typed_login(login: &str) -> Result<&str> {
+pub(crate) fn typed_login(login: &str) -> Result<&str> {
     let login = login.trim().trim_start_matches('@');
     if login.is_empty() {
         return Err("Their user name on the forge is missing.".to_owned());

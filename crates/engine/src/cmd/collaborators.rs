@@ -13,6 +13,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         spec("collaborators.list", "List Collaborators", list_schema, |s, p| Ok(s.collaborators_info(text(p, "search")))),
         spec("collaborators.save", "Save Collaborator", save_schema, save),
+        spec("collaborators.look_up", "Look Up Collaborator", handle_schema, super::profiles::look_up),
         spec("collaborators.remove", "Remove Collaborator", handle_schema, remove),
     ]
 }
@@ -46,7 +47,7 @@ fn text<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Value::as_str)
 }
 
-fn named(p: &Value) -> Result<(&str, &str)> {
+pub(super) fn named(p: &Value) -> Result<(&str, &str)> {
     let get = |key| text(p, key).ok_or_else(|| format!("the parameter `{key}` (a string) is missing"));
     Ok((get("forge")?, get("user")?))
 }

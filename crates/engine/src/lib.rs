@@ -389,6 +389,8 @@ pub struct Session {
     live_connect: Option<live::ConnectRelays>,
     /// The people invited to, or met in, live projects (issue #109).
     collaborators: live::collaborators::Remembered,
+    /// Their names and pictures, as their forges show them.
+    profiles: cmd::Profiles,
     /// Loading the engine as a host reports it ([`Session::report_engine_load`]).
     engine_load: Option<texcraft_compile::engine_load::Shown>,
 }
@@ -511,6 +513,7 @@ impl Session {
             live_clock: None,
             live_connect: None,
             collaborators: Default::default(),
+            profiles: Default::default(),
             engine_load: None,
         }
     }

@@ -301,6 +301,7 @@ fn run() -> eframe::Result {
     session.set_forge_secrets(Arc::new(texcraft_engine::ai::Keychain));
     // The forges the site offers (docs/forges.md, "The site's forges").
     session.use_computer_site(settings.dir());
+    session.look_up_collaborators(true);
     // The daily update check, and the update this kind of install allows (docs/ROADMAP.md, A8).
     session.enable_updates(texcraft_engine::update::Install::detect());
     // A commit with no email known waits for the window to ask the user for one (#205).
