@@ -4,7 +4,7 @@
 //! so in TeXCraft's words, and offers to add that folder ([`Session::search_folder_offered`]).
 
 use serde_json::{Value, json};
-use texcraft_compile::search::{self, SearchFolders};
+use texcraft_compile::search::{self, Kind, SearchFolders};
 use texcraft_compile::{Outcome, Severity};
 use texcraft_project::{Contents, ProjectPath};
 
@@ -14,8 +14,8 @@ use crate::{Result, Session};
 #[derive(Debug, Default)]
 pub(crate) struct State {
     /// For the last build's messages, by index: the folder whose search would have found the file
-    /// it lacked.
-    offered: Vec<(usize, String)>,
+    /// it lacked, and what it is searched for.
+    offered: Vec<(usize, String, Kind)>,
 }
 
 impl Session {
@@ -44,8 +44,8 @@ impl Session {
         all.into_iter().collect()
     }
 
-    /// Adds project folder `folder` to the search folders; whether it was not there already.
-    pub fn add_search_folder(&mut self, folder: &str) -> Result<bool> {
+    /// Adds project folder `folder` to the folders searched for `kind`; whether it was not there already.
+    pub fn add_search_folder(&mut self, folder: &str, kind: Kind) -> Result<bool> {
         let folder = folder.trim().trim_matches('/');
         let main = self.project.main().cloned().ok_or("The project has no main document: its search folders are kept beside it.")?;
         // `` is the project's top folder, which every project has (#133).
@@ -53,7 +53,7 @@ impl Session {
             return Err(format!("The project has no folder `{folder}`."));
         }
         let folders = self.search_folders().ok_or("The project has no main document.")?;
-        if folders.covers(folder) {
+        if folders.covers(folder, kind) {
             return Ok(false);
         }
         if search::folder_of(main.as_str()) == folder {
@@ -61,19 +61,19 @@ impl Session {
             return Err(format!("{name} is the main document's folder: builds always search it."));
         }
         let file = ProjectPath::new(&folders.file).map_err(|e| e.to_string())?;
-        let text = search::with_folder(self.project.text(&file).ok(), &search::written_for(folder, &main));
+        let text = search::with_folder(self.project.text(&file).ok(), &search::written_for(folder, &main), kind);
         self.write_search_file(&file, text)?;
         Ok(true)
     }
 
-    /// Takes project folder `folder` out of the search folders.
-    pub fn remove_search_folder(&mut self, folder: &str) -> Result<()> {
+    /// Takes project folder `folder` out of the folders searched for `kind`.
+    pub fn remove_search_folder(&mut self, folder: &str, kind: Kind) -> Result<()> {
         let folder = folder.trim().trim_matches('/');
         let main = self.project.main().cloned().ok_or("The project has no main document.")?;
         let file = ProjectPath::new(&search::file_for(&main)).map_err(|e| e.to_string())?;
         let text = self.project.text(&file).map_err(|_| format!("`{folder}` is not a search folder: the project has no {}.", file.as_str()))?;
-        let text =
-            search::without_folder(text, folder, &main).ok_or_else(|| format!("`{folder}` is not one of {}'s search folders.", file.as_str()))?;
+        let text = search::without_folder(text, folder, kind, &main)
+            .ok_or_else(|| format!("`{folder}` is not one of {}'s search folders.", file.as_str()))?;
         self.write_search_file(&file, text)
     }
 
@@ -91,7 +91,7 @@ impl Session {
         let f = self.search_folders().ok_or("The project has no main document: its search folders are kept beside it.")?;
         let unread = (!f.unread.is_empty()).then(|| {
             format!(
-                "Lines {} of {} set TEXINPUTS otherwise than with ensure_path('TEXINPUTS', …): TeXCraft does not read them.",
+                "Lines {} of {} set TEXINPUTS or TEXFONTS otherwise than with ensure_path('TEXINPUTS', …) or ensure_path('TEXFONTS', …): TeXCraft does not read them.",
                 f.unread.iter().map(usize::to_string).collect::<Vec<_>>().join(", "),
                 f.file
             )
@@ -99,7 +99,7 @@ impl Session {
         Ok(json!({"file": f.file, "exists": f.exists, "folders": f.folders, "unread": f.unread, "note": unread}))
     }
 
-    /// A finished build's messages about a file the project has in a folder builds do not
+    /// A finished build's messages about a file or a font the project has in a folder builds do not
     /// search: said in TeXCraft's words instead of retex's advice for its command line, with the
     /// folder offered. The TeX Live packages the build
     /// lacked leave out those files.
@@ -112,18 +112,24 @@ impl Session {
             if d.severity != Severity::Error {
                 continue;
             }
-            let Some(name) = search::missing_file(&d.message) else { continue };
-            let files = search::files_named(&name, self.project.paths());
+            let (kind, name, files) = if let Some(font) = search::missing_font(&d.message) {
+                (Kind::Fonts, font.to_owned(), search::fonts_named(font, self.project.paths()))
+            } else if let Some(name) = search::missing_file(&d.message) {
+                let files = search::files_named(&name, self.project.paths());
+                (Kind::Files, name, files)
+            } else {
+                continue;
+            };
             let Some(file) = files.into_iter().find(|f| {
                 let dir = search::folder_of(f.as_str());
-                dir != main_dir && !folders.covers(dir)
+                dir != main_dir && !folders.covers(dir, kind)
             }) else {
                 continue;
             };
             let folder = search::folder_of(file.as_str()).to_owned();
-            d.help = advice(file, &folder);
+            d.help = advice(file, &folder, kind);
             found_names.push(name);
-            self.search.offered.push((i, folder));
+            self.search.offered.push((i, folder, kind));
         }
         outcome.missing.retain(|l| match l {
             texcraft_compile::missing::Lack::File { file, .. } => !found_names.iter().any(|n| n == file),
@@ -131,9 +137,10 @@ impl Session {
         });
     }
 
-    /// The folder the last build's message `index` offers to add to the search folders.
-    pub fn search_folder_offered(&self, index: usize) -> Option<&str> {
-        self.search.offered.iter().find(|(i, _)| *i == index).map(|(_, f)| f.as_str())
+    /// The folder the last build's message `index` offers to add to the search folders, and what
+    /// for.
+    pub fn search_folder_offered(&self, index: usize) -> Option<(&str, Kind)> {
+        self.search.offered.iter().find(|(i, ..)| *i == index).map(|(_, f, kind)| (f.as_str(), *kind))
     }
 
     /// The last build's offers, for `build.result`: each message's index and folder.
@@ -142,22 +149,26 @@ impl Session {
             self.search
                 .offered
                 .iter()
-                .map(|(i, f)| json!({"diagnostic": i, "folder": f, "command": "build.add_search_folder", "params": {"folder": f}}))
+                .map(|(i, f, kind)| json!({"diagnostic": i, "folder": f, "command": "build.add_search_folder", "params": {"folder": f, "for": kind}}))
                 .collect(),
         )
     }
 }
 
 /// What to do about project file `file`, in `folder`, that a build did not find.
-fn advice(file: &ProjectPath, folder: &str) -> Vec<String> {
+fn advice(file: &ProjectPath, folder: &str, kind: Kind) -> Vec<String> {
     let name = file.file_name();
     let (in_it, it) = if folder.is_empty() {
         ("in the project's top folder".to_owned(), "the project's top folder".to_owned())
     } else {
         (format!("in {folder}/"), format!("{folder}/"))
     };
+    let where_from = match kind {
+        Kind::Files => "builds look next to the main document and in TeX Live only",
+        Kind::Fonts => "builds look for fonts next to the main document, among the installed ones and in TeX Live only",
+    };
     vec![
-        format!("{name} is in the project, {in_it}, but builds look next to the main document and in TeX Live only"),
+        format!("{name} is in the project, {in_it}, but {where_from}"),
         format!(
             "add {it} to this project's search folders (Settings › Building, or the command build.add_search_folder), or move {name} next to the main document"
         ),

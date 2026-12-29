@@ -5,6 +5,10 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Fonts kept in the project are found from the build log** (#271). When a build does not find a font whose file is in a folder of the project, the message offers to add that folder to the project's search folders, as for a missing class or package. Settings › Building lists the font folders too.
+
 ## 0.45.0-beta.5 (2026-12-29)
 
 The web editor keeps running when you switch tabs, layout issues have their own group in the build log, and formulas can be edited in exports to Word and LibreOffice. In the browser it is at https://beta.texcraft.online.
