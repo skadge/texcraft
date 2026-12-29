@@ -55,6 +55,10 @@ fn with_git(
     s.set_forge_transport(move || Box::new(Router { script: script.clone(), fake: fake.clone() }));
     s.set_forge_clients(clients);
     s.set_forge_loopback("127.0.0.1:0");
+    window(s, documents)
+}
+
+fn window(s: Session, documents: Option<std::path::PathBuf>) -> Harness<'static, App> {
     let mut app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
     app.set_documents_dir(documents);
     let mut h = Harness::builder()
@@ -223,4 +227,51 @@ fn in_the_browser_the_share_dialog_comes_back_from_gitlab_with_what_was_typed() 
     assert_eq!(h.get_by_label("Description (optional)").accesskit_node().value().as_deref(), Some("Our paper"), "the description is lost");
     assert!(h.query_by_label_contains("needs an account on GitLab").is_some(), "not the Share dialog");
     assert!(!tab.map().contains_key("texcraft.forge.pending"), "what waited in the tab is still there");
+}
+
+/// The browser: signing in to GitHub leaves for its page, and the return finds the dialog again.
+#[test]
+fn in_the_browser_signing_in_to_github_comes_back_to_the_dialog() {
+    let (script, fake) = (Script::default(), FakeGitLab::new("https://gitlab.com", "group/paper", ACCESS, &[]));
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let answers = script.clone();
+    s.set_forge_transport(move || Box::new(Router { script: answers.clone(), fake: fake.clone() }));
+    s.set_forge_clients(clients());
+    s.use_library(texcraft_engine::library::Library::default());
+    s.set_forge_redirect("https://beta.texcraft.online/");
+    let mut h = window(s, None);
+    ui_cmd::run_with(h.state_mut(), "project.import_dialog", &json!({"source": "github", "address": "https://github.com/octo/paper"}));
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Sign In with GitHub").click();
+    let mut left = None;
+    for _ in 0..5 {
+        h.step();
+        left = left.or_else(|| {
+            h.output().platform_output.commands.iter().find_map(|c| match c {
+                egui::OutputCommand::OpenUrl(o) => Some((o.url.clone(), o.new_tab)),
+                _ => None,
+            })
+        });
+    }
+    let (url, new_tab) = left.expect("the page did not leave");
+    assert!(url.starts_with("https://github.com/login/oauth/authorize?") && !new_tab, "{url}");
+    let state = oauth::parse_query(url.split_once('?').map(|(_, q)| q).unwrap_or_default()).into_iter().find(|(k, _)| k == "state").map(|(_, v)| v);
+
+    // The new page: no dialog, and the answer GitHub sent it back with.
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Button, "Sign In with GitHub").is_none(), "the dialog is still there");
+    script.answer(200, json!({"access_token": "gho_x", "scope": "repo"}));
+    script.answer(200, json!({"name": "Octo Cat", "login": "octo"}));
+    h.state_mut().forge_sign_in_returned(json!({"code": "c", "state": state}));
+    for _ in 0..200 {
+        h.step();
+        if h.query_all_by_label_contains("Octo Cat (@octo)").count() > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // In the dialog too ("TeXCraft can open and commit."), not on the status line only.
+    assert!(h.query_by_label_contains("Octo Cat (@octo). TeXCraft can").is_some(), "not signed in, or the dialog did not come back");
+    assert!(h.query_all_by_value("https://github.com/octo/paper").count() > 0, "what was typed is gone");
 }

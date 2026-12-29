@@ -1,6 +1,6 @@
-//! Coming back to the dialog the browser's page was left from to sign in to GitLab (issue #106).
+//! Coming back to the dialog the browser's page was left from to sign in to a forge (issue #106).
 //!
-//! In the browser, signing in to GitLab sends the whole page to GitLab's page, and GitLab sends it
+//! In the browser, signing in to GitLab, GitHub or a Gitea sends the whole page to its page, which sends it
 //! back to a new page. Before it goes, [`kept`] says what the user was doing: the project open (its
 //! name in this browser), whether the Live panel was open, and the dialog shown with what was
 //! typed in it; never a token. `forge.sign_in {resume}` keeps it with the sign-in waiting in this
@@ -35,7 +35,7 @@ pub(crate) fn kept(app: &App) -> Option<Value> {
     kept.as_object().is_some_and(|o| !o.is_empty()).then_some(kept)
 }
 
-/// The page came back from GitLab with `kept`: the project, the Live panel and the dialog again.
+/// The page came back from the forge with `kept`: the project, the Live panel and the dialog again.
 /// A dialog about the project (Save to GitLab or GitHub, Commit) comes back only with its project.
 pub(crate) fn restore(app: &mut App, kept: &Value) {
     let text = |k: &str| kept.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();

@@ -312,13 +312,12 @@ pub(crate) fn act(app: &mut App, action: SignInAction) {
 }
 
 /// Signs in to `service` on `instance`, asking at once for what opening and committing need:
-/// GitLab's or Gitea's page opened in the browser, or the page left for it (the browser build),
-/// the dialog shown kept for the page's return ([`crate::resume`]); GitHub's code shown once it
-/// comes.
+/// the forge's page opened in the browser, or the page left for it (the browser build), the dialog
+/// shown kept for the page's return ([`crate::resume`]); on the desktop, GitHub's code shown once
+/// it comes.
 pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str) {
     let mut params = json!({"service": service.id(), "instance": instance});
-    if matches!(service, Service::GitLab | Service::Gitea)
-        && app.session.library().is_some()
+    if app.session.library().is_some()
         && let Some(kept) = crate::resume::kept(app)
     {
         params["resume"] = kept;
