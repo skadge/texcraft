@@ -731,15 +731,34 @@ pub(crate) fn menu_entry(app: &App, id: &'static str) -> (&'static str, Result<(
     (crate::i18n::tid(id, english), enabled(app, id))
 }
 
-/// Whether submenu `entries` has an entry to show here.
-pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
-    entries.iter().any(|e| match e {
+/// The menus to show here, by title: on the start page, those with an entry that applies there
+/// (#268).
+pub(crate) fn menus_shown(app: &App) -> Vec<&'static str> {
+    MENUS.iter().copied().filter(|m| menu(m).iter().any(|e| shown(app, e))).collect()
+}
+
+/// Whether the menus show `entry` here (a line between groups is up to what is around it).
+pub(crate) fn shown(app: &App, entry: &Entry) -> bool {
+    match entry {
         Entry::Command(id) => in_menus(app, id),
-        Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent | Entry::Snippets | Entry::Export => true,
-        Entry::Rewrite => crate::ai::offered(app),
+        Entry::Submenu(_, inner) => inner.iter().any(|e| shown(app, e)),
+        Entry::Recent => true,
+        Entry::Snippets | Entry::Export => !app.start,
+        Entry::Rewrite => !app.start && crate::ai::offered(app),
         Entry::Separator => false,
-    })
+    }
+}
+
+/// Whether command `id` has something to act on on the start page, where no project shows:
+/// opening one, the app's settings and theme, and help. The Mac's menu bar keeps the Edit
+/// commands that act on the page's text fields, as Mac apps' do.
+fn on_start_page(app: &App, id: &str) -> bool {
+    match id {
+        "project.new" | "project.from_template" | "project.open" | "project.import_dialog" => true,
+        "view.commands" | "app.settings" | "view.theme" => true,
+        "edit.undo" | "edit.redo" | "edit.cut" | "edit.copy" | "edit.paste" | "edit.select_all" => app.has_system_menu(),
+        id => id.starts_with("help."),
+    }
 }
 
 /// Whether Undo (`redo`: Redo) has something to take back (make again) in the file shown: its
@@ -1412,8 +1431,12 @@ pub(crate) fn label(app: &App, id: &'static str, english: &'static str) -> &'sta
 /// Whether the menus offer command `id` here: downloading the project as a zip is the browser's
 /// way to keep a copy elsewhere (a desktop project is a folder already); committing to and
 /// updating from a forge are for a project opened from one, saving to one for the others; AI's
-/// entries need AI features on and a connected model. All Commands lists the others all the same.
+/// entries need AI features on and a connected model; on the start page, only what needs no
+/// project. All Commands lists the others all the same.
 pub fn in_menus(app: &App, id: &str) -> bool {
+    if app.start && !on_start_page(app, id) {
+        return false;
+    }
     match id {
         "project.download_zip" | "help.desktop_app" => app.session.library().is_some(),
         "forge.commit" | "forge.pull" => app.session.forge().is_some() && !app.session.live_shared(),

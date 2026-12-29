@@ -159,11 +159,20 @@ fn signing_in_from_the_dialog_then_imports_with_no_token() {
 
 /// The browser's page over `s`: its sign-ins in `local` and the tab's storage `tab`, GitLab's
 /// answers from `script`.
-fn page(mut s: Session, local: &crate::connections::Memory, tab: &crate::connections::Memory, script: &Script) -> Harness<'static, App> {
+fn page(s: Session, local: &crate::connections::Memory, tab: &crate::connections::Memory, script: &Script) -> Harness<'static, App> {
+    page_with(s, local, tab, script, &FakeGitLab::new("https://gitlab.com", "ada/other", ACCESS, &[]))
+}
+
+fn page_with(
+    mut s: Session,
+    local: &crate::connections::Memory,
+    tab: &crate::connections::Memory,
+    script: &Script,
+    fake: &FakeGitLab,
+) -> Harness<'static, App> {
     s.set_forge_redirect("https://texcraft.example/");
     s.set_forge_secrets(std::sync::Arc::new(texcraft_engine::browser_secrets::BrowserSecrets::new(local.clone(), tab.clone())));
-    let fake = FakeGitLab::new("https://gitlab.com", "ada/other", ACCESS, &[]);
-    let script = script.clone();
+    let (script, fake) = (script.clone(), fake.clone());
     s.set_forge_transport(move || Box::new(Router { script: script.clone(), fake: fake.clone() }));
     s.set_forge_clients(clients());
     let app = crate::support::app(s);
@@ -277,4 +286,69 @@ fn in_the_browser_signing_in_to_github_comes_back_to_the_dialog() {
     // In the dialog too ("TeXCraft can open and commit."), not on the status line only.
     assert!(h.query_by_label_contains("Octo Cat (@octo). TeXCraft can").is_some(), "not signed in, or the dialog did not come back");
     assert!(h.query_all_by_value("https://github.com/octo/paper").count() > 0, "what was typed is gone");
+}
+
+/// Share the Project on a project whose forge there is no way in to signs in to it, and shares
+/// once that is done (issue #266): it does not end with an error on the status line.
+#[test]
+fn sharing_without_a_sign_in_signs_in_then_shares() {
+    let (script, local, tab) = (Script::default(), crate::connections::Memory::default(), crate::connections::Memory::default());
+    let fake = FakeGitLab::new("https://gitlab.com", "ada/paper", ACCESS, &[("main.tex", b"\\documentclass{article}\n")]);
+    let session = |library| {
+        let mut s = in_browser(library);
+        let (script, fake) = (script.clone(), fake.clone());
+        s.set_forge_transport(move || Box::new(Router { script: script.clone(), fake: fake.clone() }));
+        s
+    };
+    let mut s = session(texcraft_engine::library::Library::default());
+    s.execute("forge.open", &json!({"url": "https://gitlab.com/ada/paper", "token": ACCESS})).unwrap();
+    s.execute("project.save_as", &json!({"path": "Paper"})).unwrap();
+    let stored = s.take_library_changes().into_iter().rev().find_map(|c| match c {
+        texcraft_engine::library::Change::Saved(name, stored) if name == "Paper" => Some(stored),
+        _ => None,
+    });
+    let stored = *stored.expect("the project was not kept");
+    let library = || {
+        let mut l = texcraft_engine::library::Library::default();
+        l.insert("Paper".to_owned(), stored.clone());
+        l
+    };
+
+    // Another day: the token is gone.
+    let mut h = page_with(session(library()), &local, &tab, &script, &fake);
+    h.state_mut().set_live_auto_online(false);
+    h.state_mut().open_project("Paper");
+    ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
+    ui_cmd::run(h.state_mut(), "project.share");
+    let mut left = None;
+    for _ in 0..5 {
+        h.step();
+        left = left.or_else(|| {
+            h.output().platform_output.commands.iter().find_map(|c| match c {
+                egui::OutputCommand::OpenUrl(o) => Some(o.url.clone()),
+                _ => None,
+            })
+        });
+    }
+    assert!(left.is_some_and(|u| u.starts_with("https://gitlab.com/oauth/authorize?")), "the page did not go to GitLab");
+    let pending = tab.map().get("texcraft.forge.pending").cloned().unwrap_or_default();
+    let state = serde_json::from_str::<serde_json::Value>(&pending).unwrap_or_default()["state"].as_str().unwrap_or_default().to_owned();
+
+    // The page that comes back from GitLab.
+    let mut h = page_with(session(library()), &local, &tab, &script, &fake);
+    h.state_mut().set_live_auto_online(false);
+    ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
+    h.key_press(egui::Key::Escape);
+    h.run();
+    script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 7200, "scope": "api read_user"}));
+    script.answer(200, json!({"name": "Ada Lovelace", "username": "ada"}));
+    h.state_mut().forge_sign_in_returned(json!({"code": "c", "state": state}));
+    for _ in 0..1000 {
+        h.step();
+        if h.state().session().live_project() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(h.state().session().live_project(), "signed in, and the project is not shared");
 }

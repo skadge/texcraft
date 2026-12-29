@@ -863,8 +863,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let views = [(tl!("Grid"), None), (tl!("List"), None)];
         let on = usize::from(app.start_page.shown == Some(ProjectsView::List));
         let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Show as"));
-        let picked =
-            ui.scope_builder(group, |ui| widgets::segmented_with(ui, t, "projects-view", &views, on, Some(&["layout-grid", "list"][..]))).inner;
+        let picked = ui
+            .scope_builder(group, |ui| {
+                widgets::segmented_with(ui, t, "projects-view", &views, on, widgets::SegmentIcons::Only(&["layout-grid", "list"]))
+            })
+            .inner;
         if let Some(i) = picked {
             set_view(app, if i == 1 { ProjectsView::List } else { ProjectsView::Grid });
         }

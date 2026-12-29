@@ -1405,7 +1405,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < for_mode;
         let mode_width = widgets::segmented_width(ui, &t, &labels, mode_compact);
         let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < for_suggest;
-        let mode_icons = mode_compact.then_some(if bib { &["code", "table"][..] } else { &["code", "type"][..] });
+        let mode_icons = match (mode_compact, bib) {
+            (false, _) => widgets::SegmentIcons::None,
+            (true, true) => widgets::SegmentIcons::Only(&["code", "table"]),
+            (true, false) => widgets::SegmentIcons::Only(&["code", "type"]),
+        };
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
             if bib {
                 crate::bib_view::switch(app, path, choice == 1);

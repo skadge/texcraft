@@ -204,7 +204,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
             ));
             let code = ui.label(RichText::new(user_code).font(t.code_font()).size(t.code_size * 1.6).color(t.text));
             code.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {user_code}", tl!("Code"))));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tl!("Copy Code")).clicked() {
                     ui.ctx().copy_text(user_code.clone());
                 }
@@ -223,7 +223,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
                 tl!("Let TeXCraft in on GitHub's page, in your browser: TeXCraft is waiting for it."),
                 tl!("Let TeXCraft in on the server's page, in your browser: TeXCraft is waiting for it."),
             ));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tl!("Open the Page Again")).clicked() {
                     action = Some(SignInAction::Open(url.clone()));
                 }
@@ -988,6 +988,7 @@ pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
                 Some("sign_in") => {
                     signed_in(app, &done);
                     crate::accounts::signed_in(app, &done);
+                    crate::live::signed_in(app, &done);
                 }
                 Some("sign_out") => signed_out(app, &done),
                 Some("add_token") => crate::accounts::added(app, &done),
@@ -1021,6 +1022,10 @@ pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
         Some(Err(e)) if crate::accounts::waiting(app) => crate::accounts::failed(app, &e),
         Some(Err(e)) => failed(app, was, e),
         None => {}
+    }
+    // A sign-in that failed or was cancelled: nothing waits for it any more.
+    if app.session.forge_signing_in().is_none() {
+        app.live.share_after = None;
     }
     // The servers added or removed go to the preferences (no secret in them).
     let (servers, revision) = app.session.forge_servers_saved();

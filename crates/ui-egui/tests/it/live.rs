@@ -659,3 +659,41 @@ fn a_file_deleted_under_someones_typing_is_brought_back_from_the_panel() {
         assert!(w.query_by_label_contains("Bring It Back").is_none(), "it is still offered");
     }
 }
+
+/// A project on a forge and not shared yet has one way to share it, and no form to join another
+/// project: that is on the start page (issue #267).
+#[test]
+fn before_sharing_the_panel_is_for_sharing_this_project_only() {
+    use egui::accesskit::Role;
+    use texcraft_engine::forge::fake::Fake;
+    let fake = Fake::new("https://gitlab.example", "ada/paper", "tok", &[("main.tex", b"\\documentclass{article}\n".as_slice())]);
+    let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+    let served = fake.clone();
+    s.set_forge_transport(move || served.transport());
+    s.execute("forge.open", &json!({"url": fake.address().web_url(), "token": "tok"})).unwrap();
+    s.live_repo_wait(10.0);
+    let mut w = window_with(s, Prefs { auto_compile: false, ..Prefs::default() }, false);
+    ui_cmd::run_with(w.state_mut(), "app.name", &json!({"name": "Ada"}));
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    w.key_press(egui::Key::Escape);
+    w.run_steps(3);
+    assert!(w.query_by_role_and_label(Role::Button, "Share the Project").is_some(), "the project cannot be shared");
+    assert!(w.query_by_role_and_label(Role::Button, "Join the Project").is_none(), "the panel offers to join another project");
+}
+
+/// Add and Cancel are side by side under the access, inside the card (issue #270).
+#[test]
+fn the_invite_cards_buttons_are_side_by_side_under_the_access() {
+    use egui::accesskit::Role;
+    let (s, _fake) = shared_on_gitlab("card");
+    let mut w = window(s);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    open_invite(&mut w);
+    let [edit, view] = ["Can edit", "Can view"].map(|l| w.get_by_role_and_label(Role::RadioButton, l).rect());
+    let [add, cancel] = ["Add to the Project", "Cancel"].map(|l| w.get_by_role_and_label(Role::Button, l).rect());
+    assert!(add.top() >= edit.bottom() && cancel.top() >= view.bottom(), "the buttons are not under the access: {add:?} {cancel:?} {edit:?}");
+    assert!((add.center().y - cancel.center().y).abs() < 2.0 && cancel.left() >= add.right(), "not side by side: {add:?} {cancel:?}");
+    let field = invite_field(&w).rect();
+    assert!(cancel.right() <= field.right() && view.right() <= field.right(), "out of the card: {cancel:?} {view:?} {field:?}");
+}

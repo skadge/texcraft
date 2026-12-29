@@ -1,5 +1,5 @@
 //! Joining a project someone shared (issue #116): the card with the link one was sent, on the
-//! start page (Work with others) and in the Live panel of a project not shared yet, and a link
+//! start page (Work with others), and a link
 //! pasted anywhere on the start page. Joining clones the project into a new folder where new
 //! projects go (desktop), or opens it from its forge (the browser), through `live.open_link`.
 
@@ -11,57 +11,43 @@ use serde_json::json;
 use crate::theme::{Tokens, blend};
 use crate::{App, icons, widgets};
 
-/// Where the card is: the start page's (larger, with the word on pasting) or the Live panel's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Place {
-    Start,
-    Panel,
-}
-
 /// The card: the people-and-link mark, what it is for, the link's field and Join; on the
 /// desktop, once a link is given, the folder it goes into, with Change… to type another.
-pub(crate) fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, place: Place) {
-    let start = place == Place::Start;
-    let pad = if start { 4.0 * t.unit } else { 3.0 * t.unit };
-    let border = if start { blend(t.surface, t.accent.gamma_multiply(0.35)) } else { t.separator };
+pub(crate) fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let border = blend(t.surface, t.accent.gamma_multiply(0.35));
     let frame = egui::Frame::new()
         .fill(t.surface)
         .stroke(egui::Stroke::new(1.0, border))
         .corner_radius(t.corner_large())
-        .inner_margin(egui::Margin::same(pad as i8));
+        .inner_margin(egui::Margin::same((4.0 * t.unit) as i8));
     let mut join = false;
     let shown = frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = t.unit;
-        let mark_size = if start { 46.0 } else { 36.0 };
+        let mark_size = 46.0;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0 * t.unit;
             let (rect, _) = ui.allocate_exact_size(vec2(mark_size, mark_size), Sense::hover());
             mark(ui, t, rect);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                let title_font = if start { t.title() } else { egui::FontId::new(t.font_size + 1.0, crate::fonts::semibold()) };
-                let title = ui.label(RichText::new(tl!("Join a project")).font(title_font).color(t.text));
+                let title = ui.label(RichText::new(tl!("Join a project")).font(t.title()).color(t.text));
                 ui.ctx().accesskit_node_builder(title.id, |node| {
                     node.set_role(egui::accesskit::Role::Heading);
                     node.set_label(tl!("Join a project"));
                 });
-                let what = if start {
-                    tl!("Open a project someone shared with you, from the link they sent.")
-                } else {
-                    tl!("Paste the link someone sent you.")
-                };
-                ui.add(egui::Label::new(RichText::new(what).font(if start { t.body() } else { t.small() }).color(t.text_muted)).wrap());
+                let what = tl!("Open a project someone shared with you, from the link they sent.");
+                ui.add(egui::Label::new(RichText::new(what).font(t.body()).color(t.text_muted)).wrap());
             });
         });
         ui.add_space(2.0 * t.unit);
-        let height = if start { 34.0 } else { 30.0 };
+        let height = 34.0;
         let named = texcraft_engine::live_link_name(&app.live.link);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0 * t.unit;
             let join_width = ui.painter().layout_no_wrap(tl!("Join").to_owned(), t.strong(), t.on_accent).size().x + 6.0 * t.unit;
             let edit = egui::TextEdit::singleline(&mut app.live.link)
-                .id_salt(("join-link", place == Place::Start))
+                .id_salt("join-link")
                 .hint_text(tl!("Paste the link"))
                 .align(egui::Align2::LEFT_CENTER)
                 .margin(vec2(2.5 * t.unit, 0.0));
@@ -77,14 +63,10 @@ pub(crate) fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, place: Place) {
         if let (Some(name), Some(parent)) = (&named, parent(app)) {
             folder(app, ui, t, &parent, name);
         }
-        if start {
-            note(ui, t, tl!("Or paste the link anywhere on this page."), t.text_muted);
-        }
+        note(ui, t, tl!("Or paste the link anywhere on this page."), t.text_muted);
     });
-    if start {
-        // A soft ring around the card: the page's main way in for those who were sent a link.
-        ui.painter().rect_stroke(shown.response.rect.expand(1.0), t.corner_large(), egui::Stroke::new(3.0, t.accent_soft), egui::StrokeKind::Outside);
-    }
+    // A soft ring around the card: the page's main way in for those who were sent a link.
+    ui.painter().rect_stroke(shown.response.rect.expand(1.0), t.corner_large(), egui::Stroke::new(3.0, t.accent_soft), egui::StrokeKind::Outside);
     if join {
         let link = app.live.link.trim().to_owned();
         join_link(app, &link);
@@ -204,6 +186,6 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.scope_builder(region, |ui| {
         ui.horizontal(|ui| widgets::section_title(ui, t, tl!("Work with others")));
         ui.add_space(t.unit * 3.0);
-        card(app, ui, t, Place::Start);
+        card(app, ui, t);
     });
 }

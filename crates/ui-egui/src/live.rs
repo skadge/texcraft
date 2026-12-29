@@ -1,5 +1,5 @@
 //! A live session in the window (docs/collaboration.md §3): the Live Session panel (whether this
-//! copy is online, the link, the people, the chat; joining and sharing before that; issue #116),
+//! copy is online, the link, the people, the chat; sharing before that; issue #116),
 //! the badges in the top bar, the others' carets in the editor, and this copy's caret sent to
 //! them each frame. The people and inviting are `live_people`'s, joining by a link `join`'s.
 
@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use egui::{Align, Color32, Layout, RichText};
 use serde_json::json;
+use texcraft_engine::forge::Service;
 use texcraft_engine::live::{Peer, Role, State as LiveState};
 use texcraft_engine::project::ProjectPath;
 
@@ -88,6 +89,16 @@ pub(crate) struct State {
     pub link: String,
     pub(crate) link_folder: String,
     pub(crate) link_folder_shown: bool,
+    /// Share the Project waits for this sign-in, then goes on (#266).
+    pub(crate) share_after: Option<ShareAfter>,
+}
+
+/// The sign-in Share the Project waits for, and the project to share.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ShareAfter {
+    service: Service,
+    instance: String,
+    project: Option<std::path::PathBuf>,
 }
 
 /// A peer's caret and selection, for the editor to draw.
@@ -371,8 +382,8 @@ pub(crate) fn badges(app: &mut App, ui: &mut egui::Ui) {
 
 /// The Live Session panel (issue #116): its title with the rare actions in a menu (⋯); then, for
 /// a live project or a session, one card saying whether this copy is online, with the link to
-/// hand out, the people (who takes part and who is here), and the messages; for a project not
-/// shared yet, joining one and sharing this one.
+/// hand out, the people (who takes part and who is here), and the messages, on a background of
+/// their own (#269); for a project not shared yet, sharing it.
 pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     header(app, ui, &t);
@@ -388,7 +399,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         app.live.said = app.session.live_messages().len();
     }
     egui::Panel::bottom("live-composer")
-        .frame(egui::Frame::new().fill(t.frame).inner_margin(egui::Margin { left: 4, right: 4, top: 8, bottom: 4 }))
+        .frame(egui::Frame::new().fill(t.surface).inner_margin(egui::Margin { left: 8, right: 4, top: 8, bottom: 8 }))
         .show(ui, |ui| composer(app, ui, &t, in_session));
     // The card and the people can be long: they scroll, and leave the messages room.
     let most = ui.available_height() * 0.62;
@@ -399,7 +410,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         });
     });
     widgets::hairline(ui, &t);
-    egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 10, bottom: 4 }).show(ui, |ui| {
+    egui::Frame::new().fill(t.surface).inner_margin(egui::Margin { left: 8, right: 8, top: 10, bottom: 4 }).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
         messages(app, ui, &t, in_session);
     });
@@ -848,20 +859,19 @@ pub(crate) fn heading(ui: &mut egui::Ui, t: &Tokens, text: &str, size: f32) -> e
     r
 }
 
-/// Before sharing: joining a project one was sent a link to (more common than sharing one's
-/// own), then sharing this one, and sessions on the local network. One's name is Settings'
-/// (#108): while there is none, a note says so with Open Settings, and sharing waits for it.
+/// Before sharing: the button that shares the project, and nothing that says it again (#267); for
+/// a project on no forge, what the choice of one means; then sessions on the local network.
+/// Joining someone's project is on the start page. One's name is Settings' (#108): while there is
+/// none, a note says so with Open Settings, and sharing waits for it.
 fn not_shared(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit);
-    crate::join::card(app, ui, t, crate::join::Place::Panel);
-    ui.add_space(t.unit * 5.0);
     egui::Frame::new().inner_margin(egui::Margin::symmetric(4, 0)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.5 * t.unit;
-        heading(ui, t, tl!("Share this project"), t.font_size + 1.0);
-        let what = tl!("Everyone edits the same files at the same time. The project is kept on a forge, so each person needs an account there.");
-        ui.add(egui::Label::new(RichText::new(what).color(t.text_muted)).wrap());
+        if !app.session.has_repository_elsewhere() {
+            let what = tl!("Everyone edits the same files at the same time. The project is kept on a forge, so each person needs an account there.");
+            ui.add(egui::Label::new(RichText::new(what).color(t.text_muted)).wrap());
+        }
         if app.prefs.identity.is_none() {
-            ui.add_space(t.unit);
             name_note(app, ui, t);
         }
         ui.add_space(t.unit);
@@ -915,6 +925,16 @@ fn share_blocked(app: &App) -> Option<String> {
 /// Share the project: through its repository on a forge, or a new one on GitLab or GitHub. Not
 /// until there is a name to share it under, which is said beside the buttons (#107).
 fn share(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    // Signing in to its forge first: the code to enter there, or the page waited for.
+    if let Some(after) = app.live.share_after.clone() {
+        let view = crate::forge::sign_in_view(app, after.service, &after.instance);
+        if view.progress.is_some() {
+            if let Some(action) = crate::forge::sign_in_part(ui, t, &view, false) {
+                crate::forge::act(app, action);
+            }
+            return;
+        }
+    }
     let mut why = share_blocked(app);
     let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
     if app.session.has_repository_elsewhere() {
@@ -924,11 +944,10 @@ fn share(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             why = Some(crate::i18n::msg(&e));
         }
         let r = wide_button(ui, t, Some("people"), (tl!("Share the Project"), tl!("Share the Project")), why.as_deref(), true);
-        if r.clicked() && app.run("live.share", json!({})).is_some() {
-            app.view.status = Some((tl!("Sharing the project…").to_owned(), false));
+        if r.clicked() {
+            share_now(app, json!({}));
         }
     } else {
-        use texcraft_engine::forge::Service;
         let mut chosen = None;
         for (service, icon, label, tip) in [
             (Service::GitLab, "brand-gitlab", tl!("Share on GitLab"), tl!("Save the project to GitLab and share it")),
@@ -1108,8 +1127,8 @@ fn send_button(ui: &mut egui::Ui, t: &Tokens, enabled: bool) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(egui::Vec2::splat(side), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tl!("Send")));
     if ui.is_rect_visible(rect) {
-        let fill = if enabled { widgets::state_fill(t, &r, t.frame) } else { t.frame };
-        if fill != t.frame {
+        let fill = if enabled { widgets::state_fill(t, &r, t.surface) } else { t.surface };
+        if fill != t.surface {
             ui.painter().rect_filled(rect, t.corner(), fill);
         }
         icons::paint(ui, rect, "send", t.icon_size, if enabled { t.accent } else { t.text_muted.gamma_multiply(0.55) });
@@ -1173,14 +1192,64 @@ pub(crate) fn open(app: &mut App) {
 /// first (the Live panel's first section).
 /// Without a name yet, nothing is shared: the panel asks for it, beside its Share button (#107).
 pub(crate) fn share_project(app: &mut App) {
-    if !app.session.live_project()
-        && app.session.has_repository_elsewhere()
-        && app.prefs.identity.is_some()
-        && app.run("live.share", json!({})).is_some()
-    {
-        app.view.status = Some((tl!("Sharing the project…").to_owned(), false));
-    }
+    // Open first: a page that leaves to sign in comes back to the panel.
     open(app);
+    if !app.session.live_project() && app.session.has_repository_elsewhere() && app.prefs.identity.is_some() {
+        share_now(app, json!({}));
+    }
+}
+
+/// Shares the project through its repository, with `params` (a token given). With no way in to its
+/// forge yet, signs in to it and then shares (#266); where signing in is not offered, asks for a
+/// token.
+pub(crate) fn share_now(app: &mut App, params: serde_json::Value) {
+    app.live.share_after = None;
+    if app.run("live.share", params).is_some() {
+        app.view.status = Some((tl!("Sharing the project…").to_owned(), false));
+        return;
+    }
+    if app.view.dialog.is_some() {
+        return;
+    }
+    let Some((service, instance, hosting)) = sign_in_needed(app) else { return };
+    app.view.status = None;
+    match service.filter(|s| app.session.forge_sign_in_unavailable_at(*s, &instance).is_none()) {
+        Some(service) => {
+            app.live.share_after = Some(ShareAfter { service, instance: instance.clone(), project: app.session.dir().map(Into::into) });
+            crate::forge::sign_in(app, service, &instance);
+        }
+        None => crate::sync::ask_token(app, "live.share", instance, hosting),
+    }
+}
+
+/// The server sharing has no way in to, once it was refused: its service when known, its address,
+/// and the hosting service it is when not a forge's (Overleaf).
+fn sign_in_needed(app: &App) -> Option<(Option<Service>, String, Option<texcraft_engine::GitHosting>)> {
+    if let Some(link) = app.session.forge() {
+        let (service, instance) = (link.address.service, link.address.instance.clone());
+        return (!app.session.forge_reaches(&instance, service)).then_some((Some(service), instance, None));
+    }
+    let Some(texcraft_engine::ForgeProblem::NeedsToken { instance, hosting }) = app.session.forge_problem() else { return None };
+    let public = [Service::GitLab, Service::GitHub].into_iter().find(|s| texcraft_engine::forge::oauth::instance(*s) == Some(instance.as_str()));
+    let service = public.or_else(|| app.session.forge_servers().into_iter().find(|s| s.instance == *instance).map(|s| s.service));
+    Some((service.filter(|_| hosting.is_none()), instance.clone(), *hosting))
+}
+
+/// A sign-in went through: the project that waited for it is shared, if it is still the one open.
+pub(crate) fn signed_in(app: &mut App, done: &serde_json::Value) {
+    let Some(after) = app.live.share_after.take() else { return };
+    let same = done["service"] == after.service.id() && done["instance"].as_str().is_none_or(|i| i == after.instance);
+    if same && app.session.dir().map(Into::into) == after.project && !app.session.live_project() {
+        share_now(app, json!({}));
+    }
+}
+
+/// The browser's page came back from the sign-in Share the Project left it for: it goes on once
+/// that sign-in is done.
+pub(crate) fn share_when_signed_in(app: &mut App) {
+    if let Some((Some(service), instance, _)) = sign_in_needed(app) {
+        app.live.share_after = Some(ShareAfter { service, instance, project: app.session.dir().map(Into::into) });
+    }
 }
 
 /// What the status bar shows during a session: the count of people, and messages not read.

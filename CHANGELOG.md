@@ -5,6 +5,14 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Share the Project signs you in first when it has to** (#266). On a project whose forge you were not signed in to, it only said so on the status line. It now goes to the sign-in, then shares the project.
+- **The Live panel of a project not shared yet** has just the button to share it (#267). Joining someone else's project is on the start page.
+- **The menus on the start page** have only what works without a project (#268): new, open, recent and import, all commands, settings, the theme, and help.
+- **Messages in the Live panel have a background of their own** (#269).
+- **The invitation card's Add and Cancel are side by side** under the choice of access, and they and the choice have icons (#270).
+
 ## 0.45.0-beta.5 (2026-12-29)
 
 The web editor keeps running when you switch tabs, layout issues have their own group in the build log, and formulas can be edited in exports to Word and LibreOffice. In the browser it is at https://beta.texcraft.online.
