@@ -8,6 +8,8 @@
 mod accent;
 mod control;
 mod desktop_theme;
+#[cfg(target_os = "linux")]
+mod links;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod pickers;
@@ -362,6 +364,8 @@ fn run() -> eframe::Result {
             // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host): before
             // the first frame, and before the system menu, whose key equivalents it delivers.
             texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
+            #[cfg(target_os = "linux")]
+            links::install(&cc.egui_ctx);
             // In the creator, so that winit's default menu doesn't stay up.
             #[cfg(target_os = "macos")]
             let mut app = mac_menu::install(app, &cc.egui_ctx);
