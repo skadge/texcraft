@@ -829,6 +829,8 @@ pub(crate) fn live_backend(s: &mut Session, p: &Value) -> Result<(texcraft_colla
     use texcraft_collab::git::{Credentials, Git, Wire};
     let target = target(s, &json!({}), true)?;
     let dir = s.dir.clone().ok_or("The project has no folder.")?;
+    // An earlier operation's problem does not hide that this one needs a sign-in.
+    s.forge_problem = None;
     let signed = sign_in(s, p, &target, true)?;
     if let SignIn::Key(key) = &signed {
         s.keep_key(&target.instance, key.clone());

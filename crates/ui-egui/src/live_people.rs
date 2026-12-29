@@ -526,19 +526,22 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         ui.horizontal(|ui| {
             let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Access"));
             let options = [(tl!("Can edit"), None), (tl!("Can view"), None)];
-            let picked =
-                ui.scope_builder(group, |ui| widgets::segmented(ui, t, "live-invite-access", &options, usize::from(app.live.invite_view))).inner;
+            let icons = widgets::SegmentIcons::Beside(&["pencil", "eye"]);
+            let picked = ui
+                .scope_builder(group, |ui| widgets::segmented_with(ui, t, "live-invite-access", &options, usize::from(app.live.invite_view), icons))
+                .inner;
             if let Some(i) = picked {
                 app.live.invite_view = i == 1;
             }
-            widgets::right_aligned(ui, "live-invite-add", |ui| {
-                let height = t.toolbar_height - 2.0 * t.unit;
-                add = widgets::accent_button(ui, t, None, (tl!("Add"), tl!("Add to the Project")), ready, height).clicked();
-            });
         });
-        if widgets::text_button(ui, t, tl!("Cancel"), true).on_hover_text(tl!("Close the invitation")).clicked() {
-            close = true;
-        }
+        ui.add_space(t.unit);
+        // Both under what they are about, side by side (#270).
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0 * t.unit;
+            let height = t.toolbar_height - 3.0 * t.unit;
+            add = widgets::accent_button(ui, t, Some("plus"), (tl!("Add"), tl!("Add to the Project")), ready, height).clicked();
+            close = widgets::framed_button(ui, t, Some("x"), tl!("Cancel"), tl!("Cancel"), true).on_hover_text(tl!("Close the invitation")).clicked();
+        });
         add |= entered && ready && chosen.is_none();
         if escape || close {
             app.live.inviting = false;

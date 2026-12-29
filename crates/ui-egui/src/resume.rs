@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::dialogs::Dialog;
 use crate::{App, Side};
 
-/// What to come back to, if anything: `{project?, live_panel?, dialog?, …the dialog's values}`.
+/// What to come back to, if anything: `{project?, live_panel?, share_live?, dialog?, …the dialog's values}`.
 pub(crate) fn kept(app: &App) -> Option<Value> {
     let mut kept = match &app.view.dialog {
         Some(Dialog::ForgeSave(form)) => crate::forge_save::kept(form),
@@ -32,6 +32,9 @@ pub(crate) fn kept(app: &App) -> Option<Value> {
     if app.view.side == Some(Side::Live) {
         kept["live_panel"] = json!(true);
     }
+    if app.live.share_after.is_some() {
+        kept["share_live"] = json!(true);
+    }
     kept.as_object().is_some_and(|o| !o.is_empty()).then_some(kept)
 }
 
@@ -46,6 +49,9 @@ pub(crate) fn restore(app: &mut App, kept: &Value) {
     };
     if kept.get("live_panel") == Some(&json!(true)) && reopened {
         crate::live::open(app);
+    }
+    if kept.get("share_live") == Some(&json!(true)) && reopened {
+        crate::live::share_when_signed_in(app);
     }
     match text("dialog").as_str() {
         "forge_save" if reopened => crate::forge_save::restore(app, kept),

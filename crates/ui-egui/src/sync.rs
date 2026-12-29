@@ -470,14 +470,18 @@ pub(crate) fn synced(app: &mut App, done: &Value) {
     app.view.status = Some((said, false));
 }
 
+/// Asks for a token for `instance`, with which `command` runs again.
+pub(crate) fn ask_token(app: &mut App, command: &'static str, instance: String, hosting: Option<texcraft_engine::GitHosting>) {
+    app.view.dialog = Some(Dialog::GitToken(Box::new(TokenForm { command, instance, hosting, token: String::new(), focus: true, remember: true })));
+}
+
 /// A push, a pull or a Sync failed (`command` is what ran): files in conflict open the dialog
 /// that chooses which version of each to keep; a missing or refused token asks for one.
 pub(crate) fn after_failure(app: &mut App, command: &'static str) {
     app.sync.running = false;
     match app.session.forge_problem().cloned() {
         Some(ForgeProblem::NeedsToken { instance, hosting }) => {
-            app.view.dialog =
-                Some(Dialog::GitToken(Box::new(TokenForm { command, instance, hosting, token: String::new(), focus: true, remember: true })));
+            ask_token(app, command, instance, hosting);
         }
         Some(ForgeProblem::Conflicts(_)) if command == "project.sync" => crate::forge::ask_resolve_sync(app),
         // A forge branch that does not take this user's commits: the commit dialog offers a new
@@ -510,7 +514,7 @@ pub(crate) fn failed(app: &mut App, was: Option<&str>, e: &str) -> bool {
 
 /// The dialog that asks for a token for a remote's server.
 pub(crate) struct TokenForm {
-    /// What to run again with it: `project.sync`, `git.push` or `git.pull`.
+    /// What to run again with it: `project.sync`, `git.push`, `git.pull` or `live.share`.
     pub command: &'static str,
     pub instance: String,
     pub hosting: Option<texcraft_engine::GitHosting>,
@@ -548,6 +552,7 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
             match form.command {
                 "git.push" => crate::history::push_with(app, token),
                 "git.pull" => crate::history::pull_with(app, token),
+                "live.share" => crate::live::share_now(app, token),
                 _ => start(app, token),
             }
         }
@@ -606,6 +611,7 @@ fn token_form(ui: &mut egui::Ui, t: &Tokens, form: &mut TokenForm, browser: bool
     let action = match form.command {
         "git.push" => tl!("Push"),
         "git.pull" => crate::i18n::tc("button", "Pull"),
+        "live.share" => tl!("Share the Project"),
         _ => tl!("Sync"),
     };
     match buttons(ui, t, action, false, ready) {
