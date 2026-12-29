@@ -7,9 +7,10 @@
 //!   go to (the whole page goes, and comes back): the state and the verifier wait in the store
 //!   meanwhile, and the shell hands the code back with `forge.sign_in_return`. It asks once for
 //!   what opening and committing need (`api read_user`).
-//! - **GitHub** (github.com, the desktop only): the device flow. The code to enter on GitHub's page
+//! - **GitHub** (github.com): on the desktop, the device flow. The code to enter on GitHub's page
 //!   comes from [`Session::forge_signing_in`]; GitHub is asked in the background until it is
-//!   entered.
+//!   entered. In the browser, the same round trip as GitLab, on TeXCraft's own pages only
+//!   ([`oauth::GITHUB_PAGES`]): its code is exchanged through TeXCraft's server.
 //!
 //! - **Self-managed servers** (a GitLab, a GitHub Enterprise Server): the user registers TeXCraft
 //!   as an application there and gives its id (`forge.check_server`, then `forge.add_server`); the
@@ -63,7 +64,8 @@ pub enum Progress {
 pub enum Unavailable {
     /// This build has no application on the service: its client id is still the placeholder.
     NoApplication,
-    /// The browser: GitHub's token endpoint does not answer web pages.
+    /// The browser: GitHub's token endpoint does not answer web pages, and TeXCraft's relay to it
+    /// does not serve this page, this server or the site's own application.
     Browser,
     /// A server TeXCraft has no application on: it is added first (Settings › Accounts).
     UnknownServer,
@@ -290,7 +292,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 
 fn sign_in_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Where to sign in: gitlab.com (OAuth in the browser), github.com (a code to enter on GitHub's page; the desktop only), or gitea for a Gitea or Forgejo server (OAuth in the browser; give its instance). Default: gitlab."},
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Where to sign in: gitlab.com (OAuth in the browser), github.com (a code to enter on GitHub's page on the desktop; OAuth in the browser, on TeXCraft's own site only), or gitea for a Gitea or Forgejo server (OAuth in the browser; give its instance). Default: gitlab."},
         "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com. Required for gitea."}
     }, "additionalProperties": false})
 }
@@ -411,16 +413,21 @@ fn sign_in(s: &mut Session, p: &Value) -> Result<Value> {
     let client_id = s.forge_client_id(&instance, service).ok_or_else(|| unavailable(service, Unavailable::UnknownServer))?;
     match service {
         Service::GitLab | Service::Gitea => authorization_code(s, service, instance, client_id),
+        Service::GitHub if s.forge_in_browser() => authorization_code(s, service, instance, client_id),
         Service::GitHub => github(s, instance, client_id),
     }
 }
 
-/// GitLab and Gitea: the page to let TeXCraft in, and the redirect waited for (the desktop) or the
-/// page left for it (the browser).
+/// GitLab and Gitea, and GitHub in the browser: the page to let TeXCraft in, and the redirect
+/// waited for (the desktop) or the page left for it (the browser).
 fn authorization_code(s: &mut Session, service: Service, instance: String, client_id: String) -> Result<Value> {
     let pkce = Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::new_state().map_err(|e| e.to_string())?;
-    let scopes = if service == Service::Gitea { oauth::GITEA_SCOPES } else { oauth::GITLAB_SCOPES };
+    let scopes = match service {
+        Service::GitLab => oauth::GITLAB_SCOPES,
+        Service::GitHub => &[oauth::GITHUB_SCOPE],
+        Service::Gitea => oauth::GITEA_SCOPES,
+    };
     if let Some(page) = s.forge_auth.redirect.clone() {
         let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance, service));
         s.forge_auth
@@ -456,7 +463,8 @@ fn authorization_code(s: &mut Session, service: Service, instance: String, clien
     }
 }
 
-/// GitHub: the device flow, in the background; its code comes from [`Session::forge_signing_in`].
+/// GitHub on the desktop: the device flow, in the background; its code comes from
+/// [`Session::forge_signing_in`].
 fn github(s: &mut Session, instance: String, client_id: String) -> Result<Value> {
     let connect = s.forge_transport.clone();
     let second = s.forge_auth.second;
@@ -496,7 +504,7 @@ fn pause(time: Duration, stop: &AtomicBool) {
     let _ = (time, stop);
 }
 
-/// The browser came back from GitLab or a Gitea: the code it brought is exchanged in the
+/// The browser came back from the forge: the code it brought is exchanged in the
 /// background, if its state is the one this page sent.
 fn sign_in_return(s: &mut Session, p: &Value) -> Result<Value> {
     let kept = s.forge_auth.secrets.get(PENDING).map_err(|e| format!("The sign-in this page kept cannot be read: {e}"))?;
@@ -1165,7 +1173,7 @@ impl Session {
     }
 
     /// Why signing in to `instance` for `service` is not offered here, if it is not: no
-    /// application there, or GitHub in the browser.
+    /// application there, or GitHub in a browser page TeXCraft's relay does not serve.
     pub fn forge_sign_in_unavailable_at(&self, service: Service, instance: &str) -> Option<Unavailable> {
         if !self.forge_auth.site.offers(instance) {
             return Some(Unavailable::NotOffered);
@@ -1173,7 +1181,15 @@ impl Session {
         if self.forge_client_id(instance, service).is_none() {
             return Some(if oauth::instance(service) == Some(instance) { Unavailable::NoApplication } else { Unavailable::UnknownServer });
         }
-        (service == Service::GitHub && self.forge_in_browser()).then_some(Unavailable::Browser)
+        (service == Service::GitHub && self.forge_in_browser() && !self.github_relayed(instance)).then_some(Unavailable::Browser)
+    }
+
+    /// Whether TeXCraft's relay finishes signing in to `instance` from this page: github.com, with
+    /// the build's own application, on one of TeXCraft's own pages.
+    fn github_relayed(&self, instance: &str) -> bool {
+        oauth::instance(Service::GitHub) == Some(instance)
+            && self.forge_auth.site.client_id(Service::GitHub).is_none()
+            && self.forge_auth.redirect.as_deref().is_some_and(|page| oauth::GITHUB_PAGES.contains(&page))
     }
 
     /// Where sign-ins are kept: `keychain` (the desktop), `browser` (the browser's local storage,

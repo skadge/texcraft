@@ -224,7 +224,7 @@ fn in_the_browser_the_page_goes_to_gitlab_and_its_return_is_checked() -> Result<
     let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
     let mut s = session(&script, &fake, &keychain);
     s.set_forge_redirect("https://texcraft.example/");
-    assert!(s.forge_sign_in_unavailable(Service::GitHub).is_some(), "GitHub needs a token in the browser");
+    assert!(s.forge_sign_in_unavailable(Service::GitHub).is_some(), "GitHub needs a token on a page TeXCraft's relay does not serve");
 
     let started = s.execute("forge.sign_in", &json!({}))?;
     let url = started["navigate"].as_str().ok_or("no page to go to")?.to_owned();
@@ -242,6 +242,47 @@ fn in_the_browser_the_page_goes_to_gitlab_and_its_return_is_checked() -> Result<
     assert_eq!(outcome(&mut s)?["username"], "ada");
     assert_eq!(get(&script.form(0), "code_verifier").len(), 43, "the verifier kept across the round trip");
     assert!(s.execute("forge.sign_in_return", &json!({"code": "c", "state": get(&q, "state")})).is_err(), "a code is used once");
+    Ok(())
+}
+
+#[test]
+fn in_the_browser_github_signs_in_through_texcraft_s_server() -> Result<(), String> {
+    let (script, fake, keychain) = (Script::default(), fake(), Keychain::default());
+    let mut s = session(&script, &fake, &keychain);
+    s.set_forge_redirect("https://beta.texcraft.online/");
+    let start = |s: &mut Session| -> Result<Vec<(String, String)>, String> {
+        let started = s.execute("forge.sign_in", &json!({"service": "github"}))?;
+        let url = started["navigate"].as_str().ok_or("no page to go to")?;
+        assert!(url.starts_with("https://github.com/login/oauth/authorize?"), "{url}");
+        Ok(query_of(url))
+    };
+
+    let q = start(&mut s)?;
+    assert_eq!((get(&q, "scope"), get(&q, "redirect_uri")), ("repo", "https://beta.texcraft.online/"));
+    script.answer(200, json!({"access_token": "gho_secret", "token_type": "bearer", "scope": "repo"}));
+    script.answer(200, json!({"name": "Octo Cat", "login": "octo"}));
+    s.execute("forge.sign_in_return", &json!({"code": "c", "state": get(&q, "state")}))?;
+    let done = outcome(&mut s)?;
+    assert_eq!((done["service"].as_str(), done["username"].as_str(), done["can_commit"].as_bool()), (Some("github"), Some("octo"), Some(true)));
+    assert_eq!(script.requests().first().map(|r| r.url.clone()).as_deref(), Some(oauth::GITHUB_RELAY));
+    let form = script.form(0);
+    assert_eq!((get(&form, "code"), get(&form, "code_verifier").len()), ("c", 43));
+
+    // GitHub says no with a 200; the server may also be down.
+    for (status, answer, said) in
+        [(200, json!({"error": "bad_verification_code", "error_description": "expired"}), "sign in again"), (502, json!({}), "personal access token")]
+    {
+        let q = start(&mut s)?;
+        script.answer(status, answer);
+        s.execute("forge.sign_in_return", &json!({"code": "c", "state": get(&q, "state")}))?;
+        let why = outcome(&mut s).err().unwrap_or_default();
+        assert!(why.contains(said), "{why}");
+    }
+
+    // The server has the secret of TeXCraft's application only, not of a site's own.
+    let (site, problems) = texcraft_engine::forge::site::parse("[forges.client_id]\n\"github.com\" = \"site-app\"\n")?;
+    s.set_forge_site(site, problems);
+    assert_eq!(s.forge_sign_in_unavailable(Service::GitHub), Some(texcraft_engine::SignInUnavailable::Browser));
     Ok(())
 }
 

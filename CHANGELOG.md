@@ -7,6 +7,7 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 
 ## Unreleased
 
+- **Sign in to GitHub in the browser.** Sign In with GitHub now works in the web editor, as it does for GitLab: you let TeXCraft in on GitHub's page and come back signed in, with no token to make and paste.
 - **Back to your project from the start page.** When you open the start page from a project, a button at its top, or Escape, takes you back to it.
 
 ## 0.44.1 (2026-12-28)
