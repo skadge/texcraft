@@ -1411,6 +1411,8 @@ impl App {
         self.ctx = ctx.clone();
         // The project's hidden kinds of build message, read again when another project opened.
         self.session.refresh_hidden();
+        // The start page shown over a project offers the way back to it.
+        self.start_page.over_project |= !self.start;
         // A dialog to give the keyboard to, or a menu opened from the keyboard last frame: Tab's
         // move, before anything is drawn, gives it to the dialog's first control, or from the
         // menu's button to its first entry, drawn right after it.
@@ -1491,6 +1493,7 @@ impl App {
         snippets::keep(self);
         fields::deliver(self, ctx);
         self.escape_focus_mode(ctx);
+        start::escape(self, ctx);
         presenter::follow(self, ctx);
         self.follow_scheme(ctx);
         // Presentation mode: the PDF's page takes the whole window, or with a second screen that

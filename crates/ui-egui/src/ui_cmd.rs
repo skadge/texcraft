@@ -354,6 +354,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.syntax_color", "Syntax Colours", "View", None),
     ui("view.syntax_color.reset", "Reset Syntax Colours", "View", None),
     ui("app.start", "Start Page", "View", None),
+    // From the start page to the project it was opened over; Escape does it there too.
+    ui("start.back", "Back to the Project", "View", None),
     // The start page's projects (issue #63): `{"view": "grid" | "list" | "auto"}` (switched without
     // it), `{"by": "recent" | "name"}` (switched without it), and `{"text": …}` to search (without
     // it, the search field takes the keyboard). Each shows the start page.
@@ -799,6 +801,7 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.cut" | "edit.copy" if app.editor.source.selected().is_none() => Err(tl!("Select some text first.").to_owned()),
         "edit.new_slide" | "edit.move_slide_up" | "edit.move_slide_down" | "edit.hide_slide" => crate::formatted::slide_enabled(app, id),
         "view.slide_overview" => crate::formatted::overview_enabled(app),
+        "start.back" => crate::start::can_go_back(app),
         "edit.move_figure_up" | "edit.move_figure_down" => crate::formatted::figure_move_enabled(app, id),
         "edit.rewrite" => crate::ai::can_rewrite(app, crate::ai::Kind::Rewrite),
         "edit.instruct" => crate::ai::can_rewrite(app, crate::ai::Kind::Instruct),

@@ -5,6 +5,10 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Back to your project from the start page.** When you open the start page from a project, a button at its top, or Escape, takes you back to it.
+
 ## 0.45.0-beta.3 (2026-12-29)
 
 Files renamed, deleted and created while others write in them. The test that plays two and four people over a bad network now does all of this too. In the browser it is at https://beta.texcraft.online.
