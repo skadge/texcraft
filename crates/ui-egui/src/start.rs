@@ -169,9 +169,9 @@ pub(crate) struct StartPage {
     /// Whether the page was opened over a project, which Back returns to: not when TeXCraft
     /// started on it.
     pub over_project: bool,
-    /// Whether the search field had the keyboard last frame: its Escape leaves the field, not
-    /// the page (egui has taken the focus away by the time the frame sees the key).
-    searching: bool,
+    /// Whether a text field of the page had the keyboard last frame: its Escape leaves the field,
+    /// not the page (egui has taken the focus away by the time the frame sees the key).
+    typing: bool,
 }
 
 /// Whether there is a project to go back to from the start page: the one open when it was shown,
@@ -193,13 +193,13 @@ fn go_back(app: &mut App) {
 }
 
 /// Escape on the start page goes back to the project, when nothing else is there to close: a
-/// menu, a dialog, or the search field, which it leaves first.
+/// menu, a dialog, or a text field, which it leaves first.
 pub(crate) fn escape(app: &mut App, ctx: &egui::Context) {
     if can_go_back(app).is_err()
         || app.view.dialog.is_some()
         || app.gallery.open
         || app.view.menu_nav.is_some()
-        || app.start_page.searching
+        || app.start_page.typing
         || ctx.memory(|m| m.top_modal_layer().is_some())
         || egui::Popup::is_any_open(ctx)
     {
@@ -210,10 +210,10 @@ pub(crate) fn escape(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// The button back to the project the page was opened over, at the page's top.
-fn back_button(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+/// The button back to the project the page was opened over, at the page's top. Whether it is there.
+fn back_button(app: &mut App, ui: &mut egui::Ui, t: &Tokens) -> bool {
     if can_go_back(app).is_err() {
-        return;
+        return false;
     }
     let words = tl!("Back to {project}");
     let full = words.replace("{project}", &app.project_name());
@@ -222,7 +222,7 @@ fn back_button(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     if widgets::framed_button(ui, t, Some("arrow-left"), &text, &full, true).clicked() {
         go_back(app);
     }
-    ui.add_space(t.unit * 4.0);
+    true
 }
 
 /// A project the start page lists.
@@ -363,7 +363,6 @@ pub(crate) fn inspect(app: &App) -> serde_json::Value {
 
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
-    app.start_page.searching = false;
     egui::CentralPanel::default().frame(egui::Frame::new().fill(t.canvas)).show(ui, |ui| {
         keys(app, ui);
         if ui.available_width() >= WIDE {
@@ -372,6 +371,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             single(app, ui, &t);
         }
     });
+    app.start_page.typing = ui.ctx().text_edit_focused();
 }
 
 /// `/` takes the keyboard to the projects' search while no field has it (Ctrl+F does too, as
@@ -400,8 +400,7 @@ fn wide(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let left = full.center().x - content / 2.0;
     let area = egui::Rect::from_min_max(egui::pos2(left, full.top() + 28.0), egui::pos2(left + content, full.bottom()));
     ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Min)), |ui| {
-        back_button(app, ui, t);
-        compact_header(ui, t);
+        compact_header(app, ui, t);
         ui.add_space(t.unit * 4.0);
         if app.prefs.show_tips {
             crate::tips::show(app, ui, t);
@@ -443,7 +442,9 @@ fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             ui.set_max_width(width);
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.add_space(if phone { 24.0 } else { 48.0 });
-                back_button(app, ui, t);
+                if back_button(app, ui, t) {
+                    ui.add_space(t.unit * 4.0);
+                }
                 header(app, ui, t);
                 ui.add_space(t.unit * 6.0);
                 if app.prefs.show_tips {
@@ -485,9 +486,13 @@ fn desktop_app(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 const NARROW_HEADER: f32 = 600.0;
 
 /// The app's mark, name and what it does, on one row: the wide page's header, whose buttons are
-/// in the right column.
-fn compact_header(ui: &mut egui::Ui, t: &Tokens) {
+/// in the right column. The way back to the project is on it too: a row of its own would push the
+/// projects' cards down.
+fn compact_header(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.horizontal(|ui| {
+        if back_button(app, ui, t) {
+            ui.add_space(t.unit * 3.0);
+        }
         let (icon, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
         crate::app_icon::paint(ui, icon);
         ui.add_space(t.unit * 2.0);
@@ -844,7 +849,6 @@ fn search_field(app: &mut App, ui: &mut egui::Ui, t: &Tokens, width: f32) {
         r.request_focus();
     }
     let r = r.accessible_name(tl!("Search projects"));
-    app.start_page.searching = r.has_focus();
     if !r.has_focus() {
         return;
     }
