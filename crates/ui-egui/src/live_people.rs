@@ -513,10 +513,10 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
             app.live.invite_failed = false;
         }
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if !found.is_empty() {
-            if let Some(i) = suggestion_list(app, ui, t, &found, &field) {
-                chosen = Some(i);
-            }
+        if !found.is_empty()
+            && let Some(i) = suggestion_list(app, ui, t, &found, &field)
+        {
+            chosen = Some(i);
         }
         if let Some((_, name)) = &app.live.invite_for {
             let said = match forge {
