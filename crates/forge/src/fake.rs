@@ -75,6 +75,10 @@ struct State {
     created: Vec<Value>,
     /// The instance's other users, by login (their id is their place plus 100).
     users: Vec<String>,
+    /// Their profiles, by login: their name and their picture's address ([`Fake::set_profile`]).
+    profiles: BTreeMap<String, (String, String)>,
+    /// The pictures, by address.
+    pictures: BTreeMap<String, Vec<u8>>,
     /// The repository's members besides the account: login and access level (GitLab's: 30
     /// writes; GitHub's collaborators are 30 once they accept).
     members: BTreeMap<String, u64>,
@@ -174,6 +178,13 @@ impl Fake {
     /// Another user of the instance, who can be found and added (`crate::members`).
     pub fn add_user(&self, login: &str) {
         self.lock().users.push(login.to_owned());
+    }
+
+    /// The public profile of `login`: their name, and their picture at `url`.
+    pub fn set_profile(&self, login: &str, name: &str, url: &str, picture: &[u8]) {
+        let mut s = self.lock();
+        s.profiles.insert(login.to_owned(), (name.to_owned(), url.to_owned()));
+        s.pictures.insert(url.to_owned(), picture.to_vec());
     }
 
     /// The repository's members besides the account, with their access level; GitHub's invited
@@ -475,12 +486,43 @@ fn query(url: &str) -> BTreeMap<String, String> {
 }
 
 impl State {
+    /// What needs no token: a picture (which none should be sent to), and a profile.
+    fn public(&self, request: &Request, token: bool) -> Option<Response> {
+        let at = |url: &&String| request.url.strip_prefix(url.as_str()).is_some_and(|rest| rest.starts_with(['?', '&']));
+        if let Some((_, picture)) = self.pictures.iter().find(|(url, _)| at(url)) {
+            return Some(if token {
+                message(400, "a token was sent for a picture")
+            } else {
+                Response { status: 200, headers: Vec::new(), body: picture.clone(), too_large: false }
+            });
+        }
+        let api = Address { instance: self.instance.clone(), path: String::new(), service: self.service }.api();
+        let login = match self.service {
+            Service::GitLab => request.url.strip_prefix(&format!("{api}/users?username=")),
+            Service::GitHub | Service::Gitea => request.url.strip_prefix(&format!("{api}/users/")),
+        };
+        let login = decode(login?);
+        let (name, url) = self.profiles.get(&login)?;
+        let id = self.users.iter().position(|u| *u == login).map(|i| i as u64 + 100);
+        Some(json_response(
+            200,
+            &match self.service {
+                Service::GitLab => json!([{"id": id, "username": login, "name": name, "avatar_url": url}]),
+                Service::GitHub => json!({"id": id, "login": login, "name": name, "avatar_url": url}),
+                Service::Gitea => json!({"id": id, "login": login, "full_name": name, "avatar_url": url}),
+            },
+        ))
+    }
+
     fn answer(&mut self, request: &Request) -> Response {
         self.requests.push(format!("{} {}", request.method, request.url));
         if let Some(failure) = &self.fail {
             return failure.clone();
         }
         let auth = request.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("authorization")).map(|(_, v)| v.as_str());
+        if let Some(public) = self.public(request, auth.is_some()) {
+            return public;
+        }
         if auth != Some(format!("Bearer {}", self.token).as_str()) {
             return message(401, if self.service == Service::GitHub { "Bad credentials" } else { "401 Unauthorized" });
         }

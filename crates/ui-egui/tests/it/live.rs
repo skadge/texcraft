@@ -486,8 +486,8 @@ fn sync_saves_a_live_project_and_says_what_waits() {
 fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     let (s, fake) = shared_on_gitlab("previous");
     fake.add_user("bob");
-    let carol = texcraft_engine::live::Collaborator { forge: "gitlab.example".into(), login: "carol".into(), name: Some("Carol Shaw".into()) };
-    let elsewhere = texcraft_engine::live::Collaborator { forge: "github.com".into(), login: "cara".into(), name: None };
+    let carol = texcraft_engine::live::Collaborator::new("gitlab.example", "carol", Some("Carol Shaw".into()));
+    let elsewhere = texcraft_engine::live::Collaborator::new("github.com", "cara", None);
     let prefs = Prefs { auto_compile: false, collaborators: vec![carol, elsewhere], ..Prefs::default() };
     let mut w = window_with(s, prefs, false);
     ui_cmd::run(w.state_mut(), "view.side.live");
@@ -495,7 +495,7 @@ fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     open_invite(&mut w);
     invite_field(&w).type_text("car");
     w.run_steps(2);
-    assert!(w.query_by_label_contains("cara").is_none(), "someone from another forge is offered");
+    assert!(w.query_by_label("cara, @cara").is_none(), "a user name on another forge is offered as one here");
     w.get_by_label_contains("Carol Shaw").click();
     w.run_steps(2);
     assert_eq!(invite_field(&w).value().as_deref(), Some("carol"), "choosing Carol did not give her user name");
@@ -522,6 +522,103 @@ fn previous_collaborators_are_remembered_and_offered_as_one_types() {
     assert!(kept.iter().any(|c| c.login == "bob" && c.forge == "gitlab.example"), "Bob is not remembered: {kept:?}");
 }
 
+/// Someone known on another forge only (#272): choosing them asks for their user name on this one,
+/// and once invited, both user names are theirs.
+#[test]
+fn inviting_someone_known_on_another_forge_learns_their_user_name_here() {
+    let (s, fake) = shared_on_gitlab("elsewhere");
+    fake.add_user("bob");
+    let bee = texcraft_engine::live::Collaborator::new("github.com", "bee", Some("Bob Lee".into()));
+    let mut w = window_with(s, Prefs { auto_compile: false, collaborators: vec![bee], ..Prefs::default() }, false);
+    ui_cmd::run(w.state_mut(), "view.side.live");
+    idle(&mut w);
+    open_invite(&mut w);
+    invite_field(&w).type_text("lee");
+    w.run_steps(2);
+    w.get_by_label("Bob Lee, @bee on github.com").click();
+    w.run_steps(3);
+    assert_eq!(invite_field(&w).value().unwrap_or_default(), "", "their user name elsewhere is taken for one here");
+    assert!(shows(&w, "Type Bob Lee's user name"), "their user name here is not asked for");
+    invite_field(&w).type_text("bob");
+    w.run_steps(2);
+    w.get_by_label("Add to the Project").click();
+    idle(&mut w);
+    let list = w.state_mut().control("engine.execute", &json!({"command": "collaborators.list", "params": {"search": "bee"}})).to_string();
+    assert!(list.contains("Bob Lee") && list.contains("gitlab.example"), "the two user names are not one person's: {list}");
+}
+
+/// Settings › Collaborators (#272): someone added by hand with two user names, renamed, and
+/// removed, all kept in the preferences.
+#[test]
+fn collaborators_are_added_edited_and_removed_in_the_settings() {
+    use egui::accesskit::Role;
+    let mut w = window(Session::with_backend(Box::new(Unavailable("tests".into()))));
+    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "collaborators"}));
+    w.run_steps(3);
+    let fill = |w: &mut Window, field: &str, text: &str| {
+        w.get_all_by_role_and_label(Role::TextInput, field).last().expect("no such field").focus();
+        w.run_steps(2);
+        w.get_all_by_role_and_label(Role::TextInput, field).last().expect("no such field").type_text(text);
+        w.run_steps(2);
+    };
+    let kept = |w: &mut Window| w.state_mut().take_changed_prefs().map(|p| p.collaborators).unwrap_or_default();
+    w.get_by_label("Add a Collaborator…").click();
+    w.run_steps(3);
+    fill(&mut w, "Name", "Bob Lee");
+    fill(&mut w, "User name", "@bee");
+    w.get_by_label("Add Another User Name").click();
+    w.run_steps(2);
+    fill(&mut w, "User name", "bob");
+    w.get_by_label("Save the Collaborator").click();
+    w.run_steps(3);
+    let list = kept(&mut w);
+    assert_eq!(list.len(), 2, "{list:?}");
+    assert!(list.iter().all(|c| c.name.as_deref() == Some("Bob Lee") && c.person.is_some() && c.person == list[0].person), "{list:?}");
+    assert!(list.iter().any(|c| c.login == "bee"), "the @ is kept, or Bob is not: {list:?}");
+
+    w.get_by_label("Edit Bob Lee").click();
+    w.run_steps(3);
+    w.get_by_label("Remove the user name bee").click();
+    w.run_steps(2);
+    fill(&mut w, "Name", " Jr");
+    w.get_by_label("Save the Collaborator").click();
+    w.run_steps(3);
+    let list = kept(&mut w);
+    assert_eq!(list.iter().map(|c| (c.login.as_str(), c.name.as_deref())).collect::<Vec<_>>(), [("bob", Some("Bob Lee Jr"))]);
+
+    w.get_by_label("Remove Bob Lee Jr").click();
+    w.run_steps(3);
+    w.get_by_label("Remove from the List").click();
+    w.run_steps(3);
+    assert!(w.state_mut().take_changed_prefs().is_some_and(|p| p.collaborators.is_empty()), "Bob is still kept");
+}
+
+/// The forge's name and picture of someone in the list (#272), asked for once they are shown.
+#[test]
+fn a_collaborators_name_and_picture_come_from_their_forge_once_shown() {
+    let (mut s, fake) = shared_on_gitlab("picture");
+    let png = include_bytes!("../../../../assets/app-icon/hicolor/128x128/apps/io.gitlab.severin_lemaignan.TeXCraft.png");
+    fake.set_profile("bob", "Bob Lee", "https://gitlab.example/uploads/bob.png", png);
+    s.set_forge_transport({
+        let fake = fake.clone();
+        move || fake.transport()
+    });
+    s.look_up_collaborators(true);
+    let bob = texcraft_engine::live::Collaborator::new("gitlab.example", "bob", None);
+    let mut w = window_with(s, Prefs { auto_compile: false, collaborators: vec![bob], ..Prefs::default() }, false);
+    idle(&mut w);
+    ui_cmd::run_with(w.state_mut(), "app.settings", &json!({"tab": "collaborators"}));
+    for _ in 0..200 {
+        w.run_steps(1);
+        if shows(&w, "Bob Lee") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(shows(&w, "Bob Lee"), "their name did not come from the forge");
+    assert!(fake.requests().iter().any(|r| r.contains("bob.png")), "their picture was not asked for");
+}
+
 /// One list of people (issue #116): those who take part on the forge and those here now merged,
 /// each row saying where they are when here (with Follow), or what they may do and that they are
 /// not here.
@@ -540,7 +637,7 @@ fn the_people_list_shows_who_is_here_and_who_may_take_part() {
     let _ = std::fs::remove_dir_all(&store);
     bob.set_live_store(store);
     let served: Fake = fake.clone();
-    bob.set_forge_transport(move || served.transport());
+    bob.set_forge_transport(move || Box::new(AsBob(served.transport())));
     bob.execute("live.open_link", &json!({"link": link, "token": "tok"})).unwrap();
     assert!(bob.live_repo_wait(10.0) && bob.live_project(), "Bob's copy is not live");
     let relays = json!({"relays": [relay.url()]});
@@ -575,6 +672,144 @@ fn the_people_list_shows_who_is_here_and_who_may_take_part() {
     let on = a.query_by_role_and_label(Role::Button, "Following Bob").map(|n| n.accesskit_node().data().toggled());
     assert_eq!(on, Some(Some(egui::accesskit::Toggled::True)), "Follow does not say it is on");
     for w in [&mut a, &mut b] {
+        w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
+    }
+}
+
+/// The fake forge as Bob's account sees it.
+struct AsBob(Box<dyn texcraft_engine::forge::Transport>);
+
+impl texcraft_engine::forge::Transport for AsBob {
+    fn send(&self, request: texcraft_engine::forge::Request) -> texcraft_engine::forge::Sending<'_> {
+        if request.url.ends_with("/user") {
+            let body = json!({"id": 100, "username": "bob", "name": "bob"}).to_string().into_bytes();
+            return Box::pin(std::future::ready(Ok(texcraft_engine::forge::Response { status: 200, body, ..Default::default() })));
+        }
+        self.0.send(request)
+    }
+}
+
+/// Those in a live session have their forge's picture in the top bar (#272), the Live panel open
+/// or not.
+#[test]
+fn those_here_have_their_picture_in_the_top_bar() {
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let (mut ada, fake) = shared_on_gitlab("top-bar");
+    let png = include_bytes!("../../../../assets/app-icon/hicolor/128x128/apps/io.gitlab.severin_lemaignan.TeXCraft.png");
+    fake.add_user("bob");
+    fake.set_profile("bob", "Bob Lee", "https://gitlab.example/uploads/bob.png", png);
+    ada.look_up_collaborators(true);
+    ada.execute("live.invite", &json!({"user": "bob", "wait": 10})).unwrap();
+    let link = ada.execute("live.link", &json!({})).unwrap()["link"].as_str().unwrap_or_default().to_owned();
+    let mut bob = Session::with_backend(Box::new(Unavailable("tests".into())));
+    bob.set_author(Some(texcraft_engine::review::Author::new("Robert", "b2".repeat(32))));
+    let store = std::env::temp_dir().join(format!("texcraft-live-panel-top-bar-bob-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&store);
+    bob.set_live_store(store);
+    let served = fake.clone();
+    bob.set_forge_transport(move || Box::new(AsBob(served.transport())));
+    bob.execute("live.open_link", &json!({"link": link, "token": "tok"})).unwrap();
+    assert!(bob.live_repo_wait(10.0) && bob.live_project(), "Bob's copy is not live");
+    let relays = json!({"relays": [relay.url()]});
+    ada.execute("session.online", &relays).unwrap();
+    bob.execute("session.online", &relays).unwrap();
+    let (mut a, mut b) = (window(ada), window(bob));
+    let asked = || fake.requests().iter().any(|r| r.contains("bob.png"));
+    for _ in 0..200 {
+        settle(&mut a, &mut b);
+        if a.query_by_label("Robert: click to follow").is_some() && asked() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(a.query_by_label("Robert: click to follow").is_some(), "Bob is not in the top bar");
+    assert!(asked(), "Bob's picture is not asked for while the Live panel is closed");
+    for w in [&mut a, &mut b] {
+        w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
+    }
+}
+
+/// One person with the project open on two devices, on one account of the forge: one person to
+/// the others, and "You, on another device" to themselves. Following them goes to the device
+/// they use, and on when they close it.
+#[test]
+fn a_person_on_two_devices_is_one_person() {
+    use egui::accesskit::Role;
+    let relay = texcraft_collab::relay::LocalRelay::start("127.0.0.1:0").unwrap();
+    let (mut ada, fake) = shared_on_gitlab("devices");
+    fake.add_user("bob");
+    ada.execute("live.invite", &json!({"user": "bob", "wait": 10})).unwrap();
+    let link = ada.execute("live.link", &json!({})).unwrap()["link"].as_str().unwrap_or_default().to_owned();
+    let relays = json!({"relays": [relay.url()]});
+    let open = |name: &str, key: &str, bob: bool| {
+        let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
+        s.set_author(Some(texcraft_engine::review::Author::new(name, key.repeat(32))));
+        let store = std::env::temp_dir().join(format!("texcraft-live-panel-devices-{key}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&store);
+        s.set_live_store(store);
+        let served = fake.clone();
+        s.set_forge_transport(move || if bob { Box::new(AsBob(served.transport())) } else { served.transport() });
+        s.execute("live.open_link", &json!({"link": link, "token": "tok"})).unwrap();
+        assert!(s.live_repo_wait(10.0) && s.live_project(), "{name}'s copy is not live");
+        s.execute("session.online", &relays).unwrap();
+        s
+    };
+    ada.execute("session.online", &relays).unwrap();
+    let (laptop, bob) = (open("Ada", "c3", false), open("Bob", "b2", true));
+    let (mut a, mut l, mut b) = (window(ada), window(laptop), window(bob));
+    for w in [&mut a, &mut b] {
+        ui_cmd::run(w.state_mut(), "view.side.live");
+    }
+    let row = |w: &Window, start: &str| {
+        w.query_all_by_role(Role::ListItem).filter(|n| n.accesskit_node().label().is_some_and(|s| s.starts_with(start))).count()
+    };
+    let settled = |a: &Window, b: &Window| {
+        shows(a, "Online, 2 here")
+            && shows(b, "Online, 2 here")
+            && row(a, "You, another device, main.tex") == 1
+            && row(b, "Ada, 2 devices, main.tex, line 1") == 1
+    };
+    for _ in 0..200 {
+        settle(&mut a, &mut b);
+        settle(&mut l, &mut b);
+        if settled(&a, &b) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(shows(&a, "Online, 2 here") && shows(&b, "Online, 2 here"), "a device is counted as a person");
+    assert_eq!(row(&a, "You, another device, main.tex"), 1, "Ada's own other device is not said to be hers");
+    assert_eq!((row(&b, "Ada, 2 devices, main.tex, line 1"), row(&b, "Ada")), (1, 1), "Ada's two devices are not one row to Bob");
+    b.get_by_role_and_label(Role::Button, "Follow Ada").click();
+    settle(&mut a, &mut b);
+    let bob_follows = |w: &Window| w.state().session().live_peers().iter().find(|p| p.name == "Bob").and_then(|p| p.following);
+    for _ in 0..200 {
+        settle(&mut a, &mut b);
+        settle(&mut l, &mut b);
+        if bob_follows(&a).is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let followed = bob_follows(&a);
+    assert!(followed.is_some(), "Ada is not told that Bob follows her");
+    let first = followed == a.state().session().live_me().map(|(id, _)| id);
+    let used = if first { &mut a } else { &mut l };
+    used.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
+    for _ in 0..200 {
+        settle(&mut a, &mut b);
+        settle(&mut l, &mut b);
+        let left = if first { &l } else { &a };
+        if row(&b, "Ada, 2 devices, main.tex, line 1") == 0 && bob_follows(left) != followed {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(row(&b, "Ada"), 1, "Ada left with one of her two devices");
+    assert!(b.query_by_role_and_label(Role::Button, "Following Ada").is_some(), "following Ada stopped though she is still here");
+    let left = if first { &l } else { &a };
+    assert_ne!(bob_follows(left), followed, "a device that left is still followed");
+    for w in [&mut a, &mut l, &mut b] {
         w.state_mut().control("engine.execute", &json!({"command": "session.leave"}));
     }
 }

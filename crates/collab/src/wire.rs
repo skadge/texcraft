@@ -14,6 +14,9 @@ use crate::doc::Message;
 pub struct Presence {
     pub peer: u64,
     pub name: String,
+    /// Their user name on the project's forge, when known: the same on each of their devices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
     /// The file shown, if any.
     #[serde(default)]
     pub file: Option<String>,

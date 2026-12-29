@@ -9,7 +9,7 @@ use std::sync::Arc;
 use egui::{Align, Color32, Layout, RichText};
 use serde_json::json;
 use texcraft_engine::forge::Service;
-use texcraft_engine::live::{Peer, Role, State as LiveState};
+use texcraft_engine::live::{Here, Peer, Role, State as LiveState};
 use texcraft_engine::project::ProjectPath;
 
 use crate::theme::Tokens;
@@ -22,6 +22,8 @@ pub(crate) struct State {
     waker: bool,
     /// The peer followed: the editor shows their file and line.
     pub following: Option<u64>,
+    /// Their user name on the forge, to go on with when they go to another of their devices.
+    followed_user: Option<String>,
     /// Their file and line last gone to, and this copy's last edit when following started.
     followed: Option<(ProjectPath, usize)>,
     follow_edit: Option<f64>,
@@ -67,6 +69,9 @@ pub(crate) struct State {
     pub(crate) invited_now: Vec<String>,
     /// The previous collaborator the arrows are on, under the invite field.
     pub(crate) suggestion: Option<usize>,
+    /// Someone known on another forge is being invited: a user name of theirs there, and their
+    /// name. Once added, the user name typed is theirs too (#272).
+    pub(crate) invite_for: Option<((String, String), String)>,
     /// The keyboard goes to + Invite, to the invitation's Copy Link, or to Remove's confirmation,
     /// next frame.
     pub(crate) focus_invite_button: bool,
@@ -124,6 +129,7 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
         app.session.set_live_waker(Arc::new(move || ctx.request_repaint()));
         app.live.waker = true;
     }
+    crate::pictures::tick(app);
     keep_collaborators(app);
     remember_live(app);
     crate::sync::tick_live(app);
@@ -210,11 +216,17 @@ fn follow(app: &mut App) {
         app.view.status = Some((tl!("Stopped following: you are typing.").to_owned(), false));
         return;
     }
-    let Some(peer) = app.session.live_peers().into_iter().find(|p| p.id == id) else {
+    // The copy they used last: on another device, or once the one followed is closed.
+    let here = app.session.live_here();
+    let user = app.live.followed_user.as_deref();
+    let found = here.iter().find(|h| h.copies.contains(&id)).or_else(|| here.iter().find(|h| user.is_some() && h.peer.user.as_deref() == user));
+    let Some(peer) = found.map(|h| h.peer.clone()) else {
         app.live.following = None;
         app.view.status = Some((tl!("Stopped following: they left the session.").to_owned(), false));
         return;
     };
+    app.live.following = Some(peer.id);
+    app.live.followed_user = peer.user.clone();
     let Some(file) = peer.file.clone() else { return };
     let line = peer.head.and_then(|h| app.session.project().text(&file).ok().map(|t| t.chars().take(h).filter(|c| *c == '\n').count()));
     let place = (file.clone(), line.unwrap_or(0));
@@ -237,6 +249,7 @@ pub(crate) fn follow_peer(app: &mut App, id: u64, name: &str) {
 
 fn start_following(app: &mut App, id: u64, name: &str) {
     app.live.following = Some(id);
+    app.live.followed_user = None;
     app.live.followed = None;
     app.live.follow_edit = app.view.last_edit;
     app.view.status = Some((tl!("Following {name}: typing stops it.").replace("{name}", name), false));
@@ -290,15 +303,21 @@ fn say_messages(app: &mut App) {
 }
 
 /// Everyone's colour: the suite's presence colours, given over the whole room at once so that no
-/// two people here share one.
+/// two people here share one. A person's devices have the same.
 pub(crate) fn colours(app: &App) -> HashMap<u64, Color32> {
-    let mut ids: Vec<u64> = app.session.live_peers().iter().map(|p| p.id).collect();
-    if let Some((me, _)) = app.session.live_me() {
-        ids.push(me);
+    let mut mine: Vec<u64> = app.session.live_me().map(|(me, _)| me).into_iter().collect();
+    let mut people = Vec::new();
+    for here in app.session.live_here() {
+        if here.me { mine.extend(here.copies) } else { people.push(here.copies) }
     }
-    ids.sort_unstable();
-    let keys: Vec<String> = ids.iter().map(u64::to_string).collect();
-    ids.into_iter().zip(craft_ui::presence::colours_for(&keys)).collect()
+    people.push(mine);
+    people.retain(|copies| !copies.is_empty());
+    // By the lowest of their ids, so that every copy gives them the same.
+    people.iter_mut().for_each(|copies| copies.sort_unstable());
+    people.sort_unstable();
+    let keys: Vec<String> = people.iter().filter_map(|copies| copies.first()).map(u64::to_string).collect();
+    let colours = craft_ui::presence::colours_for(&keys);
+    people.into_iter().zip(colours).flat_map(|(copies, c)| copies.into_iter().map(move |id| (id, c))).collect()
 }
 
 /// The others' carets in `path`, for the editor.
@@ -308,6 +327,7 @@ pub(crate) fn marks(app: &App, path: Option<&ProjectPath>) -> Vec<Mark> {
         return Vec::new();
     }
     let colours = colours(app);
+    let mine: Vec<u64> = app.session.live_here().into_iter().filter(|h| h.me).flat_map(|h| h.copies).collect();
     app.session
         .live_peers()
         .into_iter()
@@ -315,7 +335,13 @@ pub(crate) fn marks(app: &App, path: Option<&ProjectPath>) -> Vec<Mark> {
         .filter_map(|p| {
             let head = p.head?;
             let flag = if p.idle < FLAG_STAYS { 1.0 } else { (1.0 - (p.idle - FLAG_STAYS) / FLAG_FADES).clamp(0.0, 1.0) as f32 };
-            Some(Mark { color: colours.get(&p.id).copied().unwrap_or(Color32::GRAY), anchor: p.anchor.unwrap_or(head), head, flag, name: p.name })
+            Some(Mark {
+                color: colours.get(&p.id).copied().unwrap_or(Color32::GRAY),
+                anchor: p.anchor.unwrap_or(head),
+                head,
+                flag,
+                name: if mine.contains(&p.id) { tl!("You").to_owned() } else { p.name },
+            })
         })
         .collect()
 }
@@ -337,39 +363,47 @@ pub(crate) fn badges(app: &mut App, ui: &mut egui::Ui) {
     if app.session.live_role().is_none() {
         return;
     }
-    let peers = app.session.live_peers();
+    let people = app.session.live_here();
     let colours = colours(app);
+    let pictures = if people.is_empty() { HashMap::new() } else { crate::live_people::peer_pictures(app) };
     let t = app.tokens;
     let mut chosen = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = t.unit;
-        for p in &peers {
+        for Here { peer: p, copies, me } in &people {
+            let whom = if *me { crate::live_people::my_other_copies(copies.len()) } else { p.name.clone() };
             let color = colours.get(&p.id).copied().unwrap_or(Color32::GRAY);
             let initial: String = p.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".to_owned());
             let size = egui::vec2(24.0, 24.0);
             let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
-            let following = app.live.following == Some(p.id);
-            ui.painter().circle_filled(rect.center(), 12.0, color);
+            let following = app.live.following.is_some_and(|f| copies.contains(&f));
+            if let Some(picture) = pictures.get(&p.id) {
+                // In a ring of their colour, their caret's.
+                crate::pictures::paint(ui, rect.center(), 10.0, picture);
+                ui.painter().circle_stroke(rect.center(), 11.0, egui::Stroke::new(2.0, color));
+            } else {
+                ui.painter().circle_filled(rect.center(), 12.0, color);
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    initial,
+                    egui::FontId::new(t.small().size, egui::FontFamily::Proportional),
+                    Color32::WHITE,
+                );
+            }
             if following {
                 ui.painter().circle_stroke(rect.center(), 13.5, egui::Stroke::new(2.0, t.text));
             }
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                initial,
-                egui::FontId::new(t.small().size, egui::FontFamily::Proportional),
-                Color32::WHITE,
-            );
             let name = if following {
-                tl!("{name}, followed: click to stop following").replace("{name}", &p.name)
+                tl!("{name}, followed: click to stop following").replace("{name}", &whom)
             } else {
-                tl!("{name}: click to follow").replace("{name}", &p.name)
+                tl!("{name}: click to follow").replace("{name}", &whom)
             };
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, following, name.as_str()));
             widgets::focus_ring(ui, &t, &r, rect, 12.0);
-            let r = r.on_hover_text(format!("{}\n{}", p.name, place(app, p)));
+            let r = r.on_hover_text(format!("{whom}\n{}", place(app, p)));
             if r.clicked() {
-                chosen = Some((p.id, p.name.clone(), following));
+                chosen = Some((p.id, whom, following));
             }
         }
     });
@@ -530,11 +564,16 @@ enum Connection {
     Offline,
 }
 
+/// How many people are here, this one included: a person on two devices is one.
+fn people_here(app: &App) -> usize {
+    app.session.live_here().iter().filter(|h| !h.me).count() + 1
+}
+
 fn connection(app: &App) -> Connection {
     match (app.session.live_role(), app.session.live_state()) {
         (Some(_), Some(LiveState::Lost(why))) => Connection::Lost(why.clone()),
         (Some(_), Some(LiveState::Joining)) => Connection::Connecting,
-        (Some(_), _) => Connection::Online(app.session.live_peers().len() + 1),
+        (Some(_), _) => Connection::Online(people_here(app)),
         (None, _) if will_go_online(app) => Connection::Connecting,
         (None, _) => Connection::Offline,
     }
@@ -1255,7 +1294,7 @@ pub(crate) fn share_when_signed_in(app: &mut App) {
 /// What the status bar shows during a session: the count of people, and messages not read.
 pub(crate) fn status_text(app: &App) -> Option<String> {
     app.session.live_role()?;
-    let n = app.session.live_peers().len() + 1;
+    let n = people_here(app);
     let unread = app.session.live_unread();
     let mut s = tl!("Live: {count} here").replace("{count}", &n.to_string());
     if unread > 0 {

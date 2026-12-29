@@ -5,7 +5,7 @@
 
 use egui::{Color32, Rect, RichText, Sense, vec2};
 use serde_json::{Value, json};
-use texcraft_engine::live::Peer;
+use texcraft_engine::live::{Here, Peer};
 
 use crate::theme::{Tokens, contrast};
 use crate::{App, icons, widgets};
@@ -26,10 +26,14 @@ struct Person {
     login: Option<String>,
     /// May they only view (`Some(true)`), edit, or is it unknown.
     view: Option<bool>,
-    /// Here now: where they are.
+    /// Here now: where they are (the copy they used last).
     peer: Option<Peer>,
+    /// Their copies here, by peer id: one for each device.
+    copies: Vec<u64>,
+    /// This person: this copy, or (with a `peer`) theirs on another device.
     me: bool,
     colour: Color32,
+    picture: Option<egui::TextureHandle>,
 }
 
 /// What a row asked for.
@@ -57,9 +61,10 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let forge = crate::live::forge_of(&status).map(|(name, _)| name);
     let manage = live && status["watching"] != json!(true);
     take_outcome(app, &v);
-    let people = gather(app, &status, &v);
+    let mut people = gather(app, &status, &v);
+    add_pictures(app, &v, &mut people);
     ui.add_space(t.unit * 4.0);
-    heading_row(ui, t, people.len());
+    heading_row(ui, t, people.iter().filter(|p| !(p.me && p.peer.is_some())).count());
     if app.live.row_change {
         row_outcome(ui, t, &v["invited"]);
     }
@@ -93,6 +98,27 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     } else if manage {
         invite_button(app, ui, t);
     }
+}
+
+/// The pictures of those whose user name on the project's forge is known.
+fn add_pictures(app: &mut App, v: &Value, people: &mut [Person]) {
+    let Some(host) = v["forge"].as_str() else { return };
+    for p in people {
+        p.picture = p.login.as_ref().and_then(|l| crate::pictures::of(app, [&(host.to_owned(), l.clone())]));
+    }
+}
+
+/// The pictures of the others here now, by their session number, for the top bar.
+pub(crate) fn peer_pictures(app: &mut App) -> std::collections::HashMap<u64, egui::TextureHandle> {
+    if !app.session.live_project() {
+        return Default::default();
+    }
+    let status = app.session.execute("live.status", &json!({})).unwrap_or_default();
+    let v = app.session.execute("live.people", &json!({"refresh": false})).unwrap_or_default();
+    let mut people = gather(app, &status, &v);
+    people.retain(|p| p.peer.is_some());
+    add_pictures(app, &v, &mut people);
+    people.into_iter().filter_map(|p| Some((p.peer?.id, p.picture?))).collect()
 }
 
 /// "People", and how many.
@@ -133,6 +159,9 @@ fn take_outcome(app: &mut App, v: &Value) {
         app.live.invite_sent = None;
         app.live.invite.clear();
         app.live.suggestion = None;
+        if let (Some(((there, theirs), _)), Some(here)) = (app.live.invite_for.take(), v["forge"].as_str()) {
+            app.run("collaborators.save", json!({"forge": here, "user": login, "same_as": {"forge": there, "user": theirs}}));
+        }
         if !app.live.invited_now.contains(&login) {
             app.live.invited_now.push(login);
         }
@@ -144,8 +173,17 @@ fn take_outcome(app: &mut App, v: &Value) {
     }
 }
 
-/// Everyone in one list: this person first, then those here now (each matched to their forge
-/// user name through the project's members, or their name), then the others who take part.
+/// What this person's copies on other devices go by.
+pub(crate) fn my_other_copies(count: usize) -> String {
+    match count {
+        1 => tl!("You, on another device").to_owned(),
+        n => tl!("You, on {n} other devices").replace("{n}", &n.to_string()),
+    }
+}
+
+/// Everyone in one list: this person first (then their other devices), then those here now (each
+/// with the forge user name their copy says, or matched to it through the project's members or
+/// their name), then the others who take part.
 fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
     let colours = crate::live::colours(app);
     let me_login = v["me"].as_str().or_else(|| status["login"].as_str()).filter(|l| !l.is_empty()).map(str::to_owned);
@@ -181,9 +219,33 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
         None => None,
     };
     let my_colour = me.and_then(|(id, _)| colours.get(&id).copied()).unwrap_or(app.tokens.accent);
-    out.push(Person { name: my_name, login: me_login.clone(), view: my_view, peer: None, me: true, colour: my_colour });
+    out.push(Person {
+        name: my_name,
+        login: me_login.clone(),
+        view: my_view,
+        peer: None,
+        copies: Vec::new(),
+        me: true,
+        colour: my_colour,
+        picture: None,
+    });
     let mut taken: Vec<String> = me_login.iter().map(|l| l.to_lowercase()).collect();
-    for peer in app.session.live_peers() {
+    for here in app.session.live_here() {
+        if here.me {
+            let mine = Person {
+                name: tl!("You").to_owned(),
+                login: me_login.clone(),
+                view: my_view,
+                peer: Some(here.peer),
+                copies: here.copies,
+                me: true,
+                colour: my_colour,
+                picture: None,
+            };
+            out.insert(1, mine);
+            continue;
+        }
+        let Here { peer, copies, .. } = here;
         let by_member = members.iter().find(|(name, _)| *name == peer.name).map(|(_, user)| user.clone());
         let by_name = || {
             forge
@@ -193,13 +255,13 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
                 })
                 .map(|(login, ..)| login.clone())
         };
-        let login = by_member.or_else(by_name).filter(|l| !taken.contains(&l.to_lowercase()));
+        let login = peer.user.clone().or(by_member).or_else(by_name).filter(|l| !taken.contains(&l.to_lowercase()));
         if let Some(l) = &login {
             taken.push(l.to_lowercase());
         }
         let view = login.as_deref().and_then(access_of);
         let colour = colours.get(&peer.id).copied().unwrap_or(Color32::GRAY);
-        out.push(Person { name: peer.name.clone(), login, view, peer: Some(peer), me: false, colour });
+        out.push(Person { name: peer.name.clone(), login, view, peer: Some(peer), copies, me: false, colour, picture: None });
     }
     let away: Vec<&(String, Option<String>, Option<bool>)> = forge.iter().filter(|(l, ..)| !taken.contains(&l.to_lowercase())).collect();
     let keys: Vec<String> = away.iter().map(|(l, ..)| l.clone()).collect();
@@ -210,8 +272,10 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
             login: Some(login.clone()),
             view: *view,
             peer: None,
+            copies: Vec::new(),
             me: false,
             colour,
+            picture: None,
         });
     }
     out
@@ -220,7 +284,7 @@ fn gather(app: &App, status: &Value, v: &Value) -> Vec<Person> {
 /// A row's second line: where they are when here, else what they may do and that they are not
 /// here (or that they were just invited).
 fn detail(app: &App, p: &Person, online: bool) -> String {
-    if p.me {
+    if p.me && p.peer.is_none() {
         return match app.session.current().filter(|_| online) {
             Some(file) => tl!("You, {file}").replace("{file}", file.as_str()),
             // A person with no name yet is "You" already.
@@ -229,7 +293,15 @@ fn detail(app: &App, p: &Person, online: bool) -> String {
         };
     }
     if let Some(peer) = &p.peer {
-        return crate::live::place(app, peer);
+        let place = crate::live::place(app, peer);
+        // The devices first: the panel is narrow, and the end is cut.
+        let said = match (p.me, p.copies.len()) {
+            (true, 1) => tl!("another device, {place}"),
+            (true, _) => tl!("{n} other devices, {place}"),
+            (false, 0 | 1) => return place,
+            (false, _) => tl!("{n} devices, {place}"),
+        };
+        return said.replace("{n}", &p.copies.len().to_string()).replace("{place}", &place);
     }
     let just_invited = p.login.as_ref().is_some_and(|l| app.live.invited_now.iter().any(|i| i.eq_ignore_ascii_case(l)));
     match (just_invited, p.view, online) {
@@ -250,7 +322,8 @@ fn detail(app: &App, p: &Person, online: bool) -> String {
 fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manage: bool, actions: &mut Vec<RowAction>) {
     let height = 11.0 * t.unit;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let key = p.peer.as_ref().map_or_else(|| p.login.clone().unwrap_or_else(|| p.name.clone()), |peer| peer.id.to_string());
+    // The same row whichever of their devices they are on.
+    let key = p.copies.iter().min().map_or_else(|| p.login.clone().unwrap_or_else(|| p.name.clone()), u64::to_string);
     let id = ui.scope_id().with(("live-person", key, p.me));
     let item = ui.interact(rect, id, Sense::hover());
     let label = if detail.is_empty() { p.name.clone() } else { format!("{}, {detail}", p.name) };
@@ -269,15 +342,16 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
         _ => None,
     };
     // Follow, for those here.
+    let whom = if p.me { my_other_copies(p.copies.len()) } else { p.name.clone() };
     let follow = p.peer.as_ref().map(|peer| {
-        let following = app.live.following == Some(peer.id);
+        let following = app.live.following.is_some_and(|f| p.copies.contains(&f));
         let text = if following { tl!("Following") } else { tl!("Follow") };
         let galley = ui.painter().layout_no_wrap(text.to_owned(), t.small(), t.text);
         let width = galley.size().x + t.icon_size - 2.0 + 4.0 * t.unit;
         let at = Rect::from_min_max(egui::pos2(right - width, cy - 3.0 * t.unit), egui::pos2(right, cy + 3.0 * t.unit));
         right = at.left() - 2.0 * t.unit;
         let r = ui.interact(at, id.with("follow"), Sense::click());
-        let name = if following { tl!("Following {name}") } else { tl!("Follow {name}") }.replace("{name}", &p.name);
+        let name = if following { tl!("Following {name}") } else { tl!("Follow {name}") }.replace("{name}", &whom);
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, following, &name));
         (r, at, galley, following, peer.id)
     });
@@ -323,7 +397,7 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
         widgets::focus_ring(ui, t, &r, at, t.corner());
         let tip = if following { tl!("Stop following") } else { tl!("Show their file and line as they move: typing stops it") };
         if r.on_hover_text(tip).clicked() {
-            actions.push(if following { RowAction::Unfollow } else { RowAction::Follow(peer, p.name.clone()) });
+            actions.push(if following { RowAction::Unfollow } else { RowAction::Follow(peer, whom.clone()) });
         }
     }
     if let Some((r, at, login)) = more {
@@ -361,15 +435,28 @@ fn row(app: &App, ui: &mut egui::Ui, t: &Tokens, p: &Person, detail: &str, manag
         (Some(login), None) => format!("{} (@{login})", p.name),
         (None, _) => p.name.clone(),
     };
+    let tip = if p.copies.is_empty() { tip } else { format!("{tip}\n{detail}") };
     let _ = item.on_hover_text(tip);
 }
 
-/// A person's initial on a disc of their colour when here; when not, in a dashed ring of it.
+/// A person's picture in a ring of their colour (dashed when not here); without one, their
+/// initial on a disc of their colour when here; when not, in a dashed ring of it.
 fn avatar(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, p: &Person) {
-    let initial: String = p.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".to_owned());
+    // One's own other device has one's own initial, not that of "You".
+    let name = p.peer.as_ref().filter(|_| p.me).map_or(&p.name, |peer| &peer.name);
+    let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".to_owned());
     let here = p.me || p.peer.is_some();
     let font = egui::FontId::new(t.small_size, crate::fonts::semibold());
     let painter = ui.painter();
+    if let Some(picture) = &p.picture {
+        crate::pictures::paint(ui, center, radius - 2.5, picture);
+        if here {
+            painter.circle_stroke(center, radius - 0.75, egui::Stroke::new(1.5, p.colour));
+        } else {
+            dashed_ring(painter, center, radius, p.colour);
+        }
+        return;
+    }
     if here {
         painter.circle_filled(center, radius, p.colour);
         // White or the text colour, whichever reads on the colour.
@@ -378,15 +465,19 @@ fn avatar(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, p: &Person
         painter.text(center, egui::Align2::CENTER_CENTER, initial, font, ink);
     } else {
         painter.circle_filled(center, radius, t.surface);
-        let points: Vec<egui::Pos2> = (0..=48)
-            .map(|i| {
-                let a = i as f32 / 48.0 * std::f32::consts::TAU;
-                center + (radius - 0.75) * vec2(a.cos(), a.sin())
-            })
-            .collect();
-        painter.extend(egui::Shape::dashed_line(&points, egui::Stroke::new(1.5, p.colour), 3.0, 2.5));
+        dashed_ring(painter, center, radius, p.colour);
         painter.text(center, egui::Align2::CENTER_CENTER, initial, font, t.text);
     }
+}
+
+fn dashed_ring(painter: &egui::Painter, center: egui::Pos2, radius: f32, colour: Color32) {
+    let points: Vec<egui::Pos2> = (0..=48)
+        .map(|i| {
+            let a = i as f32 / 48.0 * std::f32::consts::TAU;
+            center + (radius - 0.75) * vec2(a.cos(), a.sin())
+        })
+        .collect();
+    painter.extend(egui::Shape::dashed_line(&points, egui::Stroke::new(1.5, colour), 3.0, 2.5));
 }
 
 /// Remove's confirmation, under its row: the keyboard comes to it.
@@ -463,7 +554,8 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         Some(forge) => tl!("Their user name on {forge}").replace("{forge}", forge),
         None => tl!("Their user name on the forge").to_owned(),
     };
-    let found = suggestions(app, &v["previous"]);
+    let found = suggestions(app, v);
+    let mut manage = false;
     let pending = app.live.invite_sent.is_some();
     let (mut add, mut appeared) = (false, false);
     let card = crate::live::card_frame(t).show(ui, |ui| {
@@ -509,14 +601,32 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
             app.live.invite_failed = false;
         }
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if !found.is_empty() {
-            if let Some(i) = suggestion_list(app, ui, t, &found, &field) {
-                chosen = Some(i);
-            }
-            ui.label(RichText::new(tl!("From your other projects")).font(egui::FontId::proportional(t.small_size - 1.0)).color(t.text_muted));
+        if !found.is_empty()
+            && let Some(i) = suggestion_list(app, ui, t, v["forge"].as_str(), &found, &field)
+        {
+            chosen = Some(i);
         }
-        if let Some((login, _)) = chosen.and_then(|i| found.get(i)) {
-            app.live.invite.clone_from(login);
+        if let Some((_, name)) = &app.live.invite_for {
+            let said = match forge {
+                Some(forge) => tf!("Type {name}'s user name on {forge}: TeXCraft does not know it yet.", name = name, forge = forge),
+                None => tf!("Type {name}'s user name on the forge: TeXCraft does not know it yet.", name = name),
+            };
+            let label = crate::live::note(ui, t, &said, t.text);
+            crate::status::announce(ui, &label, &said);
+            if widgets::link_button(ui, t, None, tl!("Someone Else"), tl!("Invite someone else")).clicked() {
+                app.live.invite_for = None;
+                app.live.focus_invite = true;
+            }
+        } else {
+            manage = widgets::link_button(ui, t, None, tl!("Your Collaborators…"), tl!("Your Collaborators…")).clicked();
+        }
+        if let Some(s) = chosen.and_then(|i| found.get(i)) {
+            app.live.invite.clear();
+            app.live.invite_for = None;
+            match &s.login {
+                Some(login) => app.live.invite.clone_from(login),
+                None => app.live.invite_for = s.there.clone().map(|there| (there, s.shown())),
+            }
             app.live.suggestion = None;
             app.live.focus_invite = true;
         }
@@ -546,6 +656,7 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
         if escape || close {
             app.live.inviting = false;
             app.live.suggestion = None;
+            app.live.invite_for = None;
             app.live.focus_invite_button = true;
         }
         if pending {
@@ -575,6 +686,9 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
     if appeared {
         card.response.scroll_to_me(None);
     }
+    if manage {
+        crate::ui_cmd::run_with(app, "app.settings", &json!({"tab": "collaborators"}));
+    }
     if add {
         let user = app.live.invite.trim().trim_start_matches('@').to_owned();
         let view = app.live.invite_view;
@@ -586,41 +700,83 @@ fn invite_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, v: &Value, forge: O
     }
 }
 
-/// The people remembered from this forge's other projects whose name or user name has what is
-/// typed (a few of them while nothing is): (user name, name).
-fn suggestions(app: &App, previous: &Value) -> Vec<(String, Option<String>)> {
+/// Someone offered under the invite field.
+struct Suggestion {
+    /// Their user name on this forge, when known.
+    login: Option<String>,
+    name: Option<String>,
+    /// Else one of theirs on another forge.
+    there: Option<(String, String)>,
+}
+
+impl Suggestion {
+    fn shown(&self) -> String {
+        let login = self.login.as_ref().or(self.there.as_ref().map(|(_, l)| l));
+        self.name.as_ref().or(login).cloned().unwrap_or_default()
+    }
+
+    /// Their user name, with its forge when it is another.
+    fn handle(&self) -> String {
+        match (&self.login, &self.there) {
+            (Some(login), _) => format!("@{login}"),
+            (None, Some(there)) => crate::collaborators::handle_words(there),
+            (None, None) => String::new(),
+        }
+    }
+
+    /// What stands beside their name in the row: their user name, or the forge they are known on.
+    fn beside(&self) -> String {
+        match (&self.login, &self.there) {
+            (None, Some((forge, _))) => forge.clone(),
+            _ => self.handle(),
+        }
+    }
+}
+
+/// The people remembered on this forge whose name or user name has what is typed (a few of them
+/// while nothing is), then those it finds that are known on other forges only: at most five.
+fn suggestions(app: &App, v: &Value) -> Vec<Suggestion> {
     let typed = app.live.invite.trim().trim_start_matches('@').to_lowercase();
-    previous
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|p| {
-            let login = p["login"].as_str()?.to_owned();
-            let name = p["name"].as_str().map(str::to_owned);
-            let matches =
-                typed.is_empty() || login.to_lowercase().contains(&typed) || name.as_deref().is_some_and(|n| n.to_lowercase().contains(&typed));
-            (matches && !login.eq_ignore_ascii_case(&typed)).then_some((login, name))
-        })
-        .take(5)
-        .collect()
+    let has = |text: &str| text.to_lowercase().contains(&typed);
+    let name_of = |p: &Value| p["name"].as_str().map(str::to_owned);
+    let mut out: Vec<Suggestion> = Vec::new();
+    if app.live.invite_for.is_none() || !typed.is_empty() {
+        let here = v["previous"].as_array().into_iter().flatten().filter_map(|p| {
+            let (login, name) = (p["login"].as_str()?.to_owned(), name_of(p));
+            let matches = typed.is_empty() || has(&login) || name.as_deref().is_some_and(has);
+            (matches && !login.eq_ignore_ascii_case(&typed)).then_some(Suggestion { login: Some(login), name, there: None })
+        });
+        out.extend(here.take(5));
+    }
+    if !typed.is_empty() && app.live.invite_for.is_none() {
+        let elsewhere = v["elsewhere"].as_array().into_iter().flatten().filter_map(|p| {
+            let (name, handles) = (name_of(p), crate::collaborators::handles_of(&p["handles"]));
+            let by_login = handles.iter().find(|(_, l)| has(l));
+            let matches = by_login.is_some() || name.as_deref().is_some_and(has);
+            let there = by_login.or(handles.first())?.clone();
+            matches.then_some(Suggestion { login: None, name, there: Some(there) })
+        });
+        out.extend(elsewhere.take(5_usize.saturating_sub(out.len())));
+    }
+    out
 }
 
 /// The suggestions under the field, a list box: the one the arrows are on is highlighted, and is
 /// the field's active option for screen readers. Returns the one clicked.
-fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[(String, Option<String>)], field: &egui::Response) -> Option<usize> {
+fn suggestion_list(app: &mut App, ui: &mut egui::Ui, t: &Tokens, forge: Option<&str>, found: &[Suggestion], field: &egui::Response) -> Option<usize> {
     let mut clicked = None;
-    let keys: Vec<String> = found.iter().map(|(l, _)| l.clone()).collect();
+    let keys: Vec<String> = found.iter().map(Suggestion::handle).collect();
     let colours = craft_ui::presence::colours_for(&keys);
     let list = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::ListBox).accessibility_label(tl!("Previous collaborators"));
     ui.scope_builder(list, |ui| {
         egui::Frame::new().stroke(t.hairline()).corner_radius(t.corner()).inner_margin(egui::Margin::same(t.unit as i8)).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (i, ((login, name), colour)) in found.iter().zip(colours).enumerate() {
+            for (i, (s, colour)) in found.iter().zip(colours).enumerate() {
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.5 * t.unit), Sense::hover());
                 let r = ui.interact(rect, ui.scope_id().with(("live-suggestion", i)), Sense::CLICK);
-                let shown = name.clone().unwrap_or_else(|| login.clone());
+                let (shown, handle_text) = (s.shown(), s.handle());
                 let selected = app.live.suggestion == Some(i);
-                widgets::item_info(&r, egui::Role::ListBoxOption, true, selected, &format!("{shown}, @{login}"));
+                widgets::item_info(&r, egui::Role::ListBoxOption, true, selected, &format!("{shown}, {handle_text}"));
                 if selected {
                     ui.ctx().accesskit_node_builder(field.id, |node| node.set_active_descendant(r.id.accesskit_id()));
                 }
@@ -630,18 +786,24 @@ fn suggestion_list(app: &App, ui: &mut egui::Ui, t: &Tokens, found: &[(String, O
                         ui.painter().rect_filled(rect, t.corner(), fill);
                     }
                     let center = egui::pos2(rect.left() + 1.5 * t.unit + 11.0, rect.center().y);
-                    ui.painter().circle_filled(center, 11.0, colour);
-                    let (light, dark) = (Tokens::light().surface, Tokens::light().text);
-                    let ink = if contrast(light, colour) >= contrast(dark, colour) { light } else { dark };
-                    let initial: String = shown.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-                    ui.painter().text(
-                        center,
-                        egui::Align2::CENTER_CENTER,
-                        initial,
-                        egui::FontId::new(t.small_size - 1.0, crate::fonts::semibold()),
-                        ink,
-                    );
-                    let handle = ui.painter().layout_no_wrap(format!("@{login}"), t.small(), t.text_muted);
+                    let here = s.login.as_ref().zip(forge).map(|(l, f)| (f.to_owned(), l.clone()));
+                    let picture = here.or_else(|| s.there.clone()).and_then(|h| crate::pictures::of(app, [&h]));
+                    if let Some(picture) = &picture {
+                        crate::pictures::paint(ui, center, 11.0, picture);
+                    } else {
+                        ui.painter().circle_filled(center, 11.0, colour);
+                        let (light, dark) = (Tokens::light().surface, Tokens::light().text);
+                        let ink = if contrast(light, colour) >= contrast(dark, colour) { light } else { dark };
+                        let initial: String = shown.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                        ui.painter().text(
+                            center,
+                            egui::Align2::CENTER_CENTER,
+                            initial,
+                            egui::FontId::new(t.small_size - 1.0, crate::fonts::semibold()),
+                            ink,
+                        );
+                    }
+                    let handle = ui.painter().layout_no_wrap(s.beside(), t.small(), t.text_muted);
                     let x = center.x + 11.0 + 2.0 * t.unit;
                     let room = (rect.right() - 2.0 * t.unit - handle.size().x - 2.0 * t.unit - x).max(24.0);
                     let mut job = egui::text::LayoutJob::simple_singleline(shown.clone(), t.body(), t.text);

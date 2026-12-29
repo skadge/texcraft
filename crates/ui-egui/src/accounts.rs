@@ -218,12 +218,15 @@ fn focus_if_asked(ui: &egui::Ui, r: &egui::Response, name: &str) {
 /// The account's initial in a circle, standing for its picture.
 fn initial(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return;
+    if ui.is_rect_visible(rect) {
+        paint_initial(ui, t, rect.center(), 11.0, name);
     }
+}
+
+pub(crate) fn paint_initial(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, name: &str) {
     let letter: String = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-    ui.painter().circle_filled(rect.center(), 11.0, t.accent_soft);
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, letter, t.small(), t.text);
+    ui.painter().circle_filled(center, radius, t.accent_soft);
+    ui.painter().text(center, egui::Align2::CENTER_CENTER, letter, t.small(), t.text);
 }
 
 /// The page: the header with Add a Connection…, the empty state or the two groups, the problems.
