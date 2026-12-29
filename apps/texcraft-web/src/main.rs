@@ -439,6 +439,11 @@ mod web {
     const MAX_TEXTURE_SIDE: usize = 2048;
 
     impl eframe::App for Shell {
+        /// For `WebRunner::app_mut` ([`watch_leaving`]), which panics without it.
+        fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+            Some(self)
+        }
+
         /// Phones' GPUs can interpolate texture coordinates at half precision: in egui's glyph
         /// atlas, as wide as the largest texture (8192 px under WebGL 2), the glyphs past its middle
         /// were then read four texels at a time and drawn garbled. In an atlas of 2048 px a step

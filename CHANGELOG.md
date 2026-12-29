@@ -5,6 +5,10 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Switching to another browser tab no longer stops the web editor** (since beta.2). It stopped as soon as its tab was hidden, and had to be reloaded.
+
 ## 0.45.0-beta.4 (2026-12-29)
 
 Signing in to GitHub in the browser, with no token to make. In the browser it is at https://beta.texcraft.online.
