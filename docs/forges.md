@@ -34,8 +34,8 @@ What it does:
 - **What changed**: a file is changed when the git blob id of its bytes differs from its base's,
   added when the base has none, deleted when the base has one the project does not; a deleted and
   an added file with the same blob id are a move. No copy of the base is kept. `forge.status`
-  says it; the top bar shows the project, the branch and how many files changed.
-- **Commit to GitLab…** (File menu, the top bar; `forge.commit {message, token?}`) lists the
+  says it; the top bar's Sync says how many files changed, and its menu the project and the branch.
+- **Commit to GitLab…** (File menu, the menu beside Sync; `forge.commit {message, token?}`) lists the
   changed files and makes one commit of them on the branch (`POST …/repository/commits` with
   `create`, `update`, `delete` and `move` actions, contents in base64), then makes it the base.
   Before it the branch's head is read:
@@ -123,7 +123,7 @@ What it does:
   session (GitLab's limits without one are low), the window runs `forge.pull` every two minutes
   and when it gets the focus back (a browser tab too), not while a dialog is open or another
   operation runs. It is quiet: new commits taken in are said on the status line; conflicts are
-  shown in the top bar (`2 files in conflict`) and said once, and the next commit offers the
+  shown beside Sync (`2 files in conflict`) and said once, and the next commit offers the
   choices.
 - **Edits made while an operation ran**: updates are computed from the files as they were when it
   started; a file edited since gets the update merged into the edits, or keeps the edits (said as
@@ -191,7 +191,7 @@ What it does — everything steps 1 and 2 do, on GitHub:
   its link is shown ("Open the pull request on GitHub").
 - **Labels and words say which service**: the menu's Commit to GitHub… and Update from GitHub
   when the open project is GitHub's (Commit to GitLab or GitHub… with none), the dialogs, the
-  status line, the top bar's button, the errors. Errors in words: 401, 403 (with the permissions
+  status line, Sync's menu, the errors. Errors in words: 401, 403 (with the permissions
   needed), GitHub's rate limit (a 403 or 429 with `X-RateLimit-Remaining: 0`, with the minutes
   until `X-RateLimit-Reset`, or `Retry-After`), 404 (a fine-grained token sees only the
   repositories it was given), and GitHub's own message for 409 and 422.
@@ -206,7 +206,7 @@ race, a new branch with a merge or pull request and a protected branch run again
 
 A changed or moved file keeps its mode (read from the parent's tree when the commit has one), so
 an executable file stays one. Step 4 added signing in on the desktop (the device flow); in the
-browser GitHub keeps the pasted token (its OAuth token endpoint does not answer browsers).
+browser GitHub kept the pasted token until the relay (step 4).
 
 ## Step 4: signing in (done)
 
@@ -227,8 +227,13 @@ What it does:
     address bar (`history.replaceState`) and hands it to `forge.sign_in_return`, which checks the
     state (used once) and exchanges the code at `/oauth/token` (gitlab.com answers web pages there).
     Projects in the library are kept in IndexedDB already; a project with unsaved changes makes the
-    browser ask before the page leaves.
-  - **Scopes**: signing in asks once for `api read_user`: TeXCraft opens and commits,
+    browser ask before the page leaves. The dialog the page was left from waits in the same entry
+    (`forge.sign_in {resume}`: which dialog, the project open by its name in the library, whether
+    the Live panel was open, and what was typed, never a token): on return the project, the panel
+    and the dialog (Save to GitLab or GitHub and Share, Commit, Import a Project, Settings) open again
+    with those values, and the entry is gone (issue #106). The desktop's window does not leave, and
+    its dialog stays open while the browser signs in.
+  - **Scopes**: signing in asks once for `api read_user`: TeXCraft opens, commits and shares live,
     so a sign-in to read only meant a second authorization at the first commit (issue #106).
     A sign-in an earlier version made to read only (`read_api`) is kept and still opens; a commit
     with it is refused before anything is sent (`forge.status`'s problem `NeedsWrite`), and the
@@ -238,17 +243,24 @@ What it does:
     minute of it) is renewed with the refresh token (`grant_type=refresh_token`, with the redirect URI
     and the PKCE verifier GitLab's documentation lists); GitLab rotates the refresh token, so the
     renewed sign-in is kept whatever the operation's outcome. A refused renewal says to sign in again.
+    GitHub's expire too (after eight hours) and are renewed the same way: through the GitHub relay
+    for one made in the browser, at github.com for one made with a device code. After a refused
+    renewal, or a 401, the sign-in is over: Settings › Accounts says so, and the Live panel offers
+    Sign In Again.
   - **Who**: `/api/v4/user` (name, username), shown in the dialogs and in Settings › Accounts.
   - Another GitLab signs in the same way once it is added, with its own application (below,
     "Self-managed servers").
-- **Sign In with GitHub** (desktop only; `forge.sign_in {service: "github"}`): the device flow
+- **Sign In with GitHub** (`forge.sign_in {service: "github"}`): on the desktop, the device flow
   (RFC 8628). `POST https://github.com/login/device/code` (`scope=repo`); the dialog shows the
   code to enter, with Copy Code and Open GitHub's Page, and the page is opened once by itself.
   TeXCraft polls `POST https://github.com/login/oauth/access_token`
   (`grant_type=urn:ietf:params:oauth:grant-type:device_code`) every `interval`, slower from
   `slow_down` on; `expired_token` and `access_denied` end it in words; Cancel stops it. Who is
-  signed in comes from `GET https://api.github.com/user`. In the browser GitHub keeps the personal
-  access token, and the dialog says why: GitHub's token endpoint does not answer web pages.
+  signed in comes from `GET https://api.github.com/user`.
+  - **In the browser** the page goes to GitHub and comes back, as for GitLab (code, `state`, PKCE),
+    and the code is exchanged through the GitHub relay (below). Only on TeXCraft's own pages
+    (`oauth::GITHUB_PAGES`): a site at another address, one with its own GitHub application, and a
+    GitHub Enterprise Server keep the personal access token, and the dialog says why.
 - **The dialogs** offer Sign In first; "Use a personal access token instead" shows the token field
   (step 1's path, unchanged). A build whose client id is still a placeholder (ending in `_PENDING`)
   shows the button off, with "This build has no GitLab application yet" (or GitHub's), and the
@@ -296,9 +308,20 @@ The applications (their client ids are public):
   `https://texcraft-893d51.gitlab.io/edit/` (the frozen copy at the old address),
   `http://127.0.0.1:8768/` and `http://127.0.0.1:47321/callback`).
 - GitHub: `GITHUB_CLIENT_ID` in the same file (an OAuth App with the device flow enabled; its
-  callback URL `http://127.0.0.1:47321/callback` is unused by the device flow).
+  callback URLs `https://app.texcraft.online/`, `https://beta.texcraft.online/`,
+  `http://127.0.0.1:8768/`, and `http://127.0.0.1:47321/callback`, unused by the device flow).
 - A fork or another deployment sets its own there; an id ending in `_PENDING` turns signing in off.
   A web build served from another address needs that address registered as a redirect URI.
+
+**The GitHub relay** (`oauth::GITHUB_RELAY`, `https://app.texcraft.online/oauth/github/token`), for
+the exchange of a code and for renewals:
+GitHub's token endpoint wants the application's secret, even with PKCE, and does not answer web
+pages. TeXCraft's nginx takes the page's form (`POST`, 4 kB at most, a few a minute per address),
+adds the client id and the secret, passes it to `https://github.com/login/oauth/access_token` and
+returns the answer with CORS for `oauth::GITHUB_PAGES`. No program runs for it and it keeps
+nothing: the token passes through and is in no log, and everything after goes from the page to
+api.github.com. A stolen code is of no use there without the PKCE verifier, which stays in the tab
+until the exchange. The secret is in a file only root reads, on the server alone; the configuration is the operator's.
 
 How it is built: `texcraft_forge::oauth` (PKCE, the authorize URL, the exchange, refresh and
 revocation, `/user`, the device flow over an injected `sleep`, and the desktop's `Loopback`), all
@@ -308,7 +331,7 @@ sign-ins in the background (`Session::poll_forge` gives their outcome), keeps th
 (a token, or a sign-in renewed on the operation's thread). The web shell's `TabStorage` and its
 return from GitLab are in `apps/texcraft-web/src/main.rs`.
 
-Not yet: GitHub in the browser (it needs a token exchange on a server); the branch checked
+Not yet: GitHub in the browser on a self-hosted site (it needs a relay of its own); the branch checked
 when a stored browser project opens again; in the browser, the dialog the user was in when the page
 left for GitLab is not opened again on return.
 

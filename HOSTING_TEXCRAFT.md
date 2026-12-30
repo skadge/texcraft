@@ -143,8 +143,9 @@ server: people remove TeXCraft under Settings › Applications › Authorized OA
 **A GitHub Enterprise Server** (Settings › Developer settings › OAuth Apps): the name `TeXCraft`,
 the homepage `https://gitlab.com/severin-lemaignan/texcraft`, the callback URL
 `http://127.0.0.1:47321/callback`, and **Enable Device Flow** ticked; its **Client ID** goes in
-`client_id`. Signing in works in the desktop app. In the browser, GitHub
-takes a personal access token instead: its sign-in does not answer web pages.
+`client_id`. Signing in works in the desktop app. In the browser, it
+takes a personal access token instead, on every site, TeXCraft's own included: TeXCraft's server
+finishes sign-ins to github.com only.
 
 **gitlab.com and github.com.** TeXCraft's own applications there send people back only to
 TeXCraft's addresses, so on your site signing in to gitlab.com in the browser needs your own
@@ -153,6 +154,16 @@ same fields as above, your app's address as the redirect, and put its Applicatio
 `[forges.client_id]` as `"gitlab.com" = "…"`. Likewise `"github.com" = "…"` names your own OAuth
 App on github.com (with Device Flow enabled), which the desktop app then signs in as. People who
 signed in before keep their sign-in until they sign out.
+
+**github.com in the browser** takes a personal access token on your site; Import a Project asks for
+it. GitHub finishes a sign-in only for an application that proves itself with a secret, which a web
+page cannot keep. On TeXCraft's own addresses, TeXCraft's server adds that secret; it answers no
+other site. Your own application under `[forges.client_id]` does not change this: TeXCraft has no
+setting yet for a server of yours that would do the same. The desktop app signs in to github.com
+without a token, whichever site your people use.
+
+A GitHub organisation can restrict which applications reach its repositories. Its owners then have
+to approve TeXCraft (or your own application) before members who signed in can open them.
 
 ## TeX Live packages
 
@@ -225,6 +236,8 @@ when `overleaf = false`.
 - **gitlab.com sign-in in the browser** needs your own application there
   ([`[forges.client_id]`](#signing-in-to-your-forge)): TeXCraft's sends people back only to
   TeXCraft's addresses. Without one, people use a personal access token.
+- **github.com and GitHub Enterprise Server in the browser** take a personal access token on your
+  site ([why](#signing-in-to-your-forge)). The desktop app signs in to both.
 - **Gitea and Forgejo** are not supported yet
   ([#155](https://github.com/skadge/texcraft/issues/155)).
 - **The web server** cannot be used to share projects between people: they share through a forge.

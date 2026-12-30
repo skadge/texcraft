@@ -218,12 +218,15 @@ fn focus_if_asked(ui: &egui::Ui, r: &egui::Response, name: &str) {
 /// The account's initial in a circle, standing for its picture.
 fn initial(ui: &mut egui::Ui, t: &Tokens, name: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return;
+    if ui.is_rect_visible(rect) {
+        paint_initial(ui, t, rect.center(), 11.0, name);
     }
+}
+
+pub(crate) fn paint_initial(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32, name: &str) {
     let letter: String = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_default();
-    ui.painter().circle_filled(rect.center(), 11.0, t.accent_soft);
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, letter, t.small(), t.text);
+    ui.painter().circle_filled(center, radius, t.accent_soft);
+    ui.painter().text(center, egui::Align2::CENTER_CENTER, letter, t.small(), t.text);
 }
 
 /// The page: the header with Add a Connection…, the empty state or the two groups, the problems.
@@ -468,7 +471,7 @@ fn row_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, narrow: boo
 }
 
 /// The name and email of versions in projects whose remote is on `host` (#205): empty, the
-/// general ones (Settings › Review), which the fields show greyed.
+/// general ones (Settings › General), which the fields show greyed.
 fn versions_identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens, host: &str) {
     let known = app.session.execute("git.identity", &json!({})).unwrap_or_default();
     let own = &known["forges"][host];
@@ -511,7 +514,7 @@ fn versions_identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens, host: &str) {
         let label = ui.label(RichText::new(said).font(t.small()).color(t.error));
         crate::status::announce(ui, &label, said);
     } else {
-        let help = tl!("Versions of projects whose remote is here carry these; empty, your name and email of Settings › Review.");
+        let help = tl!("Versions of projects whose remote is here carry these; empty, your name and email of Settings › General.");
         ui.label(RichText::new(help).font(t.small()).color(t.text_muted));
     }
 }
@@ -913,9 +916,7 @@ fn line(app: &App, kind: Kind, browser: bool) -> Line {
             let service = if kind == Kind::GitLab { Service::GitLab } else { Service::GitHub };
             match account(service) {
                 Some(who) => Line { text: tl!("Signed in as {username}").replace("{username}", &who), signed_in: true, unavailable: false },
-                None => crate::import::token_line(app, service).unwrap_or_else(|| {
-                    plain(if browser && service == Service::GitHub { tl!("Personal access token") } else { tl!("Sign in or use a token") })
-                }),
+                None => crate::import::token_line(app, service).unwrap_or_else(|| plain(crate::import::access_line(app, service))),
             }
         }
         Kind::GitHubServer | Kind::Overleaf | Kind::Git if browser => off(),

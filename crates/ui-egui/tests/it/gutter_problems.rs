@@ -37,6 +37,7 @@ impl Backend for Messages {
             help: Vec::new(),
             fixes: vec![DiagnosticFix { column, end_column: end, replacement: replacement.into(), title: None }],
             noticed: None,
+            category: None,
         };
         let diagnostics = vec![message(Severity::Error, ERROR, (1, 5), "Same"), message(Severity::Warning, WARNING, (23, 27), "there")];
         Outcome { status: Status::Failed, diagnostics, ..Outcome::unavailable(job.id, "") }
@@ -45,11 +46,16 @@ impl Backend for Messages {
 
 /// The editor on [`TEXT`], built or not, and the language server's message on `{\bf bold}`.
 fn harness(build: bool) -> Result<(Harness<'static, App>, String), String> {
+    harness_on(TEXT, build)
+}
+
+/// As [`harness`], on `text`, whose line 3 has a hint.
+fn harness_on(text: &str, build: bool) -> Result<(Harness<'static, App>, String), String> {
     let mut s = Session::with_backend(Box::new(Messages));
-    s.execute("file.write", &json!({"path": "main.tex", "text": TEXT}))?;
+    s.execute("file.write", &json!({"path": "main.tex", "text": text}))?;
     let main = ProjectPath::new("main.tex").map_err(|e| e.to_string())?;
     let hint = s.lint(&main).into_iter().find(|l| l.line == 2 && l.severity < Severity::Warning).map(|l| l.message);
-    let hint = hint.ok_or("the language server found no hint on {\\bf bold}")?;
+    let hint = hint.ok_or("the language server found no hint on line 3")?;
     if build {
         s.execute("build.compile", &json!({}))?;
     }
@@ -140,5 +146,30 @@ fn a_right_click_on_a_problem_shows_the_context_menu_and_no_problem_popup() -> R
     let entries: Vec<String> = h.query_all_by_label_contains("").filter_map(|n| n.accesskit_node().label()).collect();
     assert!(entries.iter().any(|l| l.starts_with("Paste")), "the context menu did not open");
     assert!(h.query_by_label(&hint).is_none(), "the problem's popup shows over the context menu");
+    Ok(())
+}
+
+/// Issue #278: two hints of one kind on a line each have their own fix, and not the other's.
+#[test]
+fn a_hints_popup_has_its_own_fix_and_not_that_of_the_same_hint_further_on() -> Result<(), String> {
+    const LINE: &str = "As section \\ref{a} and section \\ref{b} say.";
+    for (column, tied) in [(6.0, "As section~\\ref{a} and section \\ref{b} say."), (27.0, "As section \\ref{a} and section~\\ref{b} say.")] {
+        let (mut h, hint) = harness_on(&format!("\\documentclass{{article}}\n\\begin{{document}}\n{LINE}\n\\end{{document}}\n"), false)?;
+        let line = h
+            .query_all_by_role(Role::TextRun)
+            .find(|n| n.accesskit_node().value().is_some_and(|v| v.starts_with("As section")))
+            .map(|n| n.rect())
+            .ok_or("line 3 is not shown")?;
+        h.event(egui::Event::PointerMoved(line.left_center() + egui::vec2(line.width() * column / LINE.len() as f32, 0.0)));
+        h.run_steps(8);
+        assert!(h.query_by_label_contains(hint.lines().next().unwrap_or_default()).is_some(), "resting on the hint did not open its popup");
+        let fixes: Vec<_> = h.query_all_by_role(Role::Button).filter(|n| n.accesskit_node().label().is_some_and(|l| l == "Tie them")).collect();
+        assert_eq!(fixes.len(), 1, "not one fix for one hint");
+        fixes[0].click();
+        drop(fixes);
+        h.run_steps(4);
+        let text = text(&mut h);
+        assert!(text.contains(tied), "the other hint was fixed: {text}");
+    }
     Ok(())
 }

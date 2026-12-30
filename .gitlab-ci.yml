@@ -75,7 +75,9 @@ variables:
 # zipping several GB after every job and unzipping them before the next. The paths the builds use
 # (target/, .cargo-home, .rustup-home) are links into it, so nothing else changes. A target folder
 # over 60 GB is started again (cargo never removes what it no longer needs). Without the volume,
-# the jobs build from nothing.
+# the jobs build from nothing. Cargo tells what is out of date by the files' times, and the runner
+# has more than one checkout: this one's sources are made new, or a crate another branch built last
+# is taken for this one's.
 .persist: &persist
   - |
     if [ -d /ci-cache ]; then
@@ -86,6 +88,7 @@ variables:
       ln -s "/ci-cache/cargo-home-$CI_JOB_NAME" .cargo-home
       ln -s "/ci-cache/rustup-$CI_JOB_NAME" .rustup-home
       du -sh "/ci-cache/target-$CI_JOB_NAME" || true
+      find Cargo.toml crates apps xtask -type f -exec touch {} +
     else
       echo "No /ci-cache volume: building without a cache."
     fi
@@ -118,6 +121,8 @@ variables:
 # as in `web`.
 check:
   stage: check
+  # One at a time: they share a target folder (`.persist`), and two at once build over each other.
+  resource_group: check
   image: texlive/texlive:latest
   variables:
     RUSTUP_HOME: "$CI_PROJECT_DIR/.rustup-home"

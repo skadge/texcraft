@@ -29,6 +29,8 @@ the commits only (AGENTS.md rule 4).
    fails when the tag, `Cargo.toml`, the changelog and the metainfo disagree).
 8. **Try the packages from `main`** before tagging: start the `appimage`, `flatpak` and `web` jobs
    by hand in the latest `main` pipeline, download their artifacts, and do the manual checks below.
+   In the browser build, switch to another tab and back: the editor must still answer (no test
+   runs the web shell).
 9. **Tag** `git tag -a vX.Y.Z -m "TeXCraft X.Y.Z"` and push the tag to `origin` (GitLab). Push it to
    the `github` mirror too if the mirror carries tags.
 10. **Watch the tag's pipeline**, then check the release page and its four links.

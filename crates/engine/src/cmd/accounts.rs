@@ -190,9 +190,7 @@ fn forge_row(s: &Session, instance: &str, service: Service, server: Option<&serv
     }
     let (state, how, kept, user) = match grant {
         _ if signing => ("signing_in", None, None, None),
-        Some(g) if g.expired(oauth::now()) && !g.renewable() => {
-            ("expired", Some("sign_in"), Some(s.forge_sign_in_kept()), g.user.as_ref().map(user_json))
-        }
+        Some(g) if s.forge_sign_in_over(instance) => ("expired", Some("sign_in"), Some(s.forge_sign_in_kept()), g.user.as_ref().map(user_json)),
         Some(g) => ("signed_in", Some("sign_in"), Some(s.forge_sign_in_kept()), g.user.as_ref().map(user_json)),
         None if kept_token => ("token", Some("token"), Some(s.git_token_kept()), s.forge_auth.token_users.get(&host).map(user_json)),
         None if session_token => ("token", Some("token"), Some("session"), s.forge_auth.token_users.get(&host).map(user_json)),

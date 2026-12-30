@@ -269,9 +269,24 @@ impl Gitea {
         let web_url = self.on_instance(v["html_url"].as_str()).unwrap_or_else(|| format!("{}/pulls/{number}", self.address.web_url()));
         Ok(MergeRequest { iid: number, web_url })
     }
+
+    /// Commit `id`: its message and its parents' ids.
+    pub async fn commit_info(&self, id: &str) -> Result<crate::CommitInfo> {
+        if !is_object_id(id) {
+            return Err(Error::Invalid(format!("{id} is not a commit's id")));
+        }
+        let what = format!("commit {id} in {}", self.address.path);
+        let v = self.json("GET", format!("{}/git/commits/{id}", self.repo_url()), None, &what).await?;
+        let parents = v["parents"].as_array().map(|a| a.iter().filter_map(|p| p["sha"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
+        Ok(crate::CommitInfo { id: id.to_owned(), message: v["commit"]["message"].as_str().unwrap_or_default().to_owned(), parents })
+    }
 }
 
 impl Forge for Gitea {
+    async fn commit_info(&self, id: &str) -> Result<crate::CommitInfo> {
+        Gitea::commit_info(self, id).await
+    }
+
     fn address(&self) -> &Address {
         &self.address
     }

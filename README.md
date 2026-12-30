@@ -112,6 +112,7 @@
 - A project is a folder on your disk, or kept in your browser. Its history is a git repository: compare versions and restore them.
 - Sync with GitLab or GitHub, gitlab.com, github.com or your own server; from the desktop, also with Overleaf and other git servers.
 - Comments on the text or on the PDF, and suggested changes, saved with the project.
+- Live collaboration (experimental): several people write in the same files at once, through the project's repository on GitLab or GitHub, in the browser and on the desktop.
 - 26 templates: journal and conference articles, theses, slides, posters, CVs and letters.
 
 **AI, if you want it (desktop)**
@@ -189,7 +190,7 @@ It refuses to start without both folders. An open window can be driven too: star
 
 TeXCraft is young and changes quickly, with a release every few days. It is used daily on Linux, and users have tested it on Windows and macOS. Some new features have only been through TeXCraft's own tests so far.
 
-Being worked on: live collaboration, more of the formatted view, grammar checking and AI in the browser, and translations reviewed by native speakers. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists what is done and what is planned.
+Being worked on: live collaboration, which is new and experimental, more of the formatted view, grammar checking and AI in the browser, and translations reviewed by native speakers. [`docs/ROADMAP.md`](docs/ROADMAP.md) lists what is done and what is planned.
 
 Please report problems and ideas in the [GitHub issues](https://github.com/skadge/texcraft/issues). The main repository is on [GitLab](https://gitlab.com/severin-lemaignan/texcraft), mirrored on [GitHub](https://github.com/skadge/texcraft). The rules for contributors, human or not, and the checks to run are in [`AGENTS.md`](AGENTS.md).
 

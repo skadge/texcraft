@@ -146,6 +146,9 @@ pub(crate) struct Made {
     /// The desktop: the push of the history, or why it failed.
     #[cfg(not(target_arch = "wasm32"))]
     pushed: Option<std::result::Result<texcraft_gitwire::Pushed, String>>,
+    /// The desktop: the name of the folder's remote set to the repository.
+    #[cfg(not(target_arch = "wasm32"))]
+    remote: String,
     /// The browser: the link to the first commit.
     linked: Option<Link>,
     branch: String,
@@ -341,6 +344,7 @@ pub(super) fn repository_properties() -> Value {
 fn create_schema() -> Value {
     let mut properties = repository_properties();
     properties["push"] = json!({"type": "boolean", "description": "Desktop: set it as the folder's origin and push the whole history (the default; changes not committed are committed first). In the browser the files are always its first commit."});
+    properties["remote"] = json!({"type": "string", "description": "Desktop: the name of the folder's remote for it (default origin). With another name, a folder that has a remote already keeps it, and follows the new one from then on: Sync goes there."});
     properties["message"] =
         json!({"type": "string", "description": "The message of the commit of changes not committed yet (\"Saved from TeXCraft\" by default)."});
     properties["background"] = json!({"type": "boolean", "description": BACKGROUND});
@@ -392,10 +396,28 @@ fn can_transfer(s: &Session) -> Result<()> {
     idle(s)
 }
 
+impl Session {
+    /// Whether the project has a repository elsewhere to share it through: the forge branch it
+    /// is linked to, or its folder's remote (Share the Project saves it to a forge first when
+    /// not).
+    pub fn has_repository_elsewhere(&self) -> bool {
+        if self.forge.is_some() {
+            return true;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        return desktop::has_remote(self);
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+}
+
 /// Sync needs somewhere to sync with: the forge branch the project is linked to, or its folder's
 /// remote; and nothing else running.
 fn can_sync(s: &Session) -> Result<()> {
     idle(s)?;
+    if s.live_shared() {
+        return super::live::can_save(s);
+    }
     if s.forge.is_some() {
         return Ok(());
     }
@@ -411,7 +433,13 @@ fn can_sync(s: &Session) -> Result<()> {
 /// project linked to a forge branch, its changes committed to the branch with a message saying
 /// what changed (which takes in the branch's new commits too), or, with none, the branch's new
 /// commits taken in.
+///
+/// A live project's text is everyone's already: its Sync saves it to the repository once for all of
+/// them (`live::save`), so that two people who press it make no commits against each other (#260).
 fn sync(s: &mut Session, p: &Value) -> Result<Value> {
+    if s.live_shared() {
+        return super::live::save(s, p, None);
+    }
     if let Some(link) = s.forge.clone() {
         let version = super::history::make_version(s, None, false)?;
         let changes = s.forge_changes()?;
@@ -446,6 +474,10 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
 /// and `behind`, the versions to send and to receive as last fetched (a forge branch: none);
 /// `left_out`, the folder's files git does not track, which no version holds (#179).
 fn sync_summary(s: &mut Session, _: &Value) -> Result<Value> {
+    if s.live_shared() {
+        let unsaved = s.live_unsaved();
+        return Ok(json!({"to": "live", "send": null, "unsaved": unsaved, "ahead": null, "behind": null, "left_out": []}));
+    }
     if let Some(link) = s.forge.clone() {
         let files = s.forge_files(false)?;
         let before: Vec<(String, String)> = link.files.iter().map(|(p, id)| (p.clone(), id.clone())).collect();
@@ -672,7 +704,7 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
                 let branch = created.default_branch.clone();
                 let link = Creator::new(connect(), service, &instance, token).first_commit(&created, &files, &message).await?;
                 #[cfg(not(target_arch = "wasm32"))]
-                return Ok(Made { created, template, pushed: None, linked: Some(link), branch });
+                return Ok(Made { created, template, pushed: None, remote: "origin".to_owned(), linked: Some(link), branch });
                 #[cfg(target_arch = "wasm32")]
                 Ok(Made { created, template, linked: Some(link), branch })
             }
@@ -680,10 +712,10 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
             #[cfg(not(target_arch = "wasm32"))]
             Prepared::Later => {
                 let branch = created.default_branch.clone();
-                Ok(Made { created, template, pushed: None, linked: None, branch })
+                Ok(Made { created, template, pushed: None, remote: "origin".to_owned(), linked: None, branch })
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Prepared::Push { git_dir, head, branch } => {
+            Prepared::Push { git_dir, head, branch, remote: name } => {
                 let pushed = match head {
                     Some(head) => {
                         let remote = texcraft_gitwire::Remote::new(&created.clone_url, Some(credentials(service, &token)));
@@ -692,10 +724,10 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
                     }
                     None => None,
                 };
-                Ok(Made { created, template, pushed, linked: None, branch })
+                Ok(Made { created, template, pushed, remote: name, linked: None, branch })
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Prepared::NoPush { branch } => Ok(Made { created, template, pushed: None, linked: None, branch }),
+            Prepared::NoPush { branch, remote } => Ok(Made { created, template, pushed: None, remote, linked: None, branch }),
         }
     };
     let started = start(p, make);
@@ -715,13 +747,16 @@ enum Prepared {
     Browser(Vec<(String, Vec<u8>)>),
     /// The desktop: the repository and the commit to push to `branch`.
     #[cfg(not(target_arch = "wasm32"))]
-    Push { git_dir: std::path::PathBuf, head: Option<String>, branch: String },
+    Push { git_dir: std::path::PathBuf, head: Option<String>, branch: String, remote: String },
     #[cfg(not(target_arch = "wasm32"))]
-    NoPush { branch: String },
+    NoPush { branch: String, remote: String },
     /// The desktop's new project: nothing to push until the repository is made.
     #[cfg(not(target_arch = "wasm32"))]
     Later,
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use desktop::remote_hosting;
 
 #[cfg(target_arch = "wasm32")]
 fn prepare_push(_: &mut Session, _: &Value, _: Service) -> Result<Prepared> {
@@ -990,6 +1025,8 @@ enum Ended {
 pub(crate) mod desktop;
 #[cfg(not(target_arch = "wasm32"))]
 pub use desktop::{GitHttp, default_http};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use desktop::{live_backend, live_link};
 
 #[cfg(test)]
 mod tests {

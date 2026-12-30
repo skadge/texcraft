@@ -5,7 +5,7 @@
 use egui::{Align, Layout as EguiLayout, RichText, Sense, vec2};
 
 use crate::theme::Tokens;
-use crate::ui_cmd::{self, Entry, MENUS};
+use crate::ui_cmd::{self, Entry};
 use crate::{App, Layout, icons, widgets};
 
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -36,7 +36,8 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                 return;
             }
             navigate(app, ui.ctx());
-            let mut ids = Vec::with_capacity(MENUS.len());
+            let menus = ui_cmd::menus_shown(app);
+            let mut ids = Vec::with_capacity(menus.len());
             let mut entered = None;
             let narrow = app.view.narrow;
             egui::MenuBar::new().ui(ui, |ui| {
@@ -44,7 +45,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                 if narrow {
                     let r = ui
                         .menu_button(tl!("Menu"), |ui| {
-                            for menu in MENUS {
+                            for menu in &menus {
                                 ui.menu_button(crate::i18n::t(menu), |ui| menu_items(app, ui, menu));
                             }
                         })
@@ -57,7 +58,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
                     menus_end = r.rect.right();
                     return;
                 }
-                for (i, menu) in MENUS.iter().enumerate() {
+                for (i, menu) in menus.iter().enumerate() {
                     let r = ui.menu_button(crate::i18n::t(menu), |ui| menu_items(app, ui, menu)).response;
                     widgets::focus_ring(ui, &t, &r, r.rect, t.corner());
                     // Enter or Space on a menu's button opens it with its first entry focused.
@@ -88,12 +89,12 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         let rect = egui::Rect::from_min_max(egui::pos2(bar.center().x, bar.top()), bar.max);
-        // At the bar's end, in reading order: the repository's badge, the layout switch, then the
+        // At the bar's end, in reading order: who else is here, the layout switch, then the
         // window's buttons.
         let end = ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(EguiLayout::left_to_right(Align::Center)), |ui| {
             widgets::right_aligned(ui, "bar-end-controls", |ui| {
                 if !app.start {
-                    crate::forge::badge(app, ui);
+                    crate::live::badges(app, ui);
                     if !app.view.narrow {
                         ui.add_space(t.unit * 2.0);
                         layout_switch(app, ui);
@@ -434,17 +435,11 @@ fn entries(app: &mut App, ui: &mut egui::Ui, list: &[Entry], chosen: &mut Option
     let mut line = false;
     let mut drawn = false;
     for entry in list {
-        let shown = match entry {
-            Entry::Separator => {
-                line = drawn;
-                continue;
-            }
-            Entry::Command(id) => ui_cmd::in_menus(app, id),
-            Entry::Submenu(_, inner) => ui_cmd::any_shown(app, inner),
-            Entry::Recent | Entry::Snippets | Entry::Export => true,
-            Entry::Rewrite => crate::ai::offered(app),
-        };
-        if !shown {
+        if *entry == Entry::Separator {
+            line = drawn;
+            continue;
+        }
+        if !ui_cmd::shown(app, entry) {
             continue;
         }
         if std::mem::take(&mut line) {

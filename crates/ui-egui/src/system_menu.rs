@@ -13,7 +13,7 @@ use craft_ui::contract::Tracked;
 
 use crate::App;
 use crate::i18n::t;
-use crate::ui_cmd::{self, Entry, MENUS};
+use crate::ui_cmd::{self, Entry};
 
 /// The id of the disabled entry that stands for an empty Open Recent; it runs nothing.
 const NO_RECENT: &str = "project.no_recent";
@@ -41,7 +41,8 @@ impl App {
     /// tagged for the macOS app menu; quitting is the layout's own Quit, which asks the window to
     /// close, so unsaved changes are asked about first.
     pub fn menu_tree(&self) -> MenuBar {
-        let menus = MENUS.iter().map(|title| Menu::new(t(title), tidied(self.nodes(ui_cmd::menu(title)))).role(role(title))).collect();
+        let menus =
+            ui_cmd::menus_shown(self).iter().map(|title| Menu::new(t(title), tidied(self.nodes(ui_cmd::menu(title)))).role(role(title))).collect();
         let mut bar = MenuBar::default();
         bar.menus = menus;
         bar.tag_item(&"help.about".into(), ItemRole::About);
@@ -55,8 +56,11 @@ impl App {
     fn nodes(&self, entries: &[Entry]) -> Vec<Node> {
         let mut children = Vec::new();
         for entry in entries {
+            if *entry != Entry::Separator && !ui_cmd::shown(self, entry) {
+                continue;
+            }
             match entry {
-                Entry::Command(id) if ui_cmd::in_menus(self, id) => {
+                Entry::Command(id) => {
                     let (label, enabled) = ui_cmd::menu_entry(self, id);
                     let mut item = Item::new(*id, label).enabled(enabled.is_ok());
                     if let Some(on) = ui_cmd::checked(self, id) {
@@ -64,15 +68,14 @@ impl App {
                     }
                     children.push(item.into());
                 }
-                Entry::Submenu(title, inner) if ui_cmd::any_shown(self, inner) => {
+                Entry::Submenu(title, inner) => {
                     children.push(Node::submenu(t(title), tidied(self.nodes(inner))));
                 }
                 Entry::Separator => children.push(Node::Separator),
                 Entry::Recent => children.push(self.recent_submenu()),
                 Entry::Export => children.push(self.export_submenu()),
-                Entry::Rewrite if crate::ai::offered(self) => children.push(self.rewrite_submenu()),
+                Entry::Rewrite => children.push(self.rewrite_submenu()),
                 Entry::Snippets => children.push(self.snippets_submenu()),
-                _ => {}
             }
         }
         children

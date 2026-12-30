@@ -92,6 +92,7 @@ impl Backend for Printing {
             help: Vec::new(),
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         };
         Outcome {
             status: texcraft_compile::Status::Built,

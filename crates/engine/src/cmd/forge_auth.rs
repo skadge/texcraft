@@ -6,10 +6,13 @@
 //!   the code that comes back is exchanged in the background. In the browser it gives the page to
 //!   go to (the whole page goes, and comes back): the state and the verifier wait in the store
 //!   meanwhile, and the shell hands the code back with `forge.sign_in_return`. It asks once for
-//!   what opening and committing need (`api read_user`).
-//! - **GitHub** (github.com, the desktop only): the device flow. The code to enter on GitHub's page
+//!   what opening, committing and sharing live need (`api read_user`). A dialog the page was left
+//!   from waits with them (`forge.sign_in {resume}`, never a secret), so that the page comes back
+//!   to it ([`Session::take_forge_resume`]).
+//! - **GitHub** (github.com): on the desktop, the device flow. The code to enter on GitHub's page
 //!   comes from [`Session::forge_signing_in`]; GitHub is asked in the background until it is
-//!   entered.
+//!   entered. In the browser, the same round trip as GitLab, on TeXCraft's own pages only
+//!   ([`oauth::GITHUB_PAGES`]): its code is exchanged through TeXCraft's server.
 //!
 //! - **Self-managed servers** (a GitLab, a GitHub Enterprise Server): the user registers TeXCraft
 //!   as an application there and gives its id (`forge.check_server`, then `forge.add_server`); the
@@ -47,6 +50,9 @@ const WAIT: Duration = Duration::from_secs(10 * 60);
 /// The store's entry of the GitLab (or Gitea) sign-in waiting for the browser to come back.
 pub(crate) const PENDING: &str = "texcraft.forge.pending";
 
+/// Largest `resume` a sign-in keeps for the page's return, as JSON.
+const MAX_RESUME: usize = 64 * 1024;
+
 /// Where a sign-in stands, for the interface.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Progress {
@@ -63,7 +69,8 @@ pub enum Progress {
 pub enum Unavailable {
     /// This build has no application on the service: its client id is still the placeholder.
     NoApplication,
-    /// The browser: GitHub's token endpoint does not answer web pages.
+    /// The browser: GitHub's token endpoint does not answer web pages, and TeXCraft's relay to it
+    /// does not serve this page, this server or the site's own application.
     Browser,
     /// A server TeXCraft has no application on: it is added first (Settings › Accounts).
     UnknownServer,
@@ -92,6 +99,10 @@ pub(crate) struct State {
     secrets: Arc<dyn Secrets>,
     /// The sign-ins kept, by instance.
     grants: BTreeMap<String, Grant>,
+    /// The sign-ins their forge no longer takes (a renewal refused, or a token revoked), by
+    /// instance, as they were then: signing in again, or another tab's renewal, puts another in
+    /// `grants`, which this no longer is.
+    refused: BTreeMap<String, Grant>,
     /// Why the store could not be read, when it could not.
     store_error: Option<String>,
     /// The applications signing in uses: the build's (`own_clients`), with the site's own in
@@ -136,6 +147,9 @@ pub(crate) struct State {
     remember_revision: u64,
     /// A token being checked before it is kept (`accounts.add`).
     pub(super) adding: Option<super::accounts::Adding>,
+    /// What the page asked to have back when it came back from GitLab or a Gitea
+    /// (`forge.sign_in {resume}`), until the interface takes it.
+    resume: Option<Value>,
 }
 
 impl State {
@@ -155,6 +169,7 @@ impl Default for State {
         Self {
             secrets: Arc::new(SessionSecrets::default()),
             grants: BTreeMap::new(),
+            refused: BTreeMap::new(),
             store_error: None,
             clients: Clients::default(),
             own_clients: Clients::default(),
@@ -176,6 +191,7 @@ impl Default for State {
             adding: None,
             remembered: None,
             remember_revision: 0,
+            resume: None,
         }
     }
 }
@@ -290,8 +306,9 @@ pub(super) fn specs() -> Vec<CommandSpec> {
 
 fn sign_in_schema() -> Value {
     json!({"type": "object", "properties": {
-        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Where to sign in: gitlab.com (OAuth in the browser), github.com (a code to enter on GitHub's page; the desktop only), or gitea for a Gitea or Forgejo server (OAuth in the browser; give its instance). Default: gitlab."},
-        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com. Required for gitea."}
+        "service": {"enum": ["gitlab", "github", "gitea"], "description": "Where to sign in: gitlab.com (OAuth in the browser), github.com (a code to enter on GitHub's page on the desktop; OAuth in the browser, on TeXCraft's own site only), or gitea for a Gitea or Forgejo server (OAuth in the browser; give its instance). Default: gitlab."},
+        "instance": {"type": "string", "description": "A server added with forge.add_server (https://git.example.org), instead of gitlab.com or github.com. Required for gitea."},
+        "resume": {"type": "object", "description": "The browser: what to have back when the page comes back from the server's sign-in page (the dialog it was left from, and what was typed in it; never a secret), kept in this tab meanwhile. Ignored on the desktop, which does not leave."}
     }, "additionalProperties": false})
 }
 
@@ -410,19 +427,37 @@ fn sign_in(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let client_id = s.forge_client_id(&instance, service).ok_or_else(|| unavailable(service, Unavailable::UnknownServer))?;
     match service {
-        Service::GitLab | Service::Gitea => authorization_code(s, service, instance, client_id),
+        Service::GitLab | Service::Gitea => authorization_code(s, service, instance, client_id, p.get("resume")),
+        Service::GitHub if s.forge_in_browser() => authorization_code(s, service, instance, client_id, p.get("resume")),
         Service::GitHub => github(s, instance, client_id),
     }
 }
 
-/// GitLab and Gitea: the page to let TeXCraft in, and the redirect waited for (the desktop) or the
-/// page left for it (the browser).
-fn authorization_code(s: &mut Session, service: Service, instance: String, client_id: String) -> Result<Value> {
+/// GitLab and Gitea, and GitHub in the browser: the page to let TeXCraft in, and the redirect
+/// waited for (the desktop) or the page left for it (the browser), with `resume` kept for its
+/// return.
+fn authorization_code(s: &mut Session, service: Service, instance: String, client_id: String, resume: Option<&Value>) -> Result<Value> {
     let pkce = Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::new_state().map_err(|e| e.to_string())?;
-    let scopes = if service == Service::Gitea { oauth::GITEA_SCOPES } else { oauth::GITLAB_SCOPES };
+    let scopes = match service {
+        Service::GitLab => oauth::GITLAB_SCOPES,
+        Service::GitHub => &[oauth::GITHUB_SCOPE],
+        Service::Gitea => oauth::GITEA_SCOPES,
+    };
     if let Some(page) = s.forge_auth.redirect.clone() {
-        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance, service));
+        let resume = resume.filter(|r| !r.is_null());
+        if let Some(r) = resume {
+            if !r.is_object() {
+                return Err("forge.sign_in's resume must be an object.".to_owned());
+            }
+            if r.to_string().len() > MAX_RESUME {
+                return Err(format!(
+                    "What the dialog holds is too long to keep while the page goes to {}: shorten it, or sign in from Settings › Accounts first.",
+                    servers::host_of(&instance)
+                ));
+            }
+        }
+        let pending = SecretString::new(oauth::pending_json(&state, &pkce, &page, &instance, service, resume));
         s.forge_auth
             .secrets
             .put(PENDING, &pending)
@@ -456,7 +491,8 @@ fn authorization_code(s: &mut Session, service: Service, instance: String, clien
     }
 }
 
-/// GitHub: the device flow, in the background; its code comes from [`Session::forge_signing_in`].
+/// GitHub on the desktop: the device flow, in the background; its code comes from
+/// [`Session::forge_signing_in`].
 fn github(s: &mut Session, instance: String, client_id: String) -> Result<Value> {
     let connect = s.forge_transport.clone();
     let second = s.forge_auth.second;
@@ -496,13 +532,15 @@ fn pause(time: Duration, stop: &AtomicBool) {
     let _ = (time, stop);
 }
 
-/// The browser came back from GitLab or a Gitea: the code it brought is exchanged in the
-/// background, if its state is the one this page sent.
+/// The browser came back from the forge: the code it brought is exchanged in the
+/// background, if its state is the one this page sent. What the page kept to come back to waits
+/// for the interface ([`Session::take_forge_resume`]), whether or not the server let TeXCraft in.
 fn sign_in_return(s: &mut Session, p: &Value) -> Result<Value> {
     let kept = s.forge_auth.secrets.get(PENDING).map_err(|e| format!("The sign-in this page kept cannot be read: {e}"))?;
     let _ = s.forge_auth.secrets.remove(PENDING);
     let Some(kept) = kept else { return Err("No sign-in was waiting on this page: sign in again.".to_owned()) };
     let kept: Value = serde_json::from_str(kept.expose()).map_err(|_| "The sign-in this page kept is damaged: sign in again.".to_owned())?;
+    s.forge_auth.resume = kept.get("resume").filter(|r| r.is_object()).cloned();
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     // A sign-in kept before Gitea was supported is GitLab's.
     let service = Service::parse(&text(&kept, "service")).unwrap_or(Service::GitLab);
@@ -1078,7 +1116,7 @@ impl Session {
     }
 
     /// The sign-ins kept, by instance.
-    pub(super) fn forge_grants(&self) -> &BTreeMap<String, Grant> {
+    pub(crate) fn forge_grants(&self) -> &BTreeMap<String, Grant> {
         &self.forge_auth.grants
     }
 
@@ -1117,6 +1155,11 @@ impl Session {
     /// GitLab and comes back to it, instead of the desktop's loopback listener.
     pub fn set_forge_redirect(&mut self, page: &str) {
         self.forge_auth.redirect = Some(page.to_owned());
+    }
+
+    /// The page TeXCraft is served from (the web build), as its shell gave it.
+    pub(crate) fn web_page(&self) -> Option<&str> {
+        self.forge_auth.redirect.as_deref()
     }
 
     /// Makes GitHub's seconds between polls last `second` (tests make them short).
@@ -1165,7 +1208,7 @@ impl Session {
     }
 
     /// Why signing in to `instance` for `service` is not offered here, if it is not: no
-    /// application there, or GitHub in the browser.
+    /// application there, or GitHub in a browser page TeXCraft's relay does not serve.
     pub fn forge_sign_in_unavailable_at(&self, service: Service, instance: &str) -> Option<Unavailable> {
         if !self.forge_auth.site.offers(instance) {
             return Some(Unavailable::NotOffered);
@@ -1173,7 +1216,15 @@ impl Session {
         if self.forge_client_id(instance, service).is_none() {
             return Some(if oauth::instance(service) == Some(instance) { Unavailable::NoApplication } else { Unavailable::UnknownServer });
         }
-        (service == Service::GitHub && self.forge_in_browser()).then_some(Unavailable::Browser)
+        (service == Service::GitHub && self.forge_in_browser() && !self.github_relayed(instance)).then_some(Unavailable::Browser)
+    }
+
+    /// Whether TeXCraft's relay finishes signing in to `instance` from this page: github.com, with
+    /// the build's own application, on one of TeXCraft's own pages.
+    fn github_relayed(&self, instance: &str) -> bool {
+        oauth::instance(Service::GitHub) == Some(instance)
+            && self.forge_auth.site.client_id(Service::GitHub).is_none()
+            && self.forge_auth.redirect.as_deref().is_some_and(|page| oauth::GITHUB_PAGES.contains(&page))
     }
 
     /// Where sign-ins are kept: `keychain` (the desktop), `browser` (the browser's local storage,
@@ -1196,7 +1247,45 @@ impl Session {
     pub(crate) fn keep_grant(&mut self, grant: Grant) -> Option<String> {
         let kept = self.forge_auth.secrets.put(&handle(&grant.instance), &SecretString::new(grant.stored()));
         self.forge_auth.grants.insert(grant.instance.clone(), grant);
+        self.live_try_again();
         kept.err().map(|e| format!("The sign-in is kept for this session only: the keychain could not keep it ({e})."))
+    }
+
+    /// Whether the sign-in to `instance` is over: its forge no longer takes it, or it expired and
+    /// cannot be renewed. Signing in again is then the way on.
+    pub fn forge_sign_in_over(&self, instance: &str) -> bool {
+        self.forge_auth
+            .grants
+            .get(instance)
+            .is_some_and(|g| self.forge_auth.refused.get(instance) == Some(g) || g.expired(oauth::now()) && !g.renewable())
+    }
+
+    /// An operation failed with `said`: when that says its forge no longer takes the sign-in, the
+    /// sign-in is over. `instance`: where, when known; else the one expired sign-in there is to
+    /// that forge.
+    pub(crate) fn note_signed_out(&mut self, said: &str, instance: Option<&str>) {
+        let now = oauth::now();
+        let over: Vec<Grant> = self
+            .forge_auth
+            .grants
+            .values()
+            .filter(|g| instance.map_or_else(|| g.expired(now), |i| i == g.instance))
+            .filter(|g| !self.forge_tokens.contains_key(&g.instance) && !self.has_kept_token(&g.instance))
+            .filter(|g| {
+                // One renewed since the operation began has not expired: it is not the one refused.
+                let again = texcraft_forge::Error::SignInAgain { forge: g.service }.to_string();
+                texcraft_forge::Error::says_signed_out(g.service, said) && (g.expired(now) || !said.contains(&again))
+            })
+            .cloned()
+            .collect();
+        if let [grant] = over.as_slice() {
+            self.forge_auth.refused.insert(grant.instance.clone(), grant.clone());
+        }
+    }
+
+    /// `instance` answered: it takes the sign-in.
+    pub(crate) fn note_signed_in(&mut self, instance: &str) {
+        self.forge_auth.refused.remove(instance);
     }
 
     /// The outcome of a sign-in or a sign-out that ended, if one did.
@@ -1246,6 +1335,12 @@ impl Session {
             || self.forge_auth.signing_out.is_some()
             || self.forge_auth.checking.is_some()
             || self.forge_auth.adding.is_some()
+    }
+
+    /// What the page asked to have back when it came back from signing in to GitLab or a Gitea
+    /// (the dialog it was left from, `forge.sign_in {resume}`), once: taking it forgets it.
+    pub fn take_forge_resume(&mut self) -> Option<Value> {
+        self.forge_auth.resume.take()
     }
 }
 

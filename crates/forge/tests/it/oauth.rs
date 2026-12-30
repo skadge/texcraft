@@ -127,8 +127,10 @@ fn an_expired_token_is_renewed_with_the_refresh_token() -> Result<(), Error> {
 fn a_refused_refresh_says_to_sign_in_again() -> Result<(), Error> {
     let grant = signed_in("read_api")?;
     let script = Script::new(&[(400, json!({"error": "invalid_grant", "error_description": "The provided authorization grant is invalid"}))]);
-    let Err(Error::SignIn(why)) = block_on(oauth::refresh(&script, "client-1", &grant)) else { panic!("a refused refresh is a sign-in error") };
-    assert!(why.contains("sign in again"), "{why}");
+    let Err(e @ Error::SignInAgain { .. }) = block_on(oauth::refresh(&script, "client-1", &grant)) else {
+        panic!("a refused refresh is a sign-in error")
+    };
+    assert!(e.to_string().contains("sign in again"), "{e}");
     Ok(())
 }
 
@@ -368,5 +370,43 @@ fn a_gitea_sign_in_uses_its_own_endpoints_and_cannot_be_revoked_from_here() -> R
     let who = block_on(oauth::user(&user, &grant))?;
     assert_eq!((who.name.as_str(), who.username.as_str()), ("ada", "ada"));
     assert_eq!(user.requests()[0].url, "https://git.example.org/api/v1/user");
+    Ok(())
+}
+
+/// GitHub's sign-ins expire too. The one made on its page is renewed through TeXCraft's server,
+/// which has the secret GitHub wants for it; a device code's at GitHub itself. GitHub says no with
+/// a 200.
+#[test]
+fn a_github_sign_in_is_renewed_where_it_was_made() -> Result<(), Error> {
+    use oauth::DevicePoll;
+    let answer = |n: u8| json!({"access_token": format!("gho-{n}"), "refresh_token": format!("ghr-{n}"), "expires_in": 28800, "scope": "repo"});
+    let page = oauth::GITHUB_PAGES[0];
+    let pkce = Pkce::from_bytes(&[7; 32]);
+    let script = Script::new(&[(200, answer(1))]);
+    let browser = block_on(oauth::exchange(&script, Service::GitHub, GITHUB_COM, "gh", &Token::new("the-code")?, page, &pkce))?;
+    let script = Script::new(&[
+        (
+            200,
+            json!({"device_code": "dev", "user_code": "ABCD", "verification_uri": "https://github.com/login/device", "expires_in": 900, "interval": 5}),
+        ),
+        (200, answer(1)),
+    ]);
+    let code = block_on(oauth::device_code(&script, "gh", oauth::GITHUB_SCOPE))?;
+    let DevicePoll::Granted(device) = block_on(oauth::poll_device(&script, "gh", &code))? else { panic!("not granted") };
+
+    for (grant, at) in [(&browser, oauth::GITHUB_RELAY), (&*device, "https://github.com/login/oauth/access_token")] {
+        let script = Script::new(&[(200, answer(2)), (200, json!({"error": "bad_refresh_token", "error_description": "incorrect or expired"}))]);
+        let renewed = block_on(oauth::refresh(&script, "gh", grant))?;
+        assert_eq!(script.requests()[0].url, at);
+        assert_eq!(field(&script.form(0), "refresh_token"), Some("ghr-1"));
+        assert_eq!(renewed.access(), &Token::new("gho-2")?);
+        let refused = block_on(oauth::refresh(&script, "gh", &renewed));
+        assert!(matches!(refused, Err(Error::SignInAgain { forge: Service::GitHub })), "{refused:?}");
+        assert_eq!((script.requests()[1].url.as_str(), field(&script.form(1), "refresh_token")), (at, Some("ghr-2")));
+    }
+
+    // The server down is not a sign-in that is over.
+    let down = Script::new(&[(502, json!({}))]);
+    assert!(matches!(block_on(oauth::refresh(&down, "gh", &browser)), Err(Error::SignIn(_))));
     Ok(())
 }

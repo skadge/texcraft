@@ -6,14 +6,17 @@
 //! `<project>/<version id>`) and the bytes of the versions' files (store `blobs`, by
 //! `<project>/<blob id>`, each kept once however many versions have it), and each project's own
 //! settings (store `settings`, by project: the text a project folder keeps in
-//! `.retex/texcraft-project.toml`, which is not one of its files).
+//! `.retex/texcraft-project.toml`, which is not one of its files), and live projects' shared
+//! documents (store `live`, by project id).
 //!
 //! The threads have their own store, not a field of the project's value, so a comment stores one
 //! small value at once instead of rewriting the project's files. Version 1 had no `reviews`
 //! store: opening it makes the store, and its projects have no threads. Version 2 had no
 //! `versions` and `blobs` stores: opening it makes them, and its projects' histories start empty.
 //! Version 3 had no `settings` store: opening it makes it, and its projects have no settings of
-//! their own.
+//! their own. Version 4 was two: the release's had `settings` and no `live` store, the beta's
+//! `live` and no `settings` (each its own database, `texcraft` and `texcraft-beta`); version 5
+//! has both, and opening either version 4 makes the store it lacks.
 //!
 //! IndexedDB's requests call back; each is wrapped in a Promise here and awaited. Writes are
 //! awaited to their transaction's end, so an error reaches the user.
@@ -34,7 +37,7 @@ use web_sys::{IdbDatabase, IdbKeyRange, IdbObjectStore, IdbOpenDbRequest, IdbReq
 fn name() -> &'static str {
     if texcraft_engine::update::beta_build() { "texcraft-beta" } else { "texcraft" }
 }
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 const PROJECTS: &str = "projects";
 const REVIEWS: &str = "reviews";
 const APP: &str = "app";
@@ -42,6 +45,9 @@ const THUMBNAILS: &str = "thumbnails";
 const VERSIONS: &str = "versions";
 const BLOBS: &str = "blobs";
 const SETTINGS: &str = "settings";
+/// Live projects' shared documents (docs/collaboration.md §5.4), by project id: an array of the
+/// document's bytes and the state kept beside it.
+const LIVE: &str = "live";
 
 fn why(e: JsValue) -> String {
     // A DOMException thrown at once (a put the quota refuses) keeps its name.
@@ -126,7 +132,9 @@ impl Store {
         let upgrade = Closure::<dyn FnMut()>::new(move || {
             let Ok(db) = upgrading.result().and_then(|r| r.dyn_into::<IdbDatabase>()) else { return };
             let names = db.object_store_names();
-            for store in [PROJECTS, REVIEWS, APP, THUMBNAILS, VERSIONS, BLOBS, SETTINGS] {
+            // Every store missing is made, whichever version the database had: a release's version 4
+            // has `settings` but no `live`, a beta's version 4 the other way round.
+            for store in [PROJECTS, REVIEWS, APP, THUMBNAILS, VERSIONS, BLOBS, SETTINGS, LIVE] {
                 if !names.contains(store)
                     && let Err(e) = db.create_object_store(store)
                 {
@@ -160,6 +168,27 @@ impl Store {
         let (tx, store) = self.store(name, IdbTransactionMode::Readwrite)?;
         store.put_with_key(value, &JsValue::from_str(key)).map_err(why)?;
         committed(&tx).await
+    }
+
+    /// The live projects' documents kept in this browser: each project's id, document and state.
+    pub async fn live(&self) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>, String> {
+        Ok(self
+            .all(LIVE)
+            .await?
+            .into_iter()
+            .filter_map(|(id, v)| {
+                let pair: Array = v.dyn_into().ok()?;
+                let doc: Uint8Array = pair.get(0).dyn_into().ok()?;
+                let state: Uint8Array = pair.get(1).dyn_into().ok()?;
+                Some((id, doc.to_vec(), state.to_vec()))
+            })
+            .collect())
+    }
+
+    /// Keeps live project `id`'s document and state.
+    pub async fn put_live(&self, id: &str, doc: &[u8], state: &[u8]) -> Result<(), String> {
+        let pair = Array::of2(&Uint8Array::from(doc), &Uint8Array::from(state));
+        self.put(LIVE, id, &pair).await
     }
 
     /// The projects, each with its review threads, its history and its own settings.

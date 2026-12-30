@@ -7,6 +7,7 @@ use texcraft_engine::Engine;
 use texcraft_engine::engine_choice::{Chosen, Why};
 use texcraft_engine::message_groups::{Category, Group};
 use texcraft_engine::project::ProjectPath;
+use texcraft_engine::search::Kind as SearchKind;
 use texcraft_engine::{Diagnostic, Outcome, Output, PageRect, Severity, Status};
 use texcraft_engine::{Export, ExportLayout};
 
@@ -268,19 +269,29 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         crate::widgets::keyboard_menu(ui, &menu);
         egui::Popup::menu(&menu).show(|ui| compile_menu(app, ui));
         ui.add_space(t.unit * 2.0);
+        // While the log is in the PDF's place, the way back is a button that says so (#284); without
+        // room for its words, the log's own button, held down.
+        let back = tl!("Back to PDF");
+        let back_width = widgets::framed_button_width(&t, ui.painter().layout_no_wrap(back.to_owned(), t.body(), t.text).size().x, true);
+        let back_in_words = app.view.logs && ui.available_width() > back_width + 40.0 * t.unit;
+        if back_in_words && widgets::framed_button(ui, &t, Some("arrow-left"), back, back, true).clicked() {
+            app.view.logs = false;
+        }
         let (errors, warnings) = app.session.last_outcome().map_or((0, 0), |o| (o.errors(), app.session.warnings_shown()));
         // The count the badge draws is said in the button's name too.
         let log_label = match (app.view.logs, errors, warnings) {
-            (true, _, _) => tl!("Back to PDF").to_owned(),
+            (true, _, _) => back.to_owned(),
             (false, 0, 0) => tl!("Build Log").to_owned(),
             (false, 0, n) => crate::i18n::trn(n, "Build Log, {n} warning", "Build Log, {n} warnings"),
             (false, n, _) => crate::i18n::trn(n, "Build Log, {n} error", "Build Log, {n} errors"),
         };
-        let log = widgets::icon_toggle(ui, &t, "scroll-text", &log_label, app.view.logs);
-        let badge = if errors > 0 { (errors, t.error) } else { (warnings, t.warning) };
-        widgets::badge(ui, &t, log.rect.right_top() + vec2(-4.0, 6.0), badge.0, badge.1);
-        if log.clicked() {
-            app.view.logs = !app.view.logs;
+        if !back_in_words {
+            let log = widgets::icon_toggle(ui, &t, "scroll-text", &log_label, app.view.logs);
+            let badge = if errors > 0 { (errors, t.error) } else { (warnings, t.warning) };
+            widgets::badge(ui, &t, log.rect.right_top() + vec2(-4.0, 6.0), badge.0, badge.1);
+            if log.clicked() {
+                app.view.logs = !app.view.logs;
+            }
         }
         ui.add_space(t.unit * 2.0);
         // The PDF is the Export menu's first entry (Save PDF As…, Download PDF in the browser),
@@ -824,7 +835,7 @@ pub(crate) fn group_open_by_default(group: &Group, alone: bool) -> bool {
 /// A category's name in the Build Log.
 pub(crate) fn category_name(category: Category) -> &'static str {
     match category {
-        Category::Boxes => tl!("Overfull and underfull boxes"),
+        Category::Layout => tl!("Layout issues"),
         Category::References => tl!("References and labels"),
         Category::Citations => tl!("Citations and bibliography"),
         Category::Files => tl!("Missing files and packages"),
@@ -936,7 +947,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
     let mut hide_kind: Option<(usize, &str)> = None;
     let mut show_again: Option<String> = None;
     // A folder to add to the project's search folders (a missing file's fix).
-    let mut add_search: Option<String> = None;
+    let mut add_search: Option<(String, SearchKind)> = None;
     let mut search_settings = false;
     let mut toggle_hidden = false;
     // A group of messages folded or unfolded, and how it is now.
@@ -1110,7 +1121,7 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
                         CardAction::Open(target) => goto = Some(target),
                         CardAction::ShowOnPage(rect) => on_page = Some(rect),
                         CardAction::Copy => copied = Some((diagnostic_text(d), tl!("The message is copied."))),
-                        CardAction::AddSearchFolder(folder) => add_search = Some(folder),
+                        CardAction::AddSearchFolder(folder, kind) => add_search = Some((folder, kind)),
                         CardAction::SearchFolderSettings => search_settings = true,
                         CardAction::Clean | CardAction::None => {}
                     }
@@ -1138,8 +1149,8 @@ fn logs(app: &mut App, ui: &mut egui::Ui) {
         app.view.status = Some((tl!("Build files deleted: the next build starts from scratch.").to_owned(), false));
         app.run("build.compile", json!({}));
     }
-    if let Some(folder) = add_search {
-        add_search_folder(app, &folder);
+    if let Some((folder, kind)) = add_search {
+        add_search_folder(app, &folder, kind);
     }
     if search_settings {
         // "Search folder" finds Add a search folder and each folder listed ("Searched with its subfolders").
@@ -1391,7 +1402,7 @@ struct Card<'a> {
     hide: Option<bool>,
     /// For a file the build did not find that the project has elsewhere: the folder to add to the
     /// project's search folders.
-    search: Option<&'a str>,
+    search: Option<(&'a str, SearchKind)>,
     /// For errors in the build's own files: Delete Build Files and Compile, or why it can't be used
     /// now.
     clean: Option<Result<(), String>>,
@@ -1415,7 +1426,7 @@ enum CardAction {
     /// Its explanation's Cancel was clicked.
     CancelAi,
     /// Add this folder to the project's search folders.
-    AddSearchFolder(String),
+    AddSearchFolder(String, SearchKind),
     /// Open Settings at the project's search folders, to choose another folder (#152).
     SearchFolderSettings,
     /// Delete the build files and compile again.
@@ -1481,15 +1492,21 @@ fn card(ui: &mut egui::Ui, t: &Tokens, c: Card<'_>, place: Option<&(String, Opti
                 if !help.is_empty() {
                     ui.add(egui::Label::new(RichText::new(help).font(t.small()).color(t.text_muted)).selectable(true));
                 }
-                if let Some(folder) = search {
+                if let Some((folder, kind)) = search {
                     let text = tf!("Add {folder}/ to Search Folders", folder = folder);
-                    let name = tf!(
-                        "Add {folder}/ to Search Folders: this project's builds also look there, and in its subfolders (kept in its latexmkrc)",
-                        folder = folder
-                    );
+                    let name = match kind {
+                        SearchKind::Files => tf!(
+                            "Add {folder}/ to Search Folders: this project's builds also look there, and in its subfolders (kept in its latexmkrc)",
+                            folder = folder
+                        ),
+                        SearchKind::Fonts => tf!(
+                            "Add {folder}/ to Search Folders: this project's builds also look for fonts there, and in its subfolders (kept in its latexmkrc)",
+                            folder = folder
+                        ),
+                    };
                     ui.horizontal_wrapped(|ui| {
                         if widgets::framed_button(ui, t, Some("folder"), &text, &name, true).clicked() {
-                            action = CardAction::AddSearchFolder(folder.to_owned());
+                            action = CardAction::AddSearchFolder(folder.to_owned(), kind);
                         }
                         // The folder offered may not be the right one: Settings lists them all.
                         let open = tl!("Open Settings");
@@ -1629,11 +1646,15 @@ pub(crate) fn show_in_pdf(app: &mut App, path: &texcraft_engine::project::Projec
     app.pdf.show_place(rects, now);
 }
 
-/// Adds `folder` to the project's search folders (a missing file's fix) and builds again.
-pub(crate) fn add_search_folder(app: &mut App, folder: &str) {
-    let Some(done) = app.run("build.add_search_folder", json!({"folder": folder})) else { return };
+/// Adds `folder` to the project's search folders for `kind` (a missing file's or font's fix) and
+/// builds again.
+pub(crate) fn add_search_folder(app: &mut App, folder: &str, kind: SearchKind) {
+    let Some(done) = app.run("build.add_search_folder", json!({"folder": folder, "for": kind})) else { return };
     let file = done["file"].as_str().unwrap_or("latexmkrc").to_owned();
-    let said = tf!("Builds of this project now also search {folder}/ (kept in {file}).", folder = folder, file = file);
+    let said = match kind {
+        SearchKind::Files => tf!("Builds of this project now also search {folder}/ (kept in {file}).", folder = folder, file = file),
+        SearchKind::Fonts => tf!("Builds of this project now also look for fonts in {folder}/ (kept in {file}).", folder = folder, file = file),
+    };
     app.view.status = Some((said, false));
     if ui_cmd::enabled(app, "build.compile").is_ok() {
         ui_cmd::run(app, "build.compile");

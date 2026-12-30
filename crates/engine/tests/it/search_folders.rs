@@ -27,6 +27,7 @@ fn message(severity: Severity, text: &str, file: &str, help: &[&str]) -> Diagnos
         help: help.iter().map(|h| (*h).to_owned()).collect(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     }
 }
 
@@ -145,5 +146,55 @@ fn the_projects_top_folder_is_a_search_folder_for_a_document_in_a_subfolder() ->
 fn the_top_folder_is_not_added_beside_a_main_document_at_the_top() -> R {
     let mut s = session()?;
     assert!(s.execute("build.add_search_folder", &json!({"folder": ""})).is_err(), "the main document's own folder was added");
+    Ok(())
+}
+
+/// A build that finds `Lexend-ExtraLight` only in a folder the project's latexmkrc lists for
+/// fonts, as retex does.
+struct LooksForAFont;
+
+impl Backend for LooksForAFont {
+    fn name(&self) -> String {
+        "test".to_owned()
+    }
+    fn compile(&mut self, job: &Job) -> Outcome {
+        let mut o = Outcome::unavailable(job.id, "");
+        let rc = job.files.iter().find(|(p, _)| p.as_str() == "latexmkrc").map(|(_, b)| String::from_utf8_lossy(b).into_owned());
+        let folders = search::read(&job.main, rc.as_deref(), job.files.iter().map(|(p, _)| p));
+        o.status = Status::Built;
+        if !folders.covers("style/fonts", search::Kind::Fonts) {
+            o.diagnostics = vec![message(
+                Severity::Error,
+                "font `Lexend-ExtraLight` not found",
+                "style/lab.sty",
+                &["or add the directory to the font search path: TEXFONTS=./style/fonts//: retex … (the final `:` keeps the default path)"],
+            )];
+        }
+        o
+    }
+}
+
+/// #271: a font the project keeps in a folder of its own is offered like a class or a package:
+/// its folder, for fonts.
+#[test]
+fn a_font_in_a_folder_of_the_project_is_found_once_the_offered_folder_is_searched() -> R {
+    let mut s = Session::with_backend(Box::new(LooksForAFont));
+    s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n\\usepackage{lab}\n"}))?;
+    s.execute("file.new", &json!({"path": "style/lab.sty", "text": "\\setmainfont{Lexend-ExtraLight}\n"}))?;
+    s.execute("file.new", &json!({"path": "style/fonts/Lexend-ExtraLight.ttf", "text": "a font"}))?;
+    // Searching the folder for packages does not find the font.
+    s.execute("build.add_search_folder", &json!({"folder": "style"}))?;
+    let failed = build(&mut s)?;
+    let help = failed["diagnostics"][0]["help"].to_string();
+    assert!(!help.contains("TEXFONTS") && help.contains("style/fonts/"), "retex's shell advice, or no folder: {help}");
+    let fix = failed["searchFolderFixes"].get(0).ok_or("no search folder offered")?.clone();
+    assert_eq!(s.execute(fix["command"].as_str().ok_or("no command")?, &fix["params"])?["added"], true, "{fix}");
+    let rc = s.execute("file.read", &json!({"path": "latexmkrc"}))?;
+    assert!(rc["text"].as_str().is_some_and(|t| t.contains("ensure_path('TEXFONTS', './style/fonts//');")), "{rc}");
+    let built = build(&mut s)?;
+    assert_eq!((&built["diagnostics"], &built["searchFolderFixes"]), (&json!([]), &json!([])), "{built}");
+    s.execute("build.remove_search_folder", &json!({"folder": "style/fonts", "for": "fonts"}))?;
+    let left = folders(&mut s)?;
+    assert_eq!((left.len(), left[0]["folder"].as_str()), (1, Some("style")), "{left:?}");
     Ok(())
 }

@@ -17,11 +17,12 @@ use crate::{App, widgets};
 /// A page of Settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
+    General,
+    Collaborators,
     Appearance,
     Keyboard,
     Shortcuts,
     Editor,
-    Review,
     Ai,
     Building,
     Accounts,
@@ -41,6 +42,20 @@ struct PageInfo {
 
 /// The pages, in the sidebar's order (`App::view.settings_tab` indexes them).
 const PAGES: &[PageInfo] = &[
+    PageInfo {
+        page: Page::General,
+        label: tn!("General"),
+        icon: "user",
+        group: tn!("You"),
+        about: tn!("Your name and email, which comments, versions and live sessions carry, and your key."),
+    },
+    PageInfo {
+        page: Page::Collaborators,
+        label: tn!("Collaborators"),
+        icon: "people",
+        group: tn!("You"),
+        about: tn!("The people you work with, by their user names on GitLab, GitHub and others, to invite them again."),
+    },
     PageInfo {
         page: Page::Appearance,
         label: tn!("Appearance"),
@@ -64,13 +79,6 @@ const PAGES: &[PageInfo] = &[
         about: tn!("The source and the formatted view, typing, spelling and grammar."),
     },
     PageInfo {
-        page: Page::Review,
-        label: tn!("Review"),
-        icon: "message-square-text",
-        group: tn!("Writing"),
-        about: tn!("Your name and email, which comments and versions carry, and your key."),
-    },
-    PageInfo {
         page: Page::Ai,
         label: tn!("AI"),
         icon: crate::ai::ICON,
@@ -92,6 +100,11 @@ const PAGES: &[PageInfo] = &[
         about: tn!("The servers your projects live on, and your sign-ins there."),
     },
 ];
+
+/// The section shown, by its English name (`app.settings {tab}`).
+pub(crate) fn tab_name(app: &App) -> &'static str {
+    PAGES.get(app.view.settings_tab).map_or("", |p| p.label)
+}
 
 pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
@@ -433,7 +446,7 @@ fn results(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         (filter.section, filter.heading) = (name, true);
         ui.data_mut(|d| d.insert_temp(filter_key(), filter.clone()));
         match p.page {
-            Page::Ai | Page::Accounts => {
+            Page::Ai | Page::Accounts | Page::Collaborators => {
                 let terms = whole_page_terms(p.page);
                 let mut texts = vec![name];
                 texts.extend(terms.iter().map(|t| crate::i18n::t(t)));
@@ -481,6 +494,7 @@ fn whole_page_terms(page: Page) -> &'static [&'static str] {
             tn!("Suggest the next words as I type"),
             tn!("Use AI in this project"),
         ],
+        Page::Collaborators => &[tn!("Add a Collaborator…"), tn!("People"), tn!("User name"), tn!("Invite")],
         _ => &[
             tn!("Add a Connection…"),
             tn!("Sign In with GitLab"),
@@ -524,7 +538,9 @@ pub(crate) fn menu_link(app: &mut App, ui: &mut egui::Ui, label: &str, tab: &str
 }
 
 /// Chooses the page named `name` (its English name in lower case: `editor`, `ai`), if there is one.
+/// `review`, the name's page before it moved to General (#108), is General.
 fn choose_tab(app: &mut App, name: &str) {
+    let name = if name.eq_ignore_ascii_case("review") { "general" } else { name };
     if let Some(i) = PAGES.iter().position(|p| p.label.eq_ignore_ascii_case(name)) {
         app.view.settings_tab = i;
         app.view.settings_page = true;
@@ -635,13 +651,14 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool, first: bool
 /// The page `tab`.
 fn section_at(app: &mut App, ui: &mut egui::Ui, t: &Tokens, tab: usize) {
     match PAGES.get(tab).map_or(Page::Appearance, |p| p.page) {
+        Page::General => general(app, ui, t),
+        Page::Collaborators => crate::collaborators::settings(app, ui, t),
         Page::Appearance => appearance(app, ui, t),
         Page::Editor => editor(app, ui, t),
         Page::Building => building(app, ui, t),
         Page::Keyboard => keyboard(app, ui, t),
         // Drawn whole by `show` in a wide window; on a phone, a way to the shortcuts' dialog.
         Page::Shortcuts => shortcuts_row(app, ui, t),
-        Page::Review => review(app, ui, t),
         Page::Ai => crate::ai::settings(app, ui, t),
         Page::Accounts => crate::accounts::settings(app, ui, t),
     }
@@ -1160,7 +1177,7 @@ fn builds(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
 /// The project's search folders (`build.search_folders`): each with Remove, then a folder of the
 /// project to add. They are kept in the project's latexmkrc, so they go wherever the project goes.
 fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    use texcraft_engine::search::FolderProblem;
+    use texcraft_engine::search::{FolderProblem, Kind, folder_of, is_font};
     let searching = searching(ui);
     let Some(folders) = app.session.search_folders() else {
         if !searching {
@@ -1171,7 +1188,7 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     };
     if !searching {
         let about = tf!(
-            "Builds look for packages, classes, themes and other files next to the main document and in TeX Live. Folders added here are searched too, with their subfolders. They are kept in the project's {file}, which latexmk and Overleaf also read.",
+            "Builds look for packages, classes, themes and other files next to the main document and in TeX Live. Folders added here are searched too, with their subfolders, and font folders for the project's own fonts. They are kept in the project's {file}, which latexmk and Overleaf also read.",
             file = folders.file
         );
         form_row(ui, t, None, &about, |_| {});
@@ -1183,11 +1200,14 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             Some(d) => format!("{d}/"),
             None => f.written.clone(),
         };
+        let fonts = f.kind == Kind::Fonts;
         let help = match (f.problem, f.subfolders) {
             (Some(FolderProblem::OutsideProject), _) => {
                 tf!("Not searched: {written} is outside the project, and builds use a copy of the project.", written = f.written)
             }
             (Some(FolderProblem::NoSuchFolder), _) => tf!("Not searched: the project has no folder {written}.", written = f.written),
+            (None, true) if fonts => tf!("Searched for fonts, with its subfolders (line {line} of {file}).", line = f.line, file = folders.file),
+            (None, false) if fonts => tf!("Searched for fonts, without its subfolders (line {line} of {file}).", line = f.line, file = folders.file),
             (None, true) => tf!("Searched with its subfolders (line {line} of {file}).", line = f.line, file = folders.file),
             (None, false) => tf!("Searched without its subfolders (line {line} of {file}).", line = f.line, file = folders.file),
         };
@@ -1195,25 +1215,26 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             let folder = f.folder.clone();
             let r = ui.add_enabled(folder.is_some(), egui::Button::new(tl!("Remove")));
             if r.clicked() {
-                remove = folder;
+                remove = folder.map(|d| (d, f.kind));
             }
-            let _ = r.accessible_name(format!("{}: {shown}", tl!("Remove")));
+            let what = if fonts { tf!("{folder} (fonts)", folder = shown) } else { shown.clone() };
+            let _ = r.accessible_name(format!("{}: {what}", tl!("Remove")));
             None
         });
     }
     if !folders.unread.is_empty() && !searching {
         let lines = folders.unread.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
         let said = tf!(
-            "Lines {lines} of {file} set TEXINPUTS in a way TeXCraft does not read: write ensure_path('TEXINPUTS', './folder//'); instead.",
+            "Lines {lines} of {file} set TEXINPUTS or TEXFONTS in a way TeXCraft does not read: write ensure_path('TEXINPUTS', './folder//'); instead (TEXFONTS for fonts).",
             lines = lines,
             file = folders.file
         );
         form_row(ui, t, None, &said, |_| {});
     }
-    let main_dir = app.session.project().main().map(|m| texcraft_engine::search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
+    let main_dir = app.session.project().main().map(|m| folder_of(m.as_str()).to_owned()).unwrap_or_default();
     // The project's top folder first (#133): a document in a subfolder may use a class there.
     let offered: Vec<String> =
-        std::iter::once(String::new()).chain(app.session.project_folders()).filter(|d| *d != main_dir && !folders.covers(d)).collect();
+        std::iter::once(String::new()).chain(app.session.project_folders()).filter(|d| *d != main_dir && !folders.covers(d, Kind::Files)).collect();
     let mut add = None;
     let label = tl!("Add a search folder");
     let help = if offered.is_empty() {
@@ -1231,11 +1252,36 @@ fn search_folders(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         add = crate::widgets::select(ui, "settings-search-folder", label, field, &None, Some(tl!("Choose a folder…")), &choices).1.flatten();
         None
     });
+    // The folders with fonts in them, for a project that has some.
+    let fonts: std::collections::BTreeSet<String> =
+        app.session.project().paths().filter(|p| is_font(p.as_str())).map(|p| folder_of(p.as_str()).to_owned()).filter(|d| *d != main_dir).collect();
+    let mut add_fonts = None;
+    if !fonts.is_empty() {
+        let choices: Vec<(Option<String>, String)> = fonts
+            .into_iter()
+            .filter(|d| !folders.covers(d, Kind::Fonts))
+            .map(|d| (Some(d.clone()), if d.is_empty() { tl!("The project's top folder").to_owned() } else { format!("{d}/") }))
+            .collect();
+        let label = tl!("Add a font search folder");
+        let help = if choices.is_empty() {
+            tl!("Every folder of the project with fonts in it is searched for them already.")
+        } else {
+            tl!("A folder of the project whose fonts builds should find by name, as if they were installed.")
+        };
+        setting(ui, t, label, help, |ui| {
+            let field = t.settings_field_width;
+            add_fonts = crate::widgets::select(ui, "settings-font-folder", label, field, &None, Some(tl!("Choose a folder…")), &choices).1.flatten();
+            None
+        });
+    }
     if let Some(d) = add {
         app.run("build.add_search_folder", json!({"folder": d}));
     }
-    if let Some(d) = remove {
-        app.run("build.remove_search_folder", json!({"folder": d}));
+    if let Some(d) = add_fonts {
+        app.run("build.add_search_folder", json!({"folder": d, "for": Kind::Fonts}));
+    }
+    if let Some((d, kind)) = remove {
+        app.run("build.remove_search_folder", json!({"folder": d, "for": kind}));
     }
 }
 
@@ -1465,59 +1511,43 @@ fn key_bindings(app: &mut App, ui: &mut egui::Ui, t: &Tokens, salt: &str) {
     });
 }
 
-/// Review: what comments carry of their author.
-fn review(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
-    section(app, ui, t, tl!("Comments"), |app, ui| identity(app, ui, t));
+/// General: the one name that reviews, live sessions and versions carry (#108, #205), the email
+/// versions carry, and the key that tells this person's comments from others of the same name.
+fn general(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    section(app, ui, t, tl!("Name, email and key"), |app, ui| identity(app, ui, t));
 }
 
-/// The name comments carry, and the key that tells this person's from others of the same name.
+/// The name comments and live sessions carry, and the key that tells this person's comments from
+/// others of the same name.
 fn identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let current = app.prefs.identity.clone();
-    let mut name = current.as_ref().map_or_else(|| app.view.identity_draft.clone(), |i| i.name.clone());
+    let mut name = current.as_ref().map(|i| i.name.clone()).unwrap_or_default();
     let before = name.clone();
-    setting(ui, t, tl!("Your name"), tl!("Shown with your comments and replies, and carried by your versions."), |ui| {
+    setting(ui, t, tl!("Your name"), tl!("Shown with your comments, to those you work with live, and carried by your versions."), |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(t.settings_field_width));
         Some(r)
     });
     if name != before && !name.trim().is_empty() {
-        // One name for comments and versions (#205).
+        // One name for comments, live sessions and versions (#108, #205).
         app.run("git.set_identity", json!({"name": name.trim()}));
     }
+    // Typed is set: there is no second step (the key is made with the name).
+    if !name.trim().is_empty()
+        && current.as_ref().is_none_or(|i| i.name != name.trim())
+        && let Err(e) = crate::prefs::set_name(app, &name)
+    {
+        app.view.status = Some((e, true));
+    }
     email(app, ui, t);
-    match current {
-        Some(mut identity) => {
-            if name.trim() != identity.name && !name.trim().is_empty() {
-                identity.name = name.trim().to_owned();
-                app.session.set_author(Some(identity.author()));
-                app.prefs.identity = Some(identity.clone());
-                app.prefs_changed = true;
-            }
-            let fingerprint = identity.author().fingerprint();
-            setting(ui, t, tl!("Your key"), tl!("Made on this computer for your comments; others see this short form of it."), |ui| {
-                Some(ui.label(RichText::new(fingerprint).font(t.code_font()).color(t.text)))
-            });
-            if !searching(ui) {
-                let said =
-                    tl!("The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries.");
-                form_row(ui, t, None, said, |_| {});
-            }
-        }
-        None => {
-            app.view.identity_draft = name.clone();
-            setting(ui, t, tl!("Your key"), tl!("None yet: it is made with your first comment, or now."), |ui| {
-                let r = ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Make Key")));
-                if r.clicked() {
-                    match crate::prefs::Identity::new(&name) {
-                        Ok(identity) => {
-                            app.session.set_author(Some(identity.author()));
-                            app.prefs.identity = Some(identity);
-                            app.prefs_changed = true;
-                        }
-                        Err(e) => app.view.status = Some((e, true)),
-                    }
-                }
-                Some(r)
-            });
+    if let Some(identity) = &app.prefs.identity {
+        let fingerprint = identity.author().fingerprint();
+        setting(ui, t, tl!("Your key"), tl!("Made on this computer with your name; others see this short form of it."), |ui| {
+            Some(ui.label(RichText::new(fingerprint).font(t.code_font()).color(t.text)))
+        });
+        if !searching(ui) {
+            let said =
+                tl!("The key's secret half is kept in the preferences file. There are no accounts: the name and key are all a comment carries.");
+            form_row(ui, t, None, said, |_| {});
         }
     }
 }

@@ -67,7 +67,7 @@ pub(crate) fn toggle(app: &mut App) {
     app.editor.suggest = !app.editor.suggest;
     let message = if app.editor.suggest {
         if app.prefs.identity.is_none() {
-            tl!("Suggesting. Choose the name your suggestions carry in Settings › Review first.")
+            tl!("Suggesting. Choose your name in Settings › General first.")
         } else {
             tl!("Suggesting: your edits become suggestions; the file does not change until one is accepted.")
         }
@@ -107,7 +107,7 @@ pub(crate) fn send(app: &mut App) -> Option<bool> {
         shown.stamp = None;
     }
     let Some(me) = app.prefs.identity.as_ref().map(crate::prefs::Identity::author) else {
-        app.view.status = Some((tl!("Choose the name your suggestions carry first (Settings › Review).").to_owned(), true));
+        app.view.status = Some((tl!("Choose your name first (Settings › General).").to_owned(), true));
         return Some(true);
     };
     let before = app.editor.caret_before;

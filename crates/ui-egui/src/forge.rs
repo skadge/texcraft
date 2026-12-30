@@ -15,10 +15,10 @@ use serde_json::{Value, json};
 use texcraft_engine::forge::{Choice, ConflictKind, Service};
 use texcraft_engine::{ForgeProblem, SignInProgress, SignInUnavailable};
 
+use crate::App;
 use crate::dialogs::{Dialog, Outcome, actions, buttons, title};
 use crate::i18n::trn;
 use crate::theme::Tokens;
-use crate::{App, icons};
 
 /// Import a Project's GitLab, GitHub and GitLab Server page: its fields.
 pub(crate) struct OpenForm {
@@ -169,7 +169,8 @@ fn unavailable_words(service: Service, why: SignInUnavailable) -> &'static str {
 
 /// The sign-in state of `service` on `instance`, for drawing.
 pub(crate) fn sign_in_view(app: &App, service: Service, instance: &str) -> SignInView {
-    let user = app.session.forge_signed_in_at(instance).filter(|g| g.service == service).map(|g| {
+    let signed_in = app.session.forge_signed_in_at(instance).filter(|g| g.service == service && !app.session.forge_sign_in_over(instance));
+    let user = signed_in.map(|g| {
         let (name, username) = g.user.as_ref().map_or_else(|| (String::new(), String::new()), |u| (u.name.clone(), u.username.clone()));
         (name, username, g.can_commit())
     });
@@ -204,7 +205,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
             ));
             let code = ui.label(RichText::new(user_code).font(t.code_font()).size(t.code_size * 1.6).color(t.text));
             code.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{}: {user_code}", tl!("Code"))));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tl!("Copy Code")).clicked() {
                     ui.ctx().copy_text(user_code.clone());
                 }
@@ -223,7 +224,7 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
                 tl!("Let TeXCraft in on GitHub's page, in your browser: TeXCraft is waiting for it."),
                 tl!("Let TeXCraft in on the server's page, in your browser: TeXCraft is waiting for it."),
             ));
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(tl!("Open the Page Again")).clicked() {
                     action = Some(SignInAction::Open(url.clone()));
                 }
@@ -312,10 +313,17 @@ pub(crate) fn act(app: &mut App, action: SignInAction) {
 }
 
 /// Signs in to `service` on `instance`, asking at once for what opening and committing need:
-/// GitLab's page opened in the browser, or the page left for it (the browser build); GitHub's
-/// code shown once it comes.
+/// the forge's page opened in the browser, or the page left for it (the browser build), the dialog
+/// shown kept for the page's return ([`crate::resume`]); on the desktop, GitHub's code shown once
+/// it comes.
 pub(crate) fn sign_in(app: &mut App, service: Service, instance: &str) {
-    let Some(done) = app.run("forge.sign_in", json!({"service": service.id(), "instance": instance})) else { return };
+    let mut params = json!({"service": service.id(), "instance": instance});
+    if app.session.library().is_some()
+        && let Some(kept) = crate::resume::kept(app)
+    {
+        params["resume"] = kept;
+    }
+    let Some(done) = app.run("forge.sign_in", params) else { return };
     if let Some(url) = done["navigate"].as_str() {
         let going = say(service, tl!("Going to GitLab to sign in…"), tl!("Going to GitHub to sign in…"), tl!("Going to the server to sign in…"));
         app.view.status = Some((going.to_owned(), false));
@@ -339,6 +347,15 @@ pub(crate) fn returned(app: &mut App, params: Value) {
         let service = app.session.forge_signing_in().map_or(Service::GitLab, |(s, _)| s);
         let said = say(service, tl!("Signing in to GitLab…"), tl!("Signing in to GitHub…"), tl!("Signing in to the server…"));
         app.view.status = Some((said.to_owned(), false));
+    }
+    // What the page was left from: the project and the dialog again, whether or not the server let
+    // TeXCraft in. What the return said stays on the status line, unless reopening went wrong.
+    if let Some(kept) = app.session.take_forge_resume() {
+        let said = app.view.status.take();
+        crate::resume::restore(app, &kept);
+        if app.view.status.as_ref().is_none_or(|(_, error)| !error) && said.is_some() {
+            app.view.status = said;
+        }
     }
 }
 
@@ -481,6 +498,13 @@ pub(crate) fn instance_of_form(form: &OpenForm) -> String {
 }
 
 /// Opens the Commit dialog, with the files changed since the base.
+/// The Commit dialog again with `message`, once the browser's page is back from GitLab
+/// ([`crate::resume`]).
+pub(crate) fn restore_commit(app: &mut App, message: String) {
+    app.forge_check.message = message;
+    crate::ui_cmd::run_with(app, "forge.commit", &json!({}));
+}
+
 pub(crate) fn ask_commit(app: &mut App) {
     let Some(link) = app.session.forge().cloned() else {
         let why = tl!("This project is not linked to an online repository: use Import a Project… first.");
@@ -948,6 +972,11 @@ fn merge_request_note(ui: &mut egui::Ui, t: &Tokens, note: &mut MergeRequestNote
 
 /// Takes the outcome of a forge operation that ended, and keeps the window looking while one runs.
 pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
+    if app.session.forge_signing_in().is_none()
+        && let Some(link) = app.waiting_link.take()
+    {
+        crate::live::open_given_link(app, &link);
+    }
     let was = app.session.forge_busy().or(app.session.git_busy()).or(app.session.import_busy());
     match app.session.poll_forge() {
         Some(Ok(done)) => {
@@ -960,6 +989,7 @@ pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
                 Some("sign_in") => {
                     signed_in(app, &done);
                     crate::accounts::signed_in(app, &done);
+                    crate::live::signed_in(app, &done);
                 }
                 Some("sign_out") => signed_out(app, &done),
                 Some("add_token") => crate::accounts::added(app, &done),
@@ -993,6 +1023,10 @@ pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
         Some(Err(e)) if crate::accounts::waiting(app) => crate::accounts::failed(app, &e),
         Some(Err(e)) => failed(app, was, e),
         None => {}
+    }
+    // A sign-in that failed or was cancelled: nothing waits for it any more.
+    if app.session.forge_signing_in().is_none() {
+        app.live.share_after = None;
     }
     // The servers added or removed go to the preferences (no secret in them).
     let (servers, revision) = app.session.forge_servers_saved();
@@ -1224,30 +1258,5 @@ pub(crate) fn changed_count(app: &mut App, now: f64) -> usize {
             app.forge_count.0 = Some((revision, now, n));
             n
         }
-    }
-}
-
-/// The forge's project and branch in the top bar, with how many files changed: a button to the
-/// Commit dialog.
-pub(crate) fn badge(app: &mut App, ui: &mut egui::Ui) {
-    let Some(link) = app.session.forge().cloned() else { return };
-    let t = app.tokens;
-    let now = ui.input(|i| i.time);
-    let n = changed_count(app, now);
-    let conflicts = app.session.forge_conflicts().len();
-    let changed = match (conflicts, n) {
-        (1.., _) => trn(conflicts, "{n} file in conflict", "{n} files in conflict"),
-        (0, 0) => tl!("up to date").to_owned(),
-        (0, n) => trn(n, "{n} changed file", "{n} changed files"),
-    };
-    let text = format!("{} · {} · {changed}", link.address.path, link.branch);
-    let button = egui::Button::image_and_text(icons::image("git-commit-horizontal", t.icon_size, t.text_muted), RichText::new(&text).font(t.small()))
-        .frame_when_inactive(false)
-        .min_size(egui::vec2(0.0, t.toolbar_height - 8.0));
-    let response = ui.add(button);
-    let commit = say(link.address.service, tl!("Commit to GitLab…"), tl!("Commit to GitHub…"), tl!("Commit to the Server…"));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{text}: {commit}")));
-    if response.on_hover_text(commit).clicked() {
-        crate::ui_cmd::run(app, "forge.commit");
     }
 }

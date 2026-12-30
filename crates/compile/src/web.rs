@@ -187,7 +187,9 @@ enum Second {
 fn search_path(job: &Job) -> Option<String> {
     let file = crate::search::file_for(&job.main);
     let (_, text) = job.files.iter().find(|(p, _)| p.as_str() == file)?;
-    crate::search::read(&job.main, Some(&String::from_utf8_lossy(text)), job.files.iter().map(|(p, _)| p)).texinputs()
+    let folders = crate::search::read(&job.main, Some(&String::from_utf8_lossy(text)), job.files.iter().map(|(p, _)| p));
+    let paths = [crate::search::Kind::Files, crate::search::Kind::Fonts].map(|k| folders.path(k).unwrap_or_default());
+    paths.iter().any(|p| !p.is_empty()).then(|| paths.join("\n"))
 }
 
 impl WebWorker {
@@ -689,6 +691,7 @@ fn failure(job: u64, message: &str) -> Outcome {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     };
     Outcome { status: crate::Status::Failed, diagnostics: vec![diagnostic], ..Outcome::unavailable(job, "") }
 }

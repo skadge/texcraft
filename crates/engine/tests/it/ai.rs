@@ -78,6 +78,7 @@ impl Backend for Failing {
             help: vec!["A group was not closed.".to_owned()],
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         };
         Outcome { status: Status::Failed, diagnostics: vec![d], ..Outcome::unavailable(job.id, "") }
     }

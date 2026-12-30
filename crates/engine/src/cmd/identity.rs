@@ -25,7 +25,7 @@ use crate::{Result, Session};
 
 /// The error of a commit refused for want of an email (see the module's documentation): the
 /// window asks for one when an operation fails with it.
-pub const EMAIL_NEEDED: &str = "A version needs your email, which git commits carry with your name: give it in Settings › Review.";
+pub const EMAIL_NEEDED: &str = "A version needs your email, which git commits carry with your name: give it in Settings › General.";
 
 /// Whether `error`, a command's, is a commit refused for want of an email.
 pub fn needs_email(error: &str) -> bool {

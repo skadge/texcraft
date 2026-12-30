@@ -150,6 +150,17 @@ fn host_env(vars: &[(OsString, OsString)]) -> Vec<(OsString, Option<OsString>)> 
     changes
 }
 
+/// Gives `command` the user's own environment ([`host_env`]).
+#[cfg(target_os = "linux")]
+pub(crate) fn with_host_env(command: &mut Command) {
+    for (name, value) in host_env(&std::env::vars_os().collect::<Vec<_>>()) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+}
+
 /// The program `name` stands for: itself when it is a whole path, else the first one of that name
 /// in `PATH`. A relative folder of `PATH` is left out: it would be looked for in the project.
 fn find(name: &OsStr) -> Option<PathBuf> {

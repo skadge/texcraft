@@ -231,7 +231,7 @@ fn sources(s: &mut Session, _: &Value) -> Result<Value> {
     let (git_servers, _) = s.git_hosts_saved();
     let sources: Vec<Value> = vec![
         json!({"id": "gitlab", "available": true, "account": account(Service::GitLab)}),
-        json!({"id": "github", "available": true, "account": account(Service::GitHub), "token_only": browser}),
+        json!({"id": "github", "available": true, "account": account(Service::GitHub), "token_only": s.forge_sign_in_unavailable(Service::GitHub) == Some(super::forge_auth::Unavailable::Browser)}),
         unavailable("overleaf"),
         json!({"id": "gitlab_server", "available": true, "servers": servers_of(Service::GitLab)}),
         json!({"id": "gitea_server", "available": true, "servers": servers_of(Service::Gitea)}),

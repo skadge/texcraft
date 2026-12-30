@@ -115,6 +115,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("conflict.take_all_theirs", "Take All Theirs", "Edit", Some("Cmd+Alt+Shift+T")),
     ui("conflict.close", "Back to the Text", "Edit", None),
     ui("app.settings", "Settings…", "Edit", Some("Cmd+,")),
+    // The one name comments and live sessions carry (#108): `{"name": "Ada"}` sets it; without
+    // one, Settings › General, where it is typed. `ui.inspect` says it (`name`).
+    ui("app.name", "Your Name…", "Edit", None),
     // The open project's own settings, kept with this copy in .retex/texcraft-project.toml (#206).
     ui("view.project_settings", "Project Settings…", "File", None),
     // Asks whether the project's documents may run programs (#195); only its answer allows it.
@@ -217,6 +220,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ui("view.side.search", "Search", "View", None),
     ui("view.side.history", "History", "View", None),
     ui("view.side.ask", "AI Chat", "View", None),
+    ui("view.side.live", "Live Session", "View", None),
+    ui("project.share", "Share the Project…", "File", None),
     ui("view.side.hide", "Hide Side Panel", "View", None),
     // The outline's sections, folded to their first level or unfolded, in the outline shown;
     // the folds are kept per document for the session.
@@ -416,10 +421,19 @@ pub fn guide_page(page: &str) -> String {
 /// version and system: what a report needs first, and nothing about the user. A beta's says it is
 /// one.
 pub fn problem_report() -> String {
+    new_issue("", "What I did:\n\nWhat happened:\n\nWhat I expected:\n")
+}
+
+/// As [`problem_report`], for what one thinks of live collaboration.
+pub fn live_feedback() -> String {
+    new_issue("Live collaboration: ", "My feedback:\n")
+}
+
+fn new_issue(about: &str, questions: &str) -> String {
     let system = if cfg!(target_arch = "wasm32") { "the browser" } else { std::env::consts::OS };
     let version = env!("CARGO_PKG_VERSION");
-    let description = format!("TeXCraft {version}, {system}.\n\nWhat I did:\n\nWhat happened:\n\nWhat I expected:\n");
-    let title = if texcraft_engine::update::beta_build() { format!("[{version}] ") } else { String::new() };
+    let description = format!("TeXCraft {version}, {system}.\n\n{questions}");
+    let title = if texcraft_engine::update::beta_build() { format!("[{version}] {about}") } else { about.to_owned() };
     let encode = |s: &str| {
         s.bytes().fold(String::new(), |mut out, b| {
             if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
@@ -493,6 +507,9 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("forge.pull"),
             Sub(tn!("Save Project Online"), &[C("forge.save_to_gitlab"), C("forge.save_to_github"), C("forge.save_to_gitea")]),
             C("git.add_remote"),
+            S,
+            C("project.share"),
+            Sub(tn!("Live Session"), &[C("session.start"), C("session.join"), C("session.leave"), C("view.side.live")]),
         ],
     ),
     (
@@ -723,15 +740,34 @@ pub(crate) fn menu_entry(app: &App, id: &'static str) -> (&'static str, Result<(
     (crate::i18n::tid(id, english), enabled(app, id))
 }
 
-/// Whether submenu `entries` has an entry to show here.
-pub(crate) fn any_shown(app: &App, entries: &[Entry]) -> bool {
-    entries.iter().any(|e| match e {
+/// The menus to show here, by title: on the start page, those with an entry that applies there
+/// (#268).
+pub(crate) fn menus_shown(app: &App) -> Vec<&'static str> {
+    MENUS.iter().copied().filter(|m| menu(m).iter().any(|e| shown(app, e))).collect()
+}
+
+/// Whether the menus show `entry` here (a line between groups is up to what is around it).
+pub(crate) fn shown(app: &App, entry: &Entry) -> bool {
+    match entry {
         Entry::Command(id) => in_menus(app, id),
-        Entry::Submenu(_, inner) => any_shown(app, inner),
-        Entry::Recent | Entry::Snippets | Entry::Export => true,
-        Entry::Rewrite => crate::ai::offered(app),
+        Entry::Submenu(_, inner) => inner.iter().any(|e| shown(app, e)),
+        Entry::Recent => true,
+        Entry::Snippets | Entry::Export => !app.start,
+        Entry::Rewrite => !app.start && crate::ai::offered(app),
         Entry::Separator => false,
-    })
+    }
+}
+
+/// Whether command `id` has something to act on on the start page, where no project shows:
+/// opening one, the app's settings and theme, and help. The Mac's menu bar keeps the Edit
+/// commands that act on the page's text fields, as Mac apps' do.
+fn on_start_page(app: &App, id: &str) -> bool {
+    match id {
+        "project.new" | "project.from_template" | "project.open" | "project.import_dialog" => true,
+        "view.commands" | "app.settings" | "view.theme" => true,
+        "edit.undo" | "edit.redo" | "edit.cut" | "edit.copy" | "edit.paste" | "edit.select_all" => app.has_system_menu(),
+        id => id.starts_with("help."),
+    }
 }
 
 /// Whether Undo (`redo`: Redo) has something to take back (make again) in the file shown: its
@@ -802,6 +838,10 @@ pub(crate) fn enabled(app: &App, id: &str) -> Result<(), String> {
         "edit.ai_reference" => crate::ai_make::can_make(app, crate::ai::Kind::Reference),
         "edit.ai_review" => crate::ai_ask::can_review(app),
         "edit.ai_grammar" => crate::grammar::can_check_with_ai(app),
+        "edit.comment" | "edit.suggest_mode" | "edit.accept_all" | "edit.reject_all" if app.session.live_watching() => {
+            Err(tl!("You may read this live project's review but not add to it: ask its owner for write access on its forge.").to_owned())
+        }
+        "project.share" if app.session.project().is_empty() => Err(tl!("Open a project to share first.").to_owned()),
         "edit.accept_all" | "edit.reject_all" if crate::review::open_suggestions_in_current(app) == 0 => {
             Err(tl!("There are no open suggestions in this file.").to_owned())
         }
@@ -1040,26 +1080,22 @@ fn show_in_pdf(app: &mut App, params: &serde_json::Value) {
     }
 }
 
-fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
-    use crate::pdf_view::{MAX_ZOOM, MIN_ZOOM};
-    match id {
-        "view.zoom" => match params.get("percent").and_then(serde_json::Value::as_f64) {
-            Some(p) if (MIN_ZOOM * 100.0..=MAX_ZOOM * 100.0).contains(&(p as f32)) => app.pdf.set_fit(crate::pdf_view::Fit::Zoom(p as f32 / 100.0)),
-            _ => {
-                let why = tl!("Give the zoom as a percentage from {least} to {most}.");
-                let why = why.replace("{least}", &(MIN_ZOOM * 100.0).to_string()).replace("{most}", &(MAX_ZOOM * 100.0).to_string());
-                app.view.status = Some((why, true));
-            }
-        },
-        "view.layout.split" | "view.layout.editor" | "view.layout.preview" => {
-            app.view.layout = match id {
-                "view.layout.split" => Layout::Split,
-                "view.layout.editor" => Layout::EditorOnly,
-                _ => Layout::PreviewOnly,
-            };
-            // A layout is the main window's: the PDF comes back into it.
-            app.set_pdf_window(false);
+/// `view.zoom {percent}`: the zoom menu's fixed zooms, and any other in its range.
+fn zoom(app: &mut App, params: &serde_json::Value) {
+    use crate::pdf_view::{Fit, MAX_ZOOM, MIN_ZOOM};
+    match params.get("percent").and_then(serde_json::Value::as_f64) {
+        Some(p) if (MIN_ZOOM * 100.0..=MAX_ZOOM * 100.0).contains(&(p as f32)) => app.pdf.set_fit(Fit::Zoom(p as f32 / 100.0)),
+        _ => {
+            let why = tl!("Give the zoom as a percentage from {least} to {most}.");
+            let why = why.replace("{least}", &(MIN_ZOOM * 100.0).to_string()).replace("{most}", &(MAX_ZOOM * 100.0).to_string());
+            app.view.status = Some((why, true));
         }
+    }
+}
+
+/// The window's layout, and the pane shown in a narrow one.
+fn layout(app: &mut App, id: &str) {
+    match id {
         "view.pane.source" => {
             app.view.pane = crate::Pane::Source;
             if !app.view.narrow && app.view.layout == Layout::PreviewOnly {
@@ -1072,6 +1108,22 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
                 app.view.layout = Layout::Split;
             }
         }
+        _ => {
+            app.view.layout = match id {
+                "view.layout.split" => Layout::Split,
+                "view.layout.editor" => Layout::EditorOnly,
+                _ => Layout::PreviewOnly,
+            };
+            // A layout is the main window's: the PDF comes back into it.
+            app.set_pdf_window(false);
+        }
+    }
+}
+
+fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
+    match id {
+        "view.zoom" => zoom(app, params),
+        "view.layout.split" | "view.layout.editor" | "view.layout.preview" | "view.pane.source" | "view.pane.pdf" => layout(app, id),
         "view.pdf_window" => match enabled(app, id) {
             Err(reason) => app.view.status = Some((reason, true)),
             Ok(()) => {
@@ -1089,6 +1141,10 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "view.side.outline" => app.view.side = Some(Side::Outline),
         "view.side.review" => crate::review::toggle(app),
         "view.review_list" => crate::review::list_all(app),
+        "view.side.live" => app.view.side = Some(Side::Live),
+        "project.share" => crate::live::share_project(app),
+        // From a menu, the panel's forms; with parameters (automation), at once.
+        "session.start" | "session.join" if params.as_object().is_none_or(serde_json::Map::is_empty) => crate::live::open(app),
         "view.side.search" => app.view.side = Some(Side::Search),
         "view.side.history" => app.view.side = Some(Side::History),
         "view.find_in_project" => crate::search::open(app),
@@ -1241,6 +1297,14 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         }
         "app.restart_to_update" => crate::updates::restart(app),
         "app.settings" => crate::settings::open(app, params),
+        "app.name" => match params.get("name").and_then(serde_json::Value::as_str) {
+            Some(name) => {
+                if let Err(e) = crate::prefs::set_name(app, name) {
+                    app.view.status = Some((e, true));
+                }
+            }
+            None => crate::settings::open(app, &json!({"tab": "general"})),
+        },
         "view.project_settings" => crate::project_settings::open(app),
         "view.allow_programs" => crate::programs::ask(app),
         "help.example" => app.open_example(),
@@ -1268,6 +1332,8 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
         "project.import_dialog" => crate::import::run(app, params),
         "app.add_connection" => crate::accounts::run(app, params),
         "forge.open" => crate::import::run_forge_open(app, params),
+        // A live project's changes are saved for everyone together, by Sync.
+        "forge.commit" | "forge.pull" if app.session.live_shared() => crate::sync::start(app, json!({})),
         "forge.commit" => crate::forge::ask_commit(app),
         "forge.pull" => crate::forge::pull(app),
         "forge.save_to_github" => crate::forge_save::ask(app, texcraft_engine::forge::Service::GitHub),
@@ -1374,11 +1440,15 @@ pub(crate) fn label(app: &App, id: &'static str, english: &'static str) -> &'sta
 /// Whether the menus offer command `id` here: downloading the project as a zip is the browser's
 /// way to keep a copy elsewhere (a desktop project is a folder already); committing to and
 /// updating from a forge are for a project opened from one, saving to one for the others; AI's
-/// entries need AI features on and a connected model. All Commands lists the others all the same.
+/// entries need AI features on and a connected model; on the start page, only what needs no
+/// project. All Commands lists the others all the same.
 pub fn in_menus(app: &App, id: &str) -> bool {
+    if app.start && !on_start_page(app, id) {
+        return false;
+    }
     match id {
         "project.download_zip" | "help.desktop_app" => app.session.library().is_some(),
-        "forge.commit" | "forge.pull" => app.session.forge().is_some(),
+        "forge.commit" | "forge.pull" => app.session.forge().is_some() && !app.session.live_shared(),
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),
         "forge.save_to_gitlab" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitLab),

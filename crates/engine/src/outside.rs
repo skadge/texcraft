@@ -9,13 +9,12 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use serde_json::{Value, json};
-use similar::{Algorithm, DiffTag, capture_diff_slices_deadline};
-use std::time::Instant;
-use texcraft_buffer::{Change, Origin, Transaction};
+use texcraft_buffer::Origin;
 use texcraft_forge::merge::{Merge, Passage, merge_text};
 use texcraft_project::{Contents, MAX_FILE_BYTES, MAX_FILES, ProjectPath};
 
 use crate::file_access::Access;
+use crate::text_diff::edit_between;
 use crate::{Result, Session};
 
 /// A file changed this lately is read at every look, whatever its size and time say: a file
@@ -24,12 +23,6 @@ const RECENT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Deepest folder nesting looked at (as `Project::load_dir` reads).
 const MAX_DEPTH: usize = 32;
-
-/// How long the diff of an outside change may take before it settles for a coarser one.
-const DIFF_TIME: std::time::Duration = std::time::Duration::from_millis(200);
-
-/// Lines changed with more words than this are replaced whole rather than diffed word by word.
-const MAX_REFINED: usize = 20_000;
 
 /// The markers Show Both puts around the two sides of a passage, as git writes them.
 pub(crate) const MARK_START: &str = "<<<<<<< yours";
@@ -269,88 +262,6 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut BTreeMap<ProjectPath, 
 fn temporary(path: &ProjectPath) -> bool {
     let name = path.file_name();
     name.ends_with('~') || name.starts_with('#') || [".tmp", ".swp", ".swx", ".part", ".crdownload"].iter().any(|e| name.ends_with(e))
-}
-
-/// The edit that turns `old` into `new`, as small as a diff by line, then by word within the lines
-/// changed, finds: what did not change stays out of it, so positions in it (the caret, the
-/// selection, the view, comments' anchors) keep their place.
-pub(crate) fn edit_between(old: &str, new: &str) -> Transaction {
-    if old == new {
-        return Transaction::default();
-    }
-    let deadline = Instant::now().checked_add(DIFF_TIME);
-    let a: Vec<&str> = old.split_inclusive('\n').collect();
-    let b: Vec<&str> = new.split_inclusive('\n').collect();
-    let starts = char_starts(&a);
-    let mut changes = Vec::new();
-    for op in capture_diff_slices_deadline(Algorithm::Myers, &a, &b, deadline) {
-        let (tag, ra, rb) = op.as_tag_tuple();
-        let (start, end) = (starts[ra.start], starts[ra.end]);
-        let text: String = b[rb].concat();
-        match tag {
-            DiffTag::Equal => {}
-            DiffTag::Replace => refine(&a[ra].concat(), &text, start, deadline, &mut changes),
-            DiffTag::Delete | DiffTag::Insert => changes.push(Change { start, end, text }),
-        }
-    }
-    Transaction::new(changes).unwrap_or_else(|_| Transaction::diff(old, new))
-}
-
-/// The changes, word by word, that turn `old` (at char `at` of the text) into `new`.
-fn refine(old: &str, new: &str, at: usize, deadline: Option<Instant>, out: &mut Vec<Change>) {
-    let (a, b) = (words(old), words(new));
-    if a.len().max(b.len()) > MAX_REFINED {
-        let whole = Transaction::diff(old, new);
-        out.extend(whole.changes().iter().map(|c| Change { start: at + c.start, end: at + c.end, text: c.text.clone() }));
-        return;
-    }
-    let starts = char_starts(&a);
-    for op in capture_diff_slices_deadline(Algorithm::Myers, &a, &b, deadline) {
-        let (tag, ra, rb) = op.as_tag_tuple();
-        if tag != DiffTag::Equal {
-            out.push(Change { start: at + starts[ra.start], end: at + starts[ra.end], text: b[rb].concat() });
-        }
-    }
-}
-
-/// Where each piece starts, in chars, and one more for the end.
-fn char_starts(pieces: &[&str]) -> Vec<usize> {
-    let mut starts = Vec::with_capacity(pieces.len() + 1);
-    let mut n = 0;
-    starts.push(0);
-    for p in pieces {
-        n += p.chars().count();
-        starts.push(n);
-    }
-    starts
-}
-
-/// `text` cut into words, runs of spaces, and single other characters.
-fn words(text: &str) -> Vec<&str> {
-    let class = |c: char| {
-        if c.is_alphanumeric() {
-            0
-        } else if c.is_whitespace() {
-            1
-        } else {
-            2
-        }
-    };
-    let mut out = Vec::new();
-    let mut start = 0;
-    let mut last = None;
-    for (i, c) in text.char_indices() {
-        let k = class(c);
-        if last.is_some_and(|l| l != k || k == 2) {
-            out.push(&text[start..i]);
-            start = i;
-        }
-        last = Some(k);
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
 }
 
 /// Which side of a file in conflict to keep ([`Session::resolve_outside`]).

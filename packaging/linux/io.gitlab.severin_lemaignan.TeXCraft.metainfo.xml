@@ -42,6 +42,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.45.0" date="2026-12-31" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0</url>
+      <description>
+        <p>Live collaboration (experimental): several people write in the same document at once, through GitLab or GitHub; GitHub sign-in in the browser; formulas that can be edited in Word and LibreOffice exports.</p>
+      </description>
+    </release>
     <release version="0.44.1" date="2026-12-28" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.44.1</url>
       <description>

@@ -4,7 +4,7 @@ members = ["crates/*", "apps/*", "xtask"]
 default-members = ["crates/*", "apps/texcraft", "apps/texcraft-cli", "xtask"]
 
 [workspace.package]
-version = "0.44.1"
+version = "0.45.0"
 edition = "2024"
 authors = ["The TeXCraft contributors <dev@texcraft.online>"]
 license = "MIT OR Apache-2.0"
@@ -56,7 +56,7 @@ craft-time = { git = "https://github.com/storytold/craft-libs", rev = "5fa690619
 
 # The typesetting engine and language server (CC0-1.0), from crates.io. What later releases add for
 # TeXCraft is in retex's docs/design/embedding.md (and docs/retex-changes.md here).
-retex = "2.14.4"
+retex = "2.15.1"
 retex-lsp = "2.9"
 # The bibliography's entries (keys, authors, years) for the formatted view's citations.
 retex-bib = "2.10"
@@ -92,6 +92,7 @@ texcraft-history = { path = "crates/history" }
 texcraft-forge = { path = "crates/forge" }
 texcraft-gitwire = { path = "crates/gitwire" }
 texcraft-wasi = { path = "crates/wasi" }
+texcraft-collab = { path = "crates/collab" }
 
 # foundation
 serde = { version = "1", features = ["derive"] }

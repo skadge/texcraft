@@ -76,6 +76,9 @@ pub struct Prefs {
     /// When each recent project was last opened or saved here, in milliseconds since 1970 (UTC),
     /// by folder: the start page's "changed" time and its order (issue #63).
     pub recent_times: std::collections::BTreeMap<String, i64>,
+    /// The projects shared live, by folder (in the browser, by name), as seen when they were last
+    /// open: the start page marks them (#257).
+    pub live_projects: std::collections::BTreeSet<String>,
     /// The start page's projects as cards or as a list, and their order.
     pub projects_view: ProjectsView,
     pub projects_sort: ProjectsSort,
@@ -181,6 +184,9 @@ pub struct Prefs {
     pub new_project_place: Option<String>,
     /// The daily update check, and when it last answered.
     pub updates: texcraft_engine::update::Saved,
+    /// The people invited to, or met in, live projects, the latest first: offered when inviting
+    /// to another project (#109).
+    pub collaborators: Vec<texcraft_engine::live::Collaborator>,
 }
 
 /// How the PDF's pages go: one under the other, in facing pairs as in a book, or as many across
@@ -354,6 +360,24 @@ pub fn system_user_name() -> String {
     ["USER", "USERNAME", "LOGNAME"].iter().find_map(|v| std::env::var(v).ok().filter(|n| !n.trim().is_empty())).unwrap_or_default()
 }
 
+/// Sets the one name this person's comments and live sessions carry (#108): the identity renamed,
+/// or made, key and all, when there is none yet; the session's author follows.
+pub(crate) fn set_name(app: &mut crate::App, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(crate::tl!("Give a name.").to_owned());
+    }
+    let identity = match app.prefs.identity.clone() {
+        Some(identity) if identity.name == name => return Ok(()),
+        Some(identity) => Identity { name: name.to_owned(), ..identity },
+        None => Identity::new(name)?,
+    };
+    app.session.set_author(Some(identity.author()));
+    app.prefs.identity = Some(identity);
+    app.prefs_changed = true;
+    Ok(())
+}
+
 impl Default for Prefs {
     fn default() -> Self {
         Self {
@@ -369,6 +393,7 @@ impl Default for Prefs {
             side: "files".to_owned(),
             recent: Vec::new(),
             recent_times: std::collections::BTreeMap::new(),
+            live_projects: std::collections::BTreeSet::new(),
             projects_view: ProjectsView::Auto,
             projects_sort: ProjectsSort::Recent,
             shortcuts: craft_keymap::Overrides::default(),
@@ -415,6 +440,7 @@ impl Default for Prefs {
             default_connection: None,
             new_project_place: None,
             updates: texcraft_engine::update::Saved::default(),
+            collaborators: Vec::new(),
         }
     }
 }
@@ -436,6 +462,7 @@ impl Prefs {
             "history" => Some(Side::History),
             "symbols" => Some(Side::Symbols),
             "ask" => Some(Side::Ask),
+            "live" => Some(Side::Live),
             "" => None,
             _ => Some(Side::Files),
         }
@@ -456,6 +483,7 @@ impl Prefs {
             Some(Side::History) => "history",
             Some(Side::Symbols) => "symbols",
             Some(Side::Ask) => "ask",
+            Some(Side::Live) => "live",
             None => "",
         }
         .to_owned();

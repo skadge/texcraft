@@ -23,6 +23,7 @@ mod app_icon;
 mod autosave;
 mod bib_tools;
 mod bib_view;
+mod collaborators;
 mod combo;
 pub mod commands;
 mod conflicts;
@@ -53,7 +54,10 @@ mod goto_file;
 mod grammar;
 pub mod icons;
 mod insert_pick;
+mod join;
 mod keys;
+mod live;
+mod live_people;
 pub use keys::CommandKeys;
 mod breadcrumbs;
 mod file_map;
@@ -79,12 +83,14 @@ mod ime;
 mod import;
 mod panes;
 mod picks;
+mod pictures;
 mod preflight;
 mod presenter;
 mod preview;
 mod programs;
 mod project_settings;
 mod rail;
+mod resume;
 mod review;
 mod save_pdf;
 mod search;
@@ -162,6 +168,8 @@ pub enum Side {
     Symbols,
     /// Questions to the connected model about the file or the project (`view.side.ask`).
     Ask,
+    /// The live session: starting and joining, who is here, the chat (`view.side.live`).
+    Live,
 }
 
 /// How the editor and the preview share the window.
@@ -253,12 +261,10 @@ pub(crate) struct View {
     pub progress: Option<(texcraft_engine::Progress, f64)>,
     /// The running build's draft PDF, this frame.
     pub draft: Option<texcraft_engine::Draft>,
-    /// The name typed in Settings › Review before a key is made.
-    pub identity_draft: String,
     /// The user said no when an automatic version asked for their email: not asked again while
     /// the window is open (#205).
     pub email_declined: bool,
-    /// Settings › Review's email as typed, until it is one git can carry.
+    /// Settings › General's email as typed, until it is one git can carry.
     pub email_draft: Option<String>,
     /// Settings › Accounts' email for a forge's versions as typed, by host, until git can carry it.
     pub forge_email_drafts: std::collections::HashMap<String, String>,
@@ -419,6 +425,7 @@ pub struct App {
     fields: fields::Fields,
     /// Settings › AI's form, and the AI settings last kept in the preferences.
     ai: ai::AiView,
+    live: live::State,
     /// The symbol palette's search.
     symbols: symbols::Palette,
     /// The Tabular view of `.bib` files.
@@ -431,9 +438,13 @@ pub struct App {
     conflict_view: conflicts::ConflictView,
     /// The project's remote and the Sync under way.
     sync: sync::SyncView,
+    collaborators: collaborators::View,
+    pictures: pictures::Pictures,
     /// The system's documents folder, where Import a Project puts new folders until another is
     /// chosen (the shell says where it is).
     documents: Option<std::path::PathBuf>,
+    /// A project's link the page was given while signing in to its forge: opened once signed in.
+    waiting_link: Option<String>,
     /// Import a Project's Zip File: the folder to unzip the new project into (the desktop).
     zip_into: Option<std::path::PathBuf>,
     /// The git servers' credentials last put in the preferences, by revision.
@@ -469,6 +480,7 @@ impl App {
         session.restore_ai(prefs.ai.clone());
         session.restore_forge_servers(prefs.forge_servers.clone());
         session.restore_git_hosts(prefs.git_hosts.clone());
+        session.restore_collaborators(prefs.collaborators.clone());
         session.restore_remember_in_browser(prefs.remember_in_browser);
         session.restore_default_connection(prefs.default_connection.clone());
         session.settings.spelling = prefs.spelling.clone();
@@ -522,7 +534,6 @@ impl App {
                 goto: None,
                 progress: None,
                 draft: None,
-                identity_draft: prefs::system_user_name(),
                 email_declined: false,
                 email_draft: None,
                 forge_email_drafts: std::collections::HashMap::new(),
@@ -595,13 +606,17 @@ impl App {
             system_menu: None,
             fields: fields::Fields::default(),
             ai: ai::AiView::default(),
+            live: live::State::default(),
             symbols: symbols::Palette::default(),
             bib: bib_view::State::default(),
             autosave: autosave::Autosave::default(),
             outside: outside::Outside::default(),
             conflict_view: conflicts::ConflictView::default(),
             sync: sync::SyncView::default(),
+            collaborators: collaborators::View::default(),
+            pictures: pictures::Pictures::default(),
             documents: None,
+            waiting_link: None,
             zip_into: None,
             git_hosts_kept: 0,
             importing: None,
@@ -857,6 +872,9 @@ impl App {
         if let Some(time) = self.prefs.recent_times.remove(old) {
             self.prefs.recent_times.insert(new.to_owned(), time);
         }
+        if self.prefs.live_projects.remove(old) {
+            self.prefs.live_projects.insert(new.to_owned());
+        }
         self.prefs_changed = true;
         self.move_thumbnail(old, new);
         self.remember_project();
@@ -956,6 +974,14 @@ impl App {
 
     /// Opens what the command line or the desktop names: a project folder, or a file of one (its
     /// folder is opened and the file shown).
+    /// A project's link given to the program (texcraft://join#…): the Live panel shows it,
+    /// ready to open into a new folder.
+    pub fn open_live_link(&mut self, link: &str) {
+        self.live.link = link.to_owned();
+        self.start = true;
+        ui_cmd::run(self, "view.side.live");
+    }
+
     pub fn open_path(&mut self, path: &str) {
         let p = std::path::Path::new(path);
         if p.is_file()
@@ -1025,6 +1051,21 @@ impl App {
         self.session.take_library_changes()
     }
 
+    /// The page is hidden, or (`gone`) reloaded or closed, for all one can know: what was typed is
+    /// saved, and the others in a live session have it, and know this copy left (#258). The shell
+    /// then stores what changed.
+    pub fn put_aside(&mut self, gone: bool) {
+        if autosave::applies(self) && self.session.is_dirty() {
+            autosave::write(self);
+        }
+        if gone { self.session.live_going_away() } else { self.session.live_put_aside() }
+    }
+
+    /// The live projects' documents that changed, for a shell that keeps them (the browser).
+    pub fn take_live_kept(&mut self) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+        self.session.take_live_kept()
+    }
+
     /// Shows `message` on the status line, as an error or not: for the shell's own work, such
     /// as storing the projects.
     pub fn report(&mut self, message: String, error: bool) {
@@ -1083,6 +1124,9 @@ impl App {
         self.prefs.recent_times.insert(path, now_ms());
         let kept = &self.prefs.recent;
         self.prefs.recent_times.retain(|p, _| kept.contains(p));
+        if self.session.library().is_none() {
+            self.prefs.live_projects.retain(|p| kept.contains(p));
+        }
         self.prefs_changed = true;
     }
 
@@ -1090,6 +1134,7 @@ impl App {
     pub(crate) fn forget_recent(&mut self, path: &str) {
         self.prefs.recent.retain(|p| p != path);
         self.prefs.recent_times.remove(path);
+        self.prefs.live_projects.remove(path);
         self.prefs_changed = true;
     }
 
@@ -1274,6 +1319,16 @@ impl App {
         forge_server::propose(self, query)
     }
 
+    /// Opens a project's link the page was given (`#repo=…&branch=…`, docs/collaboration.md
+    /// §5.3); whether it is being opened (else Import a Project asks to sign in first).
+    pub fn open_project_link(&mut self, link: &str) -> bool {
+        if self.session.forge_signing_in().is_some() {
+            self.waiting_link = Some(link.to_owned());
+            return true;
+        }
+        live::open_given_link(self, link)
+    }
+
     /// Runs an engine command and puts its error, if any, on the status line. A command that
     /// changed the sources (typing's `file.edit`, but also a slide added or moved, a figure or a
     /// table edited) is an edit: the automatic build counts its delay from it.
@@ -1393,6 +1448,7 @@ impl App {
         outside::tick(self, ctx);
         autosave::tick(self, ctx);
         ai::poll(self, ctx);
+        live::tick(self, ctx);
         updates::tick(self, ctx);
         if self.session.exporting() {
             // Look again until it ends.

@@ -220,7 +220,24 @@ impl GitLab {
     }
 }
 
+impl GitLab {
+    /// Commit `id`: its message and parents.
+    pub async fn commit_info(&self, id: &str) -> Result<crate::CommitInfo> {
+        if !is_object_id(id) {
+            return Err(Error::Invalid(format!("{id} is not a commit's id")));
+        }
+        let what = format!("commit {id} in {}", self.address.path);
+        let (v, _) = self.get_json(format!("{}/repository/commits/{id}", self.project_url()), &what).await?;
+        let parents = v["parent_ids"].as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+        Ok(crate::CommitInfo { id: id.to_owned(), message: v["message"].as_str().unwrap_or_default().to_owned(), parents })
+    }
+}
+
 impl Forge for GitLab {
+    async fn commit_info(&self, id: &str) -> Result<crate::CommitInfo> {
+        GitLab::commit_info(self, id).await
+    }
+
     fn address(&self) -> &Address {
         &self.address
     }

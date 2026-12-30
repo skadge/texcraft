@@ -277,6 +277,22 @@ fn svg_with(bytes: &[u8], scale: f32, max_side: f32, lookup: Lookup<'_>, fontdb:
     Ok(Figure { image: Image { width: w, height: h, rgba: pixmap.take() }, size, pages: 1 })
 }
 
+/// A picture someone else chose (a person's, from a forge): decoded only when it is a raster image
+/// with no side over `most` pixels, which is read first, and scaled down to `max_side`.
+pub fn picture(bytes: &[u8], most: u32, max_side: u32) -> Result<Image, Error> {
+    use retex_image::Kind as K;
+    if !matches!(retex_image::kind_of(bytes), Some(K::Png | K::Jpeg | K::Gif | K::Webp)) {
+        return Err(Error::Image("not a picture".to_owned()));
+    }
+    let probe = || retex_image::probe(bytes, 1, retex_image::PageBox::default());
+    let info = retex_image::contained(probe).ok_or_else(|| Error::Image("the file is damaged".to_owned()))?;
+    let info = info.map_err(|e| Error::Image(e.to_string()))?;
+    if info.width_px.max(info.height_px) > most {
+        return Err(Error::Image("the picture is too large".to_owned()));
+    }
+    Ok(shrink(raster(bytes)?, max_side))
+}
+
 fn raster(bytes: &[u8]) -> Result<Image, Error> {
     // The decoders may panic on a damaged file: that is an error in the file.
     let decoded = retex_image::contained(|| retex_image::decode_rgba8(bytes)).ok_or_else(|| Error::Image("the file is damaged".to_owned()))?;

@@ -189,6 +189,8 @@ fn in_the_browser_unreachable_sources_stay_and_say_the_way_out() {
     let dir = temp("browser");
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     s.use_library(texcraft_engine::library::Library::default());
+    // A site's own TeXCraft: GitHub's sign-in serves TeXCraft's own addresses only.
+    s.set_forge_redirect("https://texcraft.university.example/");
     let mut h = window(s, &dir, WIDE);
     open(&mut h, None);
     for name in ["Overleaf, Desktop app only", "Git Address, Desktop app only", "GitHub, Personal access token", "Folder, Copied into this browser"] {
@@ -337,6 +339,11 @@ fn a_history_too_large_is_said_with_the_limit_and_leaves_no_folder() {
     assert!(said(&h, "TeXCraft imports up to"), "the limit is not said");
     assert!(h.query_by_role_and_label(Role::Group, "notes, Import failed").is_some(), "the card does not say it failed");
     assert!(!dir.join("notes").exists(), "the folder made is left behind");
+    // Its buttons are inside the card (#254).
+    let card = h.get_by_role_and_label(Role::Group, "notes, Import failed").rect();
+    for button in ["Try Again: notes", "Dismiss: notes"] {
+        assert!(card.contains_rect(h.get_by_role_and_label(Role::Button, button).rect()), "{button} spills out of the card");
+    }
     // Try Again: the page as it was, to try another.
     h.get_by_role_and_label(Role::Button, "Try Again: notes").click();
     h.run();

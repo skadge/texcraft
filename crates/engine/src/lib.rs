@@ -33,6 +33,7 @@ mod slide_file;
 mod slide_notes;
 pub mod snippets;
 pub mod spelling;
+mod text_diff;
 pub mod update;
 pub use grammar::{GrammarOptions, GrammarProblem};
 pub use spelling::{Misspelling, SpellingOptions};
@@ -48,9 +49,11 @@ pub use texcraft_compile::slide_notes::{NOTE_GAP, NOTE_RULE, NOTE_WIDTH, Side, S
 pub mod guard;
 pub mod import;
 pub mod library;
+pub mod live;
 mod review_store;
 pub use texcraft_review as review;
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -69,6 +72,7 @@ pub use cmd::forge_pick::Lookup as ForgeLookup;
 pub use cmd::git::{Hosting as GitHosting, hosting as git_hosting};
 /// What the end of an update check or installation was ([`Session::poll_update`]).
 pub use cmd::update::{Event as UpdateEvent, State as Updates};
+pub use cmd::{live_link_name, live_link_repo};
 pub use texcraft_compile::checks;
 pub use texcraft_compile::engine_choice;
 pub use texcraft_compile::engine_load;
@@ -191,6 +195,9 @@ enum Builder {
     Web(Box<texcraft_compile::web::WebWorker>),
 }
 
+/// How many renames the session remembers: a folder of every file a project may have.
+const RENAMES_KEPT: usize = texcraft_project::MAX_FILES;
+
 pub struct Session {
     project: Project,
     /// The folder the project was opened from or saved to.
@@ -206,6 +213,9 @@ pub struct Session {
     /// Tabs closed with `file.close` and its kin, the latest last, for Reopen Closed Tab (at most
     /// `CLOSED_KEPT` in `cmd::file`).
     closed: Vec<ProjectPath>,
+    /// The files renamed, oldest first, with the session's revision just after (at most
+    /// [`RENAMES_KEPT`]).
+    renames: VecDeque<(u64, ProjectPath, ProjectPath)>,
     /// Bumped by every change to a file, so the UI and the auto-build know what is stale.
     revision: u64,
     /// The revision the last finished build was started from.
@@ -353,6 +363,34 @@ pub struct Session {
     packages: PackageQuestion,
     /// The desktop's warm-up while it runs ([`Session::set_preparing`]).
     preparing: Option<texcraft_compile::warm_up::Preparing>,
+    /// The live session this copy is in (docs/collaboration.md §5).
+    live: Option<live::Live>,
+    /// The project's shared document, during a live session or when the project is live.
+    doc: Option<live::Kept>,
+    /// The live project: its backend and what this copy gave and took (docs/collaboration.md §5.5).
+    repo: Option<live::repo::Repo>,
+    /// Where live projects keep their documents (the user's data folder).
+    live_store: Option<live::repo::LiveStore>,
+    /// Why the last attempt to share the project live failed.
+    live_failed_share: Option<String>,
+    /// A project link is being opened (live.open_link): once the project is open, whether it is
+    /// live is said.
+    live_open_asked: bool,
+    /// Finding live projects' sessions on the local network: how to start it, and it once started.
+    discovery_make: Option<live::MakeDiscovery>,
+    discovery: Option<Box<dyn texcraft_collab::discover::Discovery>>,
+    /// The room looked for on the network.
+    discovery_room: Option<String>,
+    /// What wakes the window when something arrives from the session.
+    live_waker: Option<texcraft_collab::Waker>,
+    /// What the live session's time is; the system's clock when none is set.
+    live_clock: Option<live::Clock>,
+    /// How copies meet through relays, when not over the internet.
+    live_connect: Option<live::ConnectRelays>,
+    /// The people invited to, or met in, live projects (issue #109).
+    collaborators: live::collaborators::Remembered,
+    /// Their names and pictures, as their forges show them.
+    profiles: cmd::Profiles,
     /// Loading the engine as a host reports it ([`Session::report_engine_load`]).
     engine_load: Option<texcraft_compile::engine_load::Shown>,
 }
@@ -386,6 +424,7 @@ impl Session {
             open: current.iter().cloned().collect(),
             current,
             closed: Vec::new(),
+            renames: VecDeque::new(),
             project,
             dir: None,
             dirty: false,
@@ -461,6 +500,20 @@ impl Session {
             bib_fetch: cmd::bib::Fetching::default(),
             packages: PackageQuestion::default(),
             preparing: None,
+            live: None,
+            doc: None,
+            repo: None,
+            live_store: None,
+            live_failed_share: None,
+            live_open_asked: false,
+            discovery_make: None,
+            discovery: None,
+            discovery_room: None,
+            live_waker: None,
+            live_clock: None,
+            live_connect: None,
+            collaborators: Default::default(),
+            profiles: Default::default(),
             engine_load: None,
         }
     }
@@ -1149,13 +1202,17 @@ impl Session {
     /// Replaces the text of `path` as the smallest edit that makes it (`file.write`).
     fn write_text(&mut self, path: &ProjectPath, text: String, origin: Origin) -> Result<()> {
         let old = self.project.text(path).map_err(|e| e.to_string())?;
-        let tx = Transaction::diff(old, &text);
+        // In a live project, what did not change is the others' to edit meanwhile.
+        let tx = if self.doc.is_some() { text_diff::edit_between_anywhere(old, &text) } else { Transaction::diff(old, &text) };
         self.apply_edit(path, &tx, origin)
     }
 
     /// Makes `tx` (character offsets in the text as it is) in the text file `path`, and records it
     /// for [`Session::edits_since`]. Every change of a file's text goes through here.
     pub(crate) fn apply_edit(&mut self, path: &ProjectPath, tx: &Transaction, origin: Origin) -> Result<()> {
+        if !matches!(origin, Origin::Remote | Origin::External) && self.live_watching() {
+            return Err("You may watch this live project but not edit it: ask its owner for write access on its forge.".to_owned());
+        }
         let old = self.project.text(path).map_err(|e| e.to_string())?;
         let new = edits::apply(old, tx).ok_or_else(|| format!("the edits do not fit in `{path}` ({} characters)", old.chars().count()))?;
         if tx.is_empty() {
@@ -1200,8 +1257,30 @@ impl Session {
     }
 
     /// Who comments from now on (the preferences' name and key).
+    ///
+    /// The same person under a new name is so everywhere: in the live session, and on the
+    /// comments they wrote in this project.
     pub fn set_author(&mut self, author: Option<review::Author>) {
+        let changed = self.author != author;
         self.author = author;
+        if changed {
+            self.author_renamed();
+        }
+    }
+
+    /// Puts the person's name as it is now where an older one is: their own comments (by their
+    /// key), and the live project and its session.
+    pub(crate) fn author_renamed(&mut self) {
+        let Some(me) = self.author.clone().filter(|a| !a.key.is_empty()) else { return };
+        if !self.live_watching() {
+            for id in self.review.review.rename_author(&me) {
+                if let Err(e) = self.review_changed(id) {
+                    self.review.problems.push(e);
+                }
+            }
+        }
+        self.live_member_renamed(&me);
+        self.live_renamed(&me.name);
     }
 
     pub fn author(&self) -> Option<&review::Author> {
@@ -1221,7 +1300,7 @@ impl Session {
     }
 
     fn author_or_refuse(&self) -> Result<review::Author> {
-        self.author.clone().ok_or_else(|| "Choose the name your comments carry first (Settings › Review).".to_owned())
+        self.author.clone().ok_or_else(|| "Choose your name first (Settings › General).".to_owned())
     }
 
     fn now(&self) -> chrono::DateTime<chrono::Utc> {
@@ -1266,6 +1345,30 @@ impl Session {
         self.edits.since(path, revision)
     }
 
+    /// The files renamed after `revision`, oldest first: from which path, to which.
+    pub fn renames_since(&self, revision: u64) -> impl Iterator<Item = (&ProjectPath, &ProjectPath)> {
+        self.renames.iter().filter(move |(at, _, _)| *at > revision).map(|(_, from, to)| (from, to))
+    }
+
+    /// Gives file `from` the path `to`; its tab, edits, comments and conflict go with it.
+    pub(crate) fn rename_file(&mut self, from: &ProjectPath, to: &ProjectPath) -> Result<()> {
+        self.project.rename(from, to.clone()).map_err(|e| e.to_string())?;
+        for o in self.open.iter_mut().chain(&mut self.closed).chain(&mut self.current).filter(|o| *o == from) {
+            *o = to.clone();
+        }
+        self.edits.rename(from, to);
+        self.live_conflict_renamed(from, to);
+        self.touch();
+        if self.renames.len() >= RENAMES_KEPT {
+            self.renames.pop_front();
+        }
+        self.renames.push_back((self.revision, from.clone(), to.clone()));
+        for id in self.review.review.rename(from.as_str(), to.as_str()) {
+            self.review_changed(id)?;
+        }
+        Ok(())
+    }
+
     fn touch(&mut self) {
         self.git_marks_stale();
         self.dirty = true;
@@ -1273,6 +1376,12 @@ impl Session {
     }
 
     pub(crate) fn replace_project(&mut self, project: Project, dir: Option<PathBuf>) {
+        // Another project: this copy leaves the session it was in, and the live project.
+        self.live_leave();
+        self.repo = None;
+        self.doc = None;
+        self.live_failed_share = None;
+        self.discovery_room = None;
         self.forget_conflicts();
         self.project = project;
         // This copy's own settings, from its folder or the library, and the main document they
@@ -1282,6 +1391,7 @@ impl Session {
         self.current = self.project.main().cloned();
         self.open = self.current.iter().cloned().collect();
         self.closed.clear();
+        self.renames.clear();
         self.folders.clear();
         // A project of the library has a name, not a folder on disk.
         let folder = dir.as_deref().filter(|_| self.library.is_none());

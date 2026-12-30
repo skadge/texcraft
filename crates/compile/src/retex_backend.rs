@@ -344,10 +344,11 @@ impl Backend for Retex {
             Err(other) => Outcome { log: other.to_string(), ..base.clone() }.with_failure(&other.to_string()),
         };
         outcome.missing = lacked;
+        say_once(&mut outcome.diagnostics);
         add_missing_databases(&mut outcome.diagnostics, self.blg.as_deref().unwrap_or_default());
         crate::places::place_where_started(&mut outcome.diagnostics, &outcome.log, &job.files, &job.main, main_dir.as_deref());
         if !outcome.missing.is_empty() || !self.lacked.is_empty() {
-            note_downloaded(&mut outcome, &self.lacked, job.missing_packages, in_process);
+            note_downloaded(&mut outcome, &self.lacked, job.missing_packages, in_process, &missing::downloads_dir());
         }
         self.lacked = outcome.missing.clone();
         outcome
@@ -355,16 +356,21 @@ impl Backend for Retex {
 }
 
 /// After a build that may download: a note for each package the build before lacked and this one
-/// read (its log names the file), which it downloaded, then.
-fn note_downloaded(outcome: &mut Outcome, before: &[Lack], setting: MissingPackages, in_process: bool) {
+/// read from `downloads` (its log names the file's path), which it downloaded, then. A file found
+/// elsewhere (the project, a folder added to the search folders, an installed TeX Live) was not.
+fn note_downloaded(outcome: &mut Outcome, before: &[Lack], setting: MissingPackages, in_process: bool, downloads: &Path) {
     if !setting.downloads() || in_process || outcome.status == Status::Cancelled {
         return;
     }
     // TeX breaks the log's lines at 79 characters, also inside a file's path.
-    let log = outcome.log.replace(['\n', '\r'], "");
+    let log = outcome.log.replace(['\n', '\r'], "").replace('\\', "/");
+    let downloads = format!("{}/", downloads.to_string_lossy().replace(['\\'], "/").trim_end_matches('/'));
     let read = |lack: &Lack| match lack {
         Lack::TexLive => outcome.status == Status::Built,
-        Lack::File { file, .. } => log.contains(&format!("/{file}")),
+        // Each path of the log under the downloads, up to the next file's.
+        Lack::File { file, .. } => {
+            log.split(downloads.as_str()).skip(1).any(|rest| rest.find(&format!("/{file}")).is_some_and(|end| !rest[..end].contains(['(', ')'])))
+        }
     };
     let got: Vec<Lack> = before.iter().filter(|l| !outcome.missing.contains(l) && read(l)).cloned().collect();
     for lack in &got {
@@ -388,9 +394,18 @@ fn note_downloaded(outcome: &mut Outcome, before: &[Lack], setting: MissingPacka
                 help: Vec::new(),
                 fixes: Vec::new(),
                 noticed: None,
+                category: None,
             },
         );
     }
+}
+
+/// Keeps the first of the messages said again word for word about no place in the document: retex
+/// repeats those about its set-up (an old TeX Live) in each pass (#283). Messages with a place are
+/// all kept: each is a thing of its own to look at.
+fn say_once(diagnostics: &mut Vec<Diagnostic>) {
+    let mut said = std::collections::HashSet::new();
+    diagnostics.retain(|d| d.file.is_some() || d.line.is_some() || said.insert((d.message.clone(), d.origin.clone())));
 }
 
 /// Adds the databases biber did not find, as `blg` (its transcript) says: it then makes no
@@ -412,6 +427,7 @@ fn add_missing_databases(diagnostics: &mut Vec<Diagnostic>, blg: &str) {
                 help: Vec::new(),
                 fixes: Vec::new(),
                 noticed: None,
+                category: None,
             });
         }
     }
@@ -538,6 +554,7 @@ fn failure(job: u64, message: &str) -> Outcome {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     };
     Outcome { status: Status::Failed, diagnostics: vec![diagnostic], ..Outcome::unavailable(job, "") }
 }
@@ -579,6 +596,7 @@ fn convert(d: &retex::Diagnostic, src: &Path, main_dir: Option<&str>) -> Diagnos
             .map(|f| DiagnosticFix { column: f.column, end_column: f.end_column, replacement: f.replacement.clone(), title: f.title.clone() })
             .collect(),
         noticed: None,
+        category: d.category.map(|c| c.id().to_owned()),
     }
 }
 
@@ -708,5 +726,47 @@ mod tests {
             let want = if m == MissingPackages::Auto { retex::Downloads::Always } else { retex::Downloads::Never };
             assert_eq!(config.downloads, want, "{m:?}: retex's own settings would decide");
         }
+    }
+
+    fn message(text: &str, line: Option<u32>) -> Diagnostic {
+        Diagnostic {
+            severity: Severity::Warning,
+            message: text.to_owned(),
+            origin: None,
+            file: None,
+            line,
+            column: None,
+            end_column: None,
+            help: Vec::new(),
+            fixes: Vec::new(),
+            noticed: None,
+            category: None,
+        }
+    }
+
+    /// #282: the class or style was in the project all along, in a folder just added to the
+    /// search folders.
+    #[test]
+    fn only_a_file_read_from_the_downloads_is_said_to_be_downloaded() {
+        let lacked = [Lack::File { file: "theme.sty".to_owned(), package: None }];
+        let notes = |log: &str| {
+            let mut outcome = Outcome { status: Status::Built, log: log.to_owned(), ..Outcome::unavailable(1, "") };
+            outcome.diagnostics.clear();
+            note_downloaded(&mut outcome, &lacked, MissingPackages::Auto, false, Path::new("/home/ada/.cache/retex/texlive"));
+            outcome.diagnostics.len()
+        };
+        assert_eq!(notes("(./main.tex (./style/theme.sty))"), 0, "the project's own file");
+        assert_eq!(notes("(/usr/share/texmf/tex/theme.sty)"), 0, "an installed file");
+        assert_eq!(notes("(/home/ada/.cache/retex/texlive/2026/tex/other.sty) (./style/theme.sty)"), 0, "another file was downloaded");
+        assert_eq!(notes("(/home/ada/.cache/retex/tex\nlive/2026/tex/theme.sty)"), 1, "a download is not said");
+    }
+
+    /// #283.
+    #[test]
+    fn a_message_about_no_place_is_said_once_and_those_with_one_each_time() {
+        let mut all = vec![message("old TeX Live", None), message("Overfull", Some(3)), message("old TeX Live", None), message("Overfull", Some(9))];
+        say_once(&mut all);
+        let left: Vec<_> = all.iter().map(|d| (d.message.as_str(), d.line)).collect();
+        assert_eq!(left, [("old TeX Live", None), ("Overfull", Some(3)), ("Overfull", Some(9))]);
     }
 }

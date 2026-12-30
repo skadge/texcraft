@@ -6,8 +6,8 @@ use egui_kittest::kittest::Queryable;
 use serde_json::json;
 use texcraft_compile::Unavailable;
 use texcraft_engine::Session;
-use texcraft_ui_egui::App;
 use texcraft_ui_egui::prefs::Prefs;
+use texcraft_ui_egui::{App, ui_cmd};
 
 fn harness() -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
@@ -149,4 +149,33 @@ fn the_view_menu_checks_the_layout_shown() {
     h.run();
     assert_eq!(checked(&mut h, "Editor Only"), Some(true), "Editor Only is not checked once chosen");
     assert_eq!(checked(&mut h, "Editor and PDF"), Some(false), "the split layout is still checked");
+}
+
+/// The start page shows no project: the menus there have only what needs none (issue #268), and
+/// all of it again once a project shows.
+#[test]
+fn on_the_start_page_the_menus_have_only_what_needs_no_project() {
+    use egui::accesskit::Role;
+    use texcraft_ui_egui::ui_cmd::{MENU_BAR, commands_in, in_menus};
+    let mut h = harness().unwrap();
+    let count = |h: &Harness<'_, App>| MENU_BAR.iter().flat_map(|(_, e)| commands_in(e)).filter(|id| in_menus(h.state(), id)).count();
+    let with_project = count(&h);
+    h.state_mut().show_start_page();
+    h.run();
+    for gone in ["Insert", "Format"] {
+        assert!(h.query_by_role_and_label(Role::Button, gone).is_none(), "{gone} is on the start page");
+    }
+    for id in ["project.save", "project.save_as", "build.save_pdf", "project.share", "edit.replace", "view.layout.split", "session.start"] {
+        assert!(!in_menus(h.state(), id), "{id} is in the start page's menus");
+    }
+    for id in ["project.new", "project.open", "project.import_dialog", "app.settings", "help.guide", "help.about"] {
+        assert!(in_menus(h.state(), id), "{id} is not in the start page's menus");
+    }
+    h.get_by_label("File").click();
+    h.run();
+    assert!(h.query_by_label_contains("Export to").is_none() && h.query_by_label("Open Recent").is_some(), "File on the start page");
+    press(&mut h, egui::Key::Escape);
+    ui_cmd::run(h.state_mut(), "start.back");
+    h.run();
+    assert_eq!(count(&h), with_project, "the menus are not whole again with the project");
 }

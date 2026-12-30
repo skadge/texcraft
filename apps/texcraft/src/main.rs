@@ -8,6 +8,8 @@
 mod accent;
 mod control;
 mod desktop_theme;
+#[cfg(target_os = "linux")]
+mod links;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod pickers;
@@ -301,12 +303,17 @@ fn run() -> eframe::Result {
     session.set_forge_secrets(Arc::new(texcraft_engine::ai::Keychain));
     // The forges the site offers (docs/forges.md, "The site's forges").
     session.use_computer_site(settings.dir());
+    session.look_up_collaborators(true);
     // The daily update check, and the update this kind of install allows (docs/ROADMAP.md, A8).
     session.enable_updates(texcraft_engine::update::Install::detect());
     // A commit with no email known waits for the window to ask the user for one (#205).
     session.set_asks_for_email(true);
     if let Some(data) = dirs::data_dir() {
         session.set_template_store(data.join("TeXCraft").join("templates"));
+        // Live projects' shared documents (docs/collaboration.md §5.4): the user's, not the project's.
+        session.set_live_store(data.join("TeXCraft").join("live"));
+        // Copies of a live project find each other's sessions on the local network.
+        session.set_live_discovery(texcraft_engine::live::mdns());
     }
     // The formats built while the window opens (retex's prepare), so the first build is quick;
     // the status bar says so while it runs.
@@ -326,6 +333,8 @@ fn run() -> eframe::Result {
             app.show_start_page();
             app.forge_propose_server(query);
         }
+        // A project's link (texcraft://join#…): the Live panel, ready to open it.
+        (Some(link), None) if link.starts_with("texcraft://") => app.open_live_link(link),
         (Some(path), None) => app.open_path(path),
         (None, None) => app.show_start_page(),
     }
@@ -355,6 +364,8 @@ fn run() -> eframe::Result {
             // The suite's UI runtime, under the window's own UI (texcraft_ui_egui::host): before
             // the first frame, and before the system menu, whose key equivalents it delivers.
             texcraft_ui_egui::host::install_runtime(&cc.egui_ctx)?;
+            #[cfg(target_os = "linux")]
+            links::install(&cc.egui_ctx);
             // In the creator, so that winit's default menu doesn't stay up.
             #[cfg(target_os = "macos")]
             let mut app = mac_menu::install(app, &cc.egui_ctx);

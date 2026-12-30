@@ -255,6 +255,7 @@ fn stopped_runaway(outcome: Outcome, at: u32, usual: u32) -> Outcome {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: None,
     };
     let mut diagnostics = outcome.diagnostics;
     diagnostics.push(diagnostic);

@@ -335,6 +335,15 @@ impl Formatted {
         self.files.contains(path)
     }
 
+    /// File `from` is `to` now: shown as it was.
+    pub fn renamed(&mut self, from: &ProjectPath, to: &ProjectPath) {
+        for files in [&mut self.files, &mut self.preamble_open] {
+            if files.remove(from) {
+                files.insert(to.clone());
+            }
+        }
+    }
+
     pub fn set(&mut self, path: &ProjectPath, on: bool) {
         if on {
             self.files.insert(path.clone());

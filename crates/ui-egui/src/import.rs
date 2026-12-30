@@ -79,7 +79,7 @@ impl Source {
         })
     }
 
-    /// Its id, as `import.sources` names it.
+    /// Its id, as [`Source::parse`] reads it.
     fn id(self) -> &'static str {
         match self {
             Source::GitLab => "gitlab",
@@ -308,6 +308,33 @@ pub(crate) fn run(app: &mut App, params: &Value) {
     let source = params.get("source").and_then(Value::as_str).and_then(Source::parse);
     let address = params.get("address").and_then(Value::as_str).unwrap_or_default().to_owned();
     app.guard(crate::dialogs::Next::Import(source, address));
+}
+
+/// What Import a Project keeps while the browser's page goes to GitLab or a Gitea to sign in
+/// ([`crate::resume`]): the forge's card, its server, and the project and branch typed; never the
+/// token.
+pub(crate) fn kept(form: &ImportForm) -> Option<Value> {
+    let Page::Forge(f, source) = &form.page else { return None };
+    Some(json!({"dialog": "import", "source": source.id(), "instance": f.instance, "address": f.address, "branch": f.branch}))
+}
+
+/// Import a Project again at the card [`kept`] kept, filled in as it was.
+pub(crate) fn restore(app: &mut App, kept: &Value) {
+    let text = |k: &str| kept[k].as_str().unwrap_or_default().to_owned();
+    crate::ui_cmd::run_with(app, "project.import_dialog", &json!({"source": text("source"), "address": text("address")}));
+    let instance = text("instance");
+    let source = Source::parse(&text("source"));
+    let known =
+        source.filter(|s| s.servers()).and_then(Source::service).is_some_and(|service| servers_of(app, service).iter().any(|(i, ..)| *i == instance));
+    let Some(Dialog::Import(mut form)) = app.view.dialog.take() else { return };
+    if let Page::Forge(f, source) = &mut form.page {
+        if source.servers() && known && f.instance != instance {
+            f.instance = instance;
+            crate::forge::refresh_use_token(app, f);
+        }
+        f.branch = text("branch");
+    }
+    app.view.dialog = Some(Dialog::Import(form));
 }
 
 /// `forge.open {url?, service?}` from the window: Import a Project at the GitLab or GitHub card,
@@ -562,9 +589,8 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         match source {
             Source::GitLab | Source::GitHub => match account(source.service().unwrap_or_default()) {
                 Some(who) => Line { text: tl!("Signed in as {username}").replace("{username}", &who), signed_in: true, unavailable: false },
-                None => token_line(app, source.service().unwrap_or_default()).unwrap_or_else(|| {
-                    plain(if browser && source == Source::GitHub { tl!("Personal access token") } else { tl!("Sign in or use a token") })
-                }),
+                None => token_line(app, source.service().unwrap_or_default())
+                    .unwrap_or_else(|| plain(access_line(app, source.service().unwrap_or_default()))),
             },
             Source::Overleaf | Source::Git if browser => off(),
             Source::Overleaf => plain(tl!("Clone address and token")),
@@ -636,6 +662,15 @@ fn info(app: &App, ctx: &egui::Context) -> Info {
         now: ctx.input(|i| i.time),
         link: linked,
         linking,
+    }
+}
+
+/// How to reach `service` from a card, not signed in: its sign-in or a token, or a token alone where
+/// the browser cannot sign in to it.
+pub(crate) fn access_line(app: &App, service: Service) -> &'static str {
+    match app.session.forge_sign_in_unavailable(service) {
+        Some(texcraft_engine::SignInUnavailable::Browser) => tl!("Personal access token"),
+        _ => tl!("Sign in or use a token"),
     }
 }
 
@@ -989,7 +1024,7 @@ pub(crate) struct Importing {
 }
 
 /// The import started: the dialog closes, and its card appears at once on the start page.
-fn begin(app: &mut App, name: String, browser: bool) {
+pub(crate) fn begin(app: &mut App, name: String, browser: bool) {
     let form = match app.view.dialog.take() {
         Some(Dialog::Import(mut form)) => {
             form.error = None;
@@ -2156,8 +2191,10 @@ pub(crate) fn card_of_import(app: &mut App, ui: &mut egui::Ui, t: &Tokens, size:
         .accessibility_role(egui::accesskit::Role::Group)
         .accessibility_label(&group);
     ui.scope_builder(builder, |ui| {
+        widgets::group_bounds(ui.ctx(), ui.unique_id(), rect);
         ui.spacing_mut().item_spacing.y = t.unit * 2.0;
-        let (page, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
+        // A failure needs the room for its words.
+        let (page, _) = ui.allocate_exact_size(vec2(ui.available_width(), if error.is_some() { 48.0 } else { 120.0 }), Sense::hover());
         match &error {
             None => {
                 widgets::spinner(ui, page.center(), 14.0, t.accent);
@@ -2183,7 +2220,14 @@ pub(crate) fn card_of_import(app: &mut App, ui: &mut egui::Ui, t: &Tokens, size:
             }
             Some(e) => {
                 let words = crate::i18n::msg(e);
-                egui::ScrollArea::vertical().id_salt("import-card-error").max_height(64.0).show(ui, |ui| {
+                // The words have what the buttons leave (on two lines when they are too wide for one).
+                let button = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), t.body(), t.text).size() + 2.0 * ui.spacing().button_padding;
+                let (again, dismiss) = (button(tl!("Try Again")), button(tl!("Dismiss")));
+                let gap = ui.spacing().item_spacing;
+                let line = again.y.max(dismiss.y).max(ui.spacing().interact_size.y) + gap.y;
+                let lines = if again.x + gap.x + dismiss.x <= ui.available_width() { 1.0 } else { 2.0 };
+                let most = (ui.available_height() - lines * line).max(line);
+                egui::ScrollArea::vertical().id_salt("import-card-error").max_height(most).show(ui, |ui| {
                     let said = ui.add(egui::Label::new(RichText::new(&words).font(t.small()).color(t.error)).wrap());
                     crate::status::announce(ui, &said, &words);
                 });

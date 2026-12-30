@@ -23,7 +23,7 @@ use crate::{App, icons, widgets};
 /// The text being edited and where it came from.
 #[derive(Default)]
 pub(crate) struct Editor {
-    path: Option<ProjectPath>,
+    pub(crate) path: Option<ProjectPath>,
     /// The session revision the shown text matches.
     revision: u64,
     pub source: SourceEditor,
@@ -35,6 +35,9 @@ pub(crate) struct Editor {
     pub find: Option<crate::find_bar::FindBar>,
     /// Give the editor the keyboard next frame.
     pub focus: bool,
+    /// The path the shown file had before it was renamed, until the editor is drawn under its new
+    /// one and takes the keyboard over.
+    renamed_from: Option<ProjectPath>,
     /// The tab the pointer drags along the tab strip (#228).
     tab_drag: Option<ProjectPath>,
     /// Vim's last message (an error when true) and when it came, for the Vim line.
@@ -65,6 +68,24 @@ impl Editor {
     /// shown file's own edits must have gone to the session first ([`send_edits`]).
     pub(crate) fn sync(&mut self, path: Option<&ProjectPath>, session: &texcraft_engine::Session) {
         let project = session.project();
+        // Files renamed (perhaps by someone else, live) keep their text, caret and undo history.
+        for (from, to) in session.renames_since(self.revision) {
+            if let Some(shown) = &mut self.path
+                && shown == from
+            {
+                shown.clone_from(to);
+                self.renamed_from.get_or_insert_with(|| from.clone());
+                self.source.reveal = true;
+                self.formatted.editing.reveal = true;
+            }
+            if let Some(shown) = self.shown.as_mut().filter(|s| &s.path == from) {
+                shown.path.clone_from(to);
+            }
+            if let Some(parked) = self.parked.remove(from) {
+                self.parked.insert(to.clone(), parked);
+            }
+            self.formatted.renamed(from, to);
+        }
         // The text shown in Suggest mode is not the file's: it is made again from the session
         // (`suggest::refresh`) while suggesting, and gives way to the file's otherwise.
         if let Some(shown) = &self.shown {
@@ -146,6 +167,14 @@ pub(crate) fn send_edits(app: &mut App) -> bool {
     }
     let Some(path) = app.editor.path.clone() else { return false };
     let edits = app.editor.source.doc.buffer.take_edits();
+    // Watching a live project: what was typed is taken back, and why said.
+    if app.session.live_watching() {
+        if edits.iter().any(|(_, o)| !o.is_foreign()) {
+            catch_up_now(app);
+            app.view.status = Some((tl!("You may watch this project, not edit it: ask its owner for write access.").to_owned(), true));
+        }
+        return false;
+    }
     let mut sent = false;
     for (tx, origin) in edits.into_iter().filter(|(_, o)| !o.is_foreign()) {
         let list: Vec<serde_json::Value> = tx.changes().iter().map(|c| json!({"start": c.start, "end": c.end, "text": c.text})).collect();
@@ -284,6 +313,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         if let Some(path) = &current {
             crate::suggest::refresh(app, path);
         }
+        app.editor.source.peers = crate::live::marks(app, current.as_ref());
         let is_text = current.as_ref().is_some_and(|p| matches!(app.session.project().get(p), Some(Contents::Text(_))));
         let as_image = current.as_ref().is_some_and(|p| crate::figure_view::is_svg(p) && !app.figure.as_text.contains(p));
         let formatted = current.as_ref().is_some_and(|p| app.editor.formatted.shows(p));
@@ -1375,7 +1405,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         let mode_compact = room - widgets::segmented_width(ui, &t, &labels, false) - suggest_small < for_mode;
         let mode_width = widgets::segmented_width(ui, &t, &labels, mode_compact);
         let suggest_compact = room - mode_width - crate::suggest::switch_width(ui, &t, false) < for_suggest;
-        let mode_icons = mode_compact.then_some(if bib { &["code", "table"][..] } else { &["code", "type"][..] });
+        let mode_icons = match (mode_compact, bib) {
+            (false, _) => widgets::SegmentIcons::None,
+            (true, true) => widgets::SegmentIcons::Only(&["code", "table"]),
+            (true, false) => widgets::SegmentIcons::Only(&["code", "type"]),
+        };
         if let (Some(choice), Some(path)) = (widgets::segmented_with(ui, &t, "mode", &options, usize::from(on), mode_icons), path.as_ref()) {
             if bib {
                 crate::bib_view::switch(app, path, choice == 1);
@@ -1548,7 +1582,8 @@ fn explanation_in_popup(app: &mut App, path: &ProjectPath) {
 /// Fills in the fixes of the open popup's problems on `line` (from 0) that have none yet: a
 /// grammar problem's replacements, a misspelled word's spellings, the language server's fixes of
 /// the others. Each of the server's fixes goes to the problem it was made for: the one with its
-/// message whose text it edits, or else the first with its message.
+/// message whose text it edits, or else the first with its message. One made for another problem
+/// of the line with the same message, which the popup does not show, is left out (#278).
 fn popup_fixes(app: &mut App, path: &ProjectPath, line: usize) {
     let Some(popup) = app.editor.source.popup.as_ref() else { return };
     let wanted: Vec<crate::source::Problem> =
@@ -1566,7 +1601,9 @@ fn popup_fixes(app: &mut App, path: &ProjectPath, line: usize) {
             let same = |p: &crate::source::Problem| fix.problem.as_deref() == Some(p.message.as_str()) && !p.spelling && p.grammar.is_none();
             let place = fix.edits.first().map(at);
             let own = wanted.iter().position(|p| same(p) && place.is_some_and(|c| p.start <= c && c <= p.end));
-            if let Some(i) = own.or_else(|| wanted.iter().position(same)) {
+            let others =
+                || fix.everywhere == 0 && app.editor.source.problems.iter().any(|p| same(p) && place.is_some_and(|c| p.start <= c && c <= p.end));
+            if let Some(i) = own.or_else(|| if others() { None } else { wanted.iter().position(same) }) {
                 found[i].push(fix);
             }
         }
@@ -1896,6 +1933,11 @@ fn source(app: &mut App, ui: &mut egui::Ui, path: &ProjectPath) {
     let markers = markers(app, path);
     let id = editor_id(path);
     app.region(crate::Region::Editor, id);
+    if let Some(from) = app.editor.renamed_from.take()
+        && ui.memory(|m| m.has_focus(editor_id(&from)))
+    {
+        ui.memory_mut(|m| m.request_focus(id));
+    }
     if let Some((goto_path, line)) = app.view.goto.take() {
         if &goto_path == path {
             let b = &app.editor.source.doc.buffer;

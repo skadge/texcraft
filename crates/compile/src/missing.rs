@@ -77,6 +77,23 @@ impl Lack {
     }
 }
 
+/// Where retex keeps the TeX Live packages it downloads: `texlive` in `RETEX_CACHE` when set, else
+/// in `retex` of the platform's cache folder (retex's own `texlive_cache`, which is not public).
+pub(crate) fn downloads_dir() -> std::path::PathBuf {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    if let Some(cache) = std::env::var_os("RETEX_CACHE") {
+        return std::path::PathBuf::from(cache).join("texlive");
+    }
+    let platform = if cfg!(windows) {
+        var("LOCALAPPDATA")
+    } else if cfg!(target_os = "macos") {
+        var("HOME").map(|h| h.join("Library/Caches"))
+    } else {
+        var("HOME").map(|h| h.join(".cache"))
+    };
+    var("XDG_CACHE_HOME").or(platform).unwrap_or_else(std::env::temp_dir).join("retex/texlive")
+}
+
 /// The text between the first pair of backquote and quote after `prefix` in `s`.
 fn quoted_after<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     let rest = &s[s.find(prefix)? + prefix.len()..];

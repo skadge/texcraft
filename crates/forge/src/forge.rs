@@ -27,6 +27,15 @@ pub enum Made {
     Moved,
 }
 
+/// A commit as [`Forge::commit_info`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommitInfo {
+    pub id: String,
+    pub message: String,
+    /// Its parents' ids, the first parent first.
+    pub parents: Vec<String>,
+}
+
 /// A forge's API, as the sync logic ([`crate::open`], [`crate::pull`], [`crate::commit`]…) uses it.
 pub trait Forge {
     /// The project this client reaches.
@@ -50,6 +59,9 @@ pub trait Forge {
     /// Asks for branch `source` to be merged into `target`: a merge request on GitLab, a pull
     /// request on GitHub and Gitea.
     fn request_merge(&self, source: &str, target: &str, title: &str) -> impl Future<Output = Result<MergeRequest>>;
+
+    /// Commit `id`: its message and parents.
+    fn commit_info(&self, id: &str) -> impl Future<Output = Result<CommitInfo>>;
 }
 
 /// A client of the forge an [`Address`] is on: GitLab, GitHub, or Gitea and Forgejo.
@@ -71,6 +83,14 @@ impl Client {
 }
 
 impl Forge for Client {
+    async fn commit_info(&self, id: &str) -> Result<CommitInfo> {
+        match self {
+            Client::GitLab(c) => Forge::commit_info(c, id).await,
+            Client::GitHub(c) => Forge::commit_info(c, id).await,
+            Client::Gitea(c) => Forge::commit_info(c, id).await,
+        }
+    }
+
     fn address(&self) -> &Address {
         match self {
             Client::GitLab(c) => Forge::address(c),

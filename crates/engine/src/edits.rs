@@ -38,6 +38,23 @@ impl Log {
         self.edits.push_back(edit);
     }
 
+    /// Every file's edits after `revision`, oldest first; `None` when some are no longer kept.
+    pub(crate) fn all_since(&self, revision: u64) -> Option<Vec<&FileEdit>> {
+        if revision < self.dropped {
+            return None;
+        }
+        Some(self.edits.iter().filter(|e| e.revision > revision).collect())
+    }
+
+    /// File `from` is `to` from now on: its edits so far are that file's. Those of a file that had
+    /// the path before are nobody's any more.
+    pub(crate) fn rename(&mut self, from: &ProjectPath, to: &ProjectPath) {
+        self.edits.retain(|e| &e.path != to);
+        for e in self.edits.iter_mut().filter(|e| &e.path == from) {
+            e.path = to.clone();
+        }
+    }
+
     pub(crate) fn since(&self, path: &ProjectPath, revision: u64) -> Option<Vec<&FileEdit>> {
         if revision < self.dropped {
             return None;

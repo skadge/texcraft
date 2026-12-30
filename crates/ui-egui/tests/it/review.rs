@@ -44,6 +44,27 @@ fn a_comment_on_a_selection_shows_in_the_margin_resolve_folds_it_and_the_filter_
     assert!(h.query_by_label_contains("Resolved by Ada").is_some(), "the resolved thread did not fold");
     assert!(h.query_by_label("Is this right?").is_none(), "the folded card still shows its message");
 
+    // A click opens it, another folds it again (#263), and so do its button and the keyboard.
+    let card = |h: &Harness<'_, App>| h.get_by(|n| n.role() == Role::Group && n.label().is_some_and(|l| l.starts_with("Comment by Ada"))).rect();
+    let click = |h: &mut Harness<'_, App>| {
+        let at = card(h).left_top() + egui::vec2(6.0, 6.0);
+        h.hover_at(at);
+        h.drag_at(at);
+        h.drop_at(at);
+        h.run();
+        h.run();
+    };
+    let folded = card(&h).height();
+    click(&mut h);
+    assert!(card(&h).height() > folded, "a click did not open the resolved comment");
+    click(&mut h);
+    assert_eq!(card(&h).height(), folded, "a second click did not fold it");
+    click(&mut h);
+    h.get_by_role_and_label(Role::Button, "Show Less").click();
+    h.run();
+    h.run();
+    assert_eq!(card(&h).height(), folded, "Show Less did not fold it");
+
     h.get_by_role_and_label(Role::RadioButton, "Open").click();
     h.run();
     assert!(h.query_by_label_contains("Comment by Ada").is_none(), "the Open filter shows a resolved thread");

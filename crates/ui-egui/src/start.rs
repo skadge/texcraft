@@ -1,9 +1,10 @@
 //! The start page, shown when TeXCraft starts without a project and from the app mark in the top bar:
 //! creating or opening a project, and the recent projects as cards with the first page of their
 //! last PDF, or as a list with a search (issues #62, #63). On a wide screen, two columns: the
-//! projects on the left, starting a new one on the right. Thumbnails are made here after a
-//! successful build and stored by the shell (the desktop app keeps them in its data folder), which
-//! hands them back when the start page first shows the project.
+//! projects on the left, and on the right joining a project one was sent a link to (issue #116;
+//! heading the projects instead in a short window) and starting a new one. Thumbnails are made here after a successful build and stored by the
+//! shell (the desktop app keeps them in its data folder), which hands them back when the start
+//! page first shows the project.
 
 use std::collections::{HashMap, HashSet};
 
@@ -231,8 +232,11 @@ pub(crate) struct Entry {
     /// The folder, or in the browser the project's name.
     pub path: String,
     pub name: String,
-    /// Where it is: its folder's parent (`~/papers`), or "In this browser".
+    /// Where it is: its folder's parent (`~/papers`), or in the browser the forge it is kept on
+    /// ("GitHub"), else "In this browser".
     pub place: String,
+    /// It is shared live (#257).
+    pub live: bool,
     /// When it last changed here, in milliseconds since 1970 (UTC).
     pub time: Option<i64>,
 }
@@ -244,7 +248,13 @@ pub(crate) fn entries(app: &App) -> Vec<Entry> {
         Some(library) => library
             .names()
             .into_iter()
-            .map(|name| Entry { time: library.saved(&name), path: name.clone(), name, place: tl!("In this browser").to_owned() })
+            .map(|name| Entry {
+                time: library.saved(&name),
+                path: name.clone(),
+                live: app.prefs.live_projects.contains(&name),
+                place: library.forge(&name).map_or_else(|| tl!("In this browser").to_owned(), |link| crate::sync::forge_partner(&link.address).name),
+                name,
+            })
             .collect(),
         None => app
             .prefs
@@ -253,7 +263,8 @@ pub(crate) fn entries(app: &App) -> Vec<Entry> {
             .map(|path| {
                 let p = std::path::Path::new(path);
                 let name = p.file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                Entry { path: path.clone(), name, place: home_parent(p), time: app.prefs.recent_times.get(path).copied() }
+                let live = app.prefs.live_projects.contains(path);
+                Entry { path: path.clone(), name, place: home_parent(p), live, time: app.prefs.recent_times.get(path).copied() }
             })
             .collect(),
     };
@@ -390,6 +401,8 @@ fn keys(app: &mut App, ui: &egui::Ui) {
     if slash {
         app.start_page.focus_search = true;
     }
+    // A project's link pasted on the page, not into a field: joins it (issue #116).
+    crate::join::pasted(app, ui);
 }
 
 /// A screen wide enough for two columns: the header and the tip across, then the projects on the
@@ -422,9 +435,27 @@ fn wide(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 .accessibility_role(egui::accesskit::Role::Region)
                 .accessibility_label(name)
         };
+        // Joining a project is above starting one when the column holds both and the first
+        // template whole; in a shorter window it heads the projects instead.
+        let join_beside = bottom - top >= JOIN_ABOVE_NEW;
         let title = projects_title(app);
-        ui.scope_builder(column(projects_rect, title), |ui| projects(app, ui, t, true));
-        ui.scope_builder(column(new_rect, tl!("Start a new project")), |ui| new_column(app, ui, t));
+        ui.scope_builder(column(projects_rect, title), |ui| {
+            if !join_beside {
+                ui.scope(|ui| {
+                    ui.set_max_width(ui.available_width().min(JOIN_WIDTH));
+                    crate::join::section(app, ui, t);
+                });
+                ui.add_space(t.unit * 8.0);
+            }
+            projects(app, ui, t, true);
+        });
+        ui.scope_builder(column(new_rect, tl!("Start a new project")), |ui| {
+            if join_beside {
+                crate::join::section(app, ui, t);
+                ui.add_space(t.unit * 8.0);
+            }
+            new_column(app, ui, t);
+        });
     });
 }
 
@@ -447,6 +478,12 @@ fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 }
                 header(app, ui, t);
                 ui.add_space(t.unit * 6.0);
+                // Joining a project one was sent, near the top: as common as starting one.
+                ui.scope(|ui| {
+                    ui.set_max_width(ui.available_width().min(JOIN_WIDTH));
+                    crate::join::section(app, ui, t);
+                });
+                ui.add_space(t.unit * 8.0);
                 if app.prefs.show_tips {
                     crate::tips::show(app, ui, t);
                     ui.add_space(t.unit * 6.0);
@@ -463,6 +500,14 @@ fn single(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         });
     });
 }
+
+/// Join a project is at most this wide when it heads a column of its own: a field, not a banner.
+const JOIN_WIDTH: f32 = 560.0;
+
+/// The height from which the wide page's right column holds Join a project above Start a new
+/// project and still shows the first template whole (the join card, about 240 points, over the
+/// buttons, the blank and example projects and a template card).
+const JOIN_ABOVE_NEW: f32 = 780.0;
 
 /// In the browser, one quiet line at the page's end: the desktop app, and what it adds.
 fn desktop_app(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
@@ -818,8 +863,11 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let views = [(tl!("Grid"), None), (tl!("List"), None)];
         let on = usize::from(app.start_page.shown == Some(ProjectsView::List));
         let group = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Show as"));
-        let picked =
-            ui.scope_builder(group, |ui| widgets::segmented_with(ui, t, "projects-view", &views, on, Some(&["layout-grid", "list"][..]))).inner;
+        let picked = ui
+            .scope_builder(group, |ui| {
+                widgets::segmented_with(ui, t, "projects-view", &views, on, widgets::SegmentIcons::Only(&["layout-grid", "list"]))
+            })
+            .inner;
         if let Some(i) = picked {
             set_view(app, if i == 1 { ProjectsView::List } else { ProjectsView::Grid });
         }
@@ -988,6 +1036,7 @@ fn list(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entries: &[Entry]) -> Opti
             let r = ui.interact(rect, id, if selected { Sense::click() } else { Sense::CLICK });
             let there = exists(app, ui, &entry.path);
             let place = if there { entry.place.clone() } else { tl!("Folder not found").to_owned() };
+            let place = if entry.live { format!("{place} · {}", tl!("shared live")) } else { place };
             let when = changed(entry);
             let label = match &when {
                 Some(when) => tf!("{name}, {place}, changed {when}", name = entry.name, place = place, when = when),
@@ -1116,6 +1165,9 @@ fn row(
             icons::paint(ui, room, "file-text", 16.0, t.text_muted);
         }
     }
+    if entry.live {
+        live_mark(ui, t, room.right_bottom() - vec2(3.0, 5.0), 8.0);
+    }
     let x = room.right() + 14.0;
     let end = rect.right() - 44.0;
     let when_width = if narrow { 0.0 } else { 140.0 };
@@ -1155,9 +1207,9 @@ fn first_visit(app: &mut App, ui: &mut egui::Ui, t: &Tokens, in_browser: bool) {
         ui.horizontal(|ui| ui.label(RichText::new(none).font(t.strong())));
         ui.add_space(t.unit);
         let what = if in_browser {
-            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or bring a project from your computer, as a folder or a zip file; you can also drop it here.")
+            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or bring a project from your computer, as a folder or a zip file; you can also drop it here. Someone shared a project with you? Paste their link in Join a project.")
         } else {
-            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or open a project's folder on this computer; you can also drop a folder or zip file here.")
+            tl!("To begin, try the example: a short paper you can change and build, to see how TeXCraft works. Or open a project's folder on this computer; you can also drop a folder or zip file here. Someone shared a project with you? Paste their link in Join a project.")
         };
         ui.horizontal_wrapped(|ui| ui.label(RichText::new(what).color(t.text_muted)));
         ui.add_space(t.unit * 3.0);
@@ -1187,6 +1239,7 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<C
     let exists = exists(app, ui, path);
     let (rect, r) = ui.allocate_exact_size(CARD, if exists { Sense::click() } else { Sense::hover() });
     let label = if exists { name.clone() } else { format!("{name} ({})", tl!("folder not found")) };
+    let label = if entry.live { format!("{label}, {}", tl!("shared live")) } else { label };
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, exists, &label));
     let hovered = r.hovered() || r.has_focus();
     let fill = if hovered && exists { blend(t.surface, t.hover) } else { t.surface };
@@ -1215,6 +1268,9 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<C
             ui.painter().rect_stroke(page, 2, t.hairline(), egui::StrokeKind::Inside);
             icons::paint(ui, page, "file-text", 28.0, t.text_muted);
         }
+    }
+    if entry.live {
+        live_mark(ui, t, page.right_bottom() - vec2(17.0, 17.0), 13.0);
     }
     let text_top = room.bottom() + 10.0;
     let color = if exists { t.text } else { t.text_muted };
@@ -1247,6 +1303,14 @@ fn card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, entry: &Entry) -> Option<C
         return Some(CardAction::Forget(path.to_owned()));
     }
     if r.clicked() { Some(CardAction::Open(path.to_owned())) } else { None }
+}
+
+/// The mark of a project shared live, on its page's corner: people, on a disc (#257). The card's
+/// or the row's words say it too.
+fn live_mark(ui: &egui::Ui, t: &Tokens, center: egui::Pos2, radius: f32) {
+    ui.painter().circle_filled(center, radius, t.accent);
+    ui.painter().circle_stroke(center, radius, egui::Stroke::new(1.5, t.surface));
+    icons::paint(ui, egui::Rect::from_center_size(center, egui::Vec2::splat(2.0 * radius)), "people", 1.25 * radius, t.on_accent);
 }
 
 /// The largest rectangle of `size`'s proportions in `room`, centred in it.

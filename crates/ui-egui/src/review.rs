@@ -987,18 +987,31 @@ fn card(app: &mut App, ui: &mut egui::Ui, th: &Thread, in_panel: bool, actions: 
             if selected && th.is_open() {
                 reply_field(app, ui, th, actions);
             }
+            if !th.is_open() {
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if link_button(ui, &t, tl!("Show Less")).clicked() {
+                            actions.push(Action::Fold(th.id, true));
+                        }
+                    });
+                });
+            }
         });
     });
     let response = r.response;
-    app.region(if in_panel { crate::Region::Side } else { crate::Region::Review }, response.id);
-    if response.clicked() {
-        actions.push(Action::Select(th.id));
-        if folded {
-            actions.push(Action::Fold(th.id, false));
-        }
+    widgets::group_bounds(ui.ctx(), response.id, response.rect);
+    if !th.is_open() {
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_expanded(!folded));
     }
-    if response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        actions.push(Action::Select(th.id));
+    app.region(if in_panel { crate::Region::Side } else { crate::Region::Review }, response.id);
+    if response.clicked() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+        // A closed thread opens and folds in turn (#263).
+        if th.is_open() || folded {
+            actions.push(Action::Select(th.id));
+        }
+        if !th.is_open() {
+            actions.push(Action::Fold(th.id, !folded));
+        }
     }
     widgets::focus_ring(ui, &t, &response, response.rect, t.corner_large());
     response.rect
@@ -1129,14 +1142,15 @@ fn composer(app: &mut App, ui: &mut egui::Ui, actions: &mut Vec<Action>) -> Rect
             let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
             match &me {
                 None => {
-                    ui.label(RichText::new(tl!("Your name on comments")).font(t.strong()));
-                    let field = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY).font(t.body())).accessible_name(tl!("Your name on comments"));
+                    ui.label(RichText::new(tl!("Your name")).font(t.strong()));
+                    let field =
+                        ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY).font(t.body())).accessible_name(tl!("Your name"));
                     if std::mem::take(&mut c.focus) {
                         field.request_focus();
                     }
                     ui.add(
                         egui::Label::new(
-                            RichText::new(tl!("Shown with everything you write in a review. TeXCraft also makes a key that tells your comments from those of someone with the same name; change the name in Settings › Review."))
+                            RichText::new(tl!("Shown with your comments, and to those you work with live. Change it in Settings › General."))
                                 .font(t.small())
                                 .color(t.text_muted),
                         )
@@ -1171,13 +1185,23 @@ fn composer(app: &mut App, ui: &mut egui::Ui, actions: &mut Vec<Action>) -> Rect
                         ui.horizontal(|ui| {
                             let (bar, _) = ui.allocate_exact_size(vec2(3.0, 16.0), Sense::hover());
                             ui.painter().rect_filled(bar, 1.5, accent);
-                            ui.add(egui::Label::new(RichText::new(short(&c.quote, 90)).font(egui::FontId::monospace(t.small_size)).color(t.text_muted)).wrap());
+                            ui.add(
+                                egui::Label::new(RichText::new(short(&c.quote, 90)).font(egui::FontId::monospace(t.small_size)).color(t.text_muted))
+                                    .wrap(),
+                            );
                         });
                     }
                     let id = ui.make_persistent_id("review-composer");
-                    let field = ui.add(
-                        egui::TextEdit::multiline(&mut c.text).id(id).hint_text(tl!("Add a comment…")).desired_rows(3).desired_width(f32::INFINITY).font(t.body()),
-                    ).accessible_name(crate::i18n::tc("noun", "Comment"));
+                    let field = ui
+                        .add(
+                            egui::TextEdit::multiline(&mut c.text)
+                                .id(id)
+                                .hint_text(tl!("Add a comment…"))
+                                .desired_rows(3)
+                                .desired_width(f32::INFINITY)
+                                .font(t.body()),
+                        )
+                        .accessible_name(crate::i18n::tc("noun", "Comment"));
                     if std::mem::take(&mut c.focus) {
                         field.request_focus();
                     }
@@ -1237,6 +1261,9 @@ fn apply(app: &mut App, actions: Vec<Action>) {
             Action::Fold(id, fold) => {
                 if fold {
                     app.review.unfolded.remove(&id);
+                    if app.review.selected == Some(id) {
+                        app.review.selected = None;
+                    }
                 } else {
                     app.review.unfolded.insert(id);
                 }
@@ -1247,11 +1274,8 @@ fn apply(app: &mut App, actions: Vec<Action>) {
                 app.review.composer = None;
                 app.editor.focus = true;
             }
-            Action::Identify(name) => match crate::prefs::Identity::new(&name) {
-                Ok(identity) => {
-                    app.session.set_author(Some(identity.author()));
-                    app.prefs.identity = Some(identity);
-                    app.prefs_changed = true;
+            Action::Identify(name) => match crate::prefs::set_name(app, &name) {
+                Ok(()) => {
                     if let Some(c) = app.review.composer.as_mut() {
                         c.focus = true;
                     }

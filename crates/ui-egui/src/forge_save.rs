@@ -38,6 +38,11 @@ pub(crate) struct SaveForm {
     pub running: bool,
     /// Why the last try did not work: the dialog stays open with it.
     pub error: Option<String>,
+    /// Share the Project: once the repository is made, the project is shared live.
+    pub share: bool,
+    /// The folder has a remote already, on this service, which it keeps beside the new one: the
+    /// new one's name (Share the Project for a project on Overleaf, #280).
+    pub beside: Option<(&'static str, String)>,
     /// The repository made.
     pub done: Option<Saved>,
     pub focus: bool,
@@ -71,9 +76,73 @@ pub(crate) fn ask(app: &mut App, service: Service) {
         use_token,
         running: false,
         error: None,
+        share: false,
+        beside: None,
         done: None,
         focus: true,
     })));
+}
+
+/// Share the Project for a project on no forge, or on one that cannot hold a live project: the
+/// dialog for `service`, after which the project is shared live.
+pub(crate) fn ask_to_share(app: &mut App, service: Service) {
+    ask(app, service);
+    let beside = beside(app, service);
+    if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
+        form.share = true;
+        form.beside = beside;
+    }
+}
+
+/// The service the project's folder syncs with when it cannot hold a live project, and a name for
+/// a second remote on `service`.
+fn beside(app: &mut App, service: Service) -> Option<(&'static str, String)> {
+    let host = app.session.live_unsupported()?;
+    let remotes = app.session.execute("git.remotes", &json!({})).ok()?;
+    let taken: Vec<String> = remotes["remotes"].as_array().into_iter().flatten().filter_map(|r| r["name"].as_str().map(str::to_owned)).collect();
+    let url = texcraft_engine::forge::oauth::instance(service).unwrap_or_default();
+    Some((host.name(), texcraft_engine::cmd::suggested_name(url, &taken)))
+}
+
+/// What the dialog keeps while the browser's page goes to GitLab to sign in ([`crate::resume`]):
+/// where and what to make, as typed; never the token. Nothing once it is making or has made one.
+pub(crate) fn kept(form: &SaveForm) -> Option<Value> {
+    (!form.running && form.done.is_none()).then(|| {
+        json!({"dialog": "forge_save", "service": form.service.id(), "instance": form.instance, "owner": form.owner,
+            "name": form.name, "private": form.private, "description": form.description, "share": form.share})
+    })
+}
+
+/// The dialog again, as [`kept`] kept it, once the page is back from GitLab or a Gitea.
+pub(crate) fn restore(app: &mut App, kept: &Value) {
+    let Some(service) = kept["service"].as_str().and_then(Service::parse) else { return };
+    let id = match service {
+        Service::GitLab => "forge.save_to_gitlab",
+        Service::GitHub => "forge.save_to_github",
+        Service::Gitea => "forge.save_to_gitea",
+    };
+    crate::ui_cmd::run_with(app, id, &json!({}));
+    let instance = kept["instance"].as_str().filter(|i| servers(app, service).iter().any(|s| s == i)).map(str::to_owned);
+    let use_token = instance.as_ref().map(|i| app.session.forge_sign_in_unavailable_at(service, i).is_some());
+    let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() else { return };
+    if let (Some(instance), Some(use_token)) = (instance, use_token) {
+        form.instance = instance;
+        form.use_token = use_token;
+    }
+    form.owner = kept["owner"].as_str().map(str::to_owned);
+    if let Some(name) = kept["name"].as_str() {
+        name.clone_into(&mut form.name);
+    }
+    form.private = kept["private"].as_bool().unwrap_or(form.private);
+    kept["description"].as_str().unwrap_or_default().clone_into(&mut form.description);
+    let share = kept["share"] == true;
+    form.share = share;
+    if share {
+        let beside = beside(app, service);
+        if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
+            form.beside = beside;
+        }
+    }
 }
 
 /// Whether the site offers saving to `service` at all: its public forge, or a server of it.
@@ -166,6 +235,18 @@ pub(crate) fn saved(app: &mut App, done: &Value) {
         None => (said, false),
     });
     app.remember_project();
+    // Share the Project: shared live at once, and the Live panel shows its people and link.
+    if push_error.is_none()
+        && let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_ref()
+        && form.share
+    {
+        app.view.dialog = None;
+        if app.run("live.share", json!({})).is_some() {
+            app.view.status = Some((tl!("Saved. Sharing the project live through its repository…").to_owned(), false));
+        }
+        crate::live::open(app);
+        return;
+    }
     match app.view.dialog.as_mut() {
         Some(Dialog::ForgeSave(form)) => {
             form.running = false;
@@ -272,6 +353,9 @@ fn start(app: &mut App) {
     if form.use_token {
         params["token"] = json!(form.token.trim());
     }
+    if let Some((_, name)) = &form.beside {
+        params["remote"] = json!(name);
+    }
     let started = app.session.execute("forge.create_repository", &params);
     if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
         match started {
@@ -321,7 +405,24 @@ fn save_form(
             ),
         )
     };
+    let what = match &form.beside {
+        Some((host, remote)) => tl!(
+            "TeXCraft makes a new repository and pushes the project's whole history to it. This folder keeps its remote on {service}, and gets the new one beside it ({remote}): Sync goes to the new one from then on, and the project on {service} no longer gets your changes."
+        )
+        .replace("{service}", host)
+        .replace("{remote}", remote),
+        None => what.to_owned(),
+    };
     ui.label(RichText::new(what).font(t.small()).color(t.text_muted));
+    if form.share {
+        let accounts = say(
+            form.service,
+            tl!("Everyone who works on this project needs an account on GitLab: you add them by their user name there once it is shared."),
+            tl!("Everyone who works on this project needs an account on GitHub: you add them by their user name there once it is shared."),
+            tl!("Everyone who works on this project needs an account on the server: you add them by their user name there once it is shared."),
+        );
+        ui.label(RichText::new(accounts).font(t.small()).color(t.text));
+    }
     if servers.len() > 1 {
         ui.add_space(t.unit * 2.0);
         ui.label(RichText::new(tl!("Connection")).color(t.text_muted));

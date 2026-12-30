@@ -4,8 +4,8 @@
 //!   application (no client secret): the user is sent to [`authorize_url`], GitLab sends them back
 //!   to the redirect URI with a code, and [`exchange`] trades it for an access token and a refresh
 //!   token. The access token lasts two hours; [`fresh`] renews it with the refresh token when it
-//!   has expired. Signing in asks once for [`GITLAB_SCOPES`] (`api read_user`): TeXCraft opens
-//!   and commits, so reading only would mean a second authorization at the first
+//!   has expired. Signing in asks once for [`GITLAB_SCOPES`] (`api read_user`): TeXCraft opens,
+//!   commits and shares live, so reading only would mean a second authorization at the first
 //!   commit. A grant from a build that asked to read only (`read_api`) cannot commit
 //!   ([`Grant::can_commit`]); signing in again replaces it. [`revoke`] ends the grant.
 //! - **Gitea and Forgejo**: the same authorization code with PKCE as GitLab, at
@@ -15,9 +15,12 @@
 //!   refresh token. The token endpoint answers web pages when the administrator lets the page's
 //!   origin in (`[cors]`), as the API does. There is no endpoint to revoke a grant: signing out
 //!   says to remove TeXCraft on the server ([`GITEA_REVOKE`]).
-//! - **GitHub**: the device flow (RFC 8628), desktop only: [`device_code`] gives a code the user
-//!   enters on github.com, and [`device_flow`] polls until they have. GitHub's token endpoint does
-//!   not answer web pages (no CORS), so the browser keeps the personal access token.
+//! - **GitHub on the desktop**: the device flow (RFC 8628): [`device_code`] gives a code the user
+//!   enters on github.com, and [`device_flow`] polls until they have.
+//! - **GitHub in the browser**: the authorization code with PKCE, as GitLab. GitHub's token
+//!   endpoint wants the application's secret and does not answer web pages (no CORS), so the code
+//!   is exchanged through [`GITHUB_RELAY`], which adds the secret, from the pages it answers
+//!   ([`GITHUB_PAGES`]). Elsewhere the browser keeps the personal access token.
 //!
 //! Each build is registered as an application with each forge; the client ids are
 //! [`GITLAB_CLIENT_ID`] and [`GITHUB_CLIENT_ID`]. A build whose id is still a placeholder cannot
@@ -46,9 +49,19 @@ use crate::{Error, GITHUB_COM, GITLAB_COM, Request, Response, Result, Service, T
 /// uses an id ending in `_PENDING`, which turns signing in off.
 pub const GITLAB_CLIENT_ID: &str = "ac60481471d63967c2fb87244d532e67b1d11914be011de848c50d5cabc1f9b8";
 /// TeXCraft's OAuth application on GitHub, with the device flow enabled: its client id (public;
-/// the device flow needs no secret). Its callback URL, unused by the device flow, is
-/// `http://127.0.0.1:47321/callback`.
+/// the device flow needs no secret; the browser's needs one, which only [`GITHUB_RELAY`] has).
+/// Its callback URLs: [`GITHUB_PAGES`], and `http://127.0.0.1:47321/callback`, which the device
+/// flow does not use.
 pub const GITHUB_CLIENT_ID: &str = "Ov23lizhMlYj5u42jscZ";
+
+/// Where a web page exchanges GitHub's code for a token: TeXCraft's server passes the form on to
+/// `https://github.com/login/oauth/access_token` with [`GITHUB_CLIENT_ID`] and its secret, and
+/// answers [`GITHUB_PAGES`] (CORS). It keeps nothing (docs/forges.md, "The GitHub relay").
+pub const GITHUB_RELAY: &str = "https://app.texcraft.online/oauth/github/token";
+
+/// The pages [`GITHUB_RELAY`] answers, each registered as a callback URL of the application: the
+/// web editor, its beta, and the web build served locally.
+pub const GITHUB_PAGES: &[&str] = &["https://app.texcraft.online/", "https://beta.texcraft.online/", "http://127.0.0.1:8768/"];
 
 /// What a placeholder client id ends with.
 pub const PLACEHOLDER: &str = "_PENDING";
@@ -58,6 +71,10 @@ pub const GITEA_REVOKE: &str = "Gitea and Forgejo give applications no way to en
 
 /// Why signing out of GitHub cannot revoke the token.
 pub const GITHUB_REVOKE: &str = "GitHub lets only the application's server revoke its tokens, and TeXCraft has none: remove TeXCraft's access on GitHub, under Settings › Applications › Authorized OAuth Apps.";
+
+/// What is said when [`GITHUB_RELAY`] does not answer as it should.
+const GITHUB_RELAY_DOWN: &str =
+    "TeXCraft's server, which signing in to GitHub goes through, did not answer. Try again in a moment, or use a personal access token.";
 
 /// Where the desktop listens for GitLab's redirect: its redirect URI is
 /// `http://127.0.0.1:47321/callback`, as registered.
@@ -70,7 +87,7 @@ pub const GITLAB_SCOPES: &[&str] = &["api", "read_user"];
 /// The scopes signing in to Gitea or Forgejo asks for: repositories, to read and commit and open
 /// pull requests; who the user is; and their organisations, where a repository can be made.
 pub const GITEA_SCOPES: &[&str] = &["write:repository", "read:user", "read:organization"];
-/// The scope the GitHub device flow asks for: repositories, to read and commit.
+/// The scope signing in to GitHub asks for: repositories, to read and commit.
 pub const GITHUB_SCOPE: &str = "repo";
 
 /// GitHub's API on `instance`: api.github.com for github.com, `/api/v3` on a GitHub Enterprise
@@ -138,11 +155,12 @@ pub fn instance(service: Service) -> Option<&'static str> {
 }
 
 /// The page where the user lets TeXCraft in, and the token endpoint, of `service` on `instance`:
-/// GitLab's `/oauth/…`, Gitea's `/login/oauth/…`.
+/// GitLab's `/oauth/…`, Gitea's `/login/oauth/…`; GitHub's token endpoint is [`GITHUB_RELAY`].
 fn endpoints(service: Service, instance: &str) -> (String, String) {
     match service {
         Service::Gitea => (format!("{instance}/login/oauth/authorize"), format!("{instance}/login/oauth/access_token")),
-        _ => (format!("{instance}/oauth/authorize"), format!("{instance}/oauth/token")),
+        Service::GitHub => (format!("{instance}/login/oauth/authorize"), GITHUB_RELAY.to_owned()),
+        Service::GitLab => (format!("{instance}/oauth/authorize"), format!("{instance}/oauth/token")),
     }
 }
 
@@ -209,7 +227,7 @@ pub fn new_state() -> Result<String> {
     Ok(base64url(&random(16)?))
 }
 
-/// The page on `instance` of `service` (GitLab, Gitea) where the user lets TeXCraft in: the code
+/// The page on `instance` of `service` where the user lets TeXCraft in: the code
 /// comes back to `redirect` with `state`.
 pub fn authorize_url(service: Service, instance: &str, client_id: &str, redirect: &str, scopes: &[&str], state: &str, pkce: &Pkce) -> String {
     format!(
@@ -457,13 +475,15 @@ fn refusal(service: Service, v: &Value) -> Error {
     let code = v["error"].as_str().unwrap_or_default();
     let why = v["error_description"].as_str().filter(|d| !d.is_empty()).unwrap_or(code);
     match code {
-        "invalid_grant" => Error::SignIn(format!("{} did not accept the sign-in ({why}): sign in again.", service.name())),
+        // GitHub's name for a code it does not take is bad_verification_code.
+        "invalid_grant" | "bad_verification_code" => Error::SignIn(format!("{} did not accept the sign-in ({why}): sign in again.", service.name())),
         _ => Error::SignIn(format!("{} refused the sign-in: {why}", service.name())),
     }
 }
 
-/// Trades the `code` GitLab or Gitea (`service`) sent back to `redirect` for a grant
-/// (`grant_type=authorization_code`, with the PKCE verifier and no client secret).
+/// Trades the `code` `service` sent back to `redirect` for a grant
+/// (`grant_type=authorization_code`, with the PKCE verifier and no client secret: for GitHub,
+/// [`GITHUB_RELAY`] adds it).
 pub async fn exchange(
     transport: &dyn Transport,
     service: Service,
@@ -483,7 +503,15 @@ pub async fn exchange(
             ("code_verifier", pkce.verifier()),
         ],
     );
-    let v = oauth_json(transport, service, request).await?;
+    let v = match oauth_json(transport, service, request).await {
+        // GitHub answers its refusals with a 200.
+        Ok(v) if v["error"].is_string() => return Err(refusal(service, &v)),
+        Err(e) if service == Service::GitHub && !matches!(e, Error::SignIn(_)) => {
+            log::warn!("the GitHub sign-in relay: {e}");
+            return Err(Error::SignIn(GITHUB_RELAY_DOWN.to_owned()));
+        }
+        v => v?,
+    };
     let mut grant = Grant::of(service, instance, client_id, &v, redirect, Some(pkce), now())?;
     if service == Service::Gitea && grant.scopes.is_empty() {
         // Gitea's token endpoint does not say the scopes: those asked for were granted.
@@ -492,31 +520,43 @@ pub async fn exchange(
     Ok(grant)
 }
 
-/// A new access token for `grant`, from its refresh token (`grant_type=refresh_token`). GitLab
-/// and Gitea give a new refresh token too, and the old one may stop working: keep the grant this
-/// returns.
+/// A new access token for `grant`, from its refresh token (`grant_type=refresh_token`). GitLab,
+/// GitHub and Gitea give a new refresh token too, and the old one may stop working: keep the grant
+/// this returns. A renewal the forge refuses is [`Error::SignInAgain`].
+///
+/// GitHub wants the application's secret for a sign-in made on its page (the browser's), so that
+/// one is renewed where its code was exchanged, through [`GITHUB_RELAY`]; one made with a device
+/// code (the desktop's, with no redirect URI) needs none and is renewed at GitHub.
 pub async fn refresh(transport: &dyn Transport, client_id: &str, grant: &Grant) -> Result<Grant> {
     let client_id = grant.client_id(client_id);
-    let name = grant.service.name();
-    let Some(token) = &grant.refresh else {
-        return Err(Error::SignIn(format!("The sign-in to {name} has expired: sign in again.")));
+    let again = || Error::SignInAgain { forge: grant.service };
+    let Some(token) = &grant.refresh else { return Err(again()) };
+    let github = grant.service == Service::GitHub;
+    let relayed = github && !grant.redirect.is_empty();
+    let mut pairs = vec![("client_id", client_id), ("refresh_token", token.0.as_str()), ("grant_type", "refresh_token")];
+    if !github {
+        pairs.push(("redirect_uri", grant.redirect.as_str()));
+        if let Some(verifier) = &grant.verifier {
+            pairs.push(("code_verifier", verifier.0.as_str()));
+        }
+    }
+    let url = if github && !relayed { format!("{}/login/oauth/access_token", grant.instance) } else { endpoints(grant.service, &grant.instance).1 };
+    let v = match oauth_json(transport, grant.service, form_post(url, &pairs)).await {
+        // GitHub answers its refusals with a 200.
+        Ok(v) if v["error"].is_string() => {
+            log::warn!("renewing the sign-in: {}", refusal(grant.service, &v));
+            return Err(again());
+        }
+        Err(Error::SignIn(why)) => {
+            log::warn!("renewing the sign-in: {why}");
+            return Err(again());
+        }
+        Err(e) if relayed => {
+            log::warn!("the GitHub sign-in relay: {e}");
+            return Err(Error::SignIn(GITHUB_RELAY_DOWN.to_owned()));
+        }
+        v => v?,
     };
-    if grant.service == Service::GitHub {
-        // Renewing a GitHub App's token needs its secret, which an application on a user's
-        // computer cannot keep.
-        return Err(Error::SignIn("The sign-in to GitHub has expired: sign in again.".to_owned()));
-    }
-    let mut pairs = vec![
-        ("client_id", client_id),
-        ("refresh_token", token.0.as_str()),
-        ("grant_type", "refresh_token"),
-        ("redirect_uri", grant.redirect.as_str()),
-    ];
-    if let Some(verifier) = &grant.verifier {
-        pairs.push(("code_verifier", verifier.0.as_str()));
-    }
-    let request = form_post(endpoints(grant.service, &grant.instance).1, &pairs);
-    let v = oauth_json(transport, grant.service, request).await?;
     let mut renewed = Grant::of(grant.service, &grant.instance, client_id, &v, &grant.redirect, None, now())?;
     renewed.verifier = grant.verifier.clone();
     renewed.user = grant.user.clone();
@@ -695,10 +735,22 @@ where
     }
 }
 
-/// The JSON of a pending GitLab or Gitea sign-in (the browser keeps it across the round trip):
-/// its state, verifier, redirect URI, and the instance and service it signs in to.
-pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str, service: Service) -> String {
-    json!({"state": state, "verifier": pkce.verifier(), "redirect": redirect, "instance": instance, "service": service.id()}).to_string()
+/// The JSON of a pending sign-in (the browser keeps it across the round trip):
+/// its state, verifier, redirect URI, the instance and service it signs in to, and what the page
+/// asked to have back on its return (`resume`: the dialog it was left from, never a secret), if
+/// anything.
+pub fn pending_json(state: &str, pkce: &Pkce, redirect: &str, instance: &str, service: Service, resume: Option<&Value>) -> String {
+    let mut pending = json!({
+        "state": state,
+        "verifier": pkce.verifier(),
+        "redirect": redirect,
+        "instance": instance,
+        "service": service.id(),
+    });
+    if let Some(resume) = resume {
+        pending["resume"] = resume.clone();
+    }
+    pending.to_string()
 }
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -560,3 +560,35 @@ fn a_file_git_does_not_track_does_not_block_a_sync_unless_the_remote_would_write
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+/// #280: Overleaf's git access takes no second branch, so a project there is not shared live
+/// through it. A new repository beside it, under a name of its own, takes the project live; the
+/// folder keeps its Overleaf remote.
+#[test]
+fn a_project_on_overleaf_is_shared_live_through_a_second_remote() -> R {
+    let dir = temp("overleaf-live")?;
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = server(&dir)?;
+    let mut s = session(&fake, &server);
+    s.set_author(Some(texcraft_engine::review::Author::new("Ada", "a1".repeat(32))));
+    s.set_live_store(dir.join("store"));
+    project(&mut s, &dir.join("paper"))?;
+    let overleaf = "https://git@git.overleaf.com/69cb8d545624606190d85c57";
+    s.execute("git.set_remote", &json!({"name": "origin", "url": overleaf}))?;
+
+    let refused = s.execute("live.share", &json!({"token": TOKEN})).unwrap_err();
+    assert!(refused.contains("Overleaf") && refused.contains("branch"), "{refused}");
+    assert!(!s.live_shared() && server.requests().is_empty(), "sharing was tried");
+
+    let made = json!({"service": "github", "name": "paper", "token": TOKEN, "remote": "github"});
+    let saved = s.execute("forge.create_repository", &made)?;
+    assert_eq!((&saved["pushed"], &saved["remote"]), (&json!(true), &json!("github")), "{saved}");
+    let remotes = s.execute("git.remotes", &json!({}))?;
+    assert_eq!(remotes["upstream"]["remote"], "github", "Sync does not go to the new one: {remotes}");
+    assert!(remotes["remotes"].as_array().is_some_and(|all| all.iter().any(|r| r["url"] == overleaf)), "Overleaf's is gone: {remotes}");
+    s.execute("live.share", &json!({}))?;
+    assert!(s.live_repo_wait(10.0) && s.live_shared(), "{}", s.execute("live.status", &json!({}))?);
+    assert!(server.get("refs/heads/texcraft-live").is_some(), "the live branch was not pushed");
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

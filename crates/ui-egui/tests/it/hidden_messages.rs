@@ -23,6 +23,7 @@ fn warning(message: &str, line: u32) -> Diagnostic {
         help: Vec::new(),
         fixes: Vec::new(),
         noticed: None,
+        category: Some(if message.contains("hbox") { "layout" } else { "references" }.to_owned()),
     }
 }
 
@@ -60,7 +61,7 @@ fn hiding_a_kind_hides_its_messages_and_settings_shows_them_again() -> Result<()
     h.run();
     assert!(h.query_by_label("Back to PDF").is_some());
     // The overfull boxes' group, folded at first (#208), unfolded.
-    h.get_by_label("Overfull and underfull boxes").click();
+    h.get_by_label("Layout issues").click();
     h.run();
     // The first overfull box's card: Hide Like This, in this project.
     h.query_all_by_label("Hide Like This").next().ok_or("no card offers to hide its kind")?.click();

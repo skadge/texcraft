@@ -77,3 +77,30 @@ fn a_wide_start_page_reads_its_buttons_in_order_and_reports_no_build() {
     // No project, no build: the status bar does not speak of one.
     assert!(h.query_by_label_contains("compiled").is_none() && h.query_by_label_contains("Compiled").is_none(), "the start page reports a build");
 }
+
+/// A project shared live says so on the start page, as a card and as a row, and the others do not
+/// (#257).
+#[test]
+fn projects_shared_live_are_told_apart() {
+    let dir = std::env::temp_dir().join(format!("texcraft-start-live-{}", std::process::id()));
+    let folder = |name: &str| dir.join(name).display().to_string();
+    for name in ["shared", "alone"] {
+        std::fs::create_dir_all(dir.join(name)).unwrap();
+    }
+    let prefs =
+        Prefs { auto_compile: false, recent: vec![folder("shared"), folder("alone")], live_projects: [folder("shared")].into(), ..Prefs::default() };
+    let mut app = App::with_prefs(Session::with_backend(Box::new(Unavailable("tests".into()))), prefs);
+    app.show_start_page();
+    let mut h = Harness::builder()
+        .with_context_setup(texcraft_ui_egui::host::install_for_tests)
+        .with_size(egui::vec2(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut App| app.frame(ui), app);
+    for view in ["grid", "list"] {
+        texcraft_ui_egui::ui_cmd::run_with(h.state_mut(), "start.view", &serde_json::json!({"view": view}));
+        run(&mut h);
+        let live = |project: &str| h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with(project) && l.contains("shared live"))).count();
+        assert!(live("shared") > 0, "the shared project is not said to be, as {view}");
+        assert_eq!(live("alone"), 0, "a project of one's own is said to be shared, as {view}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -8,11 +8,12 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use texcraft_buffer::{Origin, Transaction};
+use texcraft_buffer::Origin;
 use texcraft_forge::merge::{Passage, Piece, merge_pieces, two_way_pieces};
 use texcraft_forge::{Choice, Choices};
 use texcraft_project::{Contents, ProjectPath};
 
+use crate::text_diff::edit_between;
 use crate::{Result, Session};
 
 /// How many lines of the merged text are shown before and after a passage.
@@ -27,6 +28,10 @@ pub enum Source {
     Remote { service: Option<&'static str>, place: String },
     /// The project's folder, changed outside TeXCraft.
     Outside,
+    /// A live project's repository: a commit made outside TeXCraft (plain git, the forge's web
+    /// editor) that changed the same passages as the live text. Settling it is an edit, which
+    /// reaches the others as any other.
+    Live,
 }
 
 impl Source {
@@ -35,6 +40,7 @@ impl Source {
     pub fn said(&self) -> String {
         match self {
             Source::Outside => "changed outside TeXCraft".to_owned(),
+            Source::Live => "a commit made outside TeXCraft".to_owned(),
             Source::Remote { service: Some("overleaf"), .. } => "Overleaf".to_owned(),
             Source::Remote { service: Some(service), place, .. } => format!("{} ({place})", service_name(service)),
             Source::Remote { service: None, place, .. } => place.clone(),
@@ -44,6 +50,7 @@ impl Source {
     fn json(&self) -> Value {
         match self {
             Source::Outside => json!({"kind": "outside", "said": self.said()}),
+            Source::Live => json!({"kind": "live", "said": self.said()}),
             Source::Remote { service, place } => json!({"kind": "remote", "service": service, "place": place, "said": self.said()}),
         }
     }
@@ -94,17 +101,24 @@ fn both(ours: &str, theirs: &str) -> String {
     if spaced { format!("{ours}{theirs}") } else { format!("{ours} {theirs}") }
 }
 
+/// The commits a file is in conflict with ([`FileConflict::steps`]).
+pub(crate) type Steps = Vec<(u64, Option<String>)>;
+
 /// A file in conflict.
 #[derive(Debug, Clone)]
 pub struct FileConflict {
     pub source: Source,
     /// Why it does not merge, in English (`overlap`, `binary`, `deleted on the branch`…).
     pub why: &'static str,
-    base: Option<String>,
+    pub(crate) base: Option<String>,
     /// Theirs, when both sides are text; none for a file deleted there or not text.
-    theirs: Option<String>,
+    pub(crate) theirs: Option<String>,
     /// The blob id of theirs (a remote's).
     theirs_id: Option<String>,
+    /// For commits made outside a live project, in order: the replica that writes each in the
+    /// shared document, and the file's text after it. Once one is there, someone merged that
+    /// commit, and what is in conflict is what came after it; after the last, nothing.
+    pub(crate) steps: Steps,
     /// The session's text the pieces were made from.
     mine: Option<String>,
     pieces: Vec<Piece>,
@@ -136,8 +150,19 @@ impl FileConflict {
         theirs: Option<String>,
         theirs_id: Option<String>,
     ) -> Self {
-        let mut out =
-            Self { source, why, base, theirs, theirs_id, mine: None, pieces: Vec::new(), settled: Vec::new(), undo: Vec::new(), redo: Vec::new() };
+        let mut out = Self {
+            source,
+            why,
+            base,
+            theirs,
+            theirs_id,
+            steps: Steps::new(),
+            mine: None,
+            pieces: Vec::new(),
+            settled: Vec::new(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        };
         out.merge(mine);
         out
     }
@@ -411,6 +436,30 @@ impl Session {
             }
         }
     }
+    /// [`Session::refresh_conflicts`], when a live project's file is in conflict; one whose file
+    /// was deleted is not any more.
+    pub(crate) fn refresh_live_conflicts(&mut self) {
+        if self.conflicts.files.values().any(|c| c.source == Source::Live) {
+            let project = &self.project;
+            let doc = self.doc.as_ref();
+            self.conflicts.files.retain(|p, c| {
+                if c.source != Source::Live {
+                    return true;
+                }
+                if project.get(p).is_none() {
+                    return false;
+                }
+                let Some(merged) = doc.and_then(|d| c.steps.iter().rposition(|(replica, _)| d.shared.holds(*replica))) else { return true };
+                c.base = c.steps.drain(..=merged).next_back().and_then(|(_, text)| text);
+                if let (false, Ok(mine)) = (c.steps.is_empty(), project.text(p)) {
+                    *c = c.rebuilt(mine.to_owned());
+                    return true;
+                }
+                false
+            });
+            self.refresh_conflicts();
+        }
+    }
 
     /// The folder's conflicts as files in conflict (theirs from the folder, the base the
     /// baseline), and none left of those settled another way.
@@ -454,7 +503,7 @@ impl Session {
     /// choices made for the same passages before stay), and the remote's files in conflict before
     /// that are not any more go.
     pub(crate) fn remote_conflicts(&mut self, files: &[texcraft_forge::Conflict], source: &Source) {
-        self.conflicts.files.retain(|p, c| matches!(c.source, Source::Outside) || files.iter().any(|f| f.path == p.as_str()));
+        self.conflicts.files.retain(|p, c| !matches!(c.source, Source::Remote { .. }) || files.iter().any(|f| f.path == p.as_str()));
         for f in files {
             let Ok(path) = ProjectPath::new(&f.path) else { continue };
             self.conflicts.chosen.remove(&f.path);
@@ -480,8 +529,8 @@ impl Session {
     /// A pull or a Sync went through: the choices made for it were taken, and nothing is in
     /// conflict with the remote any more.
     pub(crate) fn remote_done(&mut self) {
-        self.conflicts.files.retain(|_, c| matches!(c.source, Source::Outside));
-        self.conflicts.finished.retain(|_, f| matches!(f.conflict.source, Source::Outside));
+        self.conflicts.files.retain(|_, c| !matches!(c.source, Source::Remote { .. }));
+        self.conflicts.finished.retain(|_, f| !matches!(f.conflict.source, Source::Remote { .. }));
         self.conflicts.chosen.clear();
     }
 
@@ -490,6 +539,34 @@ impl Session {
     pub(crate) fn conflicts_settled_outside(&mut self, path: &ProjectPath) {
         if self.conflicts.files.get(path).is_some_and(|c| c.source == Source::Outside) {
             self.conflicts.files.remove(path);
+        }
+    }
+
+    /// A live project's file that a commit made outside TeXCraft changed in the same passages as
+    /// the live text: in conflict, the live text kept until settled.
+    /// `steps`: see [`FileConflict::steps`].
+    pub(crate) fn live_conflict(&mut self, path: &ProjectPath, base: Option<String>, theirs: Option<String>, steps: Steps) {
+        let mine = match self.project.get(path) {
+            Some(Contents::Text(t)) => Some(t.clone()),
+            _ => None,
+        };
+        let why = if theirs.is_none() { "deleted" } else { "overlap" };
+        let mut made = FileConflict::new(Source::Live, why, base, mine, theirs, None);
+        made.steps = steps;
+        self.conflicts.files.insert(path.clone(), made);
+    }
+
+    /// File `from` is `to` now: its conflict with a commit made outside TeXCraft too.
+    pub(crate) fn live_conflict_renamed(&mut self, from: &ProjectPath, to: &ProjectPath) {
+        if self.conflicts.files.get(from).is_some_and(|c| c.source == Source::Live)
+            && let Some(c) = self.conflicts.files.remove(from)
+        {
+            self.conflicts.files.insert(to.clone(), c);
+        }
+        if self.conflicts.finished.get(from).is_some_and(|f| f.conflict.source == Source::Live)
+            && let Some(f) = self.conflicts.finished.remove(from)
+        {
+            self.conflicts.finished.insert(to.clone(), f);
         }
     }
 
@@ -571,6 +648,7 @@ impl Session {
                     self.touch();
                 }
             }
+            Source::Live => self.apply_edit(path, &edit_between(&mine, &result), Origin::Local)?,
             Source::Remote { .. } => {
                 self.apply_edit(path, &edit_between(&mine, &result), Origin::Local)?;
                 let choice = c.theirs_id.clone().map_or(Choice::Mine, Choice::Merged);
@@ -610,6 +688,13 @@ impl Session {
         let c = self.conflicts.files.get(path).cloned().ok_or_else(|| format!("{path} is not in conflict."))?;
         match c.source {
             Source::Outside => self.resolve_whole_outside(path, whole),
+            Source::Live => {
+                if let (Whole::Theirs, Some(theirs), Some(mine)) = (whole, &c.theirs, &c.mine) {
+                    self.apply_edit(path, &edit_between(mine, theirs), Origin::Local)?;
+                }
+                self.conflicts.files.remove(path);
+                Ok(json!({"path": path.as_str(), "keep": if whole == Whole::Mine { "mine" } else { "theirs" }, "left": self.conflicts.files.len()}))
+            }
             Source::Remote { .. } => {
                 let choice = match (whole, &c.theirs_id, &c.theirs, &c.mine) {
                     (Whole::Mine, Some(id), ..) => Choice::Merged(id.clone()),
@@ -664,6 +749,8 @@ impl Session {
         let Some(f) = self.conflicts.finished.remove(path) else { return };
         let mut c = f.conflict;
         match &c.source {
+            // The settling edit taken back: in conflict again, nothing else to undo.
+            Source::Live => {}
             Source::Remote { .. } => {
                 self.conflicts.chosen.remove(path.as_str());
                 if let Some(listed) = f.listed {
@@ -723,14 +810,6 @@ fn version_said(made: Result<Option<String>>) -> Value {
         Ok(id) => json!(id),
         Err(e) => json!({"error": e}),
     }
-}
-
-/// The smallest edit from `old` to `new`.
-fn edit_between(old: &str, new: &str) -> Transaction {
-    #[cfg(not(target_arch = "wasm32"))]
-    return crate::outside::edit_between(old, new);
-    #[cfg(target_arch = "wasm32")]
-    Transaction::diff(old, new)
 }
 
 /// How a word of a side of a passage differs from what it is compared with.

@@ -49,7 +49,7 @@ pub(crate) type Renewed = std::sync::Arc<std::sync::Mutex<Option<Grant>>>;
 
 impl Key {
     /// The token to send, renewing the sign-in first when it has expired (into `renewed`).
-    pub(super) async fn token(
+    pub(crate) async fn token(
         self,
         transport: &dyn texcraft_forge::Transport,
         clients: &Clients,
@@ -59,7 +59,14 @@ impl Key {
             Key::Token(t) => Ok(t),
             Key::Grant(grant, secrets) => {
                 let keep = |grant: Grant| *renewed.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(grant);
-                let ours = *grant;
+                let mut ours = *grant;
+                // Renewed by an earlier call of the same operation, and not in the store yet.
+                if let Some(newer) = renewed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()
+                    && newer.instance == ours.instance
+                    && newer.service == ours.service
+                {
+                    ours = newer.clone();
+                }
                 if !ours.expired(oauth::now()) {
                     return Ok(ours.access().clone());
                 }
@@ -386,6 +393,9 @@ fn opened(s: &mut Session, loaded: Loaded, key: Key, remember: bool) -> Result<V
         // Kept in the browser at once, with its link.
         super::project::save_to(s, &PathBuf::from(name))?;
     }
+    // Live there: joined (a link opened asks loudly, live.open_link).
+    let asked = std::mem::take(&mut s.live_open_asked);
+    s.live_probe_forge(!asked);
     Ok(result)
 }
 
@@ -398,6 +408,10 @@ fn commit(s: &mut Session, p: &Value) -> Result<Value> {
     let message = string(p, "message")?.trim().to_owned();
     if message.is_empty() {
         return Err("Say what the commit changes: its message cannot be empty.".to_owned());
+    }
+    // The person who saves for everyone in the live project makes the commit, with this message.
+    if s.live_shared() && p.get("new_branch").is_none_or(Value::is_null) {
+        return super::live::save(s, p, Some(message));
     }
     let key = key_for(s, p, &link.address)?;
     if let Key::Grant(grant, _) = &key
@@ -452,6 +466,10 @@ pub(super) fn run_commit(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn pull(s: &mut Session, p: &Value) -> Result<Value> {
+    // What the branch has new comes into the shared text, for all.
+    if s.live_shared() {
+        return super::live::save(s, p, None);
+    }
     let link = s.forge.clone().ok_or("This project was not opened from a forge (GitLab, GitHub, or a Gitea or Forgejo server).")?;
     let key = key_for(s, p, &link.address)?;
     let choices = s.choices_with_settled(choices(p)?);
@@ -674,7 +692,10 @@ impl Session {
             texcraft_forge::Error::CannotPush { .. } => self.forge_problem = Some(Problem::CannotPush),
             _ => {}
         }
-        e.to_string()
+        let said = e.to_string();
+        let instance = self.forge.as_ref().map(|l| l.address.instance.clone());
+        self.note_signed_out(&said, instance.as_deref());
+        said
     }
 
     /// The project's files and its review threads' files (in `.texcraft/review/`), as the forge
@@ -730,7 +751,9 @@ impl Session {
     /// Whether the session reaches `instance` of `service` with no token typed: one given earlier
     /// in this session, one kept for its host, or a sign-in to it.
     pub fn forge_reaches(&self, instance: &str, service: Service) -> bool {
-        self.forge_tokens.contains_key(instance) || self.has_kept_token(instance) || self.forge_grant(instance, service).is_some()
+        self.forge_tokens.contains_key(instance)
+            || self.has_kept_token(instance)
+            || (self.forge_grant(instance, service).is_some() && !self.forge_sign_in_over(instance))
     }
 
     /// Whether a token is kept in the store for `instance`'s host (Remember on this computer).
@@ -756,7 +779,7 @@ impl Session {
     /// A personal access token given is kept for the session, and in place of the one kept for
     /// its host when one is (a new token given after the old one was refused or replaced); a
     /// sign-in is kept already.
-    pub(super) fn keep_key(&mut self, instance: &str, key: Key) {
+    pub(crate) fn keep_key(&mut self, instance: &str, key: Key) {
         if let Key::Token(token) = key {
             let host = texcraft_forge::servers::host_of(instance).to_owned();
             if self.forge_tokens.get(instance) != Some(&token)
@@ -766,7 +789,9 @@ impl Session {
             {
                 log::warn!("the token kept for {host} could not be replaced: {e}");
             }
-            self.forge_tokens.insert(instance.to_owned(), token);
+            if self.forge_tokens.insert(instance.to_owned(), token.clone()) != Some(token) {
+                self.live_try_again();
+            }
         }
     }
 
@@ -779,7 +804,7 @@ impl Session {
     }
 
     /// Keeps the sign-in an operation renewed, if it did.
-    pub(super) fn keep_renewed(&mut self, slot: &Renewed) {
+    pub(crate) fn keep_renewed(&mut self, slot: &Renewed) {
         let renewed = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         if let Some(grant) = renewed
             && let Some(warning) = self.keep_grant(grant)
@@ -843,6 +868,56 @@ impl Session {
             (Err(e), _) => Err(self.forge_failed(e)),
             _ => Err(texcraft_forge::Error::Stopped.to_string()),
         })
+    }
+}
+
+impl Session {
+    /// The live backend of the project's forge link, through its web API (W1), with the key a
+    /// forge operation would use; `p` may give a token. `room`: the project's, when it is known to
+    /// be live. With the slot a renewed sign-in is put in.
+    pub(crate) fn live_forge_backend(
+        &mut self,
+        p: &Value,
+        room: Option<texcraft_collab::Room>,
+    ) -> Result<Option<(Box<dyn texcraft_collab::Backend>, Renewed)>> {
+        let Some(link) = self.forge.clone() else { return Ok(None) };
+        let key = key_for(self, p, &link.address)?;
+        self.keep_key(&link.address.instance, key.clone());
+        let renewed = Renewed::default();
+        let reach = crate::live::forge::Reach {
+            key,
+            connect: self.forge_transport.clone(),
+            clients: self.forge_auth_clients(),
+            renewed: renewed.clone(),
+            address: link.address.clone(),
+        };
+        Ok(Some((Box::new(crate::live::forge::ForgeLive::new(reach, &link.branch, room)), renewed)))
+    }
+
+    /// Opens the project live, in the background, when its forge link's repository has it live
+    /// (a project opened from a forge, or the browser's library). `quiet`: a project that is not
+    /// live says nothing.
+    pub(crate) fn live_probe_forge(&mut self, quiet: bool) {
+        if self.live_project() || self.roots().is_some() {
+            return;
+        }
+        if let Ok(Some((mut backend, mut renewed))) = self.live_forge_backend(&json!({}), None) {
+            // Live here before: it opens from the document kept on this computer, with or without
+            // a network, and nothing typed waits for the forge's answer.
+            if let Some(room) = self.live_room_kept(&backend.place()) {
+                if let Ok(Some(known)) = self.live_forge_backend(&json!({}), Some(room)) {
+                    (backend, renewed) = known;
+                }
+                if self.live_open_with(backend).is_ok() {
+                    self.live_keep_renewed(renewed);
+                }
+            } else if self.live_open_online(backend).is_ok() {
+                self.live_keep_renewed(renewed);
+                self.live_quiet_if_not_live(quiet);
+            }
+        } else if !quiet {
+            self.live_failed_share = Some("Sign in to the project's forge first: a live project is read from its repository.".to_owned());
+        }
     }
 }
 

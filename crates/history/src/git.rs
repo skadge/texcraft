@@ -27,6 +27,9 @@ macro_rules! git {
 // Remotes, refs, and moving the branch with the work tree (push and pull).
 #[path = "remote.rs"]
 mod remote;
+// The live branch's commits, and merge commits.
+#[path = "side.rs"]
+mod side;
 pub use remote::{Choose, Compared, MergeSides, Merged, Remote, Side};
 
 /// A folder of the tree being built: names to files (mode, blob) or folders.
@@ -196,7 +199,7 @@ impl History {
         if self.owner == Owner::Theirs && self.staged(head_tree, snapshot)? {
             return Err("Some changes are staged in git: commit them with git first.".to_owned());
         }
-        let before = self.tree_files(head_tree)?;
+        let before = self.project_entries(head_tree)?;
         // The ignore rules are git's own; which files TeXCraft's versions hold is the caller's
         // (`left_out`).
         let left_out = self.left_out_of(snapshot, &before, false)?;
@@ -246,7 +249,7 @@ impl History {
     }
 
     /// The project's files in tree `head` (from the project's folder), with their modes and ids.
-    fn tree_files(&self, head_tree: Option<ObjectId>) -> Result<BTreeMap<BString, (EntryMode, ObjectId)>> {
+    fn project_entries(&self, head_tree: Option<ObjectId>) -> Result<BTreeMap<BString, (EntryMode, ObjectId)>> {
         let old = match head_tree {
             Some(t) => self.subtree(t, &self.prefix)?,
             None => None,
@@ -297,7 +300,7 @@ impl History {
     /// out of a version's snapshot, so that what it says it holds is what it holds.
     pub fn left_out(&self, snapshot: &Snapshot) -> Result<BTreeSet<String>> {
         let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
-        let before = self.tree_files(head_tree)?;
+        let before = self.project_entries(head_tree)?;
         self.left_out_of(snapshot, &before, true)
     }
 
@@ -308,7 +311,7 @@ impl History {
     /// such file). One read of HEAD's tree, the index and the ignore rules, for every path.
     pub fn tracking(&self, paths: &[String]) -> Result<BTreeMap<String, Tracking>> {
         let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
-        let before = self.tree_files(head_tree)?;
+        let before = self.project_entries(head_tree)?;
         let index = self.fresh_index()?;
         let mut excludes = git!(
             "The repository's ignore rules cannot be read",
@@ -351,7 +354,7 @@ impl History {
     /// it is. Returns the paths added.
     pub fn add(&self, paths: &[String]) -> Result<Vec<String>> {
         let head_tree = self.head_id()?.map(|c| self.commit_tree(c)).transpose()?;
-        let before = self.tree_files(head_tree)?;
+        let before = self.project_entries(head_tree)?;
         let index = self.fresh_index()?;
         let mut excludes = git!(
             "The repository's ignore rules cannot be read",
@@ -594,6 +597,14 @@ impl History {
         let object = git!("A commit cannot be read", self.repo.find_object(self.parse(commit)?))?;
         let commit = git!("A commit cannot be read", object.try_into_commit())?;
         Ok(commit.parent_ids().next().map(|id| id.detach().to_string()))
+    }
+
+    /// The message of commit `commit` (a full id).
+    pub fn message_of(&self, commit: &str) -> Result<String> {
+        let object = git!("A commit cannot be read", self.repo.find_object(self.parse(commit)?))?;
+        let commit = git!("A commit cannot be read", object.try_into_commit())?;
+        let message = git!("A commit cannot be read", commit.message_raw())?;
+        Ok(String::from_utf8_lossy(message).into_owned())
     }
 
     fn full_path(&self, path: &str) -> String {

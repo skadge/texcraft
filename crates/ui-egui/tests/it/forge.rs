@@ -97,14 +97,17 @@ fn a_project_opened_from_gitlab_is_edited_and_committed_through_the_dialogs() {
     h.get_by_role_and_label(Role::Button, "Import").click();
     assert!(settle(&mut h), "the GitLab operation did not end");
     assert!(h.query_by_label_contains("Opened group/paper from GitLab").is_some(), "the status line does not say it opened");
-    assert!(h.query_by_label_contains("group/paper · main · up to date").is_some(), "the top bar does not show the project and branch");
+    assert!(h.query_by_label_contains("up to date, as last synced (group/paper · main)").is_some(), "Sync does not say the project and branch");
 
     let edit = json!({"command": "file.write", "params": {"path": "intro.tex", "text": "Better intro\n"}});
     assert_eq!(h.state_mut().control("engine.execute", &edit)["ok"], true);
     h.run();
-    ui_cmd::run(h.state_mut(), "forge.commit");
+    // Beside Sync, the only other way to commit in the top bar (#259).
+    h.get_by_role_and_label(Role::Button, "More ways to sync").click();
     h.run();
-    assert!(h.query_all_by_label_contains("1 changed file").count() >= 1, "the dialog does not count the changes");
+    h.get_by_role_and_label(Role::MenuItem, "Commit to GitLab…").click();
+    h.run();
+    assert!(h.query_all_by_label("1 changed file").count() >= 1, "the dialog does not count the changes");
     assert!(h.query_all_by_label("intro.tex").count() >= 2, "the dialog does not list the file beside the file tree");
     assert!(h.query_by_label("Personal access token").is_none(), "the token given this session was asked for again");
     type_into(&mut h, "What this commit changes", "Better intro");
@@ -265,13 +268,12 @@ fn after_a_sync_the_top_bar_has_no_change_pending() {
         h.step();
     }
     h.run();
-    assert!(h.query_by_label_contains("group/paper · main · 1 changed file").is_some(), "the top bar does not count the change");
     // A self-managed server is named by its host (issue #61), what waits in words beside it.
     assert!(h.query_by_label("1 change to send").is_some(), "what waits is not said beside the button");
     h.query_by_label_contains("Sync with gitlab.example: 1 changed file to send").expect("the Sync button does not count the change").click();
     assert!(settle(&mut h), "the Sync did not end");
     assert_eq!(fake.files("main")["intro.tex"], b"Better intro\n", "the Sync did not send the change");
-    assert!(h.query_by_label_contains("group/paper · main · up to date").is_some(), "the top bar still counts a change");
+    assert!(h.query_by_label_contains("up to date, as last synced").is_some(), "the top bar still counts a change");
     assert!(h.query_by_label_contains("changed file to send").is_none(), "the Sync button still counts a change");
     assert!(h.query_by_label("1 change to send").is_none(), "a change is still said to wait");
 }

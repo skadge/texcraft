@@ -221,6 +221,14 @@ pub(super) fn open(s: &mut Session, params: &Value) -> Result<Value> {
     s.replace_project(project, Some(dir));
     super::history::find(s);
     let mut result = json!({"files": files, "main": s.project.main().map(|p| p.to_string()), "history": super::history::status_of(s)});
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(live) = super::live::open_if_live(s, &json!({})) {
+        result["live"] = live;
+    }
+    // A project linked to a forge branch (the browser's library): live there, it opens live.
+    if s.history.is_none() {
+        s.live_probe_forge(true);
+    }
     if !not_loaded.is_empty() {
         let limit = texcraft_project::size_words(texcraft_project::MAX_FILE_BYTES as u64);
         result["not_loaded"] = Value::Array(not_loaded);
@@ -348,6 +356,7 @@ pub(super) fn write_to(s: &mut Session, dir: &Path) -> Result<Value> {
     }
     s.dir = Some(dir.to_path_buf());
     s.dirty = false;
+    s.live_files_written();
     // The project's own settings go with this copy to its new folder (the library kept them
     // above). The project is saved either way; what became of them is said.
     if moved

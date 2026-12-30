@@ -75,3 +75,16 @@ fn compiling_or_choosing_another_tab_shows_the_pdf_in_place_of_the_log() {
     assert!(!log_shown(&h), "the Compile button left the log in the PDF's place");
     built(&mut h);
 }
+
+/// #284: the way back from the log is written on a button, not only in an icon's tooltip.
+#[test]
+fn the_log_has_a_button_in_words_that_returns_to_the_pdf() {
+    let mut h = window();
+    let icon = h.get_by_role_and_label(Role::Button, "Build Log").rect().width();
+    show_log(&mut h);
+    let back = h.get_by_role_and_label(Role::Button, "Back to PDF");
+    assert!(back.rect().width() > 2.0 * icon, "Back to PDF is an icon only");
+    back.click();
+    h.run();
+    assert!(!log_shown(&h), "Back to PDF left the log in the PDF's place");
+}

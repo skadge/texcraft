@@ -24,15 +24,17 @@ mod github;
 mod gitlab;
 mod http;
 pub mod listing;
+pub mod members;
 pub mod merge;
 pub mod oauth;
+pub mod profile;
 pub mod servers;
 pub mod site;
 mod sync;
 pub mod task;
 
 pub use address::{Address, GITHUB_COM, GITLAB_COM, Service, encode, encode_path};
-pub use forge::{Client, Forge, Made, Target};
+pub use forge::{Client, CommitInfo, Forge, Made, Target};
 pub use gitea::Gitea;
 pub use github::GitHub;
 pub use gitlab::{Branch, GitLab, ProjectInfo, TreeEntry};
@@ -41,6 +43,11 @@ pub use sync::{
     ChangeKind, Choice, Choices, Committed, Conflict, ConflictKind, FileChange, Link, Loaded, MergeRequest, Pulled, REVIEW_DIR, Sides, Skipped,
     Update, changes, check_branch_name, commit, commit_to_new_branch, is_review, open, pull,
 };
+
+/// The git blob id of a file's contents (40 hexadecimal digits).
+pub fn blob_id(bytes: &[u8]) -> Result<String> {
+    texcraft_history::store::blob_id(bytes).map_err(Error::Invalid)
+}
 
 /// Files larger than this are not loaded (datasets, videos): the project opens without them. The
 /// same as a project file's limit (`texcraft_project::MAX_FILE_BYTES`, checked by the engine), so
@@ -103,6 +110,8 @@ pub enum Error {
     Forbidden { forge: Service, what: String },
     /// 404: the forge has no `what`, or the token cannot see it.
     NotFound { forge: Service, what: String },
+    /// The forge has no user named `login` (adding someone to a repository).
+    NoUser { forge: Service, login: String },
     /// 429, or GitHub's 403 with no requests left: too many requests; try again after so many
     /// seconds, when the forge says.
     RateLimited { forge: Service, retry_after: Option<u64> },
@@ -133,6 +142,8 @@ pub enum Error {
     NameTaken { forge: Service, name: String, owner: Option<String> },
     /// Signing in did not work, or cannot here: why, in words.
     SignIn(String),
+    /// The sign-in is over: its access token expired and could not be renewed.
+    SignInAgain { forge: Service },
     /// There is nothing to commit.
     Nothing,
     /// The operation's thread ended without an outcome.
@@ -172,6 +183,7 @@ impl std::fmt::Display for Error {
                     forge = forge.name()
                 )
             }
+            Error::NoUser { forge, login } => write!(f, "No user {login} on {}.", forge.name()),
             Error::RateLimited { forge, retry_after: Some(s) } if *s >= 120 => {
                 write!(
                     f,
@@ -232,6 +244,7 @@ impl std::fmt::Display for Error {
                 write!(f, "You have a repository named {name} on {} already: choose another name.", forge.name())
             }
             Error::SignIn(why) => f.write_str(why),
+            Error::SignInAgain { forge } => write!(f, "The sign-in to {} has expired: sign in again.", forge.name()),
             Error::Nothing => f.write_str("Nothing to commit: the files are as on the branch."),
             Error::Stopped => f.write_str("The operation on the forge stopped unexpectedly."),
         }
@@ -239,6 +252,14 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl Error {
+    /// Whether `said`, a failure in words (what a live project's backend gives), says that
+    /// `forge` no longer takes the sign-in it was asked with.
+    pub fn says_signed_out(forge: Service, said: &str) -> bool {
+        [Error::SignInAgain { forge }, Error::Unauthorized { forge }].iter().any(|e| said.contains(&e.to_string()))
+    }
+}
 
 /// What a call returns.
 pub type Result<T> = std::result::Result<T, Error>;

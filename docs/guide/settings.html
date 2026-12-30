@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Every tab of TeXCraft&#x27;s Settings dialog: appearance, the editor, building, the keyboard, review, AI and accounts.">
+  <meta name="description" content="Every tab of TeXCraft&#x27;s Settings dialog: your name, appearance, the editor, building, the keyboard, AI and accounts.">
   <title>Settings · TeXCraft User Guide</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -43,11 +43,24 @@
       <p>Your settings are kept on your computer (<a href="troubleshooting.html#files">where</a>), or in the browser for the browser version. A few things belong to a project rather than to you, and are kept in its <code>.texcraft</code> folder: its own spellings and whether AI may be used for it.</p>
 
       <h2 id="pages">Pages and sections</h2>
-      <p>The sidebar on the left lists the pages of Settings under three headings: <span class="ui">Interface</span> (Appearance, Keyboard, Shortcuts), <span class="ui">Writing</span> (Editor, Review, AI) and <span class="ui">Projects</span> (Building, Accounts). The page shown has its title at the top with a line saying what it holds, then its settings in sections. Each setting's name is in the left column, its control on the right with its explanation under it; a setting that is on or off is a checkbox carrying its name. A section's heading (its name in small capitals, with a line to the page's edge) folds the section away and brings it back, with a click, or <kbd>Enter</kbd> or <kbd>Space</kbd> from the keyboard. With the keyboard, <kbd>Up</kbd> and <kbd>Down</kbd> move between the sidebar's pages and <kbd>Enter</kbd> shows one; <kbd>Tab</kbd> goes on to the page's settings. <span class="ui">Done</span> at the bottom, the × at the top and <kbd>Esc</kbd> close Settings.</p>
+      <p>The sidebar on the left lists the pages of Settings under four headings: <span class="ui">You</span> (General, Collaborators), <span class="ui">Interface</span> (Appearance, Keyboard, Shortcuts), <span class="ui">Writing</span> (Editor, AI) and <span class="ui">Projects</span> (Building, Accounts). The page shown has its title at the top with a line saying what it holds, then its settings in sections. Each setting's name is in the left column, its control on the right with its explanation under it; a setting that is on or off is a checkbox carrying its name. A section's heading (its name in small capitals, with a line to the page's edge) folds the section away and brings it back, with a click, or <kbd>Enter</kbd> or <kbd>Space</kbd> from the keyboard. With the keyboard, <kbd>Up</kbd> and <kbd>Down</kbd> move between the sidebar's pages and <kbd>Enter</kbd> shows one; <kbd>Tab</kbd> goes on to the page's settings. <span class="ui">Done</span> at the bottom, the × at the top and <kbd>Esc</kbd> close Settings.</p>
 
       <h2 id="search">Finding a setting</h2>
       <p>The search field at the top of Settings finds settings in every page: type a word or two (<kbd>Ctrl</kbd>+<kbd>F</kbd> while Settings is open puts the keyboard in it) and only the settings whose name or explanation has them all are shown, under their pages' names, each one working where it is found, and the sidebar lists only the pages that have some, with how many. <kbd>Down</kbd> in the search goes on to the first of those pages, and <kbd>Enter</kbd> there shows that page whole. Capitals and accents do not matter, and in another language than English the English names find the settings too. A screen reader hears how many settings were found. <kbd>Esc</kbd> clears the search; a second <kbd>Esc</kbd> closes Settings. Each page, and each new search, starts at its top. Settings is as tall as the window, whichever page is shown.</p>
       <p>A feature's quick choices elsewhere are the same settings: the Compile button's menu ends with <span class="ui">Build Settings…</span>, and the status bar's spelling language menu with <span class="ui">Spelling Settings…</span>, each opening the settings its choices come from.</p>
+
+      <h2 id="general">General</h2>
+      <dl>
+        <dt id="review">Your name</dt>
+        <dd>Shown with your comments, replies and suggestions, to those you work with live, and carried by your versions (git commits): one name for all of them. Suggest mode and sharing a project live need it; typing it sets it. While it is not set, the Live panel says so, with <span class="ui">Open Settings</span> to come here.</dd>
+        <dt>Your email</dt>
+        <dd>Carried by your versions with your name: those who share the project see it, and GitLab and GitHub link the commits to your account by it. Left empty, versions use the email of git's own configuration (<code>user.email</code> in <code>~/.gitconfig</code>), which the field shows greyed and its explanation names; with none anywhere, TeXCraft asks for it at the first version (<a href="projects.html#your-email">Your email in versions</a>). A project whose repository sets its own <code>user.name</code> or <code>user.email</code> (in its <code>.git/config</code>) keeps those, as git does, and this page says so.</dd>
+        <dt>Your key</dt>
+        <dd>Made on this computer with your name. It tells your comments from those of someone else with the same name; others see a short form of it.</dd>
+      </dl>
+
+      <h2 id="collaborators">Collaborators</h2>
+      <p>The people you work with and their user names on the forges, completed when you invite someone: see <a href="forges.html#collaborators">Your collaborators</a>.</p>
 
       <h2 id="appearance">Appearance</h2>
       <!-- screenshot: the Settings dialog on its Building tab -->
@@ -123,7 +136,7 @@
         <dt>Package server <span class="tag">Browser only</span></dt>
         <dd>Where the browser version downloads the TeX Live packages documents need (<a href="building.html#browser-packages">Building</a>): TeXCraft's server, or "This site's server" on a site that names its own, another server, or Off.</dd>
         <dt>Search folders</dt>
-        <dd>Folders of the open project its builds also search for packages, classes, themes and other files, with their subfolders; kept in the project's <code>latexmkrc</code>, so they go with the project. (<a href="building.html#search-folders">Search folders</a>).</dd>
+        <dd>Folders of the open project its builds also search for packages, classes, themes and other files, with their subfolders, and folders searched for the project's own fonts; kept in the project's <code>latexmkrc</code>, so they go with the project. (<a href="building.html#search-folders">Search folders</a>).</dd>
         <dt>Hidden messages</dt>
         <dd>The kinds of build message hidden with <span class="ui">Hide Like This</span> in the log, in this project and in all projects, each with <span class="ui">Show Again</span> (<a href="building.html#hide">Hiding messages of a kind</a>).</dd>
       </dl>
@@ -144,23 +157,13 @@
       <p><span class="ui">Import Shortcuts…</span> reads the shortcuts you set in VS Code, a JetBrains IDE, TeXstudio or Kile from that editor's file, and shows what would change before anything does (<a href="keyboard.html#import">Importing shortcuts</a>).</p>
       <p><span class="ui">Change Scheme…</span> chooses the shortcuts TeXCraft starts from: its own, or those of VS Code, JetBrains IDEs, TeXstudio or Kile (<a href="keyboard.html#scheme">Shortcut schemes</a>). The shortcuts you set yourself stay on top.</p>
 
-      <h2 id="review">Review</h2>
-      <dl>
-        <dt>Your name</dt>
-        <dd>Shown with your comments, replies and suggestions, and carried by your versions (git commits). Suggest mode needs it.</dd>
-        <dt>Your email</dt>
-        <dd>Carried by your versions with your name: those who share the project see it, and GitLab and GitHub link the commits to your account by it. Left empty, versions use the email of git's own configuration (<code>user.email</code> in <code>~/.gitconfig</code>), which the field shows greyed and its explanation names; with none anywhere, TeXCraft asks for it at the first version (<a href="projects.html#your-email">Your email in versions</a>). A project whose repository sets its own <code>user.name</code> or <code>user.email</code> (in its <code>.git/config</code>) keeps those, as git does, and this page says so.</dd>
-        <dt>Your key</dt>
-        <dd>Made on this computer with your first comment (or now, with <span class="ui">Make Key</span>). It tells your comments from those of someone else with the same name; others see a short form of it.</dd>
-      </dl>
-
       <h2 id="ai">AI <span class="tag">Desktop only</span></h2>
       <p>At the top, <span class="ui">Use AI features</span>: untick it and every AI feature is hidden and nothing is sent; the tab then shows only the switch (<a href="ai.html#turn-off">more</a>). Below it, the connection to a model (endpoint, token, model), what may be sent with a switch for each kind of request, the prompts, the log of what was sent, the next words as you type, and the project's own switch. All of it is described on the <a href="ai.html">AI assistance</a> page. In the browser this tab says AI is not available there yet.</p>
 
       <h2 id="accounts">Accounts</h2>
       <p>Your connections: every place TeXCraft reaches for you, and how. Each is a card with the service's mark, its name and address, who is signed in, its state in words (<span class="ui">Signed in</span>, <span class="ui">Token</span>, <span class="ui">Signed out</span>, <span class="ui">Expired</span>, <span class="ui">Default</span>) and where its sign-in or token is kept (the system's keychain; in the browser, this browser or this tab). GitLab, GitHub and your organisation's servers come first, then <span class="ui">Other git servers</span> (Overleaf, any other host). A GitLab sign-in made by an earlier version of TeXCraft may only read: it says <span class="ui">Read only: sign in again to commit</span>, and <span class="ui">Sign In Again</span> asks once to read and write.</p>
       <p>Each card's buttons: <span class="ui">Sign In with GitLab</span> (or GitHub), <span class="ui">Sign In Again</span> when a sign-in expired or can only read, <span class="ui">Set as Default</span>, <span class="ui">Replace…</span> for a token (the new one is asked for in place), <span class="ui">Disconnect…</span> and, for a server you added, <span class="ui">Remove Server…</span>. Disconnect asks first, then signs out (GitLab withdraws TeXCraft's access; on GitHub, and on a Gitea or Forgejo server, remove it under your account's applications) and removes the token from the keychain. Projects linked to it stay as they are: their next Sync asks you to sign in. Servers your organisation provides are marked so and cannot be removed.</p>
-      <p id="forge-identity">Under its buttons, each card has <span class="ui">Name in versions</span> and <span class="ui">Email in versions</span>: the name and email of the versions of projects whose remote is on that server (the remote the branch follows, else <code>origin</code>), when they should differ there, such as a work email for your organisation's GitLab. Left empty, which the greyed text shows, they are your general ones (<a href="#review">Review</a>). Versions made before the project had a remote keep the general ones, and a repository whose <code>.git/config</code> sets its own keeps those.</p>
+      <p id="forge-identity">Under its buttons, each card has <span class="ui">Name in versions</span> and <span class="ui">Email in versions</span>: the name and email of the versions of projects whose remote is on that server (the remote the branch follows, else <code>origin</code>), when they should differ there, such as a work email for your organisation's GitLab. Left empty, which the greyed text shows, they are your general ones (<a href="#general">General</a>). Versions made before the project had a remote keep the general ones, and a repository whose <code>.git/config</code> sets its own keeps those.</p>
       <p><span class="ui">Remember sign-ins in this browser</span> <span class="tag">Browser only</span>: on at first, sign-ins and tokens are kept in the browser's storage for TeXCraft's site, so every tab uses them and they last across restarts and days; only TeXCraft's own page can read them. Turn it off on a shared computer: they then stay in the tab until you close it, and other tabs and later visits forget them. A sign-in or a Disconnect in one tab shows in the others without reloading.</p>
       <p><span class="ui">Add a Connection…</span> offers the same cards as Import a Project: GitLab and GitHub (sign in, or a personal access token, which TeXCraft checks with the service before keeping it), a GitLab server, a GitHub Enterprise Server or a Gitea or Forgejo server (TeXCraft says what to register there), Overleaf (its git token) and any other git server (its name and a token). In the browser, Overleaf, other git servers and GitHub Enterprise are marked <span class="ui">Desktop app only</span>: a web page cannot reach them.</p>
       <p>The <strong>default</strong> connection is where new things go first: Import a Project opens on its card, and Save Project Online opens on it. See <a href="forges.html#sign-in">Signing in</a>, <a href="forges.html#servers">Your organisation's servers</a> and <a href="projects.html#import-project">Importing a project</a>.</p>

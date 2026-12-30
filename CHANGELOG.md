@@ -5,9 +5,263 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.0 (2026-12-31)
+
+Write together: several people in the same document at the same time, in the browser and on the desktop. What you type goes between you encrypted, through public relays; no server of ours is involved. This is the first release with live collaboration, after six betas. It is experimental: keep a copy of important work, and tell us how it goes with Give Feedback on GitHub, at the top of the Live Session panel.
+
+### Working together live
+
+- **Share the Project.** One button shares a project through its repository on GitLab or GitHub, or makes a private one for a project that has none. Everyone needs an account there. Only those you invite can open the project; the link alone lets nobody in.
+- **Write in the same files at the same time.** You see the others' cursors in their colours, who is there and where they are, and can follow someone. There is a chat, and comments and suggestions reach everyone as they are made.
+- **Can Edit or Can View**: choose for each person, and change it later from their row.
+- **Work offline or at different times.** What you wrote alone joins the others' text when you are back online. The project is saved to its repository by itself, in ordinary commits that people who use git alone can pull.
+- **Files renamed or deleted while someone writes in them** lose nothing: the text goes with a renamed file, and a deleted one can be brought back from the panel.
+- **A list of your collaborators** (Settings › Collaborators), with their user names on GitLab, GitHub and others, completes names when you invite.
+- **One person on two devices is one person**, and Follow goes with them.
+- **Projects on Overleaf:** Overleaf keeps a single branch of a project, so it cannot hold a live one. The panel says so, and offers to share a copy on GitLab or GitHub (#280).
+
+### GitLab, GitHub and git
+
+- **Sign In with GitHub works in the browser**, with no token to make and paste, and the sign-in is renewed by itself. Its end passes once through TeXCraft's server, which keeps nothing.
+- **One place to sync** for a project opened from a forge: a menu beside Sync has a commit with your own message, taking in the others' changes, and the project's page.
+- **The history says who made each version** also when git has no name for them, as for some versions made on Overleaf: their email is shown (#277).
+
+### Building and the build log
+
+- **Back to PDF is a button in words** while the build log is in the PDF's place (#284).
+- **Fonts kept in the project are found from the build log** (#271): when a build does not find a font that is in a folder of the project, the message offers to search that folder, as for a class or a package.
+- **Layout issues have their own group**, and messages are grouped by what the engine says they are about.
+- **Undefined references are said where they are**, and a `.bib` file that is not found is named at the line that asks for it (on the desktop).
+- A style of the project's own is no longer said to be downloaded from TeX Live (#282), and the warning about an old TeX Live shows once instead of three times (#283).
+- A hint's popup has its fix once when the same hint shows twice on a line (#278).
+
+### Exports
+
+- **Formulas can be edited in exports to Word and LibreOffice** (#265); one with a part that cannot be converted is still a picture. Cross-references are fields the word processor updates, and end notes and margin notes are notes.
+- **Slides exported to PowerPoint and LibreOffice are closer to the PDF**: the lines, formulas, listings and tables are in place, with the tables' colours and each list's own labels.
+- **Notes in an EPUB** are numbered from 1 in each chapter (#274).
+
+### The app
+
+- **Back to your project from the start page**, with a button at its top or Escape.
+- The menus on the start page have only what works without a project (#268).
+- Links open in your desktop's own browser on Linux, also when no default was ever chosen.
+
+### Engine
+
+- **retex 2.15.1.** Among its changes: tables in Arabic, Hebrew and Persian documents have their columns in the right order, and a font's opacity is written to the PDF.
+
+### If you tried the betas
+
+- Projects shared from beta.3 on go on working. One shared from beta.1 or beta.2 must be shared again, after deleting the branch `texcraft-live` of its repository.
+- **In the browser, open https://app.texcraft.online from now on**, and sign in once more there. Projects on GitLab or GitHub open from there. A project kept only in the browser at https://beta.texcraft.online stays stored there and is not copied: write to info@texcraft.online if you need one back.
+
+### Known limits
+
+- Live projects need GitLab or GitHub: not yet a Gitea or Forgejo server from the Live panel, nor Overleaf.
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel, and an empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- What is new in this release is in English in every language for now.
+
+## 0.45.0-beta.6 (2026-12-30)
+
+A list of the people you work with, one person on several devices, fonts kept in the project, and tables in right-to-left documents. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** inviting someone from your collaborators, and opening the same shared project in the desktop app and in a browser.
+- Projects shared from beta.3 on go on working.
+
+### Working together
+
+- **A list of your collaborators** (#272), in Settings › Collaborators: the people you work with and their user names on GitLab, GitHub and others, several for one person. Those you invite to, or meet in, shared projects are added by themselves; add, name, edit and remove them there. When you invite someone, names and user names complete from it, also for people you know on another forge only: TeXCraft then asks for their user name on this one. Their names and pictures come from the forges, never from Gravatar; in the browser, only GitHub lets its pictures be shown.
+- **Someone on two devices is one person in a live session**: with a project open in the desktop app and in a browser, on the same account of the forge, you see your other device under yourself, and the others see you once, on 2 devices. Following someone goes with them from one device to the other.
+- **Share the Project signs you in first when it has to** (#266). On a project whose forge you were not signed in to, it only said so on the status line. It now goes to the sign-in, then shares the project.
+- **The Live panel of a project not shared yet** has just the button to share it (#267). Joining someone else's project is on the start page.
+- **Messages in the Live panel have a background of their own** (#269).
+- **The invitation card's Add and Cancel are side by side** under the choice of access, and they and the choice have icons (#270).
+
+### Fonts and other files
+
+- **Fonts kept in the project are found from the build log** (#271). When a build does not find a font whose file is in a folder of the project, the message offers to add that folder to the project's search folders, as for a missing class or package. Settings › Building lists the font folders too.
+
+### The app
+
+- **Links open in your desktop's own browser on Linux**, also when no default was ever chosen. Some opened Chromium on a desktop whose browser is Firefox.
+- **The menus on the start page** have only what works without a project (#268): new, open, recent and import, all commands, settings, the theme, and help.
+
+### Engine
+
+- **retex 2.15.0.** Tables in Arabic, Hebrew and Persian documents have their columns and the text of their cells in the right order. Slides exported to PowerPoint and LibreOffice keep the lines of the PDF, and their formulas, listings and tables are in place.
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- In the chat, what you wrote on your other device shows as from someone else with your name. Devices on beta.5 or older still show as separate people.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
+
+## 0.45.0-beta.5 (2026-12-29)
+
+The web editor keeps running when you switch tabs, layout issues have their own group in the build log, and formulas can be edited in exports to Word and LibreOffice. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** exporting a document with formulas and cross-references to Word or LibreOffice, and editing them there.
+- **If you use https://beta.texcraft.online,** reload it to have this version: beta.2 to beta.4 stop when their tab is hidden.
+- Live collaboration is as in beta.3: projects shared from it go on working.
+
+### Fixes
+
+- **Switching to another browser tab no longer stops the web editor** (since beta.2). It stopped as soon as its tab was hidden, and had to be reloaded.
+
+### The build log
+
+- **Layout issues have their own group in the build log.** Lines that stick into the margin, tables, images and slides that do not fit, and stretched lines (overfull and underfull boxes) are together under Layout issues. Most of them were among Other messages.
+- **Build messages are grouped by what the engine says they are about,** and no longer by their wording, so fewer are in the wrong group. For agents, layout issues' `category` is now `layout` (it was `boxes`).
+
+### Exports and PDF
+
+- **Formulas can be edited in exports to Word and LibreOffice** (#265). They were pictures; one with a part that cannot be converted still is.
+- **Exports to Word and LibreOffice keep more:** cross-references are fields the word processor updates, and end notes and margin notes are notes.
+- A font's opacity (fontspec's `Opacity`) is written to the PDF.
+
+### Engine
+
+- **retex 2.14.6.**
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
+
+## 0.45.0-beta.4 (2026-12-29)
+
+Signing in to GitHub in the browser, with no token to make. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** signing in to GitHub at https://beta.texcraft.online (Import… › GitHub › Sign In with GitHub), then importing a repository, a private one too, and syncing it.
+- Live collaboration is as in beta.3: projects shared from it go on working.
+
+### GitHub in the browser
+
+- **Sign In with GitHub works in the web editor**, as it does for GitLab: you let TeXCraft in on GitHub's page and come back signed in, to the dialog you left. There is no token to make and paste; you can still use one.
+- The end of the sign-in passes once through TeXCraft's server, which keeps nothing. Your files go directly between your browser and GitHub.
+
+### The start page
 
 - **Back to your project from the start page.** When you open the start page from a project, a button at its top, or Escape, takes you back to it.
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
+
+## 0.45.0-beta.3 (2026-12-29)
+
+Files renamed, deleted and created while others write in them. The test that plays two and four people over a bad network now does all of this too. In the browser it is at https://beta.texcraft.online.
+
+### Before you start
+
+- **Projects shared from beta.1 or beta.2 must be shared again:** delete the branch `texcraft-live` of their repository first. Everyone in a project needs beta.3.
+
+### What to try
+
+- **Please try:** renaming a file while someone writes in it; deleting one, and bringing it back; two people creating a file with the same name.
+
+### Files
+
+- **Renaming a file while someone writes in it** no longer loses what they write: it goes with the file, and so do their tab, their caret and the comments.
+- **A file deleted while someone writes in it** can be brought back from the Live panel, with their text.
+- **Two files created under one name at the same time** are both kept, one of them as `intro-2.tex`.
+- A commit made outside TeXCraft to a file that was renamed or deleted live is no longer lost.
+- Copies no longer end up with different texts when a commit made outside comes in while someone writes.
+
+### Known limits
+
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
+
+## 0.45.0-beta.2 (2026-12-29)
+
+Live collaboration made solid. A new test plays two and four people at once over a bad network, with pages reloaded, connections lost and commits made with git meanwhile. What it found is fixed, with the eleven issues reported on beta.1. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** writing together for a long time; losing the connection, or reloading the page, in the middle of a sentence; pressing Sync on both sides; a commit on GitHub or GitLab itself while others write; changing your name.
+- Everyone in a project should use beta.2: beta.1 does not answer when another copy asks it to save.
+
+### Working together
+
+- **Sync saves for everyone** (#260). Whoever presses it, one copy makes one commit with everybody's changes, so pressing it on both sides no longer makes a conflict.
+- **One place to sync** (#259). The second commit button at the end of the top bar is gone. A menu beside Sync has Commit to GitHub… (with your own message), Update from GitHub, and the project's page.
+- **Inviting comes first** (#255). Invite Someone… is a button under the people. The link, which lets in only those you invited, is offered once someone is.
+- **Joining asks for your name** and email when you have not given them (#256).
+- **Reloading the page no longer shows you twice** (#258), and closing it tells the others at once.
+- **A new name reaches everyone** (#261), your earlier comments included (#262).
+- **Shared projects have a mark** on the start page, and say GitHub or GitLab rather than "In this browser" (#257).
+- **A conflict that is over is no longer announced** (#264).
+- **A resolved comment folds again** with a click or Show Less (#263).
+- **The buttons of an import that failed** stay inside its card (#254).
+
+### Nothing lost, nothing doubled
+
+- Text written while offline, or just before a page was reloaded, is no longer lost, and an older copy no longer undoes what the others wrote.
+- Commits made outside TeXCraft come in once, whoever takes them in.
+- Comments and others' cursors stay on their words in texts with accented letters.
+- Comments and chat messages no longer disappear when the connection drops.
+- Signing in again reaches a live project that is already open.
+
+### Known limits
+
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
+
+## 0.45.0-beta.1 (2026-12-28)
+
+The beta of working together live, now on top of 0.44.1: everything in it (the presenter view and videos on slides, e-books, the zip of a project's sources, retex 2.14.4), with the Live panel, sharing and joining of 0.38.0-beta.1. In the browser it is at https://beta.texcraft.online.
+
+### What to try, and what is known
+
+- **Please try:** sharing a project and inviting someone; joining from the Projects page with a link; editing the same file together; changing someone's access from their row; Follow. And exporting, or presenting, while someone else is typing.
+- **Nothing new in live collaboration itself** since 0.38.0-beta.1.
+- **Undefined references are said where they are.** "There were undefined references" and "Please (re)run Biber" no longer mark `\end{document}` when each missing reference is listed. A `.bib` file that is not found, which leaves every citation undefined, is named at the line that asks for it (on the desktop).
+- **Not yet:** sharing a project from the Live panel onto a Gitea or Forgejo server; asking to join from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the desktop the beta's AppImage shares the release's settings.
 
 ## 0.44.1 (2026-12-28)
 
@@ -252,6 +506,26 @@ Settings of a project's own; Vim mode fixes (Ctrl+W, Ctrl+Z, history, search as 
 - Tabs, the file tree, the status bar, the problems list, the palette and Settings are still TeXCraft's own components: [docs/craft-libs.md](docs/craft-libs.md) says why.
 - On macOS, the menu keys and the title bar drag under the new runtime have not been tried yet.
 
+## 0.38.0-beta.1 (2026-12-17)
+
+The beta of working together live, now on top of 0.37.0: everything in that release (comments on
+the PDF that follow the text, Settings in groups and sections, the files git does not track shown in
+the file tree, Gitea and Forgejo servers, the engine's loading shown in the browser), with the Live
+panel, sharing and joining of 0.37.0-beta.2. In the browser it is at https://beta.texcraft.online.
+
+### What to try, and what is known
+
+- **Please try:** sharing a project and inviting someone; joining from the Projects page with a
+  link; editing the same file together; changing someone's access from their row; Follow. And
+  comments made on the PDF during a live session.
+- **New with this beta:** your name and key are on the General page of Settings, at the top of the
+  new sidebar. Members of a project on a Gitea or Forgejo server are listed and invited as on
+  GitLab and GitHub (tried only against a test server so far).
+- **Not yet:** sharing a project from the Live panel onto a Gitea or Forgejo server; asking to join
+  from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
 ## 0.37.0 (2026-12-16)
 
 Comments on the PDF itself; Settings reorganised; the files git does not track shown in the file tree; the outline follows every `\input`; the formatted view's text as wide as you like; the browser shows the engine loading and offers a way out.
@@ -286,6 +560,45 @@ Comments on the PDF itself; Settings reorganised; the files git does not track s
 - **A book is no longer stopped at page 214** after building one of its chapters (#185): the check for builds that run away counts each main file's pages apart.
 - **retex 2.10.10**: the PostScript base fonts (Helvetica, Times, Courier…) are drawn in the browser and on a computer without TeX Live, which left the Europass CV blank (#193); documents that load luatexja build in the browser.
 
+## 0.37.0-beta.2 (2026-12-13)
+
+The beta of working together live, now on top of 0.36.2: everything in that release (the file
+map, comments beside the formatted view, `texcraft.toml` for organisations, keys in the Keyboard
+Shortcuts dialog that run nothing), with the Live panel, sharing and joining of 0.37.0-beta.1. In
+the browser it is at https://beta.texcraft.online.
+
+### What to try, and what is known
+
+- **Please try:** sharing a project and inviting someone; joining from the Projects page with a
+  link; editing the same file together; changing someone's access from their row; Follow. And the
+  file map while someone else edits.
+- **Not yet:** asking to join from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
+## 0.37.0-beta.1 (2026-12-11)
+
+The beta of working together live, now on top of 0.36.0: everything in that release, with the
+Live panel, sharing and joining of 0.36.0-beta.3. In the browser it is at
+https://beta.texcraft.online.
+
+### Working together
+
+- **Share the Project** (File menu) shares it through its repository on GitLab or GitHub, making
+  one when needed; invite people as Can edit or Can view, and send them the link.
+- **The Live panel**: Online or Offline with Go Online, Copy Link and Email Link; one list of the
+  people who may take part and who is here, where they are, and Follow; + Invite.
+- **Join a project** from the Projects page, under Work with others, by pasting the link you were
+  sent.
+- **Your name**, in Settings › General, is the one name for comments and live sessions.
+
+### What to try, and what is known
+
+- **Please try:** sharing a project and inviting someone; joining from the Projects page with a
+  link; editing the same file together; changing someone's access from their row; Follow.
+- **Not yet:** asking to join from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
 ## 0.36.8 (2026-12-15)
 
 Git sync says what it sends and follows git used outside TeXCraft; one place for comments, the margin; folders can be renamed; the PDF holds still and keeps the keyboard.
@@ -478,6 +791,157 @@ Settings › Editor › Show advanced tools adds them to the menus; every one is
 - Figures inside other environments, or on slides, do not move by dragging yet.
 - Hide Commands shows a command the document defines with a complex body as its name, as before.
 
+## 0.36.0-beta.3 (2026-12-10)
+
+The third beta of working together live: the Live panel redesigned (GitHub #116), and joining a
+project easy to find. In the browser it is at https://severin-lemaignan.gitlab.io/texcraft/beta/.
+It also has the fixes of the next release (#111 to #115).
+
+### Working together
+
+- **The Live panel, redesigned** (#116):
+  - A status card on top says Online (and how many are here) or Offline, with **Go Online**, and
+    holds **Copy Link** and **Email Link**. A lost connection says Reconnecting…, with **Try Now**.
+  - **One list of people**: who may take part and who is here, together. Each row says where the
+    person is (file and line) or that they are not here, with **Follow**. A row's ⋯ menu changes
+    their access (Can edit, Can view) or removes them.
+  - **+ Invite** opens a small card: the user name (people you worked with before are suggested),
+    Can edit or Can view, and Add. Once added, the card offers the link to send them.
+  - Sync Now, Go Offline, your name and the project's page on its forge are in the panel's ⋯
+    menu.
+- **Join a project** (#116): on the Projects page, under Work with others, paste the link you were
+  sent and choose Join; pasting a link anywhere on the page joins too. In the Live panel of a
+  project not shared yet, Join a project comes first.
+- **Your name is set in Settings** only. Without one, the Live panel says so with **Open
+  Settings**, and sharing waits.
+
+### Also
+
+- **Search folders** (#111): a project's own packages and classes in a folder of it (`style/`)
+  are found once the folder is one of its search folders, kept in the project's `latexmkrc`
+  (Settings › Building, or **Add style/ to Search Folders** in the build log). Now on the desktop
+  too.
+- **Documents that choose pdfLaTeX build again** (#112), and a build that fails without a message
+  says which step failed.
+- **The .bib editor's tools are in its toolbar** (#113), in Source as in Tabular, with the search
+  in Tabular.
+- **The slide overview in the source view** (#114): the button is there in both views, and a slide
+  chosen opens in the view you came from.
+- **Stale build files** (#115): when a build's errors are in its own files (an `.aux` left by an
+  earlier build), the build log offers **Delete Build Files and Compile**. In the browser, Delete
+  Build Files now works.
+- retex 2.10.4.
+
+### What to try, and what is known
+
+- **Please try:** joining from the Projects page with a link; inviting someone and sending the
+  link from the card; changing someone's access from their row; Follow.
+- **Not yet:** asking to join from the link, New Link, and direct connections between copies.
+- **Kept apart, as before:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
+
+## 0.36.0-beta.2 (2026-12-09)
+
+The second beta of working together live, reworked from the first testers' reports (GitHub #106 to
+#110). In the browser it is at https://severin-lemaignan.gitlab.io/texcraft/beta/. It also has
+everything in 0.35.1, and the Overleaf import of the next release (#105).
+
+### Working together
+
+- **One GitLab sign-in** (#106) asks once to read and write. Sharing a project or committing no
+  longer asks a second time. A sign-in made by beta.1 or an earlier version can only read; the
+  first commit offers **Sign In Again**, once.
+- **Back where you were after GitLab's sign-in** (#106). In the browser, signing in sends the page
+  to GitLab. On the way back, the project, the Live panel and the dialog you were in (Save to
+  GitLab and Share, Commit, Import a Project, Settings) reopen with what you had typed. Edits not
+  yet saved are not kept: the browser still warns before leaving.
+- **The Live panel, simpler** (#109):
+  - The project's link comes first: **Copy Link**, and **Send by Email**.
+  - A live project goes online by itself. Go Offline stays off until you choose Go Online.
+  - "Saved automatically, last at…" with a small **Sync Now** replaces the two save buttons.
+  - The people on the project, and Invite. People you invited before are offered as you type.
+  - Much less text.
+- **One name** (#108) for comments and live sessions, in **Settings › General** (the Review tab is
+  gone). Sharing waits until there is a name, and says so beside the Share button (#107).
+- **Inviting a user name the forge does not know** (#110) says "No user … on GitLab." beside the
+  field.
+
+### Also
+
+- **Import from Overleaf** asks for an Overleaf git token first, with how to make one, then the
+  project (#105). The token is checked on the project, where Overleaf can check it.
+- retex 2.10.3.
+
+### What to try, and what is known
+
+- **Please try:**
+  - signing in to GitLab in the browser from Share the Project, and coming back to the dialog;
+  - inviting someone, then Copy Link and Send by Email;
+  - a live project going online when opened, with someone else in it.
+- **Not yet:** asking to join from the link, New Link, and direct connections between copies, as
+  in beta.1.
+- **Removed:** joining a live project from a nearby computer through the Live panel. Sessions on a
+  local network remain, under On a Local Network.
+- **Kept apart, as in beta.1:** in the browser the beta keeps its own projects and sign-ins; on the
+  desktop the beta's AppImage shares the release's settings.
+
+
+## 0.36.0-beta.1 (2026-12-08)
+
+The first beta of TeXCraft: working on a project together, live. A beta is for trying what comes
+next before it reaches everyone. In the browser it is at
+https://severin-lemaignan.gitlab.io/texcraft/beta/; the release stays at /edit/. The Beta badge
+beside TeXCraft's mark, and Help › Report a Problem…, open a new issue with the version filled in.
+
+### Working together
+
+- **File › Share the Project…** shares the open project:
+  - A project already on GitLab or GitHub is shared at once.
+  - A project on neither is offered **Save to GitLab and Share** or **Save to GitHub and Share**.
+    That makes a private repository, saves the project to it and shares it. Everyone who works on
+    the project needs an account on that forge.
+- **The Live panel:**
+  - It lists the project's people. Invite someone by their forge user name as **Can Edit** or
+    **Can View** (they watch and edit nothing). Removing someone takes their access away on the
+    forge.
+  - It copies the project's link. Opening the link opens the project and joins it, in the browser
+    as on the desktop. Without a sign-in, the link opens Import a Project at the right forge, and
+    the project opens once you have signed in.
+- **Editing together:** everyone's typing reaches the others as it happens, and nothing typed at
+  once is lost. Each person's caret and selection show in their colour with their name. The top
+  bar has a badge per person (click it to follow them), and the Live panel has a chat.
+- **Go Online:** sessions meet over the internet through public relays, encrypted, with no server
+  of ours. This works between desktop apps, browsers, or both.
+- **Working apart:** with nobody else online, the project's repository is the meeting place. Each
+  copy saves its work there at checkpoints (after a pause in typing, at most every 15 minutes
+  while typing, on leaving), and work done apart merges with nothing lost. Commits pushed with
+  plain git are merged in too.
+- **Agents** have the same through the `live.*` and `session.*` commands.
+
+### Also
+
+- **Signing in to GitHub** asks for one classic token with the `repo` scope. It covers every
+  project, yours and those you are added to, and the dialog says how to make it.
+
+### What to try, and what is known
+
+- **Please try:**
+  - sharing a project and inviting someone;
+  - opening the link in a browser and in the desktop app;
+  - typing together;
+  - one person working offline, then both meeting again.
+- **Not yet:**
+  - Someone with the link who is not on the project cannot ask to join. They send their user name
+    to whoever sent the link.
+  - New Link, to stop old links from working.
+  - Direct connections between copies: everything goes through the relays.
+- **Tried only in tests:** a browser and a desktop app in one session.
+- **The beta is kept apart:**
+  - In the browser, the beta keeps its own projects and sign-ins, separate from the release's.
+    Sign in again there.
+  - On the desktop, the beta's AppImage shares the release's settings.
+  - The Flatpak bundle replaces an installed release.
 ## 0.35.2 (2026-12-10)
 
 The editor's tools match Overleaf's (docs/ui-parity.md), with tab management, search folders and build fixes.

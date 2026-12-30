@@ -138,7 +138,8 @@ fn a_page_with_a_slide_and_its_notes_shows_the_audience_the_slide_only() {
         assert!(until(&mut h, drawn), "{notes:?}: the slides were not drawn");
         let slide = h.get_by_label("Page 4 of 4").rect();
         assert!((slide.width() / slide.height() - 320.0 / 180.0).abs() < 0.01, "{slide:?}");
-        // The link, on the slide's left, is where it is drawn.
+        // The link, on the slide's left, is where it is drawn. Links are read apart from the picture.
+        assert!(until(&mut h, |h| has(h, "Link to https://example.com/")), "{notes:?}: the slide's link was not read");
         let link = h.get_by_label("Link to https://example.com/").rect();
         assert!(slide.contains_rect(link) && link.left() < slide.left() + slide.width() * 0.1, "{link:?} in {slide:?}");
     }
@@ -188,7 +189,8 @@ fn the_audience_sees_no_blank_slide_while_the_next_one_is_drawn() {
     // The key alone: `key_press` runs a frame for its release too, by which the page may be drawn.
     let end = egui::Event::Key { key: Key::End, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
     h.input_mut().events.push(end);
-    for _ in 0..10 {
+    // A frame is a quarter of a second here, and the slide before stays for two seconds at most.
+    for _ in 0..7 {
         h.step();
         assert!(has(&h, "Page 4 of 4") && on_screen(&h), "a blank slide");
     }

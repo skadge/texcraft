@@ -22,7 +22,7 @@ impl Backend for LooksNextToMain {
         let mut outcome = Outcome::unavailable(job.id, "");
         let rc = job.files.iter().find(|(p, _)| p.as_str() == "latexmkrc").map(|(_, b)| String::from_utf8_lossy(b).into_owned());
         let folders = search::read(&job.main, rc.as_deref(), job.files.iter().map(|(p, _)| p));
-        if job.files.iter().any(|(p, _)| p.as_str() == "lab.sty") || folders.covers("style") {
+        if job.files.iter().any(|(p, _)| p.as_str() == "lab.sty") || folders.covers("style", search::Kind::Files) {
             outcome.status = Status::Built;
             return outcome;
         }
@@ -38,6 +38,7 @@ impl Backend for LooksNextToMain {
             help: vec!["add the directory to the search path: TEXINPUTS=./style//: retex …".into()],
             fixes: Vec::new(),
             noticed: None,
+            category: None,
         }];
         outcome
     }
