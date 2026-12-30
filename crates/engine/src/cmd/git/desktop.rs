@@ -60,14 +60,15 @@ impl Session {
         self.git_http = Arc::new(make);
     }
 
-    /// Where the repository's branch and the remote branch it follows are: their commits, so
-    /// that a view of them knows when git moved them outside TeXCraft (#177). None without a
-    /// repository.
+    /// Where the repository's branch and the remote branch it follows are, and the remote's
+    /// address: a view of them knows when git moved them outside TeXCraft (#177), and when the
+    /// remote is another (#279). None without a repository.
     pub fn git_stamp(&self) -> Option<String> {
         let h = self.history.as_ref()?;
         let head = h.head().ok().flatten();
         let tracking = h.upstream().ok().flatten().and_then(|(remote, branch)| h.ref_id(&format!("refs/remotes/{remote}/{branch}")).ok().flatten());
-        Some(format!("{head:?} {tracking:?}"))
+        let url = which(h, &json!({})).ok().and_then(|(remote, _)| h.remote_url(&remote).ok().flatten());
+        Some(format!("{head:?} {tracking:?} {url:?}"))
     }
 }
 

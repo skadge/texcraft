@@ -155,7 +155,8 @@ fn a_project_on_overleaf_is_not_taken_for_a_live_one_and_is_offered_a_copy() {
     h.state_mut().control("engine.execute", &json!({"command": "git.set_remote", "params": remote}));
     ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
     ui_cmd::run(h.state_mut(), "project.share");
-    h.run();
+    // The remote is looked at every other second.
+    h.run_steps(150);
     assert!(!h.state().session().live_shared(), "shared through Overleaf");
     assert!(h.query_by_label_contains("Overleaf cannot hold a live session").is_some(), "the panel does not say why");
     assert!(h.query_by_label_contains("Sync with Overleaf").is_some(), "Sync does not name Overleaf");
