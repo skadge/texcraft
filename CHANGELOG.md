@@ -5,6 +5,11 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **GitHub sign-ins in the browser no longer end after a few hours** (#276). GitHub's sign-ins expire and have to be renewed, which TeXCraft did for GitLab only: a live project stopped reaching its repository, while Settings › Accounts still said Signed in. They are now renewed by themselves, those made before included.
+- **When a live project needs you to sign in again, the Live panel has a button to do it** (#275). Settings › Accounts then says that the sign-in expired.
+
 ## 0.45.0-beta.6 (2026-12-30)
 
 A list of the people you work with, one person on several devices, fonts kept in the project, and tables in right-to-left documents. In the browser it is at https://beta.texcraft.online.

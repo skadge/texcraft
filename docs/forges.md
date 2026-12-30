@@ -243,6 +243,10 @@ What it does:
     minute of it) is renewed with the refresh token (`grant_type=refresh_token`, with the redirect URI
     and the PKCE verifier GitLab's documentation lists); GitLab rotates the refresh token, so the
     renewed sign-in is kept whatever the operation's outcome. A refused renewal says to sign in again.
+    GitHub's expire too (after eight hours) and are renewed the same way: through the GitHub relay
+    for one made in the browser, at github.com for one made with a device code. After a refused
+    renewal, or a 401, the sign-in is over: Settings › Accounts says so, and the Live panel offers
+    Sign In Again.
   - **Who**: `/api/v4/user` (name, username), shown in the dialogs and in Settings › Accounts.
   - Another GitLab signs in the same way once it is added, with its own application (below,
     "Self-managed servers").
@@ -309,7 +313,8 @@ The applications (their client ids are public):
 - A fork or another deployment sets its own there; an id ending in `_PENDING` turns signing in off.
   A web build served from another address needs that address registered as a redirect URI.
 
-**The GitHub relay** (`oauth::GITHUB_RELAY`, `https://app.texcraft.online/oauth/github/token`):
+**The GitHub relay** (`oauth::GITHUB_RELAY`, `https://app.texcraft.online/oauth/github/token`), for
+the exchange of a code and for renewals:
 GitHub's token endpoint wants the application's secret, even with PKCE, and does not answer web
 pages. TeXCraft's nginx takes the page's form (`POST`, 4 kB at most, a few a minute per address),
 adds the client id and the secret, passes it to `https://github.com/login/oauth/access_token` and

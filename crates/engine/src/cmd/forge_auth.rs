@@ -99,6 +99,10 @@ pub(crate) struct State {
     secrets: Arc<dyn Secrets>,
     /// The sign-ins kept, by instance.
     grants: BTreeMap<String, Grant>,
+    /// The sign-ins their forge no longer takes (a renewal refused, or a token revoked), by
+    /// instance, as they were then: signing in again, or another tab's renewal, puts another in
+    /// `grants`, which this no longer is.
+    refused: BTreeMap<String, Grant>,
     /// Why the store could not be read, when it could not.
     store_error: Option<String>,
     /// The applications signing in uses: the build's (`own_clients`), with the site's own in
@@ -165,6 +169,7 @@ impl Default for State {
         Self {
             secrets: Arc::new(SessionSecrets::default()),
             grants: BTreeMap::new(),
+            refused: BTreeMap::new(),
             store_error: None,
             clients: Clients::default(),
             own_clients: Clients::default(),
@@ -1111,7 +1116,7 @@ impl Session {
     }
 
     /// The sign-ins kept, by instance.
-    pub(super) fn forge_grants(&self) -> &BTreeMap<String, Grant> {
+    pub(crate) fn forge_grants(&self) -> &BTreeMap<String, Grant> {
         &self.forge_auth.grants
     }
 
@@ -1244,6 +1249,43 @@ impl Session {
         self.forge_auth.grants.insert(grant.instance.clone(), grant);
         self.live_try_again();
         kept.err().map(|e| format!("The sign-in is kept for this session only: the keychain could not keep it ({e})."))
+    }
+
+    /// Whether the sign-in to `instance` is over: its forge no longer takes it, or it expired and
+    /// cannot be renewed. Signing in again is then the way on.
+    pub fn forge_sign_in_over(&self, instance: &str) -> bool {
+        self.forge_auth
+            .grants
+            .get(instance)
+            .is_some_and(|g| self.forge_auth.refused.get(instance) == Some(g) || g.expired(oauth::now()) && !g.renewable())
+    }
+
+    /// An operation failed with `said`: when that says its forge no longer takes the sign-in, the
+    /// sign-in is over. `instance`: where, when known; else the one expired sign-in there is to
+    /// that forge.
+    pub(crate) fn note_signed_out(&mut self, said: &str, instance: Option<&str>) {
+        let now = oauth::now();
+        let over: Vec<Grant> = self
+            .forge_auth
+            .grants
+            .values()
+            .filter(|g| instance.map_or_else(|| g.expired(now), |i| i == g.instance))
+            .filter(|g| !self.forge_tokens.contains_key(&g.instance) && !self.has_kept_token(&g.instance))
+            .filter(|g| {
+                // One renewed since the operation began has not expired: it is not the one refused.
+                let again = texcraft_forge::Error::SignInAgain { forge: g.service }.to_string();
+                texcraft_forge::Error::says_signed_out(g.service, said) && (g.expired(now) || !said.contains(&again))
+            })
+            .cloned()
+            .collect();
+        if let [grant] = over.as_slice() {
+            self.forge_auth.refused.insert(grant.instance.clone(), grant.clone());
+        }
+    }
+
+    /// `instance` answered: it takes the sign-in.
+    pub(crate) fn note_signed_in(&mut self, instance: &str) {
+        self.forge_auth.refused.remove(instance);
     }
 
     /// The outcome of a sign-in or a sign-out that ended, if one did.

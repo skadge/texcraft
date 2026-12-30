@@ -169,7 +169,8 @@ fn unavailable_words(service: Service, why: SignInUnavailable) -> &'static str {
 
 /// The sign-in state of `service` on `instance`, for drawing.
 pub(crate) fn sign_in_view(app: &App, service: Service, instance: &str) -> SignInView {
-    let user = app.session.forge_signed_in_at(instance).filter(|g| g.service == service).map(|g| {
+    let signed_in = app.session.forge_signed_in_at(instance).filter(|g| g.service == service && !app.session.forge_sign_in_over(instance));
+    let user = signed_in.map(|g| {
         let (name, username) = g.user.as_ref().map_or_else(|| (String::new(), String::new()), |u| (u.name.clone(), u.username.clone()));
         (name, username, g.can_commit())
     });

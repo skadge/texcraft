@@ -634,6 +634,38 @@ impl Session {
         }
     }
 
+    /// The forge the live project's repository is on, and its service, when one is signed in to it.
+    fn live_forge(&self) -> Option<(texcraft_forge::Service, String)> {
+        if let Some(link) = &self.forge {
+            return Some((link.address.service, link.address.instance.clone()));
+        }
+        let place = &self.repo.as_ref()?.describe;
+        let on = |g: &&texcraft_forge::oauth::Grant| place.contains(texcraft_forge::servers::host_of(&g.instance));
+        self.forge_grants().values().find(on).map(|g| (g.service, g.instance.clone()))
+    }
+
+    /// The live project's exchange with its repository failed with `why`: a sign-in its forge no
+    /// longer takes is noted as over.
+    fn live_refused(&mut self, why: &str) {
+        if let Some((_, instance)) = self.live_forge() {
+            self.note_signed_out(why, Some(&instance));
+        }
+    }
+
+    /// The live project's repository answered: its forge takes the sign-in.
+    fn live_accepted(&mut self) {
+        if let Some((_, instance)) = self.live_forge() {
+            self.note_signed_in(&instance);
+        }
+    }
+
+    /// Where to sign in again for the live project to reach its repository, when that is what it
+    /// needs.
+    pub fn live_needs_sign_in(&self) -> Option<(texcraft_forge::Service, String)> {
+        let failing = self.live_failing();
+        self.live_forge().filter(|(_, instance)| failing && self.forge_sign_in_over(instance))
+    }
+
     /// The live project's last exchange with its repository failed, and it is about to be tried
     /// again, or could be.
     pub(crate) fn live_failing(&self) -> bool {
@@ -1096,6 +1128,7 @@ impl Session {
                 }
             }
             Done::Fetched(Ok(state)) => {
+                self.live_accepted();
                 if let Some(repo) = &mut self.repo {
                     repo.status.fetched_at = Some(stamp);
                     repo.answered();
@@ -1112,6 +1145,7 @@ impl Session {
                 self.repo = None;
             }
             Done::Fetched(Err(e)) => {
+                self.live_refused(&e);
                 let linked = self.forge.is_some();
                 if let Some(repo) = &mut self.repo {
                     repo.renew = linked;
@@ -1161,6 +1195,7 @@ impl Session {
                 }
             }
             Done::Published(Err(e)) => {
+                self.live_refused(&e);
                 let linked = self.forge.is_some();
                 if let Some(repo) = &mut self.repo {
                     repo.renew = linked;
@@ -1559,6 +1594,7 @@ impl Session {
             "access": match repo.access { Access::Write => "write", Access::Read => "read", Access::None => "none" },
             "watching": self.live_watching(),
             "login": repo.login,
+            "signIn": self.live_needs_sign_in().map(|(service, instance)| json!({"service": service.id(), "instance": instance})),
         })
     }
 

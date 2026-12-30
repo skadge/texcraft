@@ -142,6 +142,8 @@ pub enum Error {
     NameTaken { forge: Service, name: String, owner: Option<String> },
     /// Signing in did not work, or cannot here: why, in words.
     SignIn(String),
+    /// The sign-in is over: its access token expired and could not be renewed.
+    SignInAgain { forge: Service },
     /// There is nothing to commit.
     Nothing,
     /// The operation's thread ended without an outcome.
@@ -242,6 +244,7 @@ impl std::fmt::Display for Error {
                 write!(f, "You have a repository named {name} on {} already: choose another name.", forge.name())
             }
             Error::SignIn(why) => f.write_str(why),
+            Error::SignInAgain { forge } => write!(f, "The sign-in to {} has expired: sign in again.", forge.name()),
             Error::Nothing => f.write_str("Nothing to commit: the files are as on the branch."),
             Error::Stopped => f.write_str("The operation on the forge stopped unexpectedly."),
         }
@@ -249,6 +252,14 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl Error {
+    /// Whether `said`, a failure in words (what a live project's backend gives), says that
+    /// `forge` no longer takes the sign-in it was asked with.
+    pub fn says_signed_out(forge: Service, said: &str) -> bool {
+        [Error::SignInAgain { forge }, Error::Unauthorized { forge }].iter().any(|e| said.contains(&e.to_string()))
+    }
+}
 
 /// What a call returns.
 pub type Result<T> = std::result::Result<T, Error>;
