@@ -443,6 +443,12 @@ fn can_share(s: &Session) -> Result<()> {
     if s.dir().is_none() && s.forge().is_none() {
         return Err("Save the project to GitLab or GitHub first: a live project is shared through its repository.".to_owned());
     }
+    if let Some(host) = s.live_unsupported() {
+        return Err(format!(
+            "{} keeps a single branch of a project, and a live project needs a second one: save the project to GitLab or GitHub to share it live.",
+            host.name()
+        ));
+    }
     // Sharing makes this person the project's first member, by their name and key (#107).
     if s.author().is_none_or(|a| a.key.is_empty() || a.name.trim().is_empty()) {
         return Err("Choose your name first (Settings › General).".to_owned());
@@ -568,6 +574,15 @@ pub(super) fn sign_in_again(s: &mut Session, p: &Value) -> Result<()> {
 }
 
 impl Session {
+    /// The hosting service the project's folder syncs with, when a project cannot be shared live
+    /// through it: Overleaf's git access refuses every branch but its own (#280).
+    pub fn live_unsupported(&self) -> Option<super::git::Hosting> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return if self.forge.is_some() { None } else { super::git::remote_hosting(self) };
+        #[cfg(target_arch = "wasm32")]
+        None
+    }
+
     /// The live project's repository is talked to with the sign-in there is now, or the token `p`
     /// gives.
     pub(crate) fn live_sign_in_again(&mut self, p: &Value) -> Result<()> {
@@ -584,6 +599,13 @@ impl Session {
     }
 }
 
+/// The commit of the live branch in the clone, as last fetched from the remote it follows.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn live_branch(h: &texcraft_history::History) -> std::result::Result<Option<String>, String> {
+    let remote = h.upstream()?.map_or_else(|| "origin".to_owned(), |(r, _)| r);
+    h.ref_id(&format!("refs/remotes/{remote}/{}", texcraft_collab::git::LIVE_BRANCH))
+}
+
 /// Opening a project: it is live when its clone has the live branch, as last fetched (no network
 /// here; the backend is read in the background). What to add to the answer, if anything.
 #[cfg(not(target_arch = "wasm32"))]
@@ -592,9 +614,7 @@ pub(super) fn open_if_live(s: &mut Session, p: &Value) -> Option<Value> {
         return None;
     }
     let h = s.history.as_ref()?;
-    let remote = h.upstream().ok().flatten().map_or_else(|| "origin".to_owned(), |(r, _)| r);
-    let tracked = format!("refs/remotes/{remote}/{}", texcraft_collab::git::LIVE_BRANCH);
-    h.ref_id(&tracked).ok().flatten()?;
+    live_branch(h).ok().flatten()?;
     let opened = super::git::live_backend(s, p).and_then(|(backend, renewed)| {
         let live = s.live_open_with(Box::new(backend))?;
         s.live_keep_renewed(renewed);

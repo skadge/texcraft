@@ -485,6 +485,21 @@ impl Session {
         self.repo.as_ref().is_some_and(|r| r.room.is_some())
     }
 
+    /// Whether the project is being shared for the first time: its repository has not taken it yet,
+    /// and may refuse to.
+    pub fn live_sharing(&self) -> bool {
+        self.repo.as_ref().is_some_and(|r| r.sharing.is_some())
+    }
+
+    /// Whether the project's folder is known not to be shared live: it is a clone without the live
+    /// branch, and nothing here is live. False when that cannot be told (no folder's repository).
+    pub fn live_not_shared(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.repo.is_none() && self.history.as_ref().is_some_and(|h| matches!(crate::cmd::live::live_branch(h), Ok(None)));
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
     /// Whether this person takes part in the live project without having given a name: nothing
     /// of theirs goes to the repository until they do. False while what they may do is not known.
     pub fn live_needs_name(&self) -> bool {

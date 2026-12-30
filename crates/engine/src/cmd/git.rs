@@ -146,6 +146,9 @@ pub(crate) struct Made {
     /// The desktop: the push of the history, or why it failed.
     #[cfg(not(target_arch = "wasm32"))]
     pushed: Option<std::result::Result<texcraft_gitwire::Pushed, String>>,
+    /// The desktop: the name of the folder's remote set to the repository.
+    #[cfg(not(target_arch = "wasm32"))]
+    remote: String,
     /// The browser: the link to the first commit.
     linked: Option<Link>,
     branch: String,
@@ -341,6 +344,7 @@ pub(super) fn repository_properties() -> Value {
 fn create_schema() -> Value {
     let mut properties = repository_properties();
     properties["push"] = json!({"type": "boolean", "description": "Desktop: set it as the folder's origin and push the whole history (the default; changes not committed are committed first). In the browser the files are always its first commit."});
+    properties["remote"] = json!({"type": "string", "description": "Desktop: the name of the folder's remote for it (default origin). With another name, a folder that has a remote already keeps it, and follows the new one from then on: Sync goes there."});
     properties["message"] =
         json!({"type": "string", "description": "The message of the commit of changes not committed yet (\"Saved from TeXCraft\" by default)."});
     properties["background"] = json!({"type": "boolean", "description": BACKGROUND});
@@ -700,7 +704,7 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
                 let branch = created.default_branch.clone();
                 let link = Creator::new(connect(), service, &instance, token).first_commit(&created, &files, &message).await?;
                 #[cfg(not(target_arch = "wasm32"))]
-                return Ok(Made { created, template, pushed: None, linked: Some(link), branch });
+                return Ok(Made { created, template, pushed: None, remote: "origin".to_owned(), linked: Some(link), branch });
                 #[cfg(target_arch = "wasm32")]
                 Ok(Made { created, template, linked: Some(link), branch })
             }
@@ -708,10 +712,10 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
             #[cfg(not(target_arch = "wasm32"))]
             Prepared::Later => {
                 let branch = created.default_branch.clone();
-                Ok(Made { created, template, pushed: None, linked: None, branch })
+                Ok(Made { created, template, pushed: None, remote: "origin".to_owned(), linked: None, branch })
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Prepared::Push { git_dir, head, branch } => {
+            Prepared::Push { git_dir, head, branch, remote: name } => {
                 let pushed = match head {
                     Some(head) => {
                         let remote = texcraft_gitwire::Remote::new(&created.clone_url, Some(credentials(service, &token)));
@@ -720,10 +724,10 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
                     }
                     None => None,
                 };
-                Ok(Made { created, template, pushed, linked: None, branch })
+                Ok(Made { created, template, pushed, remote: name, linked: None, branch })
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Prepared::NoPush { branch } => Ok(Made { created, template, pushed: None, linked: None, branch }),
+            Prepared::NoPush { branch, remote } => Ok(Made { created, template, pushed: None, remote, linked: None, branch }),
         }
     };
     let started = start(p, make);
@@ -743,13 +747,16 @@ enum Prepared {
     Browser(Vec<(String, Vec<u8>)>),
     /// The desktop: the repository and the commit to push to `branch`.
     #[cfg(not(target_arch = "wasm32"))]
-    Push { git_dir: std::path::PathBuf, head: Option<String>, branch: String },
+    Push { git_dir: std::path::PathBuf, head: Option<String>, branch: String, remote: String },
     #[cfg(not(target_arch = "wasm32"))]
-    NoPush { branch: String },
+    NoPush { branch: String, remote: String },
     /// The desktop's new project: nothing to push until the repository is made.
     #[cfg(not(target_arch = "wasm32"))]
     Later,
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use desktop::remote_hosting;
 
 #[cfg(target_arch = "wasm32")]
 fn prepare_push(_: &mut Session, _: &Value, _: Service) -> Result<Prepared> {

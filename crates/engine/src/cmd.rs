@@ -31,7 +31,7 @@ pub(crate) mod history;
 pub mod identity;
 mod image;
 mod language;
-mod live;
+pub(crate) mod live;
 /// The repository's name a project's link names, when it reads as one.
 pub use live::link_name as live_link_name;
 

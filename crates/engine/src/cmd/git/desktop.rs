@@ -243,6 +243,13 @@ fn check_committed(s: &mut Session, doing: &str) -> Result<()> {
     Ok(())
 }
 
+/// The hosting service the remote a push or a pull would reach is on, when it is a known one.
+pub(crate) fn remote_hosting(s: &Session) -> Option<super::Hosting> {
+    let h = s.history.as_ref()?;
+    let (remote, _) = which(h, &json!({})).ok()?;
+    hosting(&h.remote_url(&remote).ok().flatten()?)
+}
+
 /// Whether the folder's repository has the remote a push or a pull would reach.
 pub(super) fn has_remote(s: &Session) -> bool {
     let Some(h) = &s.history else { return false };
@@ -757,15 +764,18 @@ fn apply(s: &mut Session, changed: &[(String, ChangeKind)]) -> Result<()> {
 /// a `.gitignore` of build files written when it has none), to push to the new repository.
 pub(super) fn prepare_push(s: &mut Session, p: &Value) -> Result<Prepared> {
     let dir = s.dir.clone().ok_or("Save the project in a folder first: its history is what goes to the new repository.")?;
+    let remote = made_remote(p)?;
     if let Some(h) = &s.history
-        && let Some(url) = h.remote_url("origin")?
+        && let Some(url) = h.remote_url(&remote)?
     {
-        return Err(format!("The project has a remote already, origin ({url}): push to it (git.push), or change it (git.set_remote)."));
+        return Err(format!(
+            "The project has a remote already, {remote} ({url}): push to it (git.push), change it (git.set_remote), or give the new one another name (remote)."
+        ));
     }
     let push = p.get("push").and_then(Value::as_bool).unwrap_or(true);
     if !push {
         let branch = s.history.as_ref().and_then(History::branch).unwrap_or_else(|| "main".to_owned());
-        return Ok(Prepared::NoPush { branch });
+        return Ok(Prepared::NoPush { branch, remote });
     }
     let message = p.get("message").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).unwrap_or(SAVE_MESSAGE).to_owned();
     let ignore = dir.join(".gitignore");
@@ -795,20 +805,29 @@ pub(super) fn prepare_push(s: &mut Session, p: &Value) -> Result<Prepared> {
         h.commit(&snapshot, &message, author.as_ref(), now)?;
     }
     let branch = h.branch().ok_or("No branch is checked out (HEAD is detached): check out a branch with git first.")?;
-    Ok(Prepared::Push { git_dir: h.git_dir().to_path_buf(), head: h.head()?, branch })
+    Ok(Prepared::Push { git_dir: h.git_dir().to_path_buf(), head: h.head()?, branch, remote })
 }
 
-/// The desktop's part of a new repository's outcome: `origin` set to it, and after the push the
+/// The name the new repository's remote gets: `remote`, else `origin`.
+fn made_remote(p: &Value) -> Result<String> {
+    let name = p.get("remote").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).unwrap_or("origin");
+    if !super::super::remote_name_ok(name) {
+        return Err(format!("remote: {name:?} cannot be a remote's name."));
+    }
+    Ok(name.to_owned())
+}
+
+/// The desktop's part of a new repository's outcome: its remote (`origin`) set to it, and after the push the
 /// remote's branch known and followed.
 pub(super) fn created(s: &mut Session, made: &Made, result: &mut Value) -> Result<()> {
     s.versions_sent();
     let h = s.history.as_mut().ok_or("The project has no git repository.")?;
-    h.set_remote("origin", &made.created.clone_url)?;
-    result["remote"] = json!("origin");
+    h.set_remote(&made.remote, &made.created.clone_url)?;
+    result["remote"] = json!(made.remote);
     match &made.pushed {
         Some(Ok(pushed)) => {
-            h.set_ref(&format!("refs/remotes/origin/{}", made.branch), &pushed.new, "push")?;
-            h.set_upstream("origin", &made.branch)?;
+            h.set_ref(&format!("refs/remotes/{}/{}", made.remote, made.branch), &pushed.new, "push")?;
+            h.set_upstream(&made.remote, &made.branch)?;
             result["pushed"] = json!(true);
             result["commit"] = json!(pushed.new);
             result["objects"] = json!(pushed.objects);

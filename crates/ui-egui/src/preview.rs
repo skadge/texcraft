@@ -269,19 +269,29 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui) {
         crate::widgets::keyboard_menu(ui, &menu);
         egui::Popup::menu(&menu).show(|ui| compile_menu(app, ui));
         ui.add_space(t.unit * 2.0);
+        // While the log is in the PDF's place, the way back is a button that says so (#284); without
+        // room for its words, the log's own button, held down.
+        let back = tl!("Back to PDF");
+        let back_width = widgets::framed_button_width(&t, ui.painter().layout_no_wrap(back.to_owned(), t.body(), t.text).size().x, true);
+        let back_in_words = app.view.logs && ui.available_width() > back_width + 40.0 * t.unit;
+        if back_in_words && widgets::framed_button(ui, &t, Some("arrow-left"), back, back, true).clicked() {
+            app.view.logs = false;
+        }
         let (errors, warnings) = app.session.last_outcome().map_or((0, 0), |o| (o.errors(), app.session.warnings_shown()));
         // The count the badge draws is said in the button's name too.
         let log_label = match (app.view.logs, errors, warnings) {
-            (true, _, _) => tl!("Back to PDF").to_owned(),
+            (true, _, _) => back.to_owned(),
             (false, 0, 0) => tl!("Build Log").to_owned(),
             (false, 0, n) => crate::i18n::trn(n, "Build Log, {n} warning", "Build Log, {n} warnings"),
             (false, n, _) => crate::i18n::trn(n, "Build Log, {n} error", "Build Log, {n} errors"),
         };
-        let log = widgets::icon_toggle(ui, &t, "scroll-text", &log_label, app.view.logs);
-        let badge = if errors > 0 { (errors, t.error) } else { (warnings, t.warning) };
-        widgets::badge(ui, &t, log.rect.right_top() + vec2(-4.0, 6.0), badge.0, badge.1);
-        if log.clicked() {
-            app.view.logs = !app.view.logs;
+        if !back_in_words {
+            let log = widgets::icon_toggle(ui, &t, "scroll-text", &log_label, app.view.logs);
+            let badge = if errors > 0 { (errors, t.error) } else { (warnings, t.warning) };
+            widgets::badge(ui, &t, log.rect.right_top() + vec2(-4.0, 6.0), badge.0, badge.1);
+            if log.clicked() {
+                app.view.logs = !app.view.logs;
+            }
         }
         ui.add_space(t.unit * 2.0);
         // The PDF is the Export menu's first entry (Save PDF As…, Download PDF in the browser),

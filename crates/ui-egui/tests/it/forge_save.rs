@@ -29,13 +29,17 @@ fn temp(name: &str) -> std::io::Result<std::path::PathBuf> {
 
 /// A window with a project saved in `dir/My Paper`, the fake GitHub account and the git server.
 fn harness(dir: &std::path::Path, fake: &Fake, server: &Server) -> Result<Harness<'static, App>, String> {
+    harness_with(dir, fake, server, Prefs::default())
+}
+
+fn harness_with(dir: &std::path::Path, fake: &Fake, server: &Server, prefs: Prefs) -> Result<Harness<'static, App>, String> {
     let mut s = Session::with_backend(Box::new(Unavailable("tests".into())));
     let (fake, server) = (fake.clone(), server.clone());
     s.set_forge_transport(move || fake.transport());
     s.set_git_http(move || Box::new(server.clone()));
     s.execute("file.write", &json!({"path": "main.tex", "text": "\\documentclass{article}\n"}))?;
     s.execute("project.save_as", &json!({"path": dir.join("My Paper").display().to_string()}))?;
-    let app = App::with_prefs(s, Prefs { auto_compile: false, ..Prefs::default() });
+    let app = App::with_prefs(s, Prefs { auto_compile: false, ..prefs });
     let mut h = Harness::builder()
         .with_context_setup(texcraft_ui_egui::host::install_for_tests)
         .with_size(egui::vec2(1400.0, 900.0))
@@ -133,5 +137,32 @@ fn a_name_taken_is_said_in_the_dialog_which_stays_open() {
     h.step();
     assert!(settle(&mut h), "the save did not end");
     assert!(h.query_by_label_contains("The project is in ada/My-Paper-2").is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A project on Overleaf (#279, #280, #281): Share the Project says why it cannot be live there and
+/// offers a copy on GitLab or GitHub, Sync goes on naming Overleaf, and a mark the start page had
+/// wrongly given the project goes.
+#[test]
+fn a_project_on_overleaf_is_not_taken_for_a_live_one_and_is_offered_a_copy() {
+    let dir = temp("overleaf").unwrap();
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = Server::new(&dir.join("server.git"));
+    let folder = dir.join("My Paper").display().to_string();
+    let prefs = Prefs { live_projects: [folder.clone()].into(), recent: vec![folder.clone()], ..Prefs::default() };
+    let mut h = harness_with(&dir, &fake, &server, prefs).unwrap();
+    let remote = json!({"name": "origin", "url": "https://git.overleaf.com/69cb8d545624606190d85c57"});
+    h.state_mut().control("engine.execute", &json!({"command": "git.set_remote", "params": remote}));
+    ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
+    ui_cmd::run(h.state_mut(), "project.share");
+    h.run();
+    assert!(!h.state().session().live_shared(), "shared through Overleaf");
+    assert!(h.query_by_label_contains("Overleaf cannot hold a live session").is_some(), "the panel does not say why");
+    assert!(h.query_by_label_contains("Sync with Overleaf").is_some(), "Sync does not name Overleaf");
+    let kept = h.state_mut().take_changed_prefs().expect("the mark did not change");
+    assert!(!kept.live_projects.contains(&folder), "still marked as shared");
+    h.get_by_label("Share on GitHub").click();
+    h.run();
+    assert!(h.query_by_label_contains("keeps its remote on Overleaf").is_some(), "the dialog does not say what becomes of Overleaf's");
     let _ = std::fs::remove_dir_all(&dir);
 }

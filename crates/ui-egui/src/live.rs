@@ -167,12 +167,20 @@ pub(crate) fn tick(app: &mut App, ctx: &egui::Context) {
     ctx.request_repaint_after(std::time::Duration::from_millis(250));
 }
 
-/// The start page marks the projects shared live (#257): the one open, once it is known to be.
+/// The start page marks the projects shared live (#257): the one open, once its repository has
+/// taken it. One marked that is not live (its repository refused, #281) loses its mark.
 fn remember_live(app: &mut App) {
+    let Some(name) = app.session.dir().map(|d| d.display().to_string()) else { return };
     if !app.session.live_shared() {
+        if app.prefs.live_projects.contains(&name) && app.session.live_not_shared() {
+            app.prefs.live_projects.remove(&name);
+            app.prefs_changed = true;
+        }
         return;
     }
-    let Some(name) = app.session.dir().map(|d| d.display().to_string()) else { return };
+    if app.session.live_sharing() {
+        return;
+    }
     if app.prefs.live_projects.insert(name) {
         app.prefs_changed = true;
     }
@@ -421,6 +429,7 @@ pub(crate) fn badges(app: &mut App, ui: &mut egui::Ui) {
 pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     let t = app.tokens;
     header(app, ui, &t);
+    experimental(ui, &t);
     let in_session = app.session.live_role().is_some();
     if !in_session && !app.session.live_project() {
         egui::ScrollArea::vertical().id_salt("live-not-shared").auto_shrink([false, false]).show(ui, |ui| {
@@ -447,6 +456,28 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
     egui::Frame::new().fill(t.surface).inner_margin(egui::Margin { left: 8, right: 8, top: 10, bottom: 4 }).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
         messages(app, ui, &t, in_session);
+    });
+}
+
+/// Live collaboration is new: said at the top of the panel, shared or not, with the way to tell us
+/// how it goes.
+fn experimental(ui: &mut egui::Ui, t: &Tokens) {
+    let region = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::Note).accessibility_label(tl!("Experimental feature"));
+    ui.scope_builder(region, |ui| {
+        egui::Frame::new()
+            .fill(t.tint(t.warning))
+            .corner_radius(t.corner())
+            .outer_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 8 })
+            .inner_margin(egui::Margin::same((2.0 * t.unit) as i8))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = t.unit;
+                note(ui, t, tl!("Live collaboration is experimental: keep a copy of important work. Your feedback is welcome."), t.text);
+                let name = tl!("Give Feedback on GitHub");
+                if widgets::link_button(ui, t, Some("external-link"), name, name).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(crate::ui_cmd::live_feedback()));
+                }
+            });
     });
 }
 
@@ -926,7 +957,12 @@ fn not_shared(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.add_space(t.unit);
     egui::Frame::new().inner_margin(egui::Margin::symmetric(4, 0)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 1.5 * t.unit;
-        if !app.session.has_repository_elsewhere() {
+        if let Some(host) = app.session.live_unsupported() {
+            let what = tl!(
+                "{service} cannot hold a live session: it keeps a single branch of a project, and live collaboration needs a second one. Share a copy on GitLab or GitHub instead: this folder then syncs with the copy, and the project on {service} stays as it is now."
+            );
+            ui.add(egui::Label::new(RichText::new(what.replace("{service}", host.name())).color(t.text)).wrap());
+        } else if !app.session.has_repository_elsewhere() {
             let what = tl!("Everyone edits the same files at the same time. The project is kept on a forge, so each person needs an account there.");
             ui.add(egui::Label::new(RichText::new(what).color(t.text_muted)).wrap());
         }
@@ -996,7 +1032,7 @@ fn share(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     }
     let mut why = share_blocked(app);
     let s = app.session.execute("live.status", &json!({})).unwrap_or_default();
-    if app.session.has_repository_elsewhere() {
+    if app.session.has_repository_elsewhere() && app.session.live_unsupported().is_none() {
         if why.is_none()
             && let Err(e) = crate::ui_cmd::command_enabled(app, "live.share")
         {
@@ -1247,13 +1283,14 @@ pub(crate) fn open(app: &mut App) {
 }
 
 /// Share the Project (one button): a live project shows its people and link; one with a
-/// repository on a forge is shared live at once; one with none is offered GitLab or GitHub
-/// first (the Live panel's first section).
+/// repository on a forge is shared live at once; one with none, or on Overleaf, which cannot hold a
+/// live project (#280), is offered GitLab or GitHub first (the Live panel's first section).
 /// Without a name yet, nothing is shared: the panel asks for it, beside its Share button (#107).
 pub(crate) fn share_project(app: &mut App) {
     // Open first: a page that leaves to sign in comes back to the panel.
     open(app);
-    if !app.session.live_project() && app.session.has_repository_elsewhere() && app.prefs.identity.is_some() {
+    let through = app.session.has_repository_elsewhere() && app.session.live_unsupported().is_none();
+    if !app.session.live_project() && through && app.prefs.identity.is_some() {
         share_now(app, json!({}));
     }
 }

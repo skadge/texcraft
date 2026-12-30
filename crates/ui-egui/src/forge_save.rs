@@ -40,6 +40,9 @@ pub(crate) struct SaveForm {
     pub error: Option<String>,
     /// Share the Project: once the repository is made, the project is shared live.
     pub share: bool,
+    /// The folder has a remote already, on this service, which it keeps beside the new one: the
+    /// new one's name (Share the Project for a project on Overleaf, #280).
+    pub beside: Option<(&'static str, String)>,
     /// The repository made.
     pub done: Option<Saved>,
     pub focus: bool,
@@ -74,18 +77,31 @@ pub(crate) fn ask(app: &mut App, service: Service) {
         running: false,
         error: None,
         share: false,
+        beside: None,
         done: None,
         focus: true,
     })));
 }
 
-/// Share the Project for a project on no forge: the dialog for `service`, after which the
-/// project is shared live.
+/// Share the Project for a project on no forge, or on one that cannot hold a live project: the
+/// dialog for `service`, after which the project is shared live.
 pub(crate) fn ask_to_share(app: &mut App, service: Service) {
     ask(app, service);
+    let beside = beside(app, service);
     if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
         form.share = true;
+        form.beside = beside;
     }
+}
+
+/// The service the project's folder syncs with when it cannot hold a live project, and a name for
+/// a second remote on `service`.
+fn beside(app: &mut App, service: Service) -> Option<(&'static str, String)> {
+    let host = app.session.live_unsupported()?;
+    let remotes = app.session.execute("git.remotes", &json!({})).ok()?;
+    let taken: Vec<String> = remotes["remotes"].as_array().into_iter().flatten().filter_map(|r| r["name"].as_str().map(str::to_owned)).collect();
+    let url = texcraft_engine::forge::oauth::instance(service).unwrap_or_default();
+    Some((host.name(), texcraft_engine::cmd::suggested_name(url, &taken)))
 }
 
 /// What the dialog keeps while the browser's page goes to GitLab to sign in ([`crate::resume`]):
@@ -119,7 +135,14 @@ pub(crate) fn restore(app: &mut App, kept: &Value) {
     }
     form.private = kept["private"].as_bool().unwrap_or(form.private);
     kept["description"].as_str().unwrap_or_default().clone_into(&mut form.description);
-    form.share = kept["share"] == true;
+    let share = kept["share"] == true;
+    form.share = share;
+    if share {
+        let beside = beside(app, service);
+        if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
+            form.beside = beside;
+        }
+    }
 }
 
 /// Whether the site offers saving to `service` at all: its public forge, or a server of it.
@@ -330,6 +353,9 @@ fn start(app: &mut App) {
     if form.use_token {
         params["token"] = json!(form.token.trim());
     }
+    if let Some((_, name)) = &form.beside {
+        params["remote"] = json!(name);
+    }
     let started = app.session.execute("forge.create_repository", &params);
     if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
         match started {
@@ -378,6 +404,14 @@ fn save_form(
                 "TeXCraft makes a new repository on the server, sets it as this folder's remote (origin), and pushes the project's whole history to it. Changes not committed yet are committed first."
             ),
         )
+    };
+    let what = match &form.beside {
+        Some((host, remote)) => tl!(
+            "TeXCraft makes a new repository and pushes the project's whole history to it. This folder keeps its remote on {service}, and gets the new one beside it ({remote}): Sync goes to the new one from then on, and the project on {service} no longer gets your changes."
+        )
+        .replace("{service}", host)
+        .replace("{remote}", remote),
+        None => what.to_owned(),
     };
     ui.label(RichText::new(what).font(t.small()).color(t.text_muted));
     if form.share {

@@ -421,10 +421,19 @@ pub fn guide_page(page: &str) -> String {
 /// version and system: what a report needs first, and nothing about the user. A beta's says it is
 /// one.
 pub fn problem_report() -> String {
+    new_issue("", "What I did:\n\nWhat happened:\n\nWhat I expected:\n")
+}
+
+/// As [`problem_report`], for what one thinks of live collaboration.
+pub fn live_feedback() -> String {
+    new_issue("Live collaboration: ", "My feedback:\n")
+}
+
+fn new_issue(about: &str, questions: &str) -> String {
     let system = if cfg!(target_arch = "wasm32") { "the browser" } else { std::env::consts::OS };
     let version = env!("CARGO_PKG_VERSION");
-    let description = format!("TeXCraft {version}, {system}.\n\nWhat I did:\n\nWhat happened:\n\nWhat I expected:\n");
-    let title = if texcraft_engine::update::beta_build() { format!("[{version}] ") } else { String::new() };
+    let description = format!("TeXCraft {version}, {system}.\n\n{questions}");
+    let title = if texcraft_engine::update::beta_build() { format!("[{version}] {about}") } else { about.to_owned() };
     let encode = |s: &str| {
         s.bytes().fold(String::new(), |mut out, b| {
             if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
