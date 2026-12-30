@@ -352,3 +352,73 @@ fn sharing_without_a_sign_in_signs_in_then_shares() {
     }
     assert!(h.state().session().live_project(), "signed in, and the project is not shared");
 }
+
+/// Issues #275 and #276: GitLab no longer takes the sign-in of a live project's owner. The Live
+/// panel offers to sign in again, where it says so; Settings › Accounts agrees; and once signed
+/// in, the project reaches its repository by itself.
+#[test]
+fn a_live_project_whose_sign_in_is_over_offers_to_sign_in_again() {
+    let (script, local, tab) = (Script::default(), crate::connections::Memory::default(), crate::connections::Memory::default());
+    let fake = FakeGitLab::new("https://gitlab.com", "ada/paper", ACCESS, &[("main.tex", b"\\documentclass{article}\n")]);
+    let mut h = page_with(in_browser(texcraft_engine::library::Library::default()), &local, &tab, &script, &fake);
+    h.state_mut().set_live_auto_online(false);
+    ui_cmd::run_with(h.state_mut(), "app.name", &json!({"name": "Ada"}));
+    let run = |h: &mut Harness<'_, App>, command: &str, params: serde_json::Value| {
+        h.state_mut().control("engine.execute", &json!({"command": command, "params": params}))
+    };
+    let sign_in = |h: &mut Harness<'_, App>| {
+        let pending = tab.map().get("texcraft.forge.pending").cloned().unwrap_or_default();
+        let state = serde_json::from_str::<serde_json::Value>(&pending).unwrap_or_default()["state"].as_str().unwrap_or_default().to_owned();
+        script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 7200, "scope": "api read_user"}));
+        script.answer(200, json!({"name": "Ada Lovelace", "username": "ada"}));
+        h.state_mut().forge_sign_in_returned(json!({"code": "c", "state": state}));
+    };
+    let until = |h: &mut Harness<'_, App>, what: &str, done: &dyn Fn(&App) -> bool| {
+        for _ in 0..1000 {
+            h.step();
+            if done(h.state()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("{what}");
+    };
+    let account = |h: &mut Harness<'_, App>| run(h, "accounts.list", json!({})).to_string();
+
+    run(&mut h, "forge.sign_in", json!({"service": "gitlab"}));
+    sign_in(&mut h);
+    until(&mut h, "not signed in", &|a| a.session().forge_signed_in_at("https://gitlab.com").is_some());
+    run(&mut h, "forge.open", json!({"url": "https://gitlab.com/ada/paper"}));
+    until(&mut h, "the project did not open", &|a| a.session().forge().is_some() && !a.session().live_repo_busy());
+    run(&mut h, "live.share", json!({}));
+    until(&mut h, "not shared", &|a| a.session().live_project() && !a.session().live_repo_busy());
+    ui_cmd::run(h.state_mut(), "view.side.live");
+    h.step();
+    assert!(h.query_by_role_and_label(Role::Button, "Sign In Again").is_none(), "nothing is wrong yet");
+    assert!(!account(&mut h).contains("\"expired\""));
+
+    fake.fail_with(401, &[], "{\"message\":\"401 Unauthorized\"}");
+    run(&mut h, "live.fetch", json!({}));
+    until(&mut h, "the refusal is not noted", &|a| a.session().live_needs_sign_in().is_some());
+    h.step();
+    assert!(account(&mut h).contains("expired"), "the account still shows as signed in");
+    h.get_by_role_and_label(Role::Button, "Sign In Again").click();
+    let mut left = None;
+    for _ in 0..5 {
+        h.step();
+        left = left.or_else(|| {
+            h.output().platform_output.commands.iter().find_map(|c| match c {
+                egui::OutputCommand::OpenUrl(o) => Some(o.url.clone()),
+                _ => None,
+            })
+        });
+    }
+    assert!(left.is_some_and(|u| u.starts_with("https://gitlab.com/oauth/authorize?")), "the page did not go to GitLab");
+
+    fake.heal();
+    sign_in(&mut h);
+    until(&mut h, "the project did not reach its repository", &|a| a.session().live_needs_sign_in().is_none() && !a.session().live_repo_busy());
+    h.step();
+    assert!(h.query_by_role_and_label(Role::Button, "Sign In Again").is_none());
+    assert!(!account(&mut h).contains("\"expired\""));
+}

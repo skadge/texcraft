@@ -74,7 +74,7 @@ pub const GITHUB_REVOKE: &str = "GitHub lets only the application's server revok
 
 /// What is said when [`GITHUB_RELAY`] does not answer as it should.
 const GITHUB_RELAY_DOWN: &str =
-    "TeXCraft's server, which finishes signing in to GitHub, did not answer. Try again in a moment, or use a personal access token.";
+    "TeXCraft's server, which signing in to GitHub goes through, did not answer. Try again in a moment, or use a personal access token.";
 
 /// Where the desktop listens for GitLab's redirect: its redirect URI is
 /// `http://127.0.0.1:47321/callback`, as registered.
@@ -520,31 +520,43 @@ pub async fn exchange(
     Ok(grant)
 }
 
-/// A new access token for `grant`, from its refresh token (`grant_type=refresh_token`). GitLab
-/// and Gitea give a new refresh token too, and the old one may stop working: keep the grant this
-/// returns.
+/// A new access token for `grant`, from its refresh token (`grant_type=refresh_token`). GitLab,
+/// GitHub and Gitea give a new refresh token too, and the old one may stop working: keep the grant
+/// this returns. A renewal the forge refuses is [`Error::SignInAgain`].
+///
+/// GitHub wants the application's secret for a sign-in made on its page (the browser's), so that
+/// one is renewed where its code was exchanged, through [`GITHUB_RELAY`]; one made with a device
+/// code (the desktop's, with no redirect URI) needs none and is renewed at GitHub.
 pub async fn refresh(transport: &dyn Transport, client_id: &str, grant: &Grant) -> Result<Grant> {
     let client_id = grant.client_id(client_id);
-    let name = grant.service.name();
-    let Some(token) = &grant.refresh else {
-        return Err(Error::SignIn(format!("The sign-in to {name} has expired: sign in again.")));
+    let again = || Error::SignInAgain { forge: grant.service };
+    let Some(token) = &grant.refresh else { return Err(again()) };
+    let github = grant.service == Service::GitHub;
+    let relayed = github && !grant.redirect.is_empty();
+    let mut pairs = vec![("client_id", client_id), ("refresh_token", token.0.as_str()), ("grant_type", "refresh_token")];
+    if !github {
+        pairs.push(("redirect_uri", grant.redirect.as_str()));
+        if let Some(verifier) = &grant.verifier {
+            pairs.push(("code_verifier", verifier.0.as_str()));
+        }
+    }
+    let url = if github && !relayed { format!("{}/login/oauth/access_token", grant.instance) } else { endpoints(grant.service, &grant.instance).1 };
+    let v = match oauth_json(transport, grant.service, form_post(url, &pairs)).await {
+        // GitHub answers its refusals with a 200.
+        Ok(v) if v["error"].is_string() => {
+            log::warn!("renewing the sign-in: {}", refusal(grant.service, &v));
+            return Err(again());
+        }
+        Err(Error::SignIn(why)) => {
+            log::warn!("renewing the sign-in: {why}");
+            return Err(again());
+        }
+        Err(e) if relayed => {
+            log::warn!("the GitHub sign-in relay: {e}");
+            return Err(Error::SignIn(GITHUB_RELAY_DOWN.to_owned()));
+        }
+        v => v?,
     };
-    if grant.service == Service::GitHub {
-        // Renewing a GitHub App's token needs its secret, which an application on a user's
-        // computer cannot keep.
-        return Err(Error::SignIn("The sign-in to GitHub has expired: sign in again.".to_owned()));
-    }
-    let mut pairs = vec![
-        ("client_id", client_id),
-        ("refresh_token", token.0.as_str()),
-        ("grant_type", "refresh_token"),
-        ("redirect_uri", grant.redirect.as_str()),
-    ];
-    if let Some(verifier) = &grant.verifier {
-        pairs.push(("code_verifier", verifier.0.as_str()));
-    }
-    let request = form_post(endpoints(grant.service, &grant.instance).1, &pairs);
-    let v = oauth_json(transport, grant.service, request).await?;
     let mut renewed = Grant::of(grant.service, &grant.instance, client_id, &v, &grant.redirect, None, now())?;
     renewed.verifier = grant.verifier.clone();
     renewed.user = grant.user.clone();

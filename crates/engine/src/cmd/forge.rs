@@ -59,7 +59,14 @@ impl Key {
             Key::Token(t) => Ok(t),
             Key::Grant(grant, secrets) => {
                 let keep = |grant: Grant| *renewed.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(grant);
-                let ours = *grant;
+                let mut ours = *grant;
+                // Renewed by an earlier call of the same operation, and not in the store yet.
+                if let Some(newer) = renewed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()
+                    && newer.instance == ours.instance
+                    && newer.service == ours.service
+                {
+                    ours = newer.clone();
+                }
                 if !ours.expired(oauth::now()) {
                     return Ok(ours.access().clone());
                 }
@@ -685,7 +692,10 @@ impl Session {
             texcraft_forge::Error::CannotPush { .. } => self.forge_problem = Some(Problem::CannotPush),
             _ => {}
         }
-        e.to_string()
+        let said = e.to_string();
+        let instance = self.forge.as_ref().map(|l| l.address.instance.clone());
+        self.note_signed_out(&said, instance.as_deref());
+        said
     }
 
     /// The project's files and its review threads' files (in `.texcraft/review/`), as the forge
@@ -741,7 +751,9 @@ impl Session {
     /// Whether the session reaches `instance` of `service` with no token typed: one given earlier
     /// in this session, one kept for its host, or a sign-in to it.
     pub fn forge_reaches(&self, instance: &str, service: Service) -> bool {
-        self.forge_tokens.contains_key(instance) || self.has_kept_token(instance) || self.forge_grant(instance, service).is_some()
+        self.forge_tokens.contains_key(instance)
+            || self.has_kept_token(instance)
+            || (self.forge_grant(instance, service).is_some() && !self.forge_sign_in_over(instance))
     }
 
     /// Whether a token is kept in the store for `instance`'s host (Remember on this computer).

@@ -585,6 +585,9 @@ enum CardAction {
     TryNow,
     CopyAddress(String),
     GiveName,
+    /// Signing in to the project's forge again, whose sign-in is over; or, meanwhile, a step of it.
+    SignIn(Service, String),
+    SigningIn(crate::forge::SignInAction),
     /// A deleted file (its id) brought back, or let go.
     Restore(String),
     Discard(String),
@@ -618,6 +621,7 @@ fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 network_lines(app, ui, t, &mut action);
             }
             repo_lines(ui, t, &s, app.session.live_needs_name(), &mut action);
+            sign_in_line(app, ui, t, &mut action);
             file_lines(app, ui, t, &mut action);
         });
     });
@@ -638,6 +642,8 @@ fn status_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             app.run("live.discard_file", json!({"id": id}));
         }
         Some(CardAction::GiveName) => crate::git_identity::ask_name(app),
+        Some(CardAction::SignIn(service, instance)) => crate::forge::sign_in(app, service, &instance),
+        Some(CardAction::SigningIn(step)) => crate::forge::act(app, step),
         None => {}
     }
 }
@@ -784,6 +790,20 @@ fn repo_lines(ui: &mut egui::Ui, t: &Tokens, s: &serde_json::Value, nameless: bo
             None => tl!("You can view this project, not edit it. Ask its owner for edit access.").to_owned(),
         };
         note(ui, t, &said, t.text);
+    }
+}
+
+/// Under the problem of a project whose forge no longer takes the sign-in: signing in again (#275),
+/// then the code to enter there or the page waited for. What failed is tried again once it is done.
+fn sign_in_line(app: &App, ui: &mut egui::Ui, t: &Tokens, action: &mut Option<CardAction>) {
+    let Some((service, instance)) = app.session.live_needs_sign_in() else { return };
+    let view = crate::forge::sign_in_view(app, service, &instance);
+    if view.progress.is_some() {
+        if let Some(step) = crate::forge::sign_in_part(ui, t, &view, false) {
+            *action = Some(CardAction::SigningIn(step));
+        }
+    } else if view.unavailable.is_none() && outlined_button(ui, t, tl!("Sign In Again")).clicked() {
+        *action = Some(CardAction::SignIn(service, instance));
     }
 }
 
