@@ -11,7 +11,11 @@
 //! browser. TeXCraft reads and writes the file only for Settings and the commands, and to tell
 //! a build's message about a file in a folder of the project that is not searched.
 //!
-//! Only `ensure_path('TEXINPUTS', …)` lines are read; another line that sets `TEXINPUTS` is listed
+//! Folders with the project's fonts are kept in the same way for the font search path,
+//! `ensure_path('TEXFONTS', './style/fonts//');` ([`Kind::Fonts`]).
+//!
+//! Only `ensure_path('TEXINPUTS', …)` and `ensure_path('TEXFONTS', …)` lines are read; another
+//! line that sets one of them is listed
 //! as not read ([`SearchFolders::unread`]), and a folder outside the project is listed with why
 //! ([`SearchFolder::problem`]).
 
@@ -25,9 +29,35 @@ pub const FILE: &str = "latexmkrc";
 /// The first line of a `latexmkrc` TeXCraft makes.
 const HEADER: &str = "# Folders the build also searches for packages, classes and other files (TeXCraft, latexmk).\n";
 
-/// One folder of `ensure_path('TEXINPUTS', …)`.
+/// What a folder is searched for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    /// Packages, classes, themes and other input files.
+    #[default]
+    Files,
+    /// Fonts.
+    Fonts,
+}
+
+impl Kind {
+    const ALL: [Kind; 2] = [Kind::Files, Kind::Fonts];
+
+    /// The search path's variable in the `latexmkrc`.
+    pub fn variable(self) -> &'static str {
+        match self {
+            Kind::Files => "TEXINPUTS",
+            Kind::Fonts => "TEXFONTS",
+        }
+    }
+}
+
+/// One folder of `ensure_path('TEXINPUTS', …)` or `ensure_path('TEXFONTS', …)`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SearchFolder {
+    /// What it is searched for.
+    #[serde(rename = "for")]
+    pub kind: Kind,
     /// As the file writes it: `./style//`.
     pub written: String,
     /// The folder's path in the project (`style`; empty for the project's top folder); `None` when
@@ -61,7 +91,8 @@ pub struct SearchFolders {
     /// Whether the project has that file.
     pub exists: bool,
     pub folders: Vec<SearchFolder>,
-    /// Lines (from 1) that set `TEXINPUTS` otherwise than with `ensure_path`: not read.
+    /// Lines (from 1) that set `TEXINPUTS` or `TEXFONTS` otherwise than with `ensure_path`: not
+    /// read.
     pub unread: Vec<usize>,
 }
 
@@ -71,18 +102,19 @@ impl SearchFolders {
         self.folders.iter().filter(|f| f.problem.is_none())
     }
 
-    /// The search path a TeX run gets for them (`TEXINPUTS`, from the main document's folder):
+    /// The search path a TeX run gets for those of `kind` (from the main document's folder):
     /// the folders as the file writes them, then an empty entry for the usual path. `None`
     /// when no folder is searched.
-    pub fn texinputs(&self) -> Option<String> {
+    pub fn path(&self, kind: Kind) -> Option<String> {
         let sep = if cfg!(windows) { ";" } else { ":" };
-        let folders: Vec<&str> = self.searched().map(|f| f.written.as_str()).collect();
+        let folders: Vec<&str> = self.searched().filter(|f| f.kind == kind).map(|f| f.written.as_str()).collect();
         (!folders.is_empty()).then(|| format!("{}{sep}", folders.join(sep)))
     }
 
-    /// Whether builds search project folder `folder` (or a folder above it with its subfolders).
-    pub fn covers(&self, folder: &str) -> bool {
+    /// Whether builds search project folder `folder` for `kind` (or a folder above it with its subfolders).
+    pub fn covers(&self, folder: &str, kind: Kind) -> bool {
         self.searched()
+            .filter(|f| f.kind == kind)
             .filter_map(|f| f.folder.as_deref().map(|d| (d, f.subfolders)))
             .any(|(d, sub)| d == folder || sub && (d.is_empty() || folder.strip_prefix(d).is_some_and(|rest| rest.starts_with('/'))))
     }
@@ -109,11 +141,11 @@ pub fn read<'a>(main: &ProjectPath, text: Option<&str>, paths: impl Iterator<Ite
     let mut out = SearchFolders { file: file_for(main), exists: text.is_some(), folders: Vec::new(), unread: Vec::new() };
     for (i, line) in text.unwrap_or_default().lines().enumerate() {
         let code = code_of(line);
-        match texinputs(code) {
-            Some(entries) => {
-                out.folders.extend(entries.into_iter().filter(|e| !e.is_empty()).map(|e| folder(base, &e, i + 1, &folders)));
+        match entries_of(code) {
+            Some((kind, entries)) => {
+                out.folders.extend(entries.into_iter().filter(|e| !e.is_empty()).map(|e| folder(base, kind, &e, i + 1, &folders)));
             }
-            None if code.contains("TEXINPUTS") => out.unread.push(i + 1),
+            None if Kind::ALL.iter().any(|k| code.contains(k.variable())) => out.unread.push(i + 1),
             None => {}
         }
     }
@@ -126,10 +158,10 @@ fn ancestors(path: &str) -> impl Iterator<Item = &str> {
 }
 
 /// One written entry, resolved from the main document's folder `base`.
-fn folder(base: &str, written: &str, line: usize, folders: &HashSet<&str>) -> SearchFolder {
+fn folder(base: &str, kind: Kind, written: &str, line: usize, folders: &HashSet<&str>) -> SearchFolder {
     let subfolders = written.ends_with("//");
     let trimmed = written.trim_end_matches('/');
-    let mut f = SearchFolder { written: written.to_owned(), folder: None, subfolders, line, problem: None };
+    let mut f = SearchFolder { kind, written: written.to_owned(), folder: None, subfolders, line, problem: None };
     if trimmed.starts_with('/') || trimmed.starts_with('~') || trimmed.contains('$') || trimmed.contains('\\') || trimmed.contains(':') {
         f.problem = Some(FolderProblem::OutsideProject);
         return f;
@@ -189,16 +221,15 @@ fn quoted(code: &str) -> Vec<String> {
     out
 }
 
-/// The folders of an `ensure_path('TEXINPUTS', …)` line; `None` for any other line.
-fn texinputs(code: &str) -> Option<Vec<String>> {
+/// The folders of an `ensure_path('TEXINPUTS', …)` or `ensure_path('TEXFONTS', …)` line; `None`
+/// for any other line.
+fn entries_of(code: &str) -> Option<(Kind, Vec<String>)> {
     let call = code.trim_start().strip_prefix("ensure_path")?.trim_start().strip_prefix('(')?;
     let args = quoted(call);
     let (var, dirs) = args.split_first()?;
-    if var != "TEXINPUTS" {
-        return None;
-    }
+    let kind = Kind::ALL.into_iter().find(|k| k.variable() == var)?;
     let sep = |c: char| c == ':' || c == ';';
-    Some(dirs.iter().flat_map(|d| d.split(sep)).map(str::to_owned).collect())
+    Some((kind, dirs.iter().flat_map(|d| d.split(sep)).map(str::to_owned).collect()))
 }
 
 /// How `folder` (a project path) is written in the `latexmkrc` of a project whose main document is
@@ -217,8 +248,9 @@ pub fn written_for(folder: &str, main: &ProjectPath) -> String {
     format!("{}/{subfolders}", parts.join("/"))
 }
 
-/// `text` (the `latexmkrc`, `None` when there is none) with `written` added to its search folders.
-pub fn with_folder(text: Option<&str>, written: &str) -> String {
+/// `text` (the `latexmkrc`, `None` when there is none) with `written` added to its search folders
+/// for `kind`.
+pub fn with_folder(text: Option<&str>, written: &str, kind: Kind) -> String {
     let mut out = match text {
         Some(t) => t.to_owned(),
         None => HEADER.to_owned(),
@@ -226,20 +258,20 @@ pub fn with_folder(text: Option<&str>, written: &str) -> String {
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
-    out.push_str(&format!("ensure_path('TEXINPUTS', '{written}');\n"));
+    out.push_str(&format!("ensure_path('{}', '{written}');\n", kind.variable()));
     out
 }
 
-/// `text` without the entries that name project folder `folder`, for a project whose main
+/// `text` without the entries that name project folder `folder` for `kind`, for a project whose main
 /// document is `main`; a line left with no folder goes. `None` when no entry names it.
-pub fn without_folder(text: &str, folder: &str, main: &ProjectPath) -> Option<String> {
+pub fn without_folder(text: &str, folder: &str, kind: Kind, main: &ProjectPath) -> Option<String> {
     let base = folder_of(main.as_str());
     let names = |e: &str| resolve(base, e.trim_end_matches('/')).is_some_and(|d| d == folder);
     let mut found = false;
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         let code = code_of(line);
-        let Some(entries) = texinputs(code).filter(|e| e.iter().any(|e| names(e))) else {
+        let Some((_, entries)) = entries_of(code).filter(|(k, e)| *k == kind && e.iter().any(|e| names(e))) else {
             out.push_str(line);
             continue;
         };
@@ -251,7 +283,7 @@ pub fn without_folder(text: &str, folder: &str, main: &ProjectPath) -> Option<St
             String::new()
         } else {
             let list: Vec<String> = kept.iter().map(|e| format!("'{e}'")).collect();
-            format!("{indent}ensure_path('TEXINPUTS', {});", list.join(", "))
+            format!("{indent}ensure_path('{}', {});", kind.variable(), list.join(", "))
         };
         let joined = match (rebuilt.is_empty(), comment.is_empty()) {
             (true, true) => continue,
@@ -311,6 +343,26 @@ pub fn files_named<'a>(name: &str, paths: impl Iterator<Item = &'a ProjectPath>)
     paths.filter(|p| ends(p.as_str(), name) || with_tex.as_deref().is_some_and(|n| ends(p.as_str(), n))).collect()
 }
 
+/// The font an error says a build could not find, as the document names it (`Lexend-ExtraLight`,
+/// `Lexend.ttf`), from retex's ``font `x` not found``.
+pub fn missing_font(message: &str) -> Option<&str> {
+    let (name, tail) = message.trim().strip_prefix("font `")?.split_once('`')?;
+    (tail.trim() == "not found" && !name.is_empty()).then_some(name)
+}
+
+/// Whether `path` is a font file builds can use.
+pub fn is_font(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ext)| ["ttf", "otf", "ttc", "pfb"].iter().any(|e| ext.eq_ignore_ascii_case(e)))
+}
+
+/// The project's font files for the font a document names `name`: by their names, with or without
+/// the extension, as retex matches them for its advice.
+pub fn fonts_named<'a>(name: &str, paths: impl Iterator<Item = &'a ProjectPath>) -> Vec<&'a ProjectPath> {
+    let stem = |file: &str| file.rsplit_once('.').map_or(file, |(s, _)| s).to_lowercase();
+    let wanted = if is_font(name) { stem(name) } else { name.to_lowercase() };
+    paths.filter(|p| is_font(p.as_str()) && stem(p.file_name()) == wanted).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,11 +393,11 @@ mod tests {
         let files = paths(&["paper/main.tex", "paper/style/a.sty", "shared/x/b.sty", "style/c.sty"]);
         for (folder, main) in [("style", "main.tex"), ("paper/style", "paper/main.tex"), ("shared/x", "paper/main.tex")] {
             let main = p(main);
-            let text = with_folder(None, &written_for(folder, &main));
+            let text = with_folder(None, &written_for(folder, &main), Kind::Files);
             let read = read(&main, Some(&text), files.iter());
             let folders: Vec<_> = read.searched().map(|f| f.folder.clone()).collect();
             assert_eq!(folders, vec![Some(folder.to_owned())], "{text}");
-            let gone = without_folder(&text, folder, &main).unwrap();
+            let gone = without_folder(&text, folder, Kind::Files, &main).unwrap();
             assert_eq!(super::read(&main, Some(&gone), files.iter()).folders, vec![], "{gone}");
         }
     }
@@ -354,10 +406,10 @@ mod tests {
     fn removing_one_folder_keeps_the_others_and_the_comment() {
         let main = p("main.tex");
         let text = "$pdf_mode = 1;\nensure_path('TEXINPUTS', './a//', './b//'); # ours\n";
-        let out = without_folder(text, "a", &main).unwrap();
+        let out = without_folder(text, "a", Kind::Files, &main).unwrap();
         assert!(out.starts_with("$pdf_mode = 1;\n"), "{out}");
         assert!(out.contains("'./b//'") && !out.contains("./a//") && out.contains("# ours"), "{out}");
-        assert_eq!(without_folder(text, "c", &main), None);
+        assert_eq!(without_folder(text, "c", Kind::Files, &main), None);
     }
 
     #[test]
@@ -366,8 +418,8 @@ mod tests {
         let main = p("main.tex");
         let text = "ensure_path('TEXINPUTS', './style//', './other', '/outside', './nope//');";
         let sep = if cfg!(windows) { ';' } else { ':' };
-        assert_eq!(read(&main, Some(text), files.iter()).texinputs().as_deref(), Some(format!("./style//{sep}./other{sep}").as_str()));
-        assert_eq!(read(&main, None, files.iter()).texinputs(), None);
+        assert_eq!(read(&main, Some(text), files.iter()).path(Kind::Files).as_deref(), Some(format!("./style//{sep}./other{sep}").as_str()));
+        assert_eq!(read(&main, None, files.iter()).path(Kind::Files), None);
     }
 
     #[test]
@@ -383,5 +435,32 @@ mod tests {
         assert_eq!(named("lab.sty"), vec!["style/lab.sty"]);
         assert_eq!(named("chapter"), vec!["style/chapter.tex"]);
         assert!(named("../x.sty").is_empty());
+    }
+
+    #[test]
+    fn a_folder_is_searched_for_files_or_for_fonts_each_on_its_own_line() {
+        let main = p("main.tex");
+        let files = paths(&["main.tex", "style/a.sty", "style/fonts/Lexend-ExtraLight.ttf"]);
+        let text = with_folder(Some("ensure_path('TEXINPUTS', './style//');\n"), "./style/fonts//", Kind::Fonts);
+        let f = read(&main, Some(&text), files.iter());
+        assert!(f.covers("style/fonts", Kind::Fonts) && !f.covers("style", Kind::Fonts), "{text}");
+        assert!(f.covers("style/fonts", Kind::Files), "style's subfolders are not searched for files: {text}");
+        let gone = without_folder(&text, "style/fonts", Kind::Fonts, &main).unwrap();
+        assert!(read(&main, Some(&gone), files.iter()).covers("style", Kind::Files), "{gone}");
+        assert_eq!(without_folder(&text, "style", Kind::Fonts, &main), None, "the folder for files went with the fonts'");
+        assert_eq!(read(&main, Some("$ENV{TEXFONTS} = f();"), files.iter()).unread, vec![1]);
+    }
+
+    #[test]
+    fn a_missing_font_is_found_by_its_files_name() {
+        let files = paths(&["style/fonts/Lexend-ExtraLight.ttf", "style/Lexend-ExtraLight.sty", "x/Brand.v2.OTF"]);
+        let named = |n: &str| fonts_named(n, files.iter()).iter().map(|p| p.as_str().to_owned()).collect::<Vec<_>>();
+        assert_eq!(missing_font("font `Lexend-ExtraLight` not found"), Some("Lexend-ExtraLight"));
+        assert_eq!(missing_font("package `lab` not found"), None);
+        for name in ["Lexend-ExtraLight", "lexend-extralight.ttf"] {
+            assert_eq!(named(name), vec!["style/fonts/Lexend-ExtraLight.ttf"], "{name}");
+        }
+        assert_eq!(named("Brand.v2"), vec!["x/Brand.v2.OTF"]);
+        assert!(named("Lexend").is_empty());
     }
 }

@@ -15,6 +15,7 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 - **The menus on the start page** have only what works without a project (#268): new, open, recent and import, all commands, settings, the theme, and help.
 - **Messages in the Live panel have a background of their own** (#269).
 - **The invitation card's Add and Cancel are side by side** under the choice of access, and they and the choice have icons (#270).
+- **Fonts kept in the project are found from the build log** (#271). When a build does not find a font whose file is in a folder of the project, the message offers to add that folder to the project's search folders, as for a missing class or package. Settings › Building lists the font folders too.
 
 ## 0.45.0-beta.5 (2026-12-29)
 
