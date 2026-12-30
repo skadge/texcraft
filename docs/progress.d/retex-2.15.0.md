@@ -1,1 +1,0 @@
-- 2026-12-30: **retex 2.15.0.** It reads `TEXFONTS` from a project's `latexmkrc` (#271), puts the columns of right-to-left tables in order, and keeps TeX's lines and the places of formulas, listings and tables in slides exported to PPTX and ODP.

@@ -1,1 +1,0 @@
-- 2026-12-29: **Back from the start page** (GitLab #66). Opened over a project, the start page has Back to *project* at its top; Escape does the same once no menu, dialog or search field has it, and `start.back` for the automation interface (`ui.inspect`'s `start_page.back` says whether it can). A start page TeXCraft started on has neither.

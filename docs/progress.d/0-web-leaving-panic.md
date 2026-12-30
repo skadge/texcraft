@@ -1,1 +1,0 @@
-- 2026-12-29: **The web editor keeps running when its tab is hidden.** Hiding the tab or leaving the page calls `WebRunner::app_mut` (#258, since 0.45.0-beta.2), which panics unless the app implements `App::as_any_mut`: the web shell did not, so every switch to another tab stopped the editor. It does now. Checked in Chrome: the page hidden, shown, and left.

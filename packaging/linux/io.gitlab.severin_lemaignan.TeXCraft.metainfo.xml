@@ -42,46 +42,10 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.45.0-beta.7" type="development" date="2026-12-30">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.7</url>
+    <release version="0.45.0" date="2026-12-31" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0</url>
       <description>
-        <p>GitHub sign-ins in the browser are renewed by themselves; the Live panel offers to sign in again when it has to; the history says who made every version.</p>
-      </description>
-    </release>
-    <release version="0.45.0-beta.6" type="development" date="2026-12-30">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.6</url>
-      <description>
-        <p>A list of the people you work with; someone on several devices is one person in a live session; fonts kept in the project are found from the build log; tables in right-to-left documents have their columns in order.</p>
-      </description>
-    </release>
-    <release version="0.45.0-beta.5" type="development" date="2026-12-29">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.5</url>
-      <description>
-        <p>The web editor keeps running when its tab is hidden; layout issues have their own group in the build log; formulas can be edited in exports to Word and LibreOffice.</p>
-      </description>
-    </release>
-    <release version="0.45.0-beta.4" type="development" date="2026-12-29">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.4</url>
-      <description>
-        <p>Sign in to GitHub in the browser without a token; back to your project from the start page.</p>
-      </description>
-    </release>
-    <release version="0.45.0-beta.3" type="development" date="2026-12-29">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.3</url>
-      <description>
-        <p>Live collaboration: files renamed, deleted or created while others write in them keep everyone's text.</p>
-      </description>
-    </release>
-    <release version="0.45.0-beta.2" type="development" date="2026-12-29">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.2</url>
-      <description>
-        <p>Beta: live collaboration made solid. Sync saves for everyone in one commit, nothing is lost or doubled when connections drop or pages reload, inviting is clearer, and shared projects are marked.</p>
-      </description>
-    </release>
-    <release version="0.45.0-beta.1" type="development" date="2026-12-28">
-      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.1</url>
-      <description>
-        <p>Beta: working together live, on top of 0.44.1. Share a project through its GitLab or GitHub repository, invite people to edit or view, join from a link, and edit together.</p>
+        <p>Live collaboration (experimental): several people write in the same document at once, through GitLab or GitHub; GitHub sign-in in the browser; formulas that can be edited in Word and LibreOffice exports.</p>
       </description>
     </release>
     <release version="0.44.1" date="2026-12-28" type="development">

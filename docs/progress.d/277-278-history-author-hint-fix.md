@@ -1,1 +1,0 @@
-- 2026-12-30: **The author of a version git has no name for, and a hint's fix once** (#277, #278). The History panel shows the author's email when the name is empty (some of Overleaf's commits). The problem popup leaves out a fix whose edit is in another problem of the line with the same message.
