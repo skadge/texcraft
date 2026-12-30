@@ -5,12 +5,37 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.0-beta.7 (2026-12-30)
+
+GitHub sign-ins in the browser last, and the history says who made every version. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **If you use https://beta.texcraft.online with GitHub,** reload it to have this version, and tell us if it still asks you to sign in again after a few hours.
+- Projects shared from beta.3 on go on working.
+
+### Signing in
 
 - **GitHub sign-ins in the browser no longer end after a few hours** (#276). GitHub's sign-ins expire and have to be renewed, which TeXCraft did for GitLab only: a live project stopped reaching its repository, while Settings › Accounts still said Signed in. They are now renewed by themselves, those made before included.
 - **When a live project needs you to sign in again, the Live panel has a button to do it** (#275). Settings › Accounts then says that the sign-in expired.
+
+### The editor and the history
+
 - **The history says who made each version** also when git has no name for them, as for some versions made on Overleaf: their email is shown (#277).
 - **A hint's popup has its fix once** when the same hint shows twice on a line (#278). It also had the other one's fix.
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- In the chat, what you wrote on your other device shows as from someone else with your name. Devices on beta.5 or older still show as separate people.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
 
 ## 0.45.0-beta.6 (2026-12-30)
 
