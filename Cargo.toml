@@ -56,7 +56,7 @@ craft-time = { git = "https://github.com/storytold/craft-libs", rev = "5fa690619
 
 # The typesetting engine and language server (CC0-1.0), from crates.io. What later releases add for
 # TeXCraft is in retex's docs/design/embedding.md (and docs/retex-changes.md here).
-retex = "2.15.0"
+retex = "2.15.1"
 retex-lsp = "2.9"
 # The bibliography's entries (keys, authors, years) for the formatted view's citations.
 retex-bib = "2.10"

@@ -1,0 +1,1 @@
+- 2026-12-31: **retex 2.15.1.** Slides exported to PPTX and ODP have the right labels in their lists, the colours of their tables and the accented letters of their figures, and the notes of an EPUB are numbered from 1 in each chapter (#274).
