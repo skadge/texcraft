@@ -60,6 +60,41 @@ fn the_history_lists_each_save_and_compares_a_file_with_the_version_before() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Issue #277: git has no name for some of the commits Overleaf makes: their email says who.
+#[test]
+fn a_version_whose_author_has_no_name_shows_their_email() {
+    use std::io::Write;
+    let dir = temp("nameless").unwrap();
+    let session = saved_twice(&dir).unwrap();
+    let git = |args: &[&str], input: &str| {
+        let mut child = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let (tree, parent) = (git(&["rev-parse", "HEAD~1^{tree}"], ""), git(&["rev-parse", "HEAD"], ""));
+    let commit = format!(
+        "tree {tree}\nparent {parent}\nauthor  <bob@example.org> 1700000000 +0000\ncommitter Overleaf <o@example.org> 1700000000 +0000\n\nUpdate on Overleaf.\n"
+    );
+    let id = git(&["hash-object", "-t", "commit", "-w", "--stdin", "--literally"], &commit);
+    git(&["update-ref", "HEAD", &id], "");
+    let mut harness = harness(session);
+    ui_cmd::run(harness.state_mut(), "view.side.history");
+    harness.run();
+    let row = harness.get_by_label_contains("Update on Overleaf.");
+    let said = row.accesskit_node().label().unwrap_or_default();
+    assert!(said.contains("bob@example.org"), "the version does not say who made it: {said}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn restoring_a_file_from_the_history_asks_first_and_leaves_it_unsaved() {
     let dir = temp("restore").unwrap();

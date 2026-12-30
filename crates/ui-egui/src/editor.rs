@@ -1582,7 +1582,8 @@ fn explanation_in_popup(app: &mut App, path: &ProjectPath) {
 /// Fills in the fixes of the open popup's problems on `line` (from 0) that have none yet: a
 /// grammar problem's replacements, a misspelled word's spellings, the language server's fixes of
 /// the others. Each of the server's fixes goes to the problem it was made for: the one with its
-/// message whose text it edits, or else the first with its message.
+/// message whose text it edits, or else the first with its message. One made for another problem
+/// of the line with the same message, which the popup does not show, is left out (#278).
 fn popup_fixes(app: &mut App, path: &ProjectPath, line: usize) {
     let Some(popup) = app.editor.source.popup.as_ref() else { return };
     let wanted: Vec<crate::source::Problem> =
@@ -1600,7 +1601,9 @@ fn popup_fixes(app: &mut App, path: &ProjectPath, line: usize) {
             let same = |p: &crate::source::Problem| fix.problem.as_deref() == Some(p.message.as_str()) && !p.spelling && p.grammar.is_none();
             let place = fix.edits.first().map(at);
             let own = wanted.iter().position(|p| same(p) && place.is_some_and(|c| p.start <= c && c <= p.end));
-            if let Some(i) = own.or_else(|| wanted.iter().position(same)) {
+            let others =
+                || fix.everywhere == 0 && app.editor.source.problems.iter().any(|p| same(p) && place.is_some_and(|c| p.start <= c && c <= p.end));
+            if let Some(i) = own.or_else(|| if others() { None } else { wanted.iter().position(same) }) {
                 found[i].push(fix);
             }
         }

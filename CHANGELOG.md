@@ -9,6 +9,8 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 
 - **GitHub sign-ins in the browser no longer end after a few hours** (#276). GitHub's sign-ins expire and have to be renewed, which TeXCraft did for GitLab only: a live project stopped reaching its repository, while Settings › Accounts still said Signed in. They are now renewed by themselves, those made before included.
 - **When a live project needs you to sign in again, the Live panel has a button to do it** (#275). Settings › Accounts then says that the sign-in expired.
+- **The history says who made each version** also when git has no name for them, as for some versions made on Overleaf: their email is shown (#277).
+- **A hint's popup has its fix once** when the same hint shows twice on a line (#278). It also had the other one's fix.
 
 ## 0.45.0-beta.6 (2026-12-30)
 
