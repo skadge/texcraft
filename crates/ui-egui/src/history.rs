@@ -43,6 +43,7 @@ struct Commit {
     /// Its first parent; none for the first version.
     parent: Option<String>,
     time: Option<chrono::DateTime<chrono::Utc>>,
+    /// Who made it: their name; their email where git has no name (some commits Overleaf makes).
     author: String,
     message: String,
     /// The files it changed: path and how ("added", "modified", "deleted").
@@ -88,7 +89,11 @@ fn parse_commits(v: &Value) -> Vec<Commit> {
                     id: s(c, "id"),
                     parent: c["parent"].as_str().map(str::to_owned),
                     time: c["time"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok()).map(|t| t.to_utc()),
-                    author: s(c, "author"),
+                    author: [s(c, "author"), s(c, "email")]
+                        .into_iter()
+                        .map(|who| who.trim().to_owned())
+                        .find(|who| !who.is_empty())
+                        .unwrap_or_else(|| tl!("Unknown author").to_owned()),
                     message: s(c, "message"),
                     changes: c["changes"].as_array().map(|ch| ch.iter().map(|x| (s(x, "path"), s(x, "change"))).collect()).unwrap_or_default(),
                 })
