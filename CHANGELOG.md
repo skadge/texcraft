@@ -5,17 +5,49 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.0-beta.6 (2026-12-30)
+
+A list of the people you work with, one person on several devices, fonts kept in the project, and tables in right-to-left documents. In the browser it is at https://beta.texcraft.online.
+
+### What to try
+
+- **Please try:** inviting someone from your collaborators, and opening the same shared project in the desktop app and in a browser.
+- Projects shared from beta.3 on go on working.
+
+### Working together
 
 - **A list of your collaborators** (#272), in Settings › Collaborators: the people you work with and their user names on GitLab, GitHub and others, several for one person. Those you invite to, or meet in, shared projects are added by themselves; add, name, edit and remove them there. When you invite someone, names and user names complete from it, also for people you know on another forge only: TeXCraft then asks for their user name on this one. Their names and pictures come from the forges, never from Gravatar; in the browser, only GitHub lets its pictures be shown.
-- **Someone on two devices is one person in a live session**: with a project open in the desktop app and in a browser, on the same account of the forge, you see "You, on another device" under yourself, and the others see you once, on 2 devices. Following someone goes with them from one device to the other.
-- **Links open in your desktop's own browser on Linux**, also when no default was ever chosen. Some opened Chromium on a desktop whose browser is Firefox.
+- **Someone on two devices is one person in a live session**: with a project open in the desktop app and in a browser, on the same account of the forge, you see your other device under yourself, and the others see you once, on 2 devices. Following someone goes with them from one device to the other.
 - **Share the Project signs you in first when it has to** (#266). On a project whose forge you were not signed in to, it only said so on the status line. It now goes to the sign-in, then shares the project.
 - **The Live panel of a project not shared yet** has just the button to share it (#267). Joining someone else's project is on the start page.
-- **The menus on the start page** have only what works without a project (#268): new, open, recent and import, all commands, settings, the theme, and help.
 - **Messages in the Live panel have a background of their own** (#269).
 - **The invitation card's Add and Cancel are side by side** under the choice of access, and they and the choice have icons (#270).
+
+### Fonts and other files
+
 - **Fonts kept in the project are found from the build log** (#271). When a build does not find a font whose file is in a folder of the project, the message offers to add that folder to the project's search folders, as for a missing class or package. Settings › Building lists the font folders too.
+
+### The app
+
+- **Links open in your desktop's own browser on Linux**, also when no default was ever chosen. Some opened Chromium on a desktop whose browser is Firefox.
+- **The menus on the start page** have only what works without a project (#268): new, open, recent and import, all commands, settings, the theme, and help.
+
+### Engine
+
+- **retex 2.15.0.** Tables in Arabic, Hebrew and Persian documents have their columns and the text of their cells in the right order. Slides exported to PowerPoint and LibreOffice keep the lines of the PDF, and their formulas, listings and tables are in place.
+
+### Known limits
+
+- A GitHub organisation may have to approve TeXCraft before its members can open its repositories.
+- In the browser, GitHub Enterprise Server, and github.com on a site that hosts its own TeXCraft, still take a personal access token.
+- In rare cases, the text of a commit made outside TeXCraft may come in twice: when it conflicts with the live text and the conflict goes away by itself on one side while the other side merges it.
+- A deleted figure, or any file that is not text, cannot be brought back from the Live panel.
+- An empty folder is not shared until it has a file in it.
+- A browser tab left in the background for more than a minute may look gone to the others until you come back to it.
+- A `git pull` in a terminal, in the folder of a live project that is open, may add the others' text twice: use Sync.
+- In the chat, what you wrote on your other device shows as from someone else with your name. Devices on beta.5 or older still show as separate people.
+- Two people who settle the same conflict at the same moment both have their choice kept.
+- Not yet: sharing from the Live panel onto a Gitea or Forgejo server; asking to join from the link; direct connections between copies.
 
 ## 0.45.0-beta.5 (2026-12-29)
 

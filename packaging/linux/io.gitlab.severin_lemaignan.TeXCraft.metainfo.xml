@@ -42,6 +42,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.45.0-beta.6" type="development" date="2026-12-30">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.6</url>
+      <description>
+        <p>A list of the people you work with; someone on several devices is one person in a live session; fonts kept in the project are found from the build log; tables in right-to-left documents have their columns in order.</p>
+      </description>
+    </release>
     <release version="0.45.0-beta.5" type="development" date="2026-12-29">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.0-beta.5</url>
       <description>
