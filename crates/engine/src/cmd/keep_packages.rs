@@ -9,7 +9,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
     vec![CommandSpec {
         id: "build.keep_packages",
         label: "Keep Packages with the Project",
-        menu: &["Build"],
+        menu: &["File"],
         shortcut: None,
         params: schema,
         enabled: |s| s.can_keep_packages(),

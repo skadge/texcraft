@@ -498,6 +498,7 @@ pub const MENU_BAR: &[(&str, &[Entry])] = &[
             C("view.checks"),
             C("view.word_count"),
             C("view.project_settings"),
+            C("build.keep_packages"),
             C("view.open_terminal"),
             S,
             Sub(tn!("Add to Project"), &[C("file.new"), C("file.new_folder"), S, C("file.import"), C("file.unzip")]),
@@ -1449,6 +1450,8 @@ pub fn in_menus(app: &App, id: &str) -> bool {
     }
     match id {
         "project.download_zip" | "help.desktop_app" => app.session.library().is_some(),
+        // The copies are of the desktop's TeX Live (#273).
+        crate::keep_packages::COMMAND => !cfg!(target_arch = "wasm32"),
         "forge.commit" | "forge.pull" => app.session.forge().is_some() && !app.session.live_shared(),
         "project.sync" => crate::sync::has_remote(app),
         "forge.save_to_github" => app.session.forge().is_none() && crate::forge_save::offered(app, texcraft_engine::forge::Service::GitHub),

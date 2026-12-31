@@ -7,7 +7,7 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 
 ## Unreleased
 
-- **Keep Packages with the Project** (#273), in the Compile button's menu: copies the classes and packages your document uses into the project's `packages` folder. Builds use those copies first, so a book you reprint in a few years is typeset with the same packages, on any computer. Run it again to add the packages you use since, or to update them all. Fonts and the LaTeX kernel still come from TeX Live. Needs the desktop app; the project then also builds that way in the browser.
+- **Keep Packages with the Project** (#273), in the File menu: copies the classes and packages your document uses into the project's `packages` folder. Builds use those copies first, so a book you reprint in a few years is typeset with the same packages, on any computer. Run it again to add the packages you use since, or to update them all. Fonts and the LaTeX kernel still come from TeX Live. Needs the desktop app; the project then also builds that way in the browser.
 - Lua files of packages in a search folder are found by builds, instead of TeX Live's.
 - A message about a file in a search folder outside the main document's folder leads to that file.
 
