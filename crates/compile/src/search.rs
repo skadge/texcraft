@@ -27,6 +27,10 @@ use texcraft_project::ProjectPath;
 /// The file the search folders are kept in, in the main document's folder.
 pub const FILE: &str = "latexmkrc";
 
+/// The folder of the project where packages are kept with it (`build.keep_packages`, #273), one of
+/// its search folders.
+pub const PACKAGES: &str = "packages";
+
 /// The first line of a `latexmkrc` TeXCraft makes.
 const HEADER: &str = "# Folders the build also searches for packages, classes and other files (TeXCraft, latexmk).\n";
 

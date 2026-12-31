@@ -57,6 +57,8 @@ fn a_build_uses_the_packages_kept_with_the_project_until_they_are_updated() -> R
     s.execute("file.write", &json!({"path": LUA, "text": format!("texio.write_nl('log', 'KEPT LUA')\n{lua}")}))?;
     let log = build(&mut s)?;
     assert!(log.contains("KEPT STYLE"), "the build used TeX Live's package");
+    let said: Vec<&str> = s.last_outcome().ok_or("no build")?.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(said.is_empty(), "what a kept package says as it loads is shown as about the document: {said:?}");
     assert!(log.contains("KEPT LUA"), "the build used TeX Live's Lua module with the project's package");
 
     // A package the document uses since is added, and those there stay as they are.

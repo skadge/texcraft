@@ -5,6 +5,12 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## Unreleased
+
+- **Keep Packages with the Project** (#273), in the Compile button's menu: copies the classes and packages your document uses into the project's `packages` folder. Builds use those copies first, so a book you reprint in a few years is typeset with the same packages, on any computer. Run it again to add the packages you use since, or to update them all. Fonts and the LaTeX kernel still come from TeX Live. Needs the desktop app; the project then also builds that way in the browser.
+- Lua files of packages in a search folder are found by builds, instead of TeX Live's.
+- A message about a file in a search folder outside the main document's folder leads to that file.
+
 ## 0.45.0 (2026-12-31)
 
 Write together: several people in the same document at the same time, in the browser and on the desktop. What you type goes between you encrypted, through public relays; no server of ours is involved. This is the first release with live collaboration, after six betas. It is experimental: keep a copy of important work, and tell us how it goes with Give Feedback on GitHub, at the top of the Live Session panel.

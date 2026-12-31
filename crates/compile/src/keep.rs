@@ -1,7 +1,7 @@
 //! Keeping a document's packages with its project (#273): which of the files a build read are
 //! classes and packages, and where their copies go in the project.
 //!
-//! The copies are in [`FOLDER`], laid out as in TeX Live below its `tex/`
+//! The copies are in [`PACKAGES`](crate::search::PACKAGES), laid out as in TeX Live below its `tex/`
 //! (`packages/latex/microtype/microtype.sty`), so that the files of one package are in one folder,
 //! to delete or update together, and a copy tells which file of TeX Live it is of. The folder is
 //! one of the project's search folders ([`crate::search`]), which builds look in before TeX Live.
@@ -13,9 +13,6 @@
 use std::path::{Path, PathBuf};
 
 use texcraft_project::ProjectPath;
-
-/// The folder of the project the copies are in.
-pub const FOLDER: &str = "packages";
 
 /// Folders of TeX Live, below `tex/`, whose files belong to the LaTeX kernel, the format or the
 /// engine.
@@ -42,7 +39,7 @@ const BASE: &str = "latex/base/";
 /// Endings of the files a class or a package is made of, for one in no TeX tree.
 const PACKAGE_ENDINGS: &[&str] = &["sty", "cls", "clo", "def", "cfg", "ldf", "lua", "bbx", "cbx", "lbx", "dbx", "ini"];
 
-/// A file to keep: where it is, and its path below [`FOLDER`].
+/// A file to keep: where it is, and its path below [`PACKAGES`](crate::search::PACKAGES).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     pub from: PathBuf,
@@ -61,7 +58,7 @@ pub fn in_tree(path: &Path) -> Option<(PathBuf, String)> {
     Some((parts[..=tex].iter().collect(), below))
 }
 
-/// The path below [`FOLDER`] of the copy of `path`, a file from outside the project; `None` for one
+/// The path below [`PACKAGES`](crate::search::PACKAGES) of the copy of `path`, a file from outside the project; `None` for one
 /// that is not a class's or a package's, or that stays TeX Live's.
 pub fn place(path: &Path) -> Option<String> {
     let ending = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
@@ -153,7 +150,7 @@ impl Current {
         Current { search: crate::tex_files::Search::new(folder, main.as_str()), trees }
     }
 
-    /// The file whose copy is `below` [`FOLDER`]: the person's own first, as builds prefer it, then
+    /// The file whose copy is `below` [`PACKAGES`](crate::search::PACKAGES): the person's own first, as builds prefer it, then
     /// TeX Live's.
     pub fn of(&mut self, below: &str) -> Option<PathBuf> {
         let name = below.rsplit('/').next().unwrap_or(below);

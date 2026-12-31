@@ -4,16 +4,24 @@
 //! change, here and wherever the project goes.
 
 use serde_json::{Value, json};
+use texcraft_compile::search::PACKAGES;
 
 use crate::{Result, Session};
 
-/// The folder of the project the copies are in.
-pub const FOLDER: &str = "packages";
+/// Whether project file `path` is in the folder of kept packages.
+pub(crate) fn is_kept(path: &str) -> bool {
+    below(path).is_some()
+}
+
+/// `path` below the folder of kept packages, if it is in it.
+fn below(path: &str) -> Option<&str> {
+    path.strip_prefix(PACKAGES)?.strip_prefix('/')
+}
 
 impl Session {
     /// How many files the project's folder of kept packages has.
     pub fn kept_packages(&self) -> usize {
-        self.project.paths().filter(|p| p.as_str().starts_with("packages/")).count()
+        self.project.paths().filter(|p| is_kept(p.as_str())).count()
     }
 
     /// Why the packages cannot be kept now, if they cannot.
@@ -54,7 +62,7 @@ impl Session {
             };
             std::fs::read(&from).map(Contents::from_bytes).map_err(|e| format!("reading {}: {e}", from.display()))
         };
-        let path = |below: &str| ProjectPath::new(&format!("{FOLDER}/{below}")).map_err(|e| e.to_string());
+        let path = |below: &str| ProjectPath::new(&format!("{PACKAGES}/{below}")).map_err(|e| e.to_string());
 
         let mut new = Vec::new();
         for file in keep::read_by_build(last, &main) {
@@ -64,11 +72,11 @@ impl Session {
             }
         }
         let (mut changed, mut unchanged, mut left) = (Vec::new(), 0, Vec::new());
-        let there: Vec<ProjectPath> = self.project.paths().filter(|p| p.as_str().starts_with("packages/")).cloned().collect();
+        let there: Vec<ProjectPath> = self.project.paths().filter(|p| is_kept(p.as_str())).cloned().collect();
         if update && !there.is_empty() {
             let mut current = keep::Current::new(last, self.dir.as_deref(), &main);
             for file in there {
-                let Some(from) = file.as_str().strip_prefix("packages/").and_then(|below| current.of(below)) else {
+                let Some(from) = below(file.as_str()).and_then(|b| current.of(b)) else {
                     left.push(file.as_str().to_owned());
                     continue;
                 };
@@ -98,13 +106,13 @@ impl Session {
             self.project.set(&file, contents).map_err(|e| e.to_string())?;
         }
         self.touch();
-        self.search_packages_in(FOLDER)?;
-        Ok(json!({"folder": FOLDER, "added": added, "updated": updated, "unchanged": unchanged, "left": left}))
+        self.search_packages_in(PACKAGES)?;
+        Ok(json!({"folder": PACKAGES, "added": added, "updated": updated, "unchanged": unchanged, "left": left}))
     }
 
     #[cfg(not(all(feature = "retex", not(target_arch = "wasm32"))))]
     pub(crate) fn keep_packages(&mut self, _update: bool) -> Result<Value> {
         self.can_keep_packages()?;
-        Ok(json!({"folder": FOLDER}))
+        Ok(json!({"folder": PACKAGES}))
     }
 }

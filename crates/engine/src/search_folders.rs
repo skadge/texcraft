@@ -118,6 +118,9 @@ impl Session {
     /// lacked leave out those files.
     pub(crate) fn search_folder_messages(&mut self, outcome: &mut Outcome) {
         self.search.offered.clear();
+        // What the packages kept with the project (#273) say as they load is not about the
+        // document: from TeX Live they are not heard either.
+        outcome.diagnostics.retain(|d| d.severity > Severity::Note || !d.file.as_deref().is_some_and(crate::keep_packages::is_kept));
         let Some(folders) = self.search_folders() else { return };
         let main_dir = self.project.main().map(|m| search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
         let mut found_names = Vec::new();
