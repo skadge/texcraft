@@ -19,6 +19,7 @@ mod formulas;
 mod git_marks;
 pub mod grammar;
 pub mod hidden;
+mod keep_packages;
 mod language;
 pub mod message_groups;
 mod missing_bib;

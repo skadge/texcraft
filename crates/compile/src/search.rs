@@ -20,6 +20,7 @@
 //! ([`SearchFolder::problem`]).
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use texcraft_project::ProjectPath;
 
@@ -297,6 +298,50 @@ pub fn without_folder(text: &str, folder: &str, kind: Kind, main: &ProjectPath) 
         }
     }
     found.then_some(out)
+}
+
+/// The line that has latexmk and Overleaf also look for Lua modules in a search folder.
+fn lua_line(written: &str) -> String {
+    format!("ensure_path('LUAINPUTS', '{written}');\n")
+}
+
+/// `text` (the `latexmkrc`) with `written` also searched for Lua modules, which have a search path
+/// of their own: a package's `.lua` files kept in the project are not found on `TEXINPUTS`.
+pub fn with_lua(text: &str, written: &str) -> String {
+    let line = lua_line(written);
+    if text.contains(line.trim_end()) { text.to_owned() } else { format!("{text}{}{line}", if text.ends_with('\n') { "" } else { "\n" }) }
+}
+
+/// `text` without the line [`with_lua`] added for `written`.
+pub fn without_lua(text: &str, written: &str) -> String {
+    let line = lua_line(written);
+    text.split_inclusive('\n').filter(|l| l.trim() != line.trim_end()).collect()
+}
+
+/// Adds to `files`, a build's copy of the project, the Lua modules of its search folders next to
+/// the main document. retex reads no `LUAINPUTS` in a `latexmkrc` (2.15): without this, a
+/// package kept in the project would run with TeX Live's Lua modules, of another version.
+/// A file already there stays.
+pub fn lua_beside_main(main: &ProjectPath, files: &mut Vec<(ProjectPath, Arc<[u8]>)>) {
+    let is_lua = |p: &ProjectPath| p.extension() == "lua";
+    if !files.iter().any(|(p, _)| is_lua(p)) {
+        return;
+    }
+    let rc = file_for(main);
+    let Some(text) = files.iter().find(|(p, _)| p.as_str() == rc).map(|(_, b)| String::from_utf8_lossy(b).into_owned()) else { return };
+    let folders = read(main, Some(&text), files.iter().map(|(p, _)| p));
+    let base = folder_of(main.as_str());
+    let mut there: HashSet<String> = files.iter().map(|(p, _)| p.as_str().to_owned()).collect();
+    let mut added = Vec::new();
+    for (path, bytes) in files.iter().filter(|(p, _)| is_lua(p) && folders.covers(folder_of(p.as_str()), Kind::Files)) {
+        let beside = if base.is_empty() { path.file_name().to_owned() } else { format!("{base}/{}", path.file_name()) };
+        if let Ok(to) = ProjectPath::new(&beside)
+            && there.insert(beside)
+        {
+            added.push((to, bytes.clone()));
+        }
+    }
+    files.extend(added);
 }
 
 /// The file an error says a build could not find: `beamerthemex.sty` for retex's ``Beamer theme

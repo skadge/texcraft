@@ -75,6 +75,11 @@ pub enum Format {
 /// The files outside the project and TeX Live that the build of `main` read, by its SyncTeX data
 /// (the files TeX read) and its log (the figures and fonts).
 pub fn read_by_build(outcome: &crate::Outcome, main: &ProjectPath) -> Vec<PathBuf> {
+    outside_project(outcome, main).into_iter().filter(|p| !is_tex_live(p)).collect()
+}
+
+/// The files outside the project that the build of `main` read, TeX Live's too.
+pub fn outside_project(outcome: &crate::Outcome, main: &ProjectPath) -> Vec<PathBuf> {
     let synctex = outcome.synctex.as_ref().map(|s| String::from_utf8_lossy(s).into_owned()).unwrap_or_default();
     let mut paths: Vec<PathBuf> =
         synctex.lines().filter_map(|l| l.strip_prefix("Input:")?.split_once(':')).map(|(_, path)| PathBuf::from(path.replace("/./", "/"))).collect();
@@ -84,7 +89,7 @@ pub fn read_by_build(outcome: &crate::Outcome, main: &ProjectPath) -> Vec<PathBu
     let mut out: Vec<PathBuf> = Vec::new();
     for path in paths {
         let ours = copy.as_ref().is_some_and(|c| path.starts_with(c) || std::fs::canonicalize(c).is_ok_and(|c| path.starts_with(c)));
-        if path.is_absolute() && !ours && !is_tex_live(&path) && !out.contains(&path) {
+        if path.is_absolute() && !ours && !out.contains(&path) {
             out.push(path);
         }
     }

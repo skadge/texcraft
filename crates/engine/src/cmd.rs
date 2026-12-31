@@ -45,6 +45,7 @@ mod profiles;
 mod project;
 pub use profiles::Picture;
 pub(crate) use profiles::Profiles;
+mod keep_packages;
 mod project_settings;
 mod review;
 mod search;
@@ -116,6 +117,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(bib::specs());
         v.extend(build::specs());
         v.extend(search_folders::specs());
+        v.extend(keep_packages::specs());
         v.extend(template::specs());
         v.extend(language::specs());
         v.extend(grammar::specs());

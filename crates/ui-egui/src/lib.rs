@@ -55,6 +55,7 @@ mod grammar;
 pub mod icons;
 mod insert_pick;
 mod join;
+mod keep_packages;
 mod keys;
 mod live;
 mod live_people;

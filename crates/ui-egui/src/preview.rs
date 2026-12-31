@@ -564,6 +564,10 @@ fn compile_menu(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     ui.separator();
+    let keep = cmd_enabled(app, crate::keep_packages::COMMAND);
+    if top_bar::item(ui, &t, Some("file-archive"), tl!("Keep Packages with the Project"), None, keep) {
+        crate::keep_packages::start(app);
+    }
     if top_bar::item(ui, &t, Some("eraser"), tl!("Delete Build Files"), None, cmd_enabled(app, "build.clean"))
         && app.run("build.clean", json!({})).is_some()
     {

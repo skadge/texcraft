@@ -1400,6 +1400,7 @@ fn run_view(app: &mut App, id: &str, params: &serde_json::Value) {
             app.view.logs = false;
             app.run(id, json!({}));
         }
+        crate::keep_packages::COMMAND => crate::keep_packages::start(app),
         "history.show_line" => crate::history::show_line(app, params),
         "build.auto" => {
             let on = !app.session.settings.auto_compile;
