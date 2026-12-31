@@ -94,6 +94,10 @@ pub(crate) enum Dialog {
     Updates,
     /// The first build that lacked a TeX Live package: what to do about missing packages.
     MissingPackages(Box<crate::missing_packages::Form>),
+    /// Keep Packages with the Project, which has some: add new ones only, or update them all.
+    KeepPackages {
+        focus: bool,
+    },
     /// Pre-flight Checks: every check of the last print or accessible build.
     Checks(Box<crate::preflight::Form>),
     /// Manage Snippets: the user's snippets, each one's name, shortcut, abbreviation and LaTeX.
@@ -147,6 +151,7 @@ impl Dialog {
             Dialog::Drop(_) => "drop",
             Dialog::Updates => "updates",
             Dialog::MissingPackages(_) => "missing_packages",
+            Dialog::KeepPackages { .. } => "keep_packages",
             Dialog::Checks(_) => "preflight",
             Dialog::Snippets(_) => "snippets",
             Dialog::BibRegenerate(_) => "bib_regenerate",
@@ -173,6 +178,7 @@ fn own_window(app: &mut App, ctx: &egui::Context) -> bool {
         Some(Dialog::Drop(_)) => crate::drop::dialog,
         Some(Dialog::Updates) => crate::updates::dialog,
         Some(Dialog::MissingPackages(_)) => crate::missing_packages::dialog,
+        Some(Dialog::KeepPackages { .. }) => crate::keep_packages::dialog,
         Some(Dialog::Checks(_)) => crate::preflight::dialog,
         Some(Dialog::Snippets(_)) => crate::snippets::dialog,
         Some(Dialog::Toolbar(_)) => crate::toolbar_dialog::dialog,
@@ -249,6 +255,7 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         | Dialog::AiAgree(_)
         | Dialog::Drop(_)
         | Dialog::MissingPackages(_)
+        | Dialog::KeepPackages { .. }
         | Dialog::Checks(_)
         | Dialog::Snippets(_)
         | Dialog::Toolbar(_)

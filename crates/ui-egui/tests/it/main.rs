@@ -65,6 +65,7 @@ mod import;
 mod indent;
 mod insert;
 mod join;
+mod keep_packages;
 mod keyboard_paths;
 mod languages;
 mod line_comments;

@@ -568,12 +568,8 @@ fn project_file(file: &str, src: &Path, main_dir: Option<&str>) -> Option<String
         let rel = canonical.strip_prefix(src).ok()?;
         return Some(rel.to_string_lossy().replace('\\', "/"));
     }
-    // `./main.tex` (a print check's file) is `main.tex`.
-    let file = file.trim_start_matches("./");
-    Some(match main_dir {
-        Some(dir) => format!("{dir}/{file}"),
-        None => file.to_owned(),
-    })
+    // `./main.tex` (a print check's file) is `main.tex`; `../style/x.sty` is in a search folder.
+    crate::records::project_file(file, main_dir)
 }
 
 fn convert(d: &retex::Diagnostic, src: &Path, main_dir: Option<&str>) -> Diagnostic {

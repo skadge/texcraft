@@ -27,6 +27,8 @@ pub mod engine_load;
 pub mod formulas;
 #[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
 pub mod host_texlive;
+#[cfg(all(feature = "retex", not(target_arch = "wasm32")))]
+pub mod keep;
 pub mod missing;
 pub mod packages;
 pub mod pdf_fonts;
@@ -95,7 +97,8 @@ impl Job {
     /// A snapshot of `project`; `None` when it has no main document.
     pub fn from_project(project: &Project, id: u64) -> Option<Job> {
         let main = project.main()?.clone();
-        let files = project.files().map(|(p, c)| (p.clone(), Arc::<[u8]>::from(c.as_bytes()))).collect();
+        let mut files: Vec<_> = project.files().map(|(p, c)| (p.clone(), Arc::<[u8]>::from(c.as_bytes()))).collect();
+        search::lua_beside_main(&main, &mut files);
         Some(Job {
             files,
             main,

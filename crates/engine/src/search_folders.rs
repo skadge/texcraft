@@ -74,7 +74,20 @@ impl Session {
         let text = self.project.text(&file).map_err(|_| format!("`{folder}` is not a search folder: the project has no {}.", file.as_str()))?;
         let text = search::without_folder(text, folder, kind, &main)
             .ok_or_else(|| format!("`{folder}` is not one of {}'s search folders.", file.as_str()))?;
+        let text = if kind == Kind::Files { search::without_lua(&text, &search::written_for(folder, &main)) } else { text };
         self.write_search_file(&file, text)
+    }
+
+    /// Has builds look in project folder `folder` before TeX Live, for Lua modules too: first
+    /// adds it to the search folders when it is not among them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn search_packages_in(&mut self, folder: &str) -> Result<()> {
+        self.add_search_folder(folder, Kind::Files)?;
+        let main = self.project.main().cloned().ok_or("The project has no main document.")?;
+        let file = ProjectPath::new(&search::file_for(&main)).map_err(|e| e.to_string())?;
+        let old = self.project.text(&file).map_err(|e| e.to_string())?;
+        let text = search::with_lua(old, &search::written_for(folder, &main));
+        if text == old { Ok(()) } else { self.write_search_file(&file, text) }
     }
 
     fn write_search_file(&mut self, file: &ProjectPath, text: String) -> Result<()> {
@@ -105,6 +118,9 @@ impl Session {
     /// lacked leave out those files.
     pub(crate) fn search_folder_messages(&mut self, outcome: &mut Outcome) {
         self.search.offered.clear();
+        // What the packages kept with the project (#273) say as they load is not about the
+        // document: from TeX Live they are not heard either.
+        outcome.diagnostics.retain(|d| d.severity > Severity::Note || !d.file.as_deref().is_some_and(crate::keep_packages::is_kept));
         let Some(folders) = self.search_folders() else { return };
         let main_dir = self.project.main().map(|m| search::folder_of(m.as_str()).to_owned()).unwrap_or_default();
         let mut found_names = Vec::new();

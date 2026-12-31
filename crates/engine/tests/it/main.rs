@@ -33,6 +33,7 @@ mod history;
 mod identity;
 mod image;
 mod import;
+mod keep_packages;
 mod language;
 mod library;
 mod link;
