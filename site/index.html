@@ -33,6 +33,7 @@
       <nav aria-label="Sections">
         <ul>
           <li><a href="#editing">Editing</a></li>
+          <li><a href="#live">Live sessions</a></li>
           <li><a href="#privacy">Privacy</a></li>
           <li><a href="#engine">Engine</a></li>
           <li><a href="#bibliography">Bibliography</a></li>
@@ -71,7 +72,7 @@
         <div><dt>Engine</dt><dd>retex, written in Rust, with LuaLaTeX and pdfLaTeX modes</dd></div>
         <div><dt>Views</dt><dd>Source or Formatted, beside the <abbr>PDF</abbr></dd></div>
         <div><dt>Output</dt><dd><abbr>PDF</abbr>, <abbr>PDF/X</abbr>, <abbr>PDF/UA</abbr>; <abbr>DOCX</abbr>, <abbr>ODT</abbr>, <abbr>PPTX</abbr>, <abbr>ODP</abbr>, <abbr>HTML</abbr>, <abbr>EPUB</abbr>, Markdown, <abbr>SVG</abbr></dd></div>
-        <div><dt>Projects</dt><dd>git repositories, synced with GitLab, GitHub or Overleaf</dd></div>
+        <div><dt>Projects</dt><dd>git repositories, synced with GitLab, GitHub or Overleaf; live sessions with several people</dd></div>
         <div><dt>Runs on</dt><dd>Linux, Windows, macOS and the browser</dd></div>
         <div><dt>Licence</dt><dd><abbr>MIT</abbr> or Apache&nbsp;2.0</dd></div>
       </dl>
@@ -117,6 +118,29 @@
       </div>
     </section>
 
+    <section class="chapter" id="live" aria-labelledby="live-h">
+      <div class="chapter-head">
+        <h2 id="live-h">Live sessions</h2>
+      </div>
+      <div class="chapter-body wide-figure">
+        <div class="prose">
+          <p>Write the same document together, at the same time, in the desktop app or the browser. You see where the others are as they type, and you can follow someone through the files or send everyone a message.</p>
+          <h3>Starting one</h3>
+          <p>Share the project from the Live Session panel. It goes through the project’s repository on GitLab or GitHub; if it has none, TeXCraft makes a private one. Then invite people by their user name there, to edit or only to view, and send them the link. Everyone needs an account on that service, and the link alone lets nobody in.</p>
+          <h3>Online or not</h3>
+          <p>Without a connection, carry on writing: your changes join the others’ when you are back. The work is saved to the repository as you go, so the project and its history stay yours.</p>
+          <p><strong>Live sessions are new and experimental.</strong> Keep a copy of important work, and <a href="https://github.com/skadge/texcraft/issues">tell us how it goes</a>. <a href="guide/forges.html#live">The guide</a> has the details.</p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source type="image/avif" srcset="img/live-session-1x.avif 800w, img/live-session-2x.avif 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)">
+            <img src="img/live-session-1x.webp" srcset="img/live-session-1x.webp 800w, img/live-session-2x.webp 1600w" sizes="(min-width: 60rem) 46rem, calc(100vw - 2rem)" width="800" height="554" loading="lazy" decoding="async" alt="A live session on the example project. The Live Session panel says Online, 3 here, and lists Ada, Kofi and Mei, and Ines, who can view and is not here; below are their messages about who writes what. In the source, two coloured carets with the names Mei and Kofi show where they are writing, beside the typeset PDF.">
+          </picture>
+          <figcaption>Three people in the example project. The names are made up.</figcaption>
+        </figure>
+      </div>
+    </section>
+
     <section class="chapter" id="privacy" aria-labelledby="privacy-h">
       <div class="chapter-head">
         <h2 id="privacy-h">Privacy</h2>
@@ -133,6 +157,8 @@
           <dl class="spec">
             <dt>Sync</dt>
             <dd>A project you link to GitLab, GitHub or another git server is sent there when you sync, with your own sign-in. In the browser, signing in to GitHub passes once through TeXCraft's server, which keeps nothing of it.</dd>
+            <dt>Live sessions</dt>
+            <dd>What you write in a shared project goes to the others through public relays, encrypted with a key kept in the project’s repository: whoever can open the repository can read it, the relays can’t.</dd>
             <dt>References</dt>
             <dd><em>Add from DOI or arXiv</em> sends the identifier to doi.org or arXiv.</dd>
             <dt>Updates</dt>
