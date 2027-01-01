@@ -1,1 +1,0 @@
-- 2027-01-01: **Account cards** (#287). In Settings › Accounts, a card's actions come above who is signed in, and carry a role (`accounts::Role`): Set as Default in the accent, Disconnect in the warning colour, Remove Server in the error colour, with the same words as before. Name and Email in versions are a grid, so a label no longer wraps away from its field.

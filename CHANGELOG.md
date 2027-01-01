@@ -5,7 +5,9 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
-## Unreleased
+## 0.45.1 (2027-01-01)
+
+Saving a project online in one dialog, settings that are easier to find, and the packages a document uses kept with it.
 
 - **Keep Packages with the Project** (#273), in File › Project Tools: copies the classes and packages your document uses into the project's `packages` folder. Builds use those copies first, so a book you reprint in a few years is typeset with the same packages, on any computer. Run it again to add the packages you use since, or to update them all. Fonts and the LaTeX kernel still come from TeX Live. Needs the desktop app; the project then also builds that way in the browser.
 - Lua files of packages in a search folder are found by builds, instead of TeX Live's.

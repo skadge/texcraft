@@ -1,1 +1,0 @@
-- 2026-12-31: **The website has a section on live sessions**, with a picture of one, and says under Privacy what they send and to whom.
