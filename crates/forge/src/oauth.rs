@@ -85,8 +85,10 @@ pub const LOOPBACK: &str = "127.0.0.1:47321";
 /// the user is.
 pub const GITLAB_SCOPES: &[&str] = &["api", "read_user"];
 /// The scopes signing in to Gitea or Forgejo asks for: repositories, to read and commit and open
-/// pull requests; who the user is; and their organisations, where a repository can be made.
-pub const GITEA_SCOPES: &[&str] = &["write:repository", "read:user", "read:organization"];
+/// pull requests; the user, whose `write` making a repository in their account needs (`POST
+/// /user/repos`), though it also covers their settings: there is no narrower scope; and, to read
+/// only, their organisations.
+pub const GITEA_SCOPES: &[&str] = &["write:repository", "write:user", "read:organization"];
 /// The scope signing in to GitHub asks for: repositories, to read and commit.
 pub const GITHUB_SCOPE: &str = "repo";
 
@@ -365,6 +367,14 @@ impl Grant {
             Service::Gitea => self.scopes.is_empty() || self.scopes.iter().any(|s| s == "write:repository" || s == "all"),
             Service::GitHub => self.scopes.is_empty() || self.scopes.iter().any(|s| s == "repo" || s == "public_repo"),
         }
+    }
+
+    /// Whether the token can make a repository in the user's account: on Gitea that takes
+    /// `write:user`, which sign-ins of TeXCraft 0.45 and before did not ask for; elsewhere what
+    /// commits can.
+    pub fn can_create(&self) -> bool {
+        let creates = self.service != Service::Gitea || self.scopes.is_empty() || self.scopes.iter().any(|s| s == "write:user" || s == "all");
+        creates && self.can_commit()
     }
 
     /// Whether it can be renewed when the access token expires: the forge gave a refresh token.

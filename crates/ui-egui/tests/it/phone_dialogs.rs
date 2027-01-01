@@ -242,8 +242,8 @@ fn opening_from_and_saving_to_a_forge_fit_a_phone() -> Result<(), String> {
     found.extend(problems(&h, "Import a Project", &[]));
     ui_cmd::run(h.state_mut(), "forge.save_to_github");
     run(&mut h);
-    found.extend(problems(&h, "Save Project to GitHub", &["Cancel"]));
-    found.extend(unreachable(&mut h, "Save Project to GitHub", &["Cancel"]));
+    found.extend(problems(&h, "Save Project Online", &["Cancel"]));
+    found.extend(unreachable(&mut h, "Save Project Online", &["Cancel"]));
     close(&mut h);
     assert!(found.is_empty(), "{} problems:\n{}", found.len(), found.join("\n"));
     Ok(())

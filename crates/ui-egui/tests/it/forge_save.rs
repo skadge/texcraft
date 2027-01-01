@@ -1,4 +1,4 @@
-//! Save Project to GitHub… through the window's dialog, against the fake forge and the git
+//! Save Project Online… through the window's dialog, against the fake forge and the git
 //! server in memory (no network): the repository made, the history pushed, its page offered; a
 //! name taken said in the dialog, which stays open.
 
@@ -165,5 +165,138 @@ fn a_project_on_overleaf_is_not_taken_for_a_live_one_and_is_offered_a_copy() {
     h.get_by_label("Share on GitHub").click();
     h.run();
     assert!(h.query_by_label_contains("keeps its remote on Overleaf").is_some(), "the dialog does not say what becomes of Overleaf's");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn card_chosen(h: &Harness<'_, App>, name: &str) -> bool {
+    h.get_by_role_and_label(Role::RadioButton, name).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// History's Add Remote Server opens the dialog with a card per connection; what was typed stays
+/// from one card to another, except the token, which would else go to another server.
+#[test]
+fn add_remote_server_offers_the_connections_and_keeps_a_token_to_its_server() {
+    let dir = temp("cards").unwrap();
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = Server::new(&dir.join("server.git"));
+    let mut h = harness(&dir, &fake, &server).unwrap();
+    ui_cmd::run(h.state_mut(), "view.side.history");
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Add Remote Server").click();
+    h.run();
+    assert!(h.query_by_label("Save Project Online").is_some(), "the button does not open the dialog");
+    h.get_by_role_and_label(Role::RadioButton, "GitHub, Not signed in").click();
+    h.run();
+    assert!(card_chosen(&h, "GitHub, Not signed in") && !card_chosen(&h, "GitLab, Not signed in"));
+    h.get_by_label("Name").click();
+    h.run();
+    h.get_by_label("Name").type_text("-draft");
+    h.run();
+    if h.query_by_label("Personal access token").is_none() {
+        h.get_by_label("Use a personal access token instead").click();
+        h.run();
+    }
+    h.get_by_label("Personal access token").click();
+    h.run();
+    h.get_by_label("Personal access token").type_text(TOKEN);
+    h.run();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::RadioButton, "GitLab, Not signed in").click();
+    h.run();
+    assert_eq!(h.get_by_label("Name").value().as_deref(), Some("My-Paper-draft"), "the name typed is lost");
+    if h.query_by_label("Personal access token").is_none() {
+        h.get_by_label("Use a personal access token instead").click();
+        h.run();
+    }
+    assert!(h.get_by_label("Personal access token").value().unwrap_or_default().is_empty(), "GitHub's token is offered to GitLab");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Add a Connection… goes back to the dialog as it was, also when it is closed with nothing added;
+/// opened from elsewhere later, it does not.
+#[test]
+fn add_a_connection_comes_back_to_the_dialog() {
+    let dir = temp("add").unwrap();
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = Server::new(&dir.join("server.git"));
+    let mut h = harness(&dir, &fake, &server).unwrap();
+    ui_cmd::run(h.state_mut(), "forge.create_repository");
+    h.run();
+    h.get_by_label("Name").click();
+    h.run();
+    h.get_by_label("Name").type_text("-draft");
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Add a Connection…, GitLab, GitHub or your server").click();
+    h.run();
+    assert!(h.query_by_label("Add a Connection").is_some(), "Add a Connection did not open");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(h.get_by_label("Name").value().as_deref(), Some("My-Paper-draft"), "the dialog did not come back as it was");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    ui_cmd::run(h.state_mut(), "app.add_connection");
+    h.run();
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Save Project Online").is_none(), "the dialog came back from a connection added elsewhere");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A folder that has a remote keeps it: the new one goes beside it, and the dialog says so first.
+#[test]
+fn a_folder_with_a_remote_gets_the_new_one_beside_it() {
+    let dir = temp("beside").unwrap();
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = Server::new(&dir.join("server.git")).with_auth("x-access-token", TOKEN);
+    let mut h = harness(&dir, &fake, &server).unwrap();
+    let old = "https://git.example.org/ada/paper.git";
+    h.state_mut().control("engine.execute", &json!({"command": "git.set_remote", "params": {"name": "origin", "url": old}}));
+    open_with_token(&mut h);
+    assert!(h.query_by_label_contains("keeps its remote on git.example.org").is_some(), "what becomes of the first remote is not said");
+    h.get_by_role_and_label(Role::Button, "Save to GitHub").click();
+    h.step();
+    assert!(settle(&mut h), "the save did not end");
+    assert!(h.query_by_label_contains("its remote, github,").is_some(), "the dialog does not name the new remote");
+    let remotes = h.state_mut().control("engine.execute", &json!({"command": "git.remotes", "params": {}}));
+    assert_eq!(remotes["result"]["url"], "https://github.com/ada/My-Paper.git", "Sync does not go to the new remote: {remotes}");
+    assert!(remotes["result"]["remotes"].as_array().is_some_and(|r| r.iter().any(|r| r["url"] == old)), "the first remote is gone: {remotes}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Project Settings › Remote Servers: where the project is, Unlink, which asks first, and Add
+/// Remote Server, which opens the same dialog as the History panel's.
+#[test]
+fn project_settings_lists_the_remotes_and_adds_one() {
+    let dir = temp("project-settings").unwrap();
+    let fake = Fake::account(Service::GitHub, "", "ada", TOKEN);
+    let server = Server::new(&dir.join("server.git"));
+    let mut h = harness(&dir, &fake, &server).unwrap();
+    let open = |h: &mut Harness<'_, App>| {
+        ui_cmd::run(h.state_mut(), "view.project_settings");
+        h.run();
+        h.get_by_role_and_label(Role::Tab, "Remote Servers").click();
+        h.run();
+    };
+    open(&mut h);
+    assert!(h.query_by_label_contains("None yet").is_some(), "a project with no remote does not say so");
+    // The History panel is closed: the only Add Remote Server is the dialog's.
+    h.get_by_role_and_label(Role::Button, "Add Remote Server").click();
+    h.run();
+    assert_eq!(h.state_mut().control("ui.inspect", &json!({}))["result"]["dialog"], "forge_save");
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    for (name, url) in [("origin", "https://ada:hunter2@git.example.org/ada/paper.git"), ("copy", "https://github.com/ada/paper.git")] {
+        let set = h.state_mut().control("engine.execute", &json!({"command": "git.set_remote", "params": {"name": name, "url": url}}));
+        assert_eq!(set["ok"], true, "{set}");
+    }
+    h.run();
+    open(&mut h);
+    assert!(h.query_by_label_contains("git.example.org/ada/paper").is_some(), "origin's address is not shown");
+    assert!(h.query_by_label_contains("github.com/ada/paper").is_some(), "the second remote is not listed");
+    assert!(h.query_by_label_contains("hunter2").is_none(), "a password in the address is shown");
+    h.get_by_role_and_label(Role::Button, "Unlink…: GitHub (copy)").click();
+    h.run();
+    assert!(h.query_by_label_contains("git remote “copy”").is_some(), "Unlink did not ask about the remote of its row");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -124,6 +124,8 @@ pub(crate) struct SignInView {
     pub instance: String,
     /// Who is signed in, and whether they can commit.
     pub user: Option<(String, String, bool)>,
+    /// Whether that sign-in may make repositories.
+    pub may_create: bool,
     /// Why signing in is not offered, in words.
     pub unavailable: Option<&'static str>,
     pub progress: Option<SignInProgress>,
@@ -170,6 +172,7 @@ fn unavailable_words(service: Service, why: SignInUnavailable) -> &'static str {
 /// The sign-in state of `service` on `instance`, for drawing.
 pub(crate) fn sign_in_view(app: &App, service: Service, instance: &str) -> SignInView {
     let signed_in = app.session.forge_signed_in_at(instance).filter(|g| g.service == service && !app.session.forge_sign_in_over(instance));
+    let may_create = signed_in.is_some_and(|g| g.can_create());
     let user = signed_in.map(|g| {
         let (name, username) = g.user.as_ref().map_or_else(|| (String::new(), String::new()), |u| (u.name.clone(), u.username.clone()));
         (name, username, g.can_commit())
@@ -178,7 +181,7 @@ pub(crate) fn sign_in_view(app: &App, service: Service, instance: &str) -> SignI
         app.session.forge_signing_in().filter(|(s, _)| *s == service && app.session.forge_signing_in_instance() == Some(instance)).map(|(_, p)| p);
     let unavailable = app.session.forge_sign_in_unavailable_at(service, instance).map(|why| unavailable_words(service, why));
     let remember = app.session.remember_in_browser_saved().0;
-    SignInView { service, instance: instance.to_owned(), user, unavailable, progress, remember }
+    SignInView { service, instance: instance.to_owned(), user, may_create, unavailable, progress, remember }
 }
 
 /// The instance a project at `address` (as typed) for `service` is on; `service`'s public one
@@ -283,6 +286,20 @@ pub(crate) fn sign_in_part(ui: &mut egui::Ui, t: &Tokens, view: &SignInView, set
         }
     }
     action
+}
+
+/// Why a sign-in an earlier version made cannot make a repository on `service`, and what to do. A
+/// Gitea or Forgejo refuses a sign-in that asks for more than the access it gave, until that is removed.
+pub(crate) fn sign_in_again_words(service: Service) -> &'static str {
+    if service == Service::Gitea {
+        tl!(
+            "Your sign-in, made by an earlier version of TeXCraft, cannot make repositories. First remove TeXCraft on the server, under Settings › Applications › Authorized OAuth2 applications; then sign in again here."
+        )
+    } else {
+        tl!(
+            "Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write."
+        )
+    }
 }
 
 /// Does what the sign-in part asked for.
@@ -696,7 +713,7 @@ pub(crate) fn token_note(ui: &mut egui::Ui, t: &Tokens, kept: &str, service: Ser
     }
     let how = if service == Service::Gitea {
         tl!(
-            "Make one on the server under Settings › Applications › Access tokens: read and write for repositories, read for your user and organisations."
+            "Make one on the server under Settings › Applications › Access tokens: read and write for repositories, read for your user and organisations. Making a repository needs read and write for your user too (or for organisations, to make it in one)."
         )
     } else {
         tl!("Make one in GitLab under Preferences › Access tokens. The read_api scope opens projects; committing needs the api scope.")

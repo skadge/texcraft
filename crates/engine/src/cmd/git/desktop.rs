@@ -167,7 +167,7 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         "repository": true,
         "branch": h.branch(),
         "head": head,
-        "remotes": list.iter().map(|r| json!({"name": r.name, "url": r.url, "web_url": https_url(&r.url).ok().as_deref().and_then(web_url)})).collect::<Vec<_>>(),
+        "remotes": list.iter().map(|r| json!({"name": r.name, "url": r.url, "web_url": https_url(&r.url).ok().as_deref().and_then(web_url), "service": remote_service(&r.url), "host": super::remote_host(&r.url)})).collect::<Vec<_>>(),
         "upstream": upstream.map(|(remote, branch)| json!({"remote": remote, "branch": branch})),
         "remote": url.as_ref().map(|_| remote.clone()),
         "remote_branch": url.as_ref().map(|_| branch.clone()),

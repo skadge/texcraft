@@ -15,8 +15,8 @@ two read as one family.
 ## The name
 
 Git calls it adding a remote. A writer thinks of linking the project to a repository, so the
-label is **Link to a Repository…** (File menu, next to Save Project Online; the
-History panel; All Commands, where "Add a Remote" finds it too). The command ids keep git's
+label is **Link to a Repository…** (a link in Save Project Online's dialog;
+All Commands, where "Add a Remote" finds it too). The command ids keep git's
 words: `git.add_remote`, `git.check_remote`, `git.remove_remote`. Plain descriptive words
 (docs/feature-names.md).
 

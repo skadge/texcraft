@@ -214,7 +214,7 @@ fn in_the_browser_the_share_dialog_comes_back_from_gitlab_with_what_was_typed() 
     h.get_by_label("Share on GitLab").click();
     h.run();
     type_into(&mut h, "Name", "-draft");
-    type_into(&mut h, "Description (optional)", "Our paper");
+    type_into(&mut h, "Description", "Our paper");
     h.get_by_role_and_label(Role::Button, "Sign In with GitLab").click();
     h.run();
     let pending = tab.map().get("texcraft.forge.pending").cloned().unwrap_or_default();
@@ -233,7 +233,7 @@ fn in_the_browser_the_share_dialog_comes_back_from_gitlab_with_what_was_typed() 
     h.run();
     assert_eq!(h.state().session().dir().and_then(|d| d.to_str()), Some("Paper"), "the project is not open again");
     assert_eq!(h.get_by_label("Name").accesskit_node().value().as_deref(), Some("Paper-draft"), "the name typed is lost");
-    assert_eq!(h.get_by_label("Description (optional)").accesskit_node().value().as_deref(), Some("Our paper"), "the description is lost");
+    assert_eq!(h.get_by_label("Description").accesskit_node().value().as_deref(), Some("Our paper"), "the description is lost");
     assert!(h.query_by_label_contains("needs an account on GitLab").is_some(), "not the Share dialog");
     assert!(!tab.map().contains_key("texcraft.forge.pending"), "what waited in the tab is still there");
 }

@@ -469,8 +469,8 @@ fn line_now(now: &str, line: u64, text: Option<&str>) -> u32 {
 }
 
 /// The folder's remote (docs/forges.md, step 5): its name and address, the hosting service it is
-/// on, Push and Pull, and how many versions wait to go either way; or, with none, Save to GitHub
-/// and Save to GitLab. Terse: the longer explanations are tooltips.
+/// on, Push and Pull, and how many versions wait to go either way; and Add Remote Server, which
+/// opens Save Project Online. Terse: the longer explanations are tooltips.
 fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut HistoryView) {
     let key = format!("{:?}\n{:?}", view.key, app.session.git_busy());
     if view.remote_key.as_ref() != Some(&key) {
@@ -508,17 +508,13 @@ fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut Histo
     });
     ui.horizontal_wrapped(|ui| {
         ui.add_space(t.unit * 2.0);
+        let add = ("forge.create_repository", "plus", tl!("Add Remote Server"));
         let commands: &[(&str, &str, &str)] = if remote["remote"].is_string() {
-            &[("git.push", "arrow-up", tl!("Push")), ("git.pull", "arrow-down", crate::i18n::tc("button", "Pull"))]
+            &[("git.push", "arrow-up", tl!("Push")), ("git.pull", "arrow-down", crate::i18n::tc("button", "Pull")), add]
         } else {
-            &[
-                ("forge.save_to_github", "upload", tl!("Save to GitHub…")),
-                ("forge.save_to_gitlab", "upload", tl!("Save to GitLab…")),
-                ("forge.save_to_gitea", "upload", tl!("Save to a Gitea or Forgejo Server…")),
-                ("git.add_remote", "link", tl!("Link to a Repository…")),
-            ]
+            &[add]
         };
-        // Saving to a forge the site does not offer is not shown (`texcraft.toml`'s `[forges]`).
+        // Not for a project opened from a forge, nor for a live one.
         let commands: Vec<&(&str, &str, &str)> = commands.iter().filter(|(id, ..)| crate::ui_cmd::in_menus(app, id)).collect();
         for (id, icon, label) in commands {
             let can = texcraft_engine::cmd::find(id).map_or(Ok(()), |c| (c.enabled)(&app.session));

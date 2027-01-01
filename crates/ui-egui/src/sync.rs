@@ -92,7 +92,7 @@ pub(crate) fn forge_partner(address: &texcraft_engine::forge::Address) -> Partne
 
 /// The partner of a folder's remote, from `git.remotes`: the service it is on when known, else
 /// its host, else (a remote on this computer) its name.
-fn remote_partner(remote: &Value, name: &str) -> Partner {
+pub(crate) fn remote_partner(remote: &Value, name: &str) -> Partner {
     use texcraft_engine::forge::Service;
     match (remote["service"].as_str(), remote["host"].as_str()) {
         (Some("overleaf"), _) => Partner::new(texcraft_engine::GitHosting::Overleaf.name(), "brand-overleaf"),
@@ -123,6 +123,12 @@ fn refresh(app: &mut App) {
     }
     app.sync.remote = app.session.execute("git.remotes", &json!({})).unwrap_or_default();
     app.sync.key = Some(key);
+}
+
+/// The folder's remotes, as `git.remotes` says them now.
+pub(crate) fn remotes(app: &mut App) -> Value {
+    refresh(app);
+    app.sync.remote.clone()
 }
 
 #[cfg(not(target_arch = "wasm32"))]

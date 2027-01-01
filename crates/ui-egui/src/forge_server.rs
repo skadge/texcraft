@@ -19,7 +19,7 @@ pub(crate) enum Back {
     Settings,
     /// Import a Project, as it was (its GitLab Server page).
     Import(Box<crate::import::ImportForm>),
-    /// New Project's "Where to Keep It".
+    /// New Project's "Where to Keep It", or Save Project Online.
     NewProject,
     /// Nowhere.
     Close,

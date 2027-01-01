@@ -20,6 +20,8 @@ pub(crate) fn kept(app: &App) -> Option<Value> {
         Some(Dialog::ForgeCommit(form)) => Some(json!({"dialog": "forge_commit", "message": form.message})),
         Some(Dialog::Import(form)) => crate::import::kept(form),
         Some(Dialog::Settings) => Some(json!({"dialog": "settings", "tab": crate::settings::tab_name(app)})),
+        // Add a Connection… opened from Save Project Online: back to that.
+        Some(Dialog::Connection(_)) => app.save_online.as_ref().and_then(|a| crate::forge_save::kept(&a.form)),
         _ => None,
     }
     .unwrap_or_else(|| json!({}));

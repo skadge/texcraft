@@ -51,9 +51,18 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
             let mut chosen = None;
             ui.scope_builder(egui::UiBuilder::new().max_rect(foot).layout(Layout::top_down(Align::Center)), |ui| {
                 ui.spacing_mut().item_spacing.y = t.unit;
-                if widgets::rail_button(ui, &t, "settings", tl!("Settings"), None).clicked() {
-                    chosen = Some("app.settings");
-                }
+                // Whose settings: the project's, or TeXCraft's.
+                let settings = widgets::rail_button(ui, &t, "settings", tl!("Settings"), None);
+                egui::Popup::menu(&settings).align(egui::RectAlign::RIGHT_END).show(|ui| {
+                    for (id, icon, label) in
+                        [("view.project_settings", "folder", tl!("Project Settings…")), ("app.settings", "settings", tl!("TeXCraft Settings…"))]
+                    {
+                        if crate::top_bar::item(ui, &t, Some(icon), label, app.keys.shortcut_text(id), Ok(())) {
+                            chosen = Some(id);
+                            ui.close();
+                        }
+                    }
+                });
                 if widgets::rail_button(ui, &t, "circle-question-mark", tl!("Keyboard Shortcuts"), None).clicked() {
                     chosen = Some("help.shortcuts");
                 }

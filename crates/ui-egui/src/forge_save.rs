@@ -1,7 +1,8 @@
-//! Save Project to GitHub… and Save Project to GitLab… (docs/forges.md, step 5): a dialog that
-//! makes a new repository for the project, on the service's public server or one added, for the
+//! Save Project Online… (docs/forges.md, step 5; the File menu, and the History panel's Add Remote
+//! Server): a dialog with the connections as cards, as New Project's "Where to Keep It" has them,
+//! and Add a Connection…, that makes a new repository for the project on the one chosen, for the
 //! account or one of its organisations (GitHub) or groups (GitLab), private by default; then, on
-//! the desktop, sets it as the folder's `origin` and pushes the whole history to it, and in the
+//! the desktop, sets it as the folder's `origin` (or beside the remote it has) and pushes the whole history to it, and in the
 //! browser commits the files to it and links the project to it. A name taken is said in the
 //! dialog, which stays open; once saved, the dialog links to the repository's page.
 //!
@@ -14,12 +15,14 @@ use texcraft_engine::forge::Service;
 use crate::App;
 use crate::dialogs::{Dialog, Outcome, actions, buttons, title};
 use crate::forge::{SignInAction, field, say, sign_in_or_token, sign_in_view, token_hint, token_note};
+use crate::import::{Tone, hint, row};
 use crate::theme::Tokens;
+use crate::where_step::{Cards, Connection, Place};
 
-/// The Save Project to GitHub or GitLab dialog's fields and state.
+/// The Save Project Online dialog's fields and state.
 pub(crate) struct SaveForm {
     pub service: Service,
-    /// The server: the service's public one, or one added.
+    /// The server: the service's public one, or one added; empty while there is none.
     pub instance: String,
     /// Where the account can make repositories, the account first; empty until looked up.
     pub owners: Vec<String>,
@@ -40,28 +43,46 @@ pub(crate) struct SaveForm {
     pub error: Option<String>,
     /// Share the Project: once the repository is made, the project is shared live.
     pub share: bool,
-    /// The folder has a remote already, on this service, which it keeps beside the new one: the
-    /// new one's name (Share the Project for a project on Overleaf, #280).
-    pub beside: Option<(&'static str, String)>,
+    /// The folder has a remote already, on this service or host, which it keeps beside the new
+    /// one: the new one's name.
+    pub beside: Option<(String, String)>,
     /// The repository made.
     pub done: Option<Saved>,
+    /// The name gets the keyboard next frame (Share the Project), or the page's button.
     pub focus: bool,
+    /// The chosen card does.
+    focus_card: bool,
+}
+
+/// The dialog put aside while Add a Connection… is open, and those connected before.
+pub(crate) struct Adding {
+    pub form: Box<SaveForm>,
+    before: Vec<String>,
 }
 
 /// A repository made: its path and page, and how the push went (the desktop).
 pub(crate) struct Saved {
     pub project: String,
     pub web_url: String,
+    /// The folder's remote for it (the desktop).
+    remote: String,
     /// Why the push did not work, when it did not (the repository is made and set as origin).
     pub push_error: Option<String>,
 }
 
-/// Opens the dialog for `service`, with a name made from the project's, on the default
-/// connection when it is one of `service`'s.
-pub(crate) fn ask(app: &mut App, service: Service) {
-    let instance =
-        servers(app, service).into_iter().next().unwrap_or_else(|| texcraft_engine::forge::oauth::instance(service).unwrap_or_default().to_owned());
+/// Opens the dialog, with a name made from the project's, at a connection of `service`; or at the
+/// default one, else the first one signed in to, else the first.
+pub(crate) fn ask(app: &mut App, service: Option<Service>) {
+    let conns = connections(app);
+    let mut offered: Vec<_> = conns.iter().filter(|c| service.is_none_or(|s| s == c.service)).collect();
+    offered.sort_by_key(|c| (!c.default, service.is_none() && !c.connected));
+    let (service, instance) = match offered.first() {
+        Some(c) => (c.service, c.instance.clone()),
+        // None yet: only Add a Connection… is offered.
+        None => (service.unwrap_or_default(), String::new()),
+    };
     let use_token = app.session.forge_sign_in_unavailable_at(service, &instance).is_some();
+    let beside = beside(app, &instance);
     app.view.dialog = Some(Dialog::ForgeSave(Box::new(SaveForm {
         service,
         instance,
@@ -77,31 +98,70 @@ pub(crate) fn ask(app: &mut App, service: Service) {
         running: false,
         error: None,
         share: false,
-        beside: None,
+        beside,
         done: None,
-        focus: true,
+        focus: false,
+        focus_card: true,
     })));
 }
 
 /// Share the Project for a project on no forge, or on one that cannot hold a live project: the
 /// dialog for `service`, after which the project is shared live.
 pub(crate) fn ask_to_share(app: &mut App, service: Service) {
-    ask(app, service);
-    let beside = beside(app, service);
+    ask(app, Some(service));
     if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
         form.share = true;
-        form.beside = beside;
+        form.focus = true;
+        form.focus_card = false;
     }
 }
 
-/// The service the project's folder syncs with when it cannot hold a live project, and a name for
-/// a second remote on `service`.
-fn beside(app: &mut App, service: Service) -> Option<(&'static str, String)> {
-    let host = app.session.live_unsupported()?;
+/// The service or host the project's folder syncs with already, and a name for a second remote, on
+/// `instance`; none when the folder has no remote, or in the browser.
+fn beside(app: &mut App, instance: &str) -> Option<(String, String)> {
     let remotes = app.session.execute("git.remotes", &json!({})).ok()?;
+    let host = ["hosting_name", "host", "url"].iter().find_map(|k| remotes[*k].as_str())?.to_owned();
     let taken: Vec<String> = remotes["remotes"].as_array().into_iter().flatten().filter_map(|r| r["name"].as_str().map(str::to_owned)).collect();
-    let url = texcraft_engine::forge::oauth::instance(service).unwrap_or_default();
-    Some((host.name(), texcraft_engine::cmd::suggested_name(url, &taken)))
+    Some((host, texcraft_engine::cmd::suggested_name(instance, &taken)))
+}
+
+/// Another card: what was typed stays, except the token, which is its server's.
+fn choose(app: &mut App, service: Service, instance: String) {
+    let use_token = app.session.forge_sign_in_unavailable_at(service, &instance).is_some();
+    let beside = beside(app, &instance);
+    let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() else { return };
+    if form.instance == instance {
+        return;
+    }
+    form.service = service;
+    form.instance = instance;
+    form.owners.clear();
+    form.owner = None;
+    form.owners_error = None;
+    form.token.clear();
+    form.use_token = use_token;
+    form.beside = beside;
+    form.error = None;
+}
+
+/// Add a Connection… from the dialog, which comes back after ([`resume`]).
+fn add_connection(app: &mut App) {
+    let before = connections(app).into_iter().filter(|c| c.connected).map(|c| c.instance).collect();
+    let Some(Dialog::ForgeSave(form)) = app.view.dialog.take() else { return };
+    crate::accounts::open_add(app, None);
+    app.save_online = Some(Adding { form, before });
+}
+
+/// Add a Connection… ended (connected, or closed): the dialog comes back, the new connection's
+/// card chosen. Whether it was waiting for it.
+pub(crate) fn resume(app: &mut App) -> bool {
+    let Some(Adding { mut form, before }) = app.save_online.take() else { return false };
+    form.focus_card = true;
+    app.view.dialog = Some(Dialog::ForgeSave(form));
+    if let Some(new) = connections(app).into_iter().find(|c| c.connected && !before.contains(&c.instance)) {
+        choose(app, new.service, new.instance);
+    }
+    true
 }
 
 /// What the dialog keeps while the browser's page goes to GitLab to sign in ([`crate::resume`]):
@@ -122,36 +182,35 @@ pub(crate) fn restore(app: &mut App, kept: &Value) {
         Service::Gitea => "forge.save_to_gitea",
     };
     crate::ui_cmd::run_with(app, id, &json!({}));
-    let instance = kept["instance"].as_str().filter(|i| servers(app, service).iter().any(|s| s == i)).map(str::to_owned);
-    let use_token = instance.as_ref().map(|i| app.session.forge_sign_in_unavailable_at(service, i).is_some());
-    let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() else { return };
-    if let (Some(instance), Some(use_token)) = (instance, use_token) {
-        form.instance = instance;
-        form.use_token = use_token;
+    if let Some(instance) = kept["instance"].as_str().filter(|i| servers(app, service).iter().any(|s| s == i)) {
+        choose(app, service, instance.to_owned());
     }
+    let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() else { return };
     form.owner = kept["owner"].as_str().map(str::to_owned);
     if let Some(name) = kept["name"].as_str() {
         name.clone_into(&mut form.name);
     }
     form.private = kept["private"].as_bool().unwrap_or(form.private);
     kept["description"].as_str().unwrap_or_default().clone_into(&mut form.description);
-    let share = kept["share"] == true;
-    form.share = share;
-    if share {
-        let beside = beside(app, service);
-        if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
-            form.beside = beside;
+    form.share = kept["share"] == true;
+}
+
+/// The cards: the connections, then GitLab and GitHub when the site offers them and nobody is
+/// signed in there yet, which the dialog can do itself.
+fn connections(app: &mut App) -> Vec<Connection> {
+    let mut conns = crate::where_step::connections(app);
+    for service in [Service::GitLab, Service::GitHub, Service::Gitea] {
+        for instance in servers(app, service) {
+            if !conns.iter().any(|c| c.instance == instance) {
+                conns.push(Connection::signed_out(service, instance));
+            }
         }
     }
+    conns
 }
 
-/// Whether the site offers saving to `service` at all: its public forge, or a server of it.
-pub(crate) fn offered(app: &App, service: Service) -> bool {
-    !servers(app, service).is_empty()
-}
-
-/// The connections of `service` the dialog offers, which can all create repositories: the
-/// default first, then its public server (when the site offers it) and those added.
+/// The connections of `service`, which can all create repositories: the default first, then its
+/// public server (when the site offers it) and those added.
 fn servers(app: &App, service: Service) -> Vec<String> {
     let mut out = Vec::new();
     if app.session.forge_site().offers_public(service)
@@ -167,21 +226,6 @@ fn servers(app: &App, service: Service) -> Vec<String> {
         out.insert(0, first);
     }
     out
-}
-
-/// How a connection is named in the server list: its host, and who is connected there.
-fn connection_name(app: &App, service: Service, instance: &str) -> String {
-    let host = texcraft_engine::forge::servers::host_of(instance);
-    let who = app.session.forge_signed_in_at(instance).filter(|g| g.service == service).and_then(|g| g.user.as_ref()).map(|u| u.username.clone());
-    let mut name = match who {
-        Some(who) => tl!("{host} · signed in as @{username}").replace("{host}", host).replace("{username}", &who),
-        None if app.session.forge_reaches(instance, service) => tl!("{host} · token").replace("{host}", host),
-        None => tl!("{host} · not connected").replace("{host}", host),
-    };
-    if app.session.default_connection().is_some_and(|(i, _)| i == instance) {
-        name = format!("{name} · {}", tl!("Default"));
-    }
-    name
 }
 
 /// Asks where the account can make repositories, once per server and key, when it can be asked.
@@ -221,6 +265,7 @@ pub(crate) fn owners_listed(app: &mut App, done: &Value) {
 pub(crate) fn saved(app: &mut App, done: &Value) {
     let project = done["project"].as_str().unwrap_or_default().to_owned();
     let web_url = done["web_url"].as_str().unwrap_or_default().to_owned();
+    let remote = done["remote"].as_str().unwrap_or("origin").to_owned();
     let push_error = done["push_error"].as_str().map(str::to_owned);
     let service = done["service"].as_str().and_then(Service::parse).unwrap_or_default();
     let said = say(
@@ -251,7 +296,7 @@ pub(crate) fn saved(app: &mut App, done: &Value) {
         Some(Dialog::ForgeSave(form)) => {
             form.running = false;
             form.error = None;
-            form.done = Some(Saved { project, web_url, push_error });
+            form.done = Some(Saved { project, web_url, remote, push_error });
             form.focus = true;
         }
         _ => {
@@ -295,25 +340,37 @@ pub(crate) fn busy_text(app: &App, op: &str) -> Option<&'static str> {
     })
 }
 
+/// What the dialog's form was asked besides its outcome.
+#[derive(Default)]
+struct Asked {
+    sign: Option<SignInAction>,
+    place: Option<Place>,
+    add: bool,
+    link: bool,
+}
+
 /// The dialog, while it is open.
 pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     look_up_owners(app);
     let t = app.tokens;
     let browser = app.session.library().is_some();
-    let (service, instance) = match &app.view.dialog {
-        Some(Dialog::ForgeSave(form)) => (form.service, form.instance.clone()),
+    let (service, instance, share, done) = match &app.view.dialog {
+        Some(Dialog::ForgeSave(form)) => (form.service, form.instance.clone(), form.share, form.done.is_some()),
         _ => return,
     };
     let view = sign_in_view(app, service, &instance);
-    let servers: Vec<(String, String)> = servers(app, service).into_iter().map(|i| (connection_name(app, service, &i), i)).collect();
+    // Share the Project chose the service already: its connections only.
+    let conns: Vec<Connection> = connections(app).into_iter().filter(|c| !share || c.service == service).collect();
+    let info = Info { browser, narrow: crate::sheet::narrow(ctx, &t), conns: &conns, can_add: !share && crate::accounts::can_add(app) };
     let mut outcome = Outcome::Open;
-    let mut action = None;
+    let mut asked = Asked::default();
     let mut open_page = None;
-    let modal = crate::sheet::show(ctx, &t, "texcraft-forge-save", 460.0, crate::sheet::Leave::Close, |ui| {
+    let width = if done || info.cards(share).is_none() { 560.0 } else { 866.0 };
+    let modal = crate::sheet::show(ctx, &t, "texcraft-forge-save", width, crate::sheet::Leave::Close, |ui| {
         if let Some(Dialog::ForgeSave(form)) = app.view.dialog.as_mut() {
             outcome = match &form.done {
                 Some(_) => done_form(ui, &t, form, &mut open_page),
-                None => save_form(ui, &t, form, browser, &view, &servers, &mut action),
+                None => save_form(ui, &t, form, &info, &view, &mut asked),
             };
         }
     });
@@ -323,14 +380,48 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     if let Some(url) = open_page {
         ctx.open_url(egui::OpenUrl::new_tab(url));
     }
-    if let Some(action) = action {
+    if let Some(action) = asked.sign {
         crate::forge::act(app, action);
+    }
+    if let Some(Place::Forge(instance)) = asked.place
+        && let Some(c) = conns.iter().find(|c| c.instance == instance)
+    {
+        choose(app, c.service, instance);
+    }
+    if asked.add {
+        add_connection(app);
+        return;
+    }
+    if asked.link {
+        crate::ui_cmd::run(app, "git.add_remote");
+        return;
     }
     match outcome {
         Outcome::Open | Outcome::Discard => {}
         // The operation goes on in the background: its outcome is said on the status line.
         Outcome::Cancel => app.view.dialog = None,
         Outcome::Run => start(app),
+    }
+}
+
+/// What the form shows that comes from the window, gathered before it is drawn.
+struct Info<'a> {
+    browser: bool,
+    narrow: bool,
+    conns: &'a [Connection],
+    can_add: bool,
+}
+
+impl Info<'_> {
+    /// The cards, unless there is no choice to make (Share the Project, with one connection).
+    fn cards(&self, share: bool) -> Option<Cards<'_>> {
+        (!share || self.conns.len() > 1).then(|| Cards {
+            label: tl!("Connection"),
+            here: None,
+            conns: self.conns,
+            add: self.can_add,
+            narrow: self.narrow,
+        })
     }
 }
 
@@ -368,16 +459,35 @@ fn start(app: &mut App) {
     }
 }
 
-fn save_form(
-    ui: &mut egui::Ui,
-    t: &Tokens,
-    form: &mut SaveForm,
-    browser: bool,
-    view: &crate::forge::SignInView,
-    servers: &[(String, String)],
-    action: &mut Option<SignInAction>,
-) -> Outcome {
-    title(ui, t, say(form.service, tl!("Save Project to GitLab"), tl!("Save Project to GitHub"), tl!("Save Project to a Gitea or Forgejo Server")));
+fn save_form(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm, info: &Info<'_>, view: &crate::forge::SignInView, asked: &mut Asked) -> Outcome {
+    let (browser, narrow) = (info.browser, info.narrow);
+    let heading = if form.share {
+        say(form.service, tl!("Save Project to GitLab"), tl!("Save Project to GitHub"), tl!("Save Project to a Gitea or Forgejo Server"))
+    } else {
+        tl!("Save Project Online")
+    };
+    title(ui, t, heading);
+    if let Some(cards) = info.cards(form.share) {
+        ui.add_space(t.unit * 2.0);
+        let chosen = Place::Forge(form.instance.clone());
+        let focus = std::mem::take(&mut form.focus_card);
+        let clicked = ui.add_enabled_ui(!form.running, |ui| crate::where_step::cards(ui, t, cards, Some(&chosen), focus)).inner;
+        match clicked {
+            Some(Some(place)) => asked.place = Some(place),
+            Some(None) => asked.add = true,
+            None => {}
+        }
+        ui.add_space(t.unit * 2.0);
+    }
+    if !form.share && !form.running {
+        let r = ui.link(tl!("The repository exists already? Link to it…"));
+        asked.link = r.clicked();
+        ui.add_space(t.unit * 2.0);
+    }
+    if form.instance.is_empty() {
+        ui.label(RichText::new(tl!("Add a connection first: the project goes to a new repository on it.")).color(t.text_muted));
+        return buttons(ui, t, tl!("Save"), false, false);
+    }
     let what = if browser {
         say(
             form.service,
@@ -423,58 +533,47 @@ fn save_form(
         );
         ui.label(RichText::new(accounts).font(t.small()).color(t.text));
     }
-    if servers.len() > 1 {
-        ui.add_space(t.unit * 2.0);
-        ui.label(RichText::new(tl!("Connection")).color(t.text_muted));
-        let choices: Vec<(String, String)> = servers.iter().map(|(name, s)| (s.clone(), name.clone())).collect();
-        let width = ui.available_width();
-        let (_, chosen) =
-            crate::widgets::select(ui, "forge-save-server", tl!("Connection"), width, &form.instance, Some(&form.instance.clone()), &choices);
-        if let Some(s) = chosen.filter(|s| *s != form.instance) {
-            form.instance = s;
-            form.owners.clear();
-            form.owner = None;
+    ui.add_space(t.unit * 2.0);
+    owner_choice(ui, t, form, narrow);
+    let bad_name = texcraft_engine::forge::create::check_name(form.name.trim()).err().map(|e| e.to_string());
+    let name = row(ui, t, narrow, tl!("Name"), |ui, label| {
+        let r = text_field(ui, &mut form.name, "paper", false).labelled_by(label);
+        if let Some(why) = &bad_name
+            && !form.name.trim().is_empty()
+        {
+            hint(ui, t, &crate::i18n::msg(why), Tone::Bad);
         }
-    }
-    owner_choice(ui, t, form);
-    let name = field(ui, t, tl!("Name"), &mut form.name, "paper", false);
+        r
+    });
     if std::mem::take(&mut form.focus) {
         name.request_focus();
     }
     let mut responses = vec![name];
-    let bad_name = texcraft_engine::forge::create::check_name(form.name.trim()).err().map(|e| e.to_string());
-    if let Some(why) = &bad_name
-        && !form.name.trim().is_empty()
-    {
-        ui.label(RichText::new(crate::i18n::msg(why)).font(t.small()).color(t.error));
-    }
-    ui.add_space(t.unit * 2.0);
     let group = tl!("Who can see it");
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(group).color(t.text_muted));
-        for (private, text) in [(true, tl!("Private")), (false, tl!("Public"))] {
-            let on = form.private == private;
-            let r = ui.radio(on, text);
-            let name = format!("{text}: {group}");
-            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, &name));
-            if r.clicked() {
-                form.private = private;
+    row(ui, t, narrow, group, |ui, _| {
+        ui.horizontal(|ui| {
+            for (private, text) in [(true, tl!("Private")), (false, tl!("Public"))] {
+                let on = form.private == private;
+                let r = ui.radio(on, text);
+                let name = format!("{text}: {group}");
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, &name));
+                if r.clicked() {
+                    form.private = private;
+                }
             }
-        }
+        });
+        let note = if form.private { tl!("Only you, and those you give access to, see it.") } else { tl!("Anyone can see it, and copy it.") };
+        hint(ui, t, note, Tone::Plain);
     });
-    let note = if form.private { tl!("Only you, and those you give access to, see it.") } else { tl!("Anyone can see it, and copy it.") };
-    ui.label(RichText::new(note).font(t.small()).color(t.text_muted));
-    responses.push(field(ui, t, tl!("Description (optional)"), &mut form.description, "", false));
-    let signed_in = sign_in_or_token(ui, t, view, &mut form.use_token, true, action);
-    // Signed in to GitLab to read only (an earlier version's sign-in): making a project needs
-    // permission to write.
-    let mut needs_write = signed_in && view.user.as_ref().is_some_and(|u| !u.2);
+    responses
+        .push(row(ui, t, narrow, tl!("Description"), |ui, label| text_field(ui, &mut form.description, tl!("Optional"), false).labelled_by(label)));
+    let signed_in = sign_in_or_token(ui, t, view, &mut form.use_token, true, &mut asked.sign);
+    // Signed in by an earlier version, which did not ask for what making a project needs.
+    let mut needs_write = signed_in && !view.may_create;
     if needs_write {
-        ui.label(RichText::new(tl!(
-            "Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write."
-        )));
+        ui.label(crate::forge::sign_in_again_words(form.service));
         if ui.button(RichText::new(tl!("Sign In Again")).font(t.strong())).clicked() {
-            *action = Some(SignInAction::SignIn { service: form.service, instance: form.instance.clone() });
+            asked.sign = Some(SignInAction::SignIn { service: form.service, instance: form.instance.clone() });
         }
         needs_write = !form.use_token;
     }
@@ -517,41 +616,49 @@ fn save_form(
     }
 }
 
+/// A one-line field of a [`row`].
+fn text_field(ui: &mut egui::Ui, value: &mut String, hint: &str, password: bool) -> egui::Response {
+    let edit = egui::TextEdit::singleline(value).password(password).hint_text(hint);
+    ui.add(edit.desired_width(f32::INFINITY).margin(egui::vec2(8.0, 6.0)))
+}
+
 /// The owner drop-down: the account, then its organisations or groups, once listed.
-fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm) {
-    ui.add_space(t.unit * 2.0);
-    let label_text =
-        say(form.service, tl!("Owner (you, or a group)"), tl!("Owner (you, or an organisation)"), tl!("Owner (you, or an organisation)"));
-    ui.label(RichText::new(label_text).color(t.text_muted));
-    let Some(account) = form.owners.first().cloned() else {
-        let text = match &form.owners_error {
-            Some(e) => crate::i18n::msg(e),
-            None => tl!("You: sign in, or give a token, to choose another owner.").to_owned(),
+fn owner_choice(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm, narrow: bool) {
+    row(ui, t, narrow, tl!("Owner"), |ui, _| {
+        let Some(account) = form.owners.first().cloned() else {
+            match &form.owners_error {
+                Some(e) => hint(ui, t, &crate::i18n::msg(e), Tone::Bad),
+                None => hint(ui, t, tl!("You: sign in, or give a token, to choose another owner."), Tone::Plain),
+            }
+            return;
         };
-        let color = if form.owners_error.is_some() { t.error } else { t.text_muted };
-        ui.label(RichText::new(text).font(t.small()).color(color));
-        return;
-    };
-    // The first owner is the account itself: no owner of its own.
-    let choices: Vec<(Option<String>, String)> =
-        form.owners.iter().enumerate().map(|(i, o)| (if i == 0 { None } else { Some(o.clone()) }, o.clone())).collect();
-    let shown = form.owner.clone().unwrap_or_else(|| account.clone());
-    let width = ui.available_width();
-    let (_, chosen) = crate::widgets::select(ui, "forge-save-owner", label_text, width, &form.owner, Some(&shown), &choices);
-    if let Some(c) = chosen {
-        form.owner = c;
-    }
+        // The first owner is the account itself: no owner of its own.
+        let choices: Vec<(Option<String>, String)> =
+            form.owners.iter().enumerate().map(|(i, o)| (if i == 0 { None } else { Some(o.clone()) }, o.clone())).collect();
+        let shown = form.owner.clone().unwrap_or(account);
+        let width = ui.available_width().min(360.0);
+        let (_, chosen) = crate::widgets::select(ui, "forge-save-owner", tl!("Owner"), width, &form.owner, Some(&shown), &choices);
+        if let Some(c) = chosen {
+            form.owner = c;
+        }
+    });
 }
 
 fn done_form(ui: &mut egui::Ui, t: &Tokens, form: &mut SaveForm, open_page: &mut Option<String>) -> Outcome {
     let Some(saved) = &form.done else { return Outcome::Cancel };
     title(ui, t, say(form.service, tl!("Saved to GitLab"), tl!("Saved to GitHub"), tl!("Saved to the Server")));
     let said = match &saved.push_error {
-        None => tl!("The project is in {project}: its remote, origin, from now on. Push and Pull are in the History panel.")
-            .replace("{project}", &saved.project),
-        Some(e) => {
-            tl!("{project} was made and set as the folder's remote (origin), but the push did not work: {why} Push again from the History panel.")
+        None if saved.remote == "origin" => {
+            tl!("The project is in {project}: its remote, origin, from now on. Push and Pull are in the History panel.")
                 .replace("{project}", &saved.project)
+        }
+        None => tl!("The project is in {project}: its remote, {remote}, from now on. Push and Pull are in the History panel.")
+            .replace("{project}", &saved.project)
+            .replace("{remote}", &saved.remote),
+        Some(e) => {
+            tl!("{project} was made and set as the folder's remote ({remote}), but the push did not work: {why} Push again from the History panel.")
+                .replace("{project}", &saved.project)
+                .replace("{remote}", &saved.remote)
                 .replace("{why}", &crate::i18n::msg(e))
         }
     };

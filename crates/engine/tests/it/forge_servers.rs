@@ -386,7 +386,9 @@ fn a_gitea_server_signs_in_through_the_browser_and_says_where_to_end_it() -> Res
     assert!(url.starts_with("https://forge.example.org/login/oauth/authorize?"), "{url}");
     let q = query_of(url);
     assert_eq!(get(&q, "client_id"), "gitea-app");
-    assert!(get(&q, "scope").split(' ').any(|s| s == "write:repository"), "signing in asks to commit: {url}");
+    for needed in ["write:repository", "write:user"] {
+        assert!(get(&q, "scope").split(' ').any(|s| s == needed), "signing in asks to commit and to make repositories: {url}");
+    }
     // Gitea's token answer names no scope.
     script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 3600, "token_type": "bearer"}));
     script.answer(200, json!({"login": "ada", "full_name": "Ada"}));

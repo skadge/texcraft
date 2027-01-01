@@ -97,21 +97,28 @@ pub(crate) struct WhereStep {
 }
 
 /// A connection that can make repositories, as its card shows it.
-struct Connection {
-    instance: String,
-    service: Service,
-    host: String,
-    /// A self-managed server.
-    server: bool,
+pub(crate) struct Connection {
+    pub instance: String,
+    pub service: Service,
+    pub host: String,
     /// Signed in, or a token: it can be used.
-    connected: bool,
-    /// Signed in to GitLab to read only (a sign-in an earlier version made).
-    read_only: bool,
-    default: bool,
+    pub connected: bool,
+    /// Signed in by an earlier version, without what making a repository needs.
+    sign_in_again: bool,
+    pub default: bool,
     line: String,
 }
 
-fn connections(app: &mut App) -> Vec<Connection> {
+impl Connection {
+    /// A forge nobody is signed in to, with no token.
+    pub(crate) fn signed_out(service: Service, instance: String) -> Self {
+        let host = texcraft_engine::forge::servers::host_of(&instance).to_owned();
+        let line = tl!("Not signed in").to_owned();
+        Connection { instance, service, host, connected: false, sign_in_again: false, default: false, line }
+    }
+}
+
+pub(crate) fn connections(app: &mut App) -> Vec<Connection> {
     let listed = app.session.execute("accounts.list", &json!({})).unwrap_or_default();
     listed["connections"]
         .as_array()
@@ -138,9 +145,8 @@ fn connections(app: &mut App) -> Vec<Connection> {
                 instance: r["instance"].as_str()?.to_owned(),
                 service,
                 host: r["host"].as_str().unwrap_or_default().to_owned(),
-                server: r["server"] == true,
                 connected,
-                read_only: r["can_commit"] == false,
+                sign_in_again: r["may_create"] == false,
                 default,
                 line,
             })
@@ -537,8 +543,11 @@ pub(crate) fn failed(app: &mut App, was: Option<&str>, e: &str) -> bool {
 }
 
 /// Add a Connection… ended (connected, or closed): the step comes back, the new connection's card
-/// chosen. Whether the step was waiting for it.
+/// chosen; or Save Project Online does. Whether one was waiting for it.
 pub(crate) fn resume(app: &mut App) -> bool {
+    if crate::forge_save::resume(app) {
+        return true;
+    }
     let waiting = app.gallery.place_step.as_ref().and_then(|s| s.adding.clone());
     let Some(before) = waiting else { return false };
     let conns = connections(app);
@@ -556,9 +565,9 @@ pub(crate) fn resume(app: &mut App) -> bool {
     true
 }
 
-/// Whether Add a Connection… was opened from the step (its server's dialog comes back here too).
+/// Whether Add a Connection… was opened from the step or from Save Project Online (its server's dialog comes back here too).
 pub(crate) fn adding(app: &App) -> bool {
-    app.gallery.place_step.as_ref().is_some_and(|s| s.adding.is_some())
+    app.save_online.is_some() || app.gallery.place_step.as_ref().is_some_and(|s| s.adding.is_some())
 }
 
 /// Change… chose a new parent folder: the folder follows it.
@@ -577,7 +586,17 @@ fn draw(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connection
         unsent(ui, t, step, info, acts);
         return;
     }
-    let chosen = cards(ui, t, step, conns, info);
+    let here = (
+        Look { title: if info.browser { tl!("This Browser") } else { tl!("This Computer") }, icon: "folder-open", brand: false },
+        Line {
+            text: if info.browser { tl!("Kept in this browser") } else { tl!("A folder of your choice") }.to_owned(),
+            signed_in: false,
+            unavailable: false,
+        },
+    );
+    let focus = std::mem::take(&mut step.focus_card);
+    let shown = Cards { label: tl!("Where to keep it"), here: Some(here), conns, add: true, narrow: info.narrow };
+    let chosen = cards(ui, t, shown, Some(&step.place), focus);
     if let Some(choice) = chosen {
         match choice {
             Some(place) => acts.push(Act::Choose(place)),
@@ -625,16 +644,23 @@ fn header(ui: &mut egui::Ui, t: &Tokens, step: &WhereStep, info: &Info<'_>, acts
     ui.add_space(t.unit * 3.0);
 }
 
-/// The cards: here, each connection, Add a Connection…. Returns the card chosen (`None` inside:
-/// Add a Connection…).
-fn cards(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connection], info: &Info<'_>) -> Option<Option<Place>> {
-    let local_look = Look { title: if info.browser { tl!("This Browser") } else { tl!("This Computer") }, icon: "folder-open", brand: false };
-    let local_line = Line {
-        text: if info.browser { tl!("Kept in this browser") } else { tl!("A folder of your choice") }.to_owned(),
-        signed_in: false,
-        unavailable: false,
-    };
-    let mut items: Vec<(Option<Place>, Look<'_>, Line)> = vec![(Some(Place::Local), local_look, local_line)];
+/// The cards a project's place is chosen from: New Project's second step, and Save Project Online.
+pub(crate) struct Cards<'a> {
+    /// The group's accessible name.
+    pub label: &'a str,
+    /// This Computer or This Browser, first; none where the project is here already.
+    pub here: Option<(Look<'a>, Line)>,
+    pub conns: &'a [Connection],
+    /// Whether Add a Connection… ends the cards.
+    pub add: bool,
+    pub narrow: bool,
+}
+
+/// Draws the cards, `selected` marked (and given the keyboard with `focus`). Returns the card
+/// chosen (`None` inside: Add a Connection…).
+pub(crate) fn cards(ui: &mut egui::Ui, t: &Tokens, shown: Cards<'_>, selected: Option<&Place>, focus: bool) -> Option<Option<Place>> {
+    let Cards { label, here, conns, add, narrow } = shown;
+    let mut items: Vec<(Option<Place>, Look<'_>, Line)> = here.into_iter().map(|(look, line)| (Some(Place::Local), look, line)).collect();
     for c in conns {
         let public = Some(c.instance.as_str()) == texcraft_engine::forge::oauth::instance(c.service);
         let (title, icon, brand) = match (c.service, public) {
@@ -642,7 +668,6 @@ fn cards(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connectio
             (Service::GitHub, true) => (Service::GitHub.name(), "brand-github", true),
             _ => (c.host.as_str(), "server", false),
         };
-        let _ = c.server;
         items.push((
             Some(Place::Forge(c.instance.clone())),
             Look { title, icon, brand },
@@ -650,14 +675,16 @@ fn cards(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connectio
         ));
     }
     let add_line = Line { text: tl!("GitLab, GitHub or your server").to_owned(), signed_in: false, unavailable: false };
-    items.push((None, Look { title: tl!("Add a Connection…"), icon: "plus", brand: false }, add_line));
+    if add {
+        items.push((None, Look { title: tl!("Add a Connection…"), icon: "plus", brand: false }, add_line));
+    }
 
     let width = ui.available_width();
     let columns = crate::import::columns(width, 4);
-    let list = info.narrow || columns < 2;
+    let list = narrow || columns < 2;
     let card_width = crate::import::card_width(width, columns);
     let mut cells: Vec<(usize, egui::Response, usize, usize)> = Vec::new();
-    let builder = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(tl!("Where to keep it"));
+    let builder = egui::UiBuilder::new().accessibility_role(egui::accesskit::Role::RadioGroup).accessibility_label(label);
     ui.scope_builder(builder, |ui| {
         if list {
             for (i, (_, look, line)) in items.iter().enumerate() {
@@ -674,10 +701,9 @@ fn cards(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, conns: &[Connectio
         }
     });
     let mut chosen = None;
-    let focus = std::mem::take(&mut step.focus_card);
     for (i, r, ..) in &cells {
         let (place, look, line) = &items[*i];
-        let selected = place.as_ref() == Some(&step.place);
+        let selected = place.is_some() && place.as_ref() == selected;
         if place.is_some() {
             // A radio button among the places, its name its title then its line.
             let name = format!("{}, {}", look.title, line.text);
@@ -751,16 +777,9 @@ fn forge_fields(ui: &mut egui::Ui, t: &Tokens, step: &mut WhereStep, c: &Connect
         });
         return (false, false);
     }
-    if c.read_only {
+    if c.sign_in_again {
         row(ui, t, info.narrow, tl!("Account"), |ui, _| {
-            hint(
-                ui,
-                t,
-                tl!(
-                    "Your GitLab sign-in, made by an earlier version of TeXCraft, can only read. To make a project, sign in again: GitLab asks once to let TeXCraft read and write."
-                ),
-                Tone::Plain,
-            );
+            hint(ui, t, crate::forge::sign_in_again_words(c.service), Tone::Plain);
             if ui.button(RichText::new(tl!("Sign In Again")).font(t.strong())).clicked() {
                 acts.push(Act::Sign(SignInAction::SignIn { service: c.service, instance: c.instance.clone() }));
             }

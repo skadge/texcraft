@@ -238,8 +238,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
         },
         CommandSpec {
             id: "forge.create_repository",
-            label: "Save Project Online",
-            menu: &[],
+            label: "Save Project Online…",
+            menu: &["File"],
             shortcut: None,
             params: create_schema,
             enabled: can_create,
@@ -337,7 +337,7 @@ pub(super) fn repository_properties() -> Value {
         "visibility": {"enum": ["private", "internal", "public"], "description": "Who sees it: only those given access (private, the default), everyone signed in to the server (internal, GitLab only), or anyone (public)."},
         "private": {"type": "boolean", "description": "Only those given access see it (the default); visibility says more."},
         "description": {"type": "string"},
-        "token": {"type": "string", "description": "A personal access token that can make repositories (GitLab: api; GitHub: a classic token with the repo scope; Gitea and Forgejo: write:repository and read:user, with read:organization for an organisation)."}
+        "token": {"type": "string", "description": "A personal access token that can make repositories (GitLab: api; GitHub: a classic token with the repo scope; Gitea and Forgejo: write:repository and write:user, with write:organization for an organisation)."}
     })
 }
 
@@ -568,6 +568,17 @@ fn write_key(s: &mut Session, p: &Value, instance: &str, service: Service) -> Re
     Ok(key)
 }
 
+/// The key to make a repository with: a sign-in may be able to commit but not to do that.
+fn create_key(s: &mut Session, p: &Value, instance: &str, service: Service) -> Result<Key> {
+    let key = write_key(s, p, instance, service)?;
+    if let Key::Grant(grant, _) = &key
+        && !grant.can_create()
+    {
+        return Err("TeXCraft's sign-in to this server, made by an earlier version, cannot make repositories. Remove TeXCraft on the server, under Settings › Applications › Authorized OAuth2 applications, then sign in again (forge.sign_in).".to_owned());
+    }
+    Ok(key)
+}
+
 fn owners(s: &mut Session, p: &Value) -> Result<Value> {
     let service = service(p)?;
     let instance = instance(s, p, service)?;
@@ -652,7 +663,7 @@ pub(super) fn check_repository(s: &mut Session, p: &Value) -> Result<()> {
     let instance = instance(s, p, service)?;
     texcraft_forge::create::check_name(string(p, "name")?.trim()).map_err(|e| e.to_string())?;
     visibility(p, service)?;
-    write_key(s, p, &instance, service).map(|_| ())
+    create_key(s, p, &instance, service).map(|_| ())
 }
 
 /// Makes the repository `p` describes; then pushes the folder's history to it (the desktop), or
@@ -666,7 +677,7 @@ pub(super) fn start_create(s: &mut Session, p: &Value, template: Option<FromTemp
     let owner = p.get("owner").and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()).map(str::to_owned);
     let visibility = visibility(p, service)?;
     let description = p.get("description").and_then(Value::as_str).map(str::to_owned);
-    let key = write_key(s, p, &instance, service)?;
+    let key = create_key(s, p, &instance, service)?;
     let browser = s.library.is_some();
     let new = NewRepository { owner: None, name, visibility, description, initialize: browser && service == Service::GitHub };
     let (connect, sent, clients, slot) = (s.forge_transport.clone(), key.clone(), s.forge_auth_clients(), Renewed::default());

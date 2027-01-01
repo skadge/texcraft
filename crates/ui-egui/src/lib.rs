@@ -352,6 +352,8 @@ pub struct App {
     /// The last import of shortcuts or choice of a scheme, until it is undone.
     shortcuts_changed: Option<shortcut_undo::Changed>,
     gallery: gallery::Gallery,
+    /// Save Project Online, kept while the Add a Connection… it opened is in its place.
+    save_online: Option<forge_save::Adding>,
     /// The start page is shown in place of the project.
     start: bool,
     thumbs: start::Thumbnails,
@@ -569,6 +571,7 @@ impl App {
             prefs,
             keys,
             gallery: gallery::Gallery::default(),
+            save_online: None,
             start: false,
             thumbs: start::Thumbnails::default(),
             start_page: start::StartPage::default(),
