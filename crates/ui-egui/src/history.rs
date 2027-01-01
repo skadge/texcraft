@@ -33,9 +33,6 @@ pub(crate) struct HistoryView {
     selected: Option<String>,
     file: Option<String>,
     diff: Option<Diff>,
-    /// The repository's remote as `git.remotes` says it, and what it was read at.
-    remote: Value,
-    remote_key: Option<String>,
 }
 
 struct Commit {
@@ -308,7 +305,7 @@ pub(crate) fn panel(app: &mut App, ui: &mut egui::Ui) {
         });
     }
     if owner.is_some() && app.session.library().is_none() {
-        remote_section(app, ui, &t, &mut view);
+        remote_section(app, ui, &t);
     }
     widgets::hairline(ui, &t);
     // The versions, then a version's file's changes below them, in the order the keyboard visits
@@ -471,13 +468,8 @@ fn line_now(now: &str, line: u64, text: Option<&str>) -> u32 {
 /// The folder's remote (docs/forges.md, step 5): its name and address, the hosting service it is
 /// on, Push and Pull, and how many versions wait to go either way; and Add Remote Server, which
 /// opens Save Project Online. Terse: the longer explanations are tooltips.
-fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens, view: &mut HistoryView) {
-    let key = format!("{:?}\n{:?}", view.key, app.session.git_busy());
-    if view.remote_key.as_ref() != Some(&key) {
-        view.remote = app.session.execute("git.remotes", &json!({})).unwrap_or_default();
-        view.remote_key = Some(key);
-    }
-    let remote = view.remote.clone();
+fn remote_section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let remote = crate::sync::remotes(app);
     let counts = crate::sync::counts(app).filter(|_| remote["remote"].is_string());
     let muted = |text: String| RichText::new(text).font(t.small()).color(t.text_muted);
     // One line: the service the remote is on (or git's mark) and where it is; the full address on

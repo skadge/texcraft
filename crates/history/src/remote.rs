@@ -220,6 +220,16 @@ impl History {
         Ok(())
     }
 
+    /// The branches of remote `name`, as last known (a push, a pull).
+    pub fn known_branches(&self, name: &str) -> Result<Vec<String>> {
+        check_remote_name(name)?;
+        let prefix = format!("refs/remotes/{name}/");
+        let refs = git!("The repository's refs cannot be read", self.repo.references())?;
+        let all = git!("The repository's refs cannot be read", refs.all())?;
+        let names = all.filter_map(std::result::Result::ok).map(|r| r.name().as_bstr().to_string());
+        Ok(names.filter_map(|n| n.strip_prefix(&prefix).map(str::to_owned)).filter(|b| b != "HEAD").collect())
+    }
+
     /// Makes the checked-out branch follow no remote branch.
     pub fn clear_upstream(&mut self) -> Result<()> {
         let Some(branch) = self.branch() else { return Ok(()) };

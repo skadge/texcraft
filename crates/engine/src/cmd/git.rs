@@ -177,6 +177,16 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             changes: true,
         },
         CommandSpec {
+            id: "git.follow_remote",
+            label: "Sync with Another Remote",
+            menu: &[],
+            shortcut: None,
+            params: follow_remote_schema,
+            enabled: can_follow,
+            run: follow_remote,
+            changes: true,
+        },
+        CommandSpec {
             id: "git.push",
             label: "Push",
             menu: &["File"],
@@ -289,6 +299,13 @@ fn set_remote_schema() -> Value {
     }, "required": ["name", "url"], "additionalProperties": false})
 }
 
+fn follow_remote_schema() -> Value {
+    json!({"type": "object", "properties": {
+        "name": {"type": "string", "description": "The remote Sync, Push and Pull go to from now on: one of git.remotes'."},
+        "branch": {"type": "string", "description": "Its branch: by default the one named as the branch checked out, or the only one known there."}
+    }, "required": ["name"], "additionalProperties": false})
+}
+
 fn transfer_schema() -> Value {
     json!({"type": "object", "properties": {
         "remote": {"type": "string", "description": "The remote: the branch's upstream remote, else origin."},
@@ -389,6 +406,16 @@ fn has_repository(s: &Session) -> Result<()> {
         Some(_) => Ok(()),
         None => Err("The project has no git repository yet: save it in a folder first.".to_owned()),
     }
+}
+
+/// Sync's remote can change while nothing is on its way, and not in a live project, whose session
+/// goes through its own.
+fn can_follow(s: &Session) -> Result<()> {
+    has_repository(s)?;
+    if s.live_project() {
+        return Err("The project is in a live session, which keeps it on its repository.".to_owned());
+    }
+    idle(s)
 }
 
 fn can_transfer(s: &Session) -> Result<()> {
@@ -885,6 +912,16 @@ fn remotes(s: &mut Session, _: &Value) -> Result<Value> {
 fn set_remote(s: &mut Session, p: &Value) -> Result<Value> {
     #[cfg(not(target_arch = "wasm32"))]
     return desktop::set_remote(s, p);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = p;
+        has_repository(s).map(|()| Value::Null)
+    }
+}
+
+fn follow_remote(s: &mut Session, p: &Value) -> Result<Value> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return desktop::follow_remote(s, p);
     #[cfg(target_arch = "wasm32")]
     {
         let _ = p;

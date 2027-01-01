@@ -449,14 +449,15 @@ fn remotes_of(app: &mut App) -> Vec<Remote> {
         .collect()
 }
 
-/// The project's remote servers, each with its address and Unlink, and Add Remote Server, which
+/// The project's remote servers, each with its address, Sync with This Remote when Sync goes to
+/// another, and Unlink; and Add Remote Server, which
 /// opens Save Project Online as the History panel's does.
 fn remotes(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     let list = remotes_of(app);
     let counts = crate::sync::counts(app);
     // A live project keeps the remote its session goes through.
     let live = app.session.live_project();
-    let mut unlink = None;
+    let (mut unlink, mut follow) = (None, None);
     for remote in &list {
         let service = &remote.partner.name;
         let label = match &remote.name {
@@ -473,6 +474,11 @@ fn remotes(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
                 Some(page) => ui.hyperlink_to(remote.address.trim_start_matches("https://"), page),
                 None => ui.add(egui::Label::new(&remote.address).wrap()),
             };
+            if let Some(name) = remote.name.as_ref().filter(|_| !live && !remote.synced)
+                && ui.button(tl!("Sync with This Remote")).accessible_name(format!("{}: {label}", tl!("Sync with This Remote"))).clicked()
+            {
+                follow = Some(name.clone());
+            }
             if !live && ui.button(tl!("Unlink…")).accessible_name(format!("{}: {label}", tl!("Unlink…"))).clicked() {
                 unlink = Some(remote.name.as_ref().map_or(json!({}), |name| json!({"name": name})));
             }
@@ -499,7 +505,12 @@ fn remotes(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
             ui.add(egui::Label::new(RichText::new(crate::i18n::msg(&why)).font(t.small()).color(t.text_muted)).wrap());
         }
     }
-    if let Some(params) = unlink {
+    if let Some(name) = follow {
+        if app.run("git.follow_remote", json!({"name": name})).is_some() {
+            app.sync.key = None;
+            app.view.status = Some((tl!("Sync goes to {remote} from now on.").replace("{remote}", &name), false));
+        }
+    } else if let Some(params) = unlink {
         crate::ui_cmd::run_with(app, "git.remove_remote", &params);
     } else if add {
         crate::ui_cmd::run(app, ADD);

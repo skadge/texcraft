@@ -295,6 +295,15 @@ fn project_settings_lists_the_remotes_and_adds_one() {
     assert!(h.query_by_label_contains("git.example.org/ada/paper").is_some(), "origin's address is not shown");
     assert!(h.query_by_label_contains("github.com/ada/paper").is_some(), "the second remote is not listed");
     assert!(h.query_by_label_contains("hunter2").is_none(), "a password in the address is shown");
+    let synced = |h: &mut Harness<'_, App>| {
+        h.state_mut().control("engine.execute", &json!({"command": "git.remotes", "params": {}}))["result"]["remote"].clone()
+    };
+    assert_eq!(synced(&mut h), "origin");
+    h.get_by_role_and_label(Role::Button, "Sync with This Remote: GitHub (copy)").click();
+    h.run();
+    assert_eq!(synced(&mut h), "copy", "Sync goes where it went");
+    assert!(h.query_by_role_and_label(Role::Button, "Sync with This Remote: GitHub (copy)").is_none(), "offered for the remote Sync goes to");
+    assert!(h.query_by_role_and_label(Role::Button, "Sync with This Remote: git.example.org (origin)").is_some(), "no way back");
     h.get_by_role_and_label(Role::Button, "Unlink…: GitHub (copy)").click();
     h.run();
     assert!(h.query_by_label_contains("git remote “copy”").is_some(), "Unlink did not ask about the remote of its row");
