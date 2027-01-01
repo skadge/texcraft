@@ -167,7 +167,7 @@ pub(super) fn remotes(s: &mut Session) -> Result<Value> {
         "repository": true,
         "branch": h.branch(),
         "head": head,
-        "remotes": list.iter().map(|r| json!({"name": r.name, "url": r.url, "web_url": https_url(&r.url).ok().as_deref().and_then(web_url)})).collect::<Vec<_>>(),
+        "remotes": list.iter().map(|r| json!({"name": r.name, "url": r.url, "web_url": https_url(&r.url).ok().as_deref().and_then(web_url), "service": remote_service(&r.url), "host": super::remote_host(&r.url)})).collect::<Vec<_>>(),
         "upstream": upstream.map(|(remote, branch)| json!({"remote": remote, "branch": branch})),
         "remote": url.as_ref().map(|_| remote.clone()),
         "remote_branch": url.as_ref().map(|_| branch.clone()),
@@ -228,6 +228,30 @@ pub(super) fn set_remote(s: &mut Session, p: &Value) -> Result<Value> {
     let history = s.history.as_mut().ok_or("The project has no git repository.")?;
     history.set_remote(&name, &url)?;
     Ok(json!({"name": name, "url": url}))
+}
+
+/// Makes the branch checked out follow remote `name`, so that Sync, Push and Pull go there. Its
+/// branch is the one given, else the one of the same name there, else the only one known there.
+/// Nothing is sent or received.
+pub(super) fn follow_remote(s: &mut Session, p: &Value) -> Result<Value> {
+    let name = super::string(p, "name")?.trim().to_owned();
+    let h = history(s)?;
+    allowed(s, h, Access::Write)?;
+    if h.remote_url(&name)?.is_none() {
+        return Err(format!("The project has no remote {name}."));
+    }
+    let local = h.branch().ok_or("No branch is checked out (HEAD is detached): check out a branch with git first.")?;
+    let branch = match p.get("branch").and_then(Value::as_str).map(str::trim).filter(|b| !b.is_empty()) {
+        Some(b) if texcraft_forge::check_branch_name(b).is_err() => return Err(format!("{b:?} cannot be a branch's name.")),
+        Some(b) => b.to_owned(),
+        None => match h.known_branches(&name)?.as_slice() {
+            [only] => only.clone(),
+            _ => local,
+        },
+    };
+    let h = s.history.as_mut().ok_or("The project has no git repository.")?;
+    h.set_upstream(&name, &branch)?;
+    Ok(json!({"remote": name, "branch": branch}))
 }
 
 /// Refuses a push or a pull while the project has changes not saved or not committed: a push

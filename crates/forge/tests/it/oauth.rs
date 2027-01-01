@@ -354,7 +354,11 @@ fn a_gitea_sign_in_uses_its_own_endpoints_and_cannot_be_revoked_from_here() -> R
     let grant = block_on(oauth::exchange(&script, Service::Gitea, GITEA, "app-1", &Token::new("the-code")?, REDIRECT, &pkce))?;
     assert_eq!(script.requests()[0].url, "https://git.example.org/login/oauth/access_token");
     assert_eq!(field(&script.form(0), "code_verifier"), Some(pkce.verifier()));
-    assert!(grant.can_commit() && grant.renewable());
+    assert!(grant.can_commit() && grant.can_create() && grant.renewable());
+    // A sign-in of TeXCraft 0.45 goes on committing, but cannot make a repository.
+    let mut older = grant.clone();
+    older.scopes = ["write:repository", "read:user", "read:organization"].map(str::to_owned).to_vec();
+    assert!(older.can_commit() && !older.can_create());
     // Renewed at the same endpoint, with the application it was got by.
     let next = Script::new(&[(200, answer)]);
     block_on(oauth::refresh(&next, "other-app", &grant))?;

@@ -15,8 +15,8 @@ two read as one family.
 ## The name
 
 Git calls it adding a remote. A writer thinks of linking the project to a repository, so the
-label is **Link to a Repository…** (File menu, next to Save Project Online; the
-History panel; All Commands, where "Add a Remote" finds it too). The command ids keep git's
+label is **Link to a Repository…** (a link in Save Project Online's dialog;
+All Commands, where "Add a Remote" finds it too). The command ids keep git's
 words: `git.add_remote`, `git.check_remote`, `git.remove_remote`. Plain descriptive words
 (docs/feature-names.md).
 
@@ -95,6 +95,7 @@ Repository….
 |---|---|---|
 | `git.check_remote` | `{url, service?, instance?, branch?, username?, token?, name?, background?}` | What linking would do, nothing changed: `empty`, `branch`, `branches`, `versions` (commits there), `related`, `clashes` (paths, same name, other contents), `only_there`, `only_here`, `same`, `name_taken`, `suggested_name`, `remotes`. Desktop: the objects are fetched (no ref moves). |
 | `git.add_remote` | `{url, name?, branch?, service?, instance?, username?, token?, remember?, resolve?, background?}` | Links and brings together, as above. Desktop: Sync's outcome with `added: {name, url, branch}`. Browser: `operation: "add_remote"`, `taken`, then `project.sync` sends. |
+| `git.follow_remote` | `{name, branch?}` | Sync, Push and Pull go to that remote from now on (the branch's upstream); nothing is sent. Project Settings › Remote Servers › Sync with This Remote. |
 | `git.remove_remote` | `{name?}` | Removes the remote (the upstream's by default) and its tracking refs; in the browser, the link. |
 | UI: `git.link_dialog` | `{source?, address?}` | Opens the dialog. |
 

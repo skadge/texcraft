@@ -209,6 +209,8 @@ fn forge_row(s: &Session, instance: &str, service: Service, server: Option<&serv
         "how": how,
         "user": user,
         "can_commit": grant.map(|g| g.can_commit()),
+        // Whether the sign-in may make repositories; `can_create`, whether the service has them.
+        "may_create": grant.map(|g| g.can_create()),
         "scopes": grant.map(|g| g.scopes.clone()),
         "kept": kept,
         "default": default,

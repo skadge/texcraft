@@ -104,7 +104,7 @@ fn each_menu_fits_on_a_phone_screen() {
     h.run();
     // Each menu's last entry here.
     for (menu, last) in
-        [("File", "Save Project Online"), ("Edit", "Settings…"), ("Insert", "Comment"), ("Format", "Paragraph Style"), ("Help", "About TeXCraft")]
+        [("File", "Share the Project"), ("Edit", "Settings…"), ("Insert", "Comment"), ("Format", "Paragraph Style"), ("Help", "About TeXCraft")]
     {
         if h.query_by_label(menu).is_none() {
             h.get_by_label("Menu").click();

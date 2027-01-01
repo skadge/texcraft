@@ -69,7 +69,6 @@ fn the_dialog_sets_the_projects_engine_from_the_keyboard_and_reset_gives_the_use
     h.run();
     assert!(focused(&h, Role::ComboBox, "Main document"), "the dialog's first control does not have the keyboard");
     assert!(says(&h, "Yours, from Settings."), "the rows do not say whose value they show");
-    assert!(says(&h, "not shared through versions or sync"), "the dialog does not say the settings stay with this copy");
 
     // Engine, with the keyboard alone: Tab to it, open it, the arrows to pdfLaTeX, Enter.
     assert!(tab_to(&mut h, Role::ComboBox, "Engine", 4), "Tab does not reach Engine");
@@ -127,4 +126,35 @@ fn the_editor_indents_as_the_project_sets_and_settings_says_so() {
     h.run();
     h.run();
     assert!(says(&h, "The open project sets its own"), "Settings does not say the project overrides indentation");
+}
+
+/// The rail's Settings asks whose: the project's or TeXCraft's. Project Settings is laid out as
+/// Settings, its pages' tabs reached and crossed with the keyboard.
+#[test]
+fn the_rail_s_settings_offers_the_project_s_and_texcraft_s() {
+    let mut h = harness();
+    h.get_by_role_and_label(Role::Button, "Settings").click();
+    h.run();
+    h.get_by_label("Project Settings…").click();
+    h.run();
+    h.run();
+    assert!(focused(&h, Role::ComboBox, "Main document"), "Project Settings did not open");
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Spelling language").is_none(), "Writing's rows are on Building's page");
+    h.get_by_role_and_label(Role::Tab, "Building").focus();
+    h.run();
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Spelling language").is_some(), "the keyboard does not open Writing");
+    h.key_press(egui::Key::Escape);
+    h.run();
+
+    h.get_by_role_and_label(Role::Button, "Settings").click();
+    h.run();
+    h.get_by_label_contains("TeXCraft Settings…").click();
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Search settings").is_some(), "TeXCraft's Settings did not open");
 }

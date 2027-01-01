@@ -146,52 +146,31 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
         }
         let mut down = false;
         close = crate::dialogs::header(ui, &t, tl!("Settings"), None, true, |ui| down = search_field(app, ui, &t, t.settings_search_width)).close;
-        // As tall as the window allows, whatever the page (so nothing jumps between them); a page
-        // taller than that scrolls, so the title and Close stay. The room is taken explicitly: a
-        // centred box sized from its last frame would otherwise never grow.
-        let room = (ui.ctx().content_rect().height() - 160.0).max(200.0);
-        ui.allocate_ui_with_layout(vec2(ui.available_width(), room), Layout::left_to_right(Align::TOP), |ui| {
-            ui.set_min_height(room);
-            egui::Frame::new().fill(t.frame).corner_radius(t.corner_large()).inner_margin(egui::Margin::same((t.unit * 2.0) as i8)).show(ui, |ui| {
-                ui.set_width(t.settings_sidebar_width);
-                ui.set_height(room - t.unit * 4.0);
-                ui.vertical(|ui| {
-                    sidebar(app, ui, &t, false, down);
-                    // That there is nothing to confirm, at the sidebar's foot.
-                    ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.add_space(t.unit * 3.0);
-                            let note = RichText::new(tl!("Changes apply at once.")).font(t.small()).color(t.text_muted);
-                            ui.add(egui::Label::new(note).wrap());
-                        });
+        let foot = tl!("Changes apply at once.");
+        two_panes(
+            app,
+            ui,
+            &t,
+            Some(foot),
+            |app, ui| sidebar(app, ui, &t, false, down),
+            |app, ui, room| {
+                // Another page, or other results, start at their top.
+                let over = starts_over(app, ui.ctx());
+                if shows_shortcuts(app) {
+                    ui.vertical(|ui| {
+                        ui.set_height(room);
+                        page_title(app, ui, &t);
+                        ui.add_space(t.unit * 3.0);
+                        shortcuts_page(app, ui, &t);
                     });
-                });
-            });
-            ui.add_space(t.unit * 6.0);
-            // Another page, or other results, start at their top.
-            let mut area = egui::ScrollArea::vertical().id_salt("settings-tab").max_height(room).auto_shrink([false, false]);
-            if starts_over(app, ui.ctx()) {
-                area = area.vertical_scroll_offset(0.0);
-            }
-            if shows_shortcuts(app) {
-                ui.vertical(|ui| {
-                    ui.set_height(room);
-                    page_title(app, ui, &t);
-                    ui.add_space(t.unit * 3.0);
-                    shortcuts_page(app, ui, &t);
-                });
-                return;
-            }
-            area.show(ui, |ui| {
-                ui.vertical(|ui| {
-                    // Room on the right for the scroll bar.
-                    ui.set_max_width(ui.available_width() - t.unit * 3.0);
+                    return;
+                }
+                scrolled(ui, &t, "settings-tab", room, over, |ui| {
                     page_title(app, ui, &t);
                     page_body(app, ui, &t);
-                    ui.add_space(t.unit * 4.0);
                 });
-            });
-        });
+            },
+        );
     });
     if shown.back {
         app.view.settings_page = false;
@@ -207,16 +186,72 @@ pub(crate) fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// The page's title, and what it holds under it; while searching, the results' title and count.
-fn page_title(app: &App, ui: &mut egui::Ui, t: &Tokens) {
-    let searching = !app.view.settings_search.trim().is_empty();
-    let title = if searching { tl!("Search Results") } else { PAGES.get(app.view.settings_tab).map_or("", |p| crate::i18n::t(p.label)) };
+/// The body of Settings, and of Project Settings: the sidebar on its panel, `foot` (a few words) at its foot,
+/// and the page shown beside it, given its height. As tall as the window allows, whatever the
+/// page (so nothing jumps between them); a page taller than that scrolls ([`scrolled`]), so the
+/// title and Close stay. The room is taken explicitly: a centred box sized from its last frame
+/// would otherwise never grow.
+pub(crate) fn two_panes(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    t: &Tokens,
+    foot: Option<&str>,
+    sidebar: impl FnOnce(&mut App, &mut egui::Ui),
+    page: impl FnOnce(&mut App, &mut egui::Ui, f32),
+) {
+    let room = (ui.ctx().content_rect().height() - 160.0).max(200.0);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), room), Layout::left_to_right(Align::TOP), |ui| {
+        ui.set_min_height(room);
+        egui::Frame::new().fill(t.frame).corner_radius(t.corner_large()).inner_margin(egui::Margin::same((t.unit * 2.0) as i8)).show(ui, |ui| {
+            ui.set_width(t.settings_sidebar_width);
+            ui.set_height(room - t.unit * 4.0);
+            ui.vertical(|ui| {
+                sidebar(app, ui);
+                let Some(foot) = foot else { return };
+                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add_space(t.unit * 3.0);
+                        ui.add(egui::Label::new(RichText::new(foot).font(t.small()).color(t.text_muted)).wrap());
+                    });
+                });
+            });
+        });
+        ui.add_space(t.unit * 6.0);
+        page(app, ui, room);
+    });
+}
+
+/// A page of [`two_panes`] that scrolls, from its top when it `starts_over`.
+pub(crate) fn scrolled(ui: &mut egui::Ui, t: &Tokens, salt: &str, room: f32, starts_over: bool, add: impl FnOnce(&mut egui::Ui)) {
+    let mut area = egui::ScrollArea::vertical().id_salt(salt).max_height(room).auto_shrink([false, false]);
+    if starts_over {
+        area = area.vertical_scroll_offset(0.0);
+    }
+    area.show(ui, |ui| {
+        ui.vertical(|ui| {
+            // Room on the right for the scroll bar.
+            ui.set_max_width(ui.available_width() - t.unit * 3.0);
+            add(ui);
+            ui.add_space(t.unit * 4.0);
+        });
+    });
+}
+
+/// A page's title, a heading.
+pub(crate) fn page_name(ui: &mut egui::Ui, t: &Tokens, title: &str) {
     let r = ui.add(egui::Label::new(RichText::new(title).font(t.page_title())).selectable(false));
     ui.ctx().accesskit_node_builder(r.id, |node| {
         node.set_role(egui::accesskit::Role::Heading);
         node.set_level(1);
         node.set_label(title);
     });
+}
+
+/// The page's title, and what it holds under it; while searching, the results' title and count.
+fn page_title(app: &App, ui: &mut egui::Ui, t: &Tokens) {
+    let searching = !app.view.settings_search.trim().is_empty();
+    let title = if searching { tl!("Search Results") } else { PAGES.get(app.view.settings_tab).map_or("", |p| crate::i18n::t(p.label)) };
+    page_name(ui, t, title);
     if searching {
         found_line(ui, t);
     } else {
@@ -563,35 +598,12 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool, first: bool
         }
         if p.group != group {
             group = p.group;
-            ui.add_space(if rows.is_empty() { t.unit } else { t.unit * 4.0 });
-            ui.horizontal(|ui| {
-                ui.add_space(t.unit * 3.0);
-                widgets::section_title(ui, t, crate::i18n::t(group));
-            });
-            ui.add_space(t.unit);
+            sidebar_group(ui, t, crate::i18n::t(group), rows.is_empty());
         }
         // While the search's results are shown, no page is.
         let selected = !list && !search && app.view.settings_tab == i;
         let tag = search.then(|| count.to_string());
-        let row = widgets::Row {
-            depth: 0,
-            icon: p.icon,
-            label: crate::i18n::t(p.label),
-            // Drawn here: the row's own mark of a selection is fainter than the page's needs.
-            selected: false,
-            disclosure: None,
-            tag: tag.as_deref(),
-            icon_color: selected.then_some(t.accent),
-            muted: false,
-            italic: false,
-        };
-        // The page shown on the accent's tint, under the row.
-        let under = ui.painter().add(egui::Shape::Noop);
-        let r = widgets::row(ui, t, &row);
-        if selected {
-            let tint = egui::epaint::RectShape::filled(r.rect.shrink2(vec2(t.unit, 0.0)), t.corner(), t.tint(t.accent));
-            ui.painter().set(under, tint);
-        }
+        let r = sidebar_row(ui, t, p.icon, crate::i18n::t(p.label), tag.as_deref(), selected);
         // A tab of a tab list, or a button opening its page; not a tree's item.
         let role = if list || search { egui::accesskit::Role::Button } else { egui::accesskit::Role::Tab };
         // How many settings were found there, said after its name.
@@ -627,7 +639,47 @@ fn sidebar(app: &mut App, ui: &mut egui::Ui, t: &Tokens, list: bool, first: bool
         r.request_focus();
         ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
     }
-    // Up and Down between the rows (a tab list's keys), not egui's move to whatever is nearest.
+    between_rows(ui, &rows);
+}
+
+/// A group's name in the sidebar; `first`, at its top.
+pub(crate) fn sidebar_group(ui: &mut egui::Ui, t: &Tokens, name: &str, first: bool) {
+    ui.add_space(if first { t.unit } else { t.unit * 4.0 });
+    ui.horizontal(|ui| {
+        ui.add_space(t.unit * 3.0);
+        widgets::section_title(ui, t, name);
+    });
+    ui.add_space(t.unit);
+}
+
+/// A page's row in the sidebar, on the accent's tint when it is the page shown. Its role is the
+/// caller's to set.
+pub(crate) fn sidebar_row(ui: &mut egui::Ui, t: &Tokens, icon: &str, label: &str, tag: Option<&str>, selected: bool) -> egui::Response {
+    let row = widgets::Row {
+        depth: 0,
+        icon,
+        label,
+        // Drawn here: the row's own mark of a selection is fainter than the page's needs.
+        selected: false,
+        disclosure: None,
+        tag,
+        icon_color: selected.then_some(t.accent),
+        muted: false,
+        italic: false,
+    };
+    // The tint goes under the row.
+    let under = ui.painter().add(egui::Shape::Noop);
+    let r = widgets::row(ui, t, &row);
+    if selected {
+        let tint = egui::epaint::RectShape::filled(r.rect.shrink2(vec2(t.unit, 0.0)), t.corner(), t.tint(t.accent));
+        ui.painter().set(under, tint);
+    }
+    r
+}
+
+/// Up and Down between the sidebar's rows (a tab list's keys), not egui's move to whatever is
+/// nearest.
+pub(crate) fn between_rows(ui: &mut egui::Ui, rows: &[(usize, egui::Response)]) {
     let Some(at) = rows.iter().position(|(_, r)| r.has_focus()) else { return };
     let step = ui.input_mut(|i| {
         if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {

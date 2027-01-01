@@ -194,6 +194,12 @@ fn a_remote_named_origin_already_asks_for_another_name_and_unlinking_touches_nei
     assert_eq!(remotes["upstream"]["remote"], suggested.as_str(), "Sync uses the new one");
     let sent = server.get("refs/heads/main").ok_or("nothing sent")?;
 
+    // Sync back to origin, then to the new one again.
+    s.execute("git.follow_remote", &json!({"name": "origin"}))?;
+    assert_eq!(s.execute("git.remotes", &json!({}))?["remote"], "origin");
+    assert!(s.execute("git.follow_remote", &json!({"name": "nowhere"})).is_err(), "a remote the project does not have");
+    s.execute("git.follow_remote", &json!({"name": suggested}))?;
+
     let removed = s.execute("git.remove_remote", &json!({}))?;
     assert_eq!(removed["name"], suggested.as_str(), "{removed}");
     let remotes = s.execute("git.remotes", &json!({}))?;

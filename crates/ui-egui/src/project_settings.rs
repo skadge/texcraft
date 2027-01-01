@@ -1,6 +1,8 @@
 //! File › Project Settings… (#206): the open project's own settings, kept with this copy of it in
 //! `.retex/texcraft-project.toml` (`texcraft_engine::project_settings`; in the browser, with the
-//! project in its storage), not shared through versions or sync. Each control shows the value in
+//! project in its storage), not shared through versions or sync. It is laid out as Settings is, its
+//! rows in pages (on a phone, one after the other); the last has the project's remote servers, which
+//! are its repository's, not settings of that file. Each control shows the value in
 //! use; changing it sets the project's own, through `project.settings`. A row the project sets says so and has Reset, which takes the project's
 //! value out so the user's own (Settings) applies again; Reset all takes them all out.
 
@@ -10,21 +12,68 @@ use texcraft_engine::project_settings::{INDENT_WIDTHS, REFLOW_WIDTHS};
 use texcraft_engine::{Engine, Output, PdfX};
 
 use crate::App;
-use crate::dialogs::{Dialog, actions, secondary, title};
+use crate::dialogs::{Dialog, title};
 use crate::prefs::Indent;
-use crate::settings::{SPELLING_LANGUAGES, setting, spelling_language_name};
+use crate::settings::{
+    SPELLING_LANGUAGES, between_rows, page_name, scrolled, setting, sidebar_group, sidebar_row, spelling_language_name, two_panes,
+};
 use crate::theme::Tokens;
+
+/// A page of the dialog.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Building,
+    Writing,
+    Remotes,
+}
+
+impl Page {
+    const ALL: [Page; 3] = [Page::Building, Page::Writing, Page::Remotes];
+
+    fn icon(self) -> &'static str {
+        match self {
+            Page::Building => "play",
+            Page::Writing => "pencil",
+            Page::Remotes => "server",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Page::Building => tl!("Building"),
+            Page::Writing => tl!("Writing"),
+            Page::Remotes => tl!("Remote Servers"),
+        }
+    }
+
+    fn about(self) -> &'static str {
+        match self {
+            Page::Building => tl!("The project's main document, and how its PDF is built."),
+            Page::Writing => tl!("The language of its text, and how its source is laid out."),
+            Page::Remotes => tl!("Where the project is kept online, and what it syncs with."),
+        }
+    }
+}
 
 /// The open dialog's state.
 pub(crate) struct Form {
+    page: Page,
     /// The first control takes the keyboard when the dialog opens.
     focus: bool,
 }
 
-/// `view.project_settings`: opens the dialog.
-pub(crate) fn open(app: &mut App) {
+/// `view.project_settings`: opens the dialog, on the page `{"page": …}` names (`building`,
+/// `writing`, `remotes`).
+pub(crate) fn open(app: &mut App, params: &Value) {
+    // The remotes are read again: git may have been run outside TeXCraft.
+    app.sync.key = None;
+    let page = match params["page"].as_str() {
+        Some("writing") => Page::Writing,
+        Some("remotes") => Page::Remotes,
+        _ => Page::Building,
+    };
     crate::editor::send_edits(app);
-    app.view.dialog = Some(Dialog::ProjectSettings(Box::new(Form { focus: true })));
+    app.view.dialog = Some(Dialog::ProjectSettings(Box::new(Form { page, focus: true })));
 }
 
 /// The indentation the editor uses: the project's, else the user's.
@@ -109,13 +158,43 @@ fn reset_button(ui: &mut egui::Ui, label: &str, set: bool, changes: &mut Vec<(&'
 /// The dialog, while it is open.
 pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     let t = app.tokens;
+    let narrow = crate::sheet::narrow(ctx, &t);
     let mut changes: Vec<(&'static str, Value)> = Vec::new();
     let mut reset_all = false;
     let mut close = false;
-    let modal = crate::sheet::show(ctx, &t, "texcraft-project-settings", 560.0, crate::sheet::Leave::Close, |ui| {
-        (reset_all, close) = form(app, ui, &t, &mut changes);
+    // A menu open in the dialog takes Escape first.
+    let popup = egui::Popup::is_any_open(ctx);
+    let shown = crate::sheet::show(ctx, &t, "texcraft-project-settings", t.settings_width, crate::sheet::Leave::Close, |ui| {
+        if narrow {
+            title(ui, &t, tl!("Project Settings"));
+            for page in Page::ALL {
+                ui.add_space(t.unit * 4.0);
+                page_name(ui, &t, page.name());
+                rows(app, ui, &t, page, &mut changes);
+            }
+            reset_all = reset_all_button(app, ui, &t);
+            return;
+        }
+        close = crate::dialogs::header(ui, &t, tl!("Project Settings"), None, true, |_| {}).close;
+        two_panes(
+            app,
+            ui,
+            &t,
+            None,
+            |app, ui| sidebar(app, ui, &t),
+            |app, ui, room| {
+                let Some(Dialog::ProjectSettings(form)) = &app.view.dialog else { return };
+                let page = form.page;
+                scrolled(ui, &t, &format!("project-settings-{}", page.icon()), room, false, |ui| {
+                    page_name(ui, &t, page.name());
+                    ui.add(egui::Label::new(RichText::new(page.about()).color(t.text_muted)).wrap());
+                    rows(app, ui, &t, page, &mut changes);
+                    reset_all = page != Page::Remotes && reset_all_button(app, ui, &t);
+                });
+            },
+        );
     });
-    if modal.close || close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if shown.close || close || (!popup && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
         app.view.dialog = None;
         return;
     }
@@ -127,8 +206,47 @@ pub(crate) fn dialog(app: &mut App, ctx: &egui::Context) {
     }
 }
 
-/// The dialog's rows; whether Reset all and Close were pressed.
-fn form(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'static str, Value)>) -> (bool, bool) {
+/// The pages, under the project's name.
+fn sidebar(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let project = app.project_name();
+    ui.spacing_mut().item_spacing.y = 2.0;
+    sidebar_group(ui, t, &project, true);
+    let Some(Dialog::ProjectSettings(form)) = app.view.dialog.as_mut() else { return };
+    let mut shown = Vec::new();
+    for (i, page) in Page::ALL.into_iter().enumerate() {
+        let selected = form.page == page;
+        let r = sidebar_row(ui, t, page.icon(), page.name(), None, selected);
+        ui.ctx().accesskit_node_builder(r.id, |node| {
+            node.set_role(egui::accesskit::Role::Tab);
+            node.set_selected(selected);
+        });
+        if r.clicked() {
+            form.page = page;
+        }
+        shown.push((i, r));
+    }
+    between_rows(ui, &shown);
+}
+
+/// Reset all, under a page's rows: every setting of the project, whatever the page.
+fn reset_all_button(app: &App, ui: &mut egui::Ui, t: &Tokens) -> bool {
+    ui.add_space(t.unit * 4.0);
+    let any = !app.session.project_settings().values().is_empty();
+    ui.add_enabled(any, egui::Button::new(tl!("Reset all"))).clicked()
+}
+
+/// A page's rows; what they change goes to `changes`.
+fn rows(app: &mut App, ui: &mut egui::Ui, t: &Tokens, page: Page, changes: &mut Vec<(&'static str, Value)>) {
+    ui.spacing_mut().item_spacing.y = t.unit * 2.0;
+    ui.add_space(t.unit * 2.0);
+    match page {
+        Page::Building => building(app, ui, t, changes),
+        Page::Writing => writing(app, ui, t, changes),
+        Page::Remotes => remotes(app, ui, t),
+    }
+}
+
+fn building(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'static str, Value)>) {
     let focus = match app.view.dialog.as_mut() {
         Some(Dialog::ProjectSettings(f)) => std::mem::take(&mut f.focus),
         _ => false,
@@ -137,26 +255,10 @@ fn form(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'stati
     let set = |k: &str| project.get(k).is_some();
     let used = app.session.build_options();
     let user = app.session.settings.build;
-    title(ui, t, tl!("Project Settings"));
-    let file = texcraft_engine::project_settings::FILE;
-    let about = if app.session.library().is_some() {
-        tl!(
-            "Kept with this project in this browser only: not shared through versions or sync. What the project does not set is yours, from Settings."
-        )
-        .to_owned()
-    } else {
-        tl!("Kept with this copy of the project on this computer only, in {file}: not shared through versions or sync. What the project does not set is yours, from Settings.")
-            .replace("{file}", file)
-    };
-    ui.label(RichText::new(about).font(t.small()).color(t.text_muted));
-    if app.session.dir().is_none() {
-        ui.label(RichText::new(tl!("The project is not saved yet: its settings are kept when it is.")).font(t.small()).color(t.text_muted));
-    }
     for problem in &project.problems {
         let said = ui.label(RichText::new(crate::i18n::msg(problem)).color(t.error));
         crate::status::announce(ui, &said, problem);
     }
-    ui.add_space(t.unit * 2.0);
 
     // The main document.
     let tex: Vec<String> = app.session.project().paths().filter(|p| p.extension() == "tex").map(|p| p.as_str().to_owned()).collect();
@@ -237,6 +339,11 @@ fn form(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'stati
     }
 
     crate::programs::row(app, ui, t);
+}
+
+fn writing(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'static str, Value)>) {
+    let project = app.session.project_settings();
+    let set = |k: &str| project.get(k).is_some();
 
     // Spelling.
     let label = tl!("Spelling language");
@@ -293,13 +400,129 @@ fn form(app: &mut App, ui: &mut egui::Ui, t: &Tokens, changes: &mut Vec<(&'stati
         reset_button(ui, label, set("reflow_width"), changes, "reflow_width");
         None
     });
+}
 
-    let mut reset_all = false;
-    let mut close = false;
-    ui.add_space(t.unit * 4.0);
-    actions(ui, |ui| {
-        close = secondary(ui, tl!("Close"), true).clicked();
-        reset_all = secondary(ui, tl!("Reset all"), !project.values().is_empty()).clicked();
-    });
-    (reset_all, close)
+/// A remote of the project's.
+struct Remote {
+    /// Its name in git; none for a forge branch the project is linked to.
+    name: Option<String>,
+    partner: crate::sync::Partner,
+    /// Where it is, as shown, and its page when it has one.
+    address: String,
+    page: Option<String>,
+    /// Sync, Push and Pull go there.
+    synced: bool,
+}
+
+/// `url` without a user name or password it holds (`https://ada:token@host/…`), to be shown.
+fn shown_address(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else { return url.to_owned() };
+    let (host, path) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
+    format!("{scheme}://{}{path}", host.rsplit_once('@').map_or(host, |(_, h)| h))
+}
+
+/// The project's remotes: the forge branch it is linked to, or its folder's git remotes.
+fn remotes_of(app: &mut App) -> Vec<Remote> {
+    if let Some(link) = app.session.forge() {
+        return vec![Remote {
+            name: None,
+            partner: crate::sync::forge_partner(&link.address),
+            address: link.web_url.clone(),
+            page: Some(link.web_url.clone()),
+            synced: true,
+        }];
+    }
+    let read = crate::sync::remotes(app);
+    let list = read["remotes"].as_array().cloned().unwrap_or_default();
+    list.iter()
+        .filter_map(|r| {
+            let name = r["name"].as_str()?;
+            let page = r["web_url"].as_str().map(str::to_owned);
+            Some(Remote {
+                name: Some(name.to_owned()),
+                partner: crate::sync::remote_partner(r, name),
+                address: page.clone().unwrap_or_else(|| shown_address(r["url"].as_str().unwrap_or_default())),
+                page,
+                synced: read["remote"] == name,
+            })
+        })
+        .collect()
+}
+
+/// The project's remote servers, each with its address, Sync with This Remote when Sync goes to
+/// another, and Unlink; and Add Remote Server, which
+/// opens Save Project Online as the History panel's does.
+fn remotes(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
+    let list = remotes_of(app);
+    let counts = crate::sync::counts(app);
+    // A live project keeps the remote its session goes through.
+    let live = app.session.live_project();
+    let (mut unlink, mut follow) = (None, None);
+    for remote in &list {
+        let service = &remote.partner.name;
+        let label = match &remote.name {
+            Some(name) if name != service => format!("{service} ({name})"),
+            _ => service.clone(),
+        };
+        let help = match counts.as_ref().filter(|_| remote.synced) {
+            Some(c) => tl!("Sync goes there: {place}, {state}.").replace("{place}", &c.place).replace("{state}", &crate::sync::said(c)),
+            None => tl!("Not the one Sync goes to.").to_owned(),
+        };
+        setting(ui, t, &label, &help, |ui| {
+            crate::icons::decorative(ui, remote.partner.icon, t.icon_size, t.text_muted);
+            match &remote.page {
+                Some(page) => ui.hyperlink_to(remote.address.trim_start_matches("https://"), page),
+                None => ui.add(egui::Label::new(&remote.address).wrap()),
+            };
+            if let Some(name) = remote.name.as_ref().filter(|_| !live && !remote.synced)
+                && ui.button(tl!("Sync with This Remote")).accessible_name(format!("{}: {label}", tl!("Sync with This Remote"))).clicked()
+            {
+                follow = Some(name.clone());
+            }
+            if !live && ui.button(tl!("Unlink…")).accessible_name(format!("{}: {label}", tl!("Unlink…"))).clicked() {
+                unlink = Some(remote.name.as_ref().map_or(json!({}), |name| json!({"name": name})));
+            }
+            None
+        });
+    }
+    if list.is_empty() {
+        let none = if live {
+            tl!("The project is in a live session, which keeps it on its repository.")
+        } else {
+            tl!("None yet: the project is on this device only. Add a server to keep it there too, and to sync it with the people you work with.")
+        };
+        ui.add(egui::Label::new(RichText::new(none).color(t.text_muted)).wrap());
+    }
+    // Not for a project on a forge's branch, nor for a live one: each has the one it goes to.
+    const ADD: &str = "forge.create_repository";
+    let mut add = false;
+    if crate::ui_cmd::in_menus(app, ADD) {
+        ui.add_space(t.unit * 2.0);
+        let can = texcraft_engine::cmd::find(ADD).map_or(Ok(()), |c| (c.enabled)(&app.session));
+        let icon = crate::icons::image("plus", t.icon_size - 2.0, t.text);
+        add = ui.add_enabled(can.is_ok(), egui::Button::image_and_text(icon, tl!("Add Remote Server"))).clicked();
+        if let Err(why) = can {
+            ui.add(egui::Label::new(RichText::new(crate::i18n::msg(&why)).font(t.small()).color(t.text_muted)).wrap());
+        }
+    }
+    if let Some(name) = follow {
+        if app.run("git.follow_remote", json!({"name": name})).is_some() {
+            app.sync.key = None;
+            app.view.status = Some((tl!("Sync goes to {remote} from now on.").replace("{remote}", &name), false));
+        }
+    } else if let Some(params) = unlink {
+        crate::ui_cmd::run_with(app, "git.remove_remote", &params);
+    } else if add {
+        crate::ui_cmd::run(app, ADD);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_address_is_shown_without_the_credentials_it_holds() {
+        assert_eq!(super::shown_address("https://ada:secret@git.example.org/ada/paper.git"), "https://git.example.org/ada/paper.git");
+        assert_eq!(super::shown_address("https://git.example.org/@ada/paper"), "https://git.example.org/@ada/paper");
+        assert_eq!(super::shown_address("git@example.org:ada/paper.git"), "git@example.org:ada/paper.git");
+    }
 }

@@ -189,18 +189,40 @@ fn focus_next(app: &App, name: &str) {
     app.ctx.data_mut(|d| d.insert_temp(focus_key(), name.to_owned()));
 }
 
+/// What a row's button is for.
+#[derive(Clone, Copy)]
+enum Role {
+    /// The one way forward: filled.
+    Next,
+    Plain,
+    /// Set as Default.
+    Prefer,
+    /// Ends the sign-in; the connection can be made again.
+    Leave,
+    /// Takes the server away.
+    Remove,
+}
+
 /// A row's button: `label`, named "`label`: `host`" so that each row's is told apart; focused
-/// when it was asked to be.
-fn button(ui: &mut egui::Ui, t: &Tokens, icon: Option<&str>, label: &str, host: &str, accent: bool) -> egui::Response {
+/// when it was asked to be. Its colour says its role, as its words and icon do (#287).
+fn button(ui: &mut egui::Ui, t: &Tokens, icon: Option<&str>, label: &str, host: &str, role: Role) -> egui::Response {
     let name = format!("{label}: {host}");
-    let colour = if accent { t.on_accent } else { t.text };
+    let colour = match role {
+        Role::Next => t.on_accent,
+        Role::Plain => t.text,
+        Role::Prefer => t.accent_muted,
+        Role::Leave => t.warning,
+        Role::Remove => t.error,
+    };
     let text = RichText::new(label).color(colour);
     let mut b = match icon {
         Some(i) => egui::Button::image_and_text(icons::image(i, 14.0, colour), text),
         None => egui::Button::new(text),
     };
-    if accent {
-        b = b.fill(t.accent).stroke(egui::Stroke::NONE);
+    match role {
+        Role::Next => b = b.fill(t.accent).stroke(egui::Stroke::NONE),
+        Role::Plain => {}
+        Role::Prefer | Role::Leave | Role::Remove => b = b.stroke(egui::Stroke::new(1.0, colour)),
     }
     let r = ui.add(b.min_size(vec2(0.0, 28.0)));
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
@@ -377,7 +399,7 @@ fn empty_state(ui: &mut egui::Ui, t: &Tokens, acts: &mut Vec<Act>) {
         });
 }
 
-/// One connection: mark, name and address, badges, who and how, where kept, and its actions.
+/// One connection: mark, name and address, badges; its actions; who and how, where kept.
 fn row_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, narrow: bool, acts: &mut Vec<Act>) {
     let mut summary = vec![row.title(), row.address(), row.state_words().to_owned()];
     if row.default {
@@ -439,6 +461,7 @@ fn row_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, narrow: boo
                                 widgets::right_aligned(ui, &format!("badges-{}", row.instance), badges);
                             }
                         });
+                        actions(app, ui, t, row, acts);
                         // Who, and how; a row signed out says so in its badge alone.
                         if row.state != "signed_out" {
                             ui.horizontal_wrapped(|ui| {
@@ -462,7 +485,6 @@ fn row_card(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, narrow: boo
                             }
                         }
                         ui.add_space(t.unit);
-                        actions(app, ui, t, row, acts);
                         versions_identity(app, ui, t, &row.host);
                     });
                 });
@@ -482,19 +504,18 @@ fn versions_identity(app: &mut App, ui: &mut egui::Ui, t: &Tokens, host: &str) {
     let saved_email = own["email"].as_str().unwrap_or_default().to_owned();
     let mut email = app.view.forge_email_drafts.get(host).cloned().unwrap_or_else(|| saved_email.clone());
     let (mut name_changed, mut email_field) = (false, None);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = t.unit * 2.0;
+    // A grid, so that each label stays beside its field.
+    egui::Grid::new(("versions-identity", host)).num_columns(2).spacing(vec2(t.unit * 2.0, t.unit)).show(ui, |ui| {
         let label = ui.label(RichText::new(tl!("Name in versions")).font(t.small()).color(t.text_muted));
-        let r = ui
-            .add(egui::TextEdit::singleline(&mut name).hint_text(general_name.as_str()).desired_width(t.settings_field_width))
-            .labelled_by(label.id);
+        let width = t.settings_field_width.min(ui.available_width());
+        let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text(general_name.as_str()).desired_width(width)).labelled_by(label.id);
         name_changed = r.changed();
         let _ = r.accessible_name(tl!("Name in versions on {host}").replace("{host}", host));
+        ui.end_row();
         let label = ui.label(RichText::new(tl!("Email in versions")).font(t.small()).color(t.text_muted));
-        let r = ui
-            .add(egui::TextEdit::singleline(&mut email).hint_text(general_email.as_str()).desired_width(t.settings_field_width))
-            .labelled_by(label.id);
+        let r = ui.add(egui::TextEdit::singleline(&mut email).hint_text(general_email.as_str()).desired_width(width)).labelled_by(label.id);
         email_field = Some(r.clone().accessible_name(tl!("Email in versions on {host}").replace("{host}", host)));
+        ui.end_row();
     });
     if name_changed {
         app.run("git.set_identity", json!({"forge": host, "name": name.trim()}));
@@ -525,35 +546,35 @@ fn actions(app: &mut App, ui: &mut egui::Ui, t: &Tokens, row: &Row, acts: &mut V
     ui.horizontal_wrapped(|ui| {
         if let Some(service) = row.forge_service() {
             let sign_in = say(service, tl!("Sign In with GitLab"), tl!("Sign In with GitHub"), tl!("Sign In to the Server"));
-            // The one way forward the row's state offers, if any: its label, icon, accent and act.
+            // The one way forward the row's state offers, if any: its label, icon, role and act.
             let next = match row.state.as_str() {
-                "signed_out" if row.no_sign_in.is_none() => Some((sign_in, None, true, Act::SignIn(service, row.instance.clone()))),
-                "signed_out" if row.server => Some((tl!("Use a Token…"), None, true, Act::UseServerToken { service, host: row.host.clone() })),
-                "signed_out" => Some((tl!("Use a Token…"), None, true, Act::UseToken(service))),
+                "signed_out" if row.no_sign_in.is_none() => Some((sign_in, None, Role::Next, Act::SignIn(service, row.instance.clone()))),
+                "signed_out" if row.server => Some((tl!("Use a Token…"), None, Role::Next, Act::UseServerToken { service, host: row.host.clone() })),
+                "signed_out" => Some((tl!("Use a Token…"), None, Role::Next, Act::UseToken(service))),
                 "expired" if row.no_sign_in.is_none() => {
-                    Some((tl!("Sign In Again"), Some("refresh-cw"), true, Act::SignIn(service, row.instance.clone())))
+                    Some((tl!("Sign In Again"), Some("refresh-cw"), Role::Next, Act::SignIn(service, row.instance.clone())))
                 }
                 "signed_in" if row.can_commit == Some(false) && row.no_sign_in.is_none() => {
-                    Some((tl!("Sign In Again"), Some("refresh-cw"), false, Act::SignIn(service, row.instance.clone())))
+                    Some((tl!("Sign In Again"), Some("refresh-cw"), Role::Plain, Act::SignIn(service, row.instance.clone())))
                 }
                 _ => None,
             };
-            if let Some((label, icon, accent, act)) = next
-                && button(ui, t, icon, label, host, accent).clicked()
+            if let Some((label, icon, role, act)) = next
+                && button(ui, t, icon, label, host, role).clicked()
             {
                 acts.push(act);
             }
-            if row.can_default && !row.default && button(ui, t, Some("star"), tl!("Set as Default"), host, false).clicked() {
+            if row.can_default && !row.default && button(ui, t, Some("star"), tl!("Set as Default"), host, Role::Prefer).clicked() {
                 acts.push(Act::SetDefault(row.instance.clone()));
             }
         }
-        if row.how.as_deref() == Some("token") && button(ui, t, None, tl!("Replace…"), host, false).clicked() {
+        if row.how.as_deref() == Some("token") && button(ui, t, None, tl!("Replace…"), host, Role::Plain).clicked() {
             acts.push(Act::Replace(host.to_owned()));
         }
-        if row.connected() && button(ui, t, None, tl!("Disconnect…"), host, false).clicked() {
+        if row.connected() && button(ui, t, None, tl!("Disconnect…"), host, Role::Leave).clicked() {
             acts.push(Act::Disconnect(row.instance.clone(), host.to_owned()));
         }
-        if row.removable && button(ui, t, Some("trash"), tl!("Remove Server…"), host, false).clicked() {
+        if row.removable && button(ui, t, Some("trash"), tl!("Remove Server…"), host, Role::Remove).clicked() {
             acts.push(Act::RemoveServer(row.instance.clone(), host.to_owned()));
         }
     });
@@ -743,12 +764,19 @@ impl Form {
 
 /// Opens Add a Connection, at `kind`'s page if given.
 pub(crate) fn open_add(app: &mut App, kind: Option<Kind>) {
+    // Save Project Online, when it opens this, puts itself back after.
+    app.save_online = None;
     let mut form = Form::new(Page::Grid);
     form.focus_card = Kind::ALL.into_iter().find(|k| k.offered(app));
     match kind.filter(|k| k.offered(app)) {
         Some(k) => choose(app, form, k),
         None => app.view.dialog = Some(Dialog::Connection(Box::new(form))),
     }
+}
+
+/// Whether Add a Connection can add one that makes repositories: a forge, not Overleaf or a git host.
+pub(crate) fn can_add(app: &App) -> bool {
+    Kind::ALL.iter().any(|k| !matches!(k, Kind::Overleaf | Kind::Git) && k.offered(app))
 }
 
 /// Use a Token… on a server already added: its token page, for `host`.
@@ -782,7 +810,7 @@ pub(crate) fn failed(app: &mut App, e: &str) {
 
 /// Back to Settings › Accounts, the keyboard on Add a Connection… unless another button was asked.
 fn back_to_settings(app: &mut App) {
-    // Opened from New Project's "Where to Keep It": back there.
+    // Opened from New Project's "Where to Keep It" or from Save Project Online: back there.
     if crate::where_step::resume(app) {
         return;
     }

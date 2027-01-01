@@ -436,8 +436,7 @@ TeXCraft says exactly what to register, then signs in there as on gitlab.com.
     out (`Site::offers_git`); other git servers are not forges, and are not affected.
   - **The interface offers only what it allows**: `import.sources` and `accounts.list`'s `add`
     leave out what the site does not offer, and so do the Import and Link to a Repository cards,
-    Add a Connection's, the Save Project Online menu items, the History panel's
-    buttons and the Save dialog's connections; a link that proposes a server says the site lets
+    Add a Connection's and Save Project Online's; a link that proposes a server says the site lets
     users add none. `forge.accounts` reports the site (`public`, `user_servers`, `unreadable`).
     The site's servers show as "Provided by your organisation." under their name, and cannot be
     removed or given another id in the interface (nor by `forge.add_server`).
@@ -526,11 +525,13 @@ made; B, set as the folder's remote; C, the history pushed to it.
 
 What it does:
 
-- **Save Project to GitHub…** and **Save Project to GitLab…** (File menu, and the History panel
-  when the folder has no remote; `forge.save_to_github`, `forge.save_to_gitlab`, or
+- **Save Project Online…** (File menu, and the History panel's Add Remote Server;
+  `forge.save_to_github`, `forge.save_to_gitlab` and `forge.save_to_gitea` open it at a service;
   `forge.create_repository {service, instance?, owner?, name, private?, description?, push?,
   message?, token?}` for agents). The dialog asks for:
-  - the server: gitlab.com or github.com, or a server added (Settings › Accounts);
+  - the connection, as New Project's cards (`where_step::cards`), with Add a Connection…, after
+    which the dialog comes back; a token typed stays with its server. A folder that has a remote
+    keeps it, and the new one goes beside it (`remote`);
   - the owner: the account itself, or an organisation (GitHub, `GET /user/orgs`) or a group in which
     the account is at least a developer (GitLab, `GET /groups?min_access_level=30`), listed once
     signed in or given a token (`forge.owners`);

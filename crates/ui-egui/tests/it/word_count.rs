@@ -44,6 +44,8 @@ fn file_word_count_shows_the_document_s_counts_and_the_selection_s() {
         menu.click();
     }
     h.run();
+    h.get_by_label("Project Tools").click();
+    h.run();
     h.get_by_label("Word Count…").click();
     h.run();
     h.run();

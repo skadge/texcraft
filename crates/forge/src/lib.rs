@@ -170,7 +170,7 @@ impl std::fmt::Display for Error {
             ),
             Error::Forbidden { forge: Service::Gitea, what } => write!(
                 f,
-                "The server refused a request ({what}): the access token needs the read:repository scope to open a project and write:repository to commit or open a pull request, with read:user (and read:organization to make a repository in an organisation). Your access to the repository must allow it too."
+                "The server refused a request ({what}): the access token needs the read:repository scope to open a project and write:repository to commit or open a pull request, with read:user; making a repository needs write:user too (write:organization in an organisation). Your access to the repository must allow it too."
             ),
             Error::NotFound { forge: Service::GitHub, what } => write!(
                 f,

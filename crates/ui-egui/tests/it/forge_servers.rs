@@ -259,6 +259,12 @@ fn button_names(h: &Harness<'_, App>) -> Vec<String> {
     h.query_all_by_role(Role::Button).map(|n| n.accesskit_node().label().unwrap_or_default()).collect()
 }
 
+/// The cards of Save Project Online: one per connection.
+fn card_names(h: &Harness<'_, App>) -> Vec<String> {
+    let names = h.query_all_by_role(Role::RadioButton).map(|n| n.accesskit_node().label().unwrap_or_default());
+    names.filter(|n| n.contains(", ")).collect()
+}
+
 #[test]
 fn a_site_s_dialogs_offer_only_its_forges() -> Result<(), String> {
     let mut h = university_harness()?;
@@ -272,7 +278,10 @@ fn a_site_s_dialogs_offer_only_its_forges() -> Result<(), String> {
     h.run();
     let add = button_names(&h);
     assert!(!public(&add) && !add.iter().any(|n| n.starts_with("GitLab Server") || n.starts_with("GitHub Enterprise")), "{add:?}");
-    assert!(!texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_github"), "File › Save Project to GitHub…");
+    ui_cmd::run(h.state_mut(), "forge.create_repository");
+    h.run();
+    let save = card_names(&h);
+    assert!(!public(&save) && save.iter().any(|n| n.starts_with("git.example.org")), "Save Project Online's cards: {save:?}");
     Ok(())
 }
 
@@ -304,7 +313,6 @@ fn a_gitea_server_is_checked_registered_added_and_signed_in_to_from_settings() {
 
     assert!(h.query_by_label("Gitea or Forgejo").is_some(), "the server's row does not say what it is");
     assert_eq!(h.state().session().forge_client_id(SERVER, texcraft_engine::forge::Service::Gitea).as_deref(), Some("gitea-app"));
-    assert!(texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_gitea"), "File › Save Project Online › Gitea is not offered");
 
     script.answer(200, json!({"access_token": ACCESS, "refresh_token": "r", "expires_in": 3600, "token_type": "bearer"}));
     script.answer(200, json!({"login": "ada", "full_name": "Ada Lovelace"}));
@@ -323,13 +331,18 @@ fn a_gitea_server_is_checked_registered_added_and_signed_in_to_from_settings() {
     settle(&mut h);
     assert!(h.state().session().forge_signed_in_at(SERVER).is_some(), "not signed in to the server");
     assert!(h.query_by_label_contains("Signed in to the server as Ada Lovelace").is_some(), "the sign-in names GitLab or GitHub");
+    ui_cmd::run(h.state_mut(), "forge.create_repository");
+    h.run();
+    assert!(card_names(&h).iter().any(|n| n.starts_with("git.example.org, @ada")), "Save Project Online does not offer the server");
 }
 
 #[test]
 fn import_s_gitea_card_adds_a_gitea_server_first_and_save_waits_for_one() {
     let script = Script::default();
     let mut h = harness(&script);
-    assert!(!texcraft_ui_egui::ui_cmd::in_menus(h.state(), "forge.save_to_gitea"), "saving to Gitea with no Gitea server added");
+    ui_cmd::run(h.state_mut(), "forge.create_repository");
+    h.run();
+    assert_eq!(card_names(&h).len(), 2, "more than GitLab and GitHub to save to, with no server added: {:?}", card_names(&h));
     ui_cmd::run_with(h.state_mut(), "project.import_dialog", &json!({"source": "gitea_server"}));
     h.run();
     // No server yet: the Gitea dialog, not GitLab's.
