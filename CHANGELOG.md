@@ -5,6 +5,13 @@ progress log in [docs/progress.md](docs/progress.md), what comes next in
 [docs/ROADMAP.md](docs/ROADMAP.md); how a release is made is in
 [docs/releasing.md](docs/releasing.md).
 
+## 0.45.2 (2027-01-02)
+
+Invitations to projects on GitHub, answered in TeXCraft.
+
+- **Invitations from GitHub are accepted in TeXCraft.** The start page shows who invited you to which project, with Accept and Open and Decline, and joining a project by its link offers to accept its invitation first, instead of failing until you had accepted it on GitHub. Nothing is accepted without you. Settings › Collaborators turns the start page's check off. GitLab, Gitea and Forgejo have no such step.
+- The LaTeX packages that come with the desktop app (retex-data 2026.4.0) no longer include two fonts that TeXCraft never used, one of which has no published source, and the licence of every file among them is now recorded. Your documents come out the same.
+
 ## 0.45.1 (2027-01-01)
 
 Saving a project online in one dialog, settings that are easier to find, and the packages a document uses kept with it.

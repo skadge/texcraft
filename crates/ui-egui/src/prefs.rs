@@ -148,6 +148,8 @@ pub struct Prefs {
     pub ai_instructions: Vec<String>,
     /// The start page shows a tip of the day.
     pub show_tips: bool,
+    /// The start page asks GitHub for invitations to projects.
+    pub check_invitations: bool,
     /// The PDF's pages are dimmed in the dark theme (Settings › Appearance).
     pub dim_pdf: bool,
     /// With two screens, a presentation's slides go to one and the presenter view to the other.
@@ -429,6 +431,7 @@ impl Default for Prefs {
             ai_complete: false,
             ai_instructions: Vec::new(),
             show_tips: true,
+            check_invitations: true,
             dim_pdf: false,
             presenter_view: true,
             notes_scale: 1.0,

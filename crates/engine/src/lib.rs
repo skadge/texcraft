@@ -333,6 +333,8 @@ pub struct Session {
     forge_auth: cmd::forge_auth::State,
     /// The projects and branches looked up for the Open dialog, and GitHub's listing kept.
     forge_lookups: cmd::forge_pick::State,
+    /// GitHub being asked about invitations to projects.
+    invitations: Option<cmd::invitations::Task>,
     /// The push, pull or new repository running in the background (docs/forges.md, step 5).
     git_task: Option<cmd::git::Task>,
     /// Import a Project's check of a git address and clone (C11).
@@ -485,6 +487,7 @@ impl Session {
             forge_problem: None,
             forge_auth: cmd::forge_auth::State::default(),
             forge_lookups: cmd::forge_pick::State::default(),
+            invitations: None,
             git_task: None,
             import: cmd::clone::State::default(),
             #[cfg(not(target_arch = "wasm32"))]

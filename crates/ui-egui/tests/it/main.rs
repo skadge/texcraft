@@ -64,6 +64,7 @@ mod ime;
 mod import;
 mod indent;
 mod insert;
+mod invitations;
 mod join;
 mod keep_packages;
 mod keyboard_paths;
