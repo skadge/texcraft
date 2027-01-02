@@ -42,6 +42,12 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.45.2" date="2027-01-02" type="development">
+      <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.2</url>
+      <description>
+        <p>Invitations to projects on GitHub are shown on the start page, and accepted or declined there or when joining a project by its link.</p>
+      </description>
+    </release>
     <release version="0.45.1" date="2027-01-01" type="development">
       <url type="details">https://gitlab.com/severin-lemaignan/texcraft/-/releases/v0.45.1</url>
       <description>
