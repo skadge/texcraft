@@ -1076,6 +1076,7 @@ pub(crate) fn poll(app: &mut App, ctx: &egui::Context) {
         app.prefs_changed = true;
     }
     crate::forge_pick::poll(app);
+    crate::invitations::tick(app, ctx);
     if app.session.forge_busy().is_some()
         || app.session.git_busy().is_some()
         || app.session.import_busy().is_some()

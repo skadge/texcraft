@@ -84,6 +84,10 @@ struct State {
     members: BTreeMap<String, u64>,
     /// GitHub's invitations not accepted yet.
     invited: BTreeMap<String, u64>,
+    /// GitHub's invitations to the account itself ([`Fake::invite_account`]), as its API lists
+    /// them, and the repositories it accepted or declined.
+    received: Vec<Value>,
+    answered: Vec<(String, bool)>,
 }
 
 /// A project the fake lists or finds.
@@ -196,6 +200,18 @@ impl Fake {
     /// The GitHub invitations not accepted yet.
     pub fn invited(&self) -> Vec<String> {
         self.lock().invited.keys().cloned().collect()
+    }
+
+    /// `by` invites the account to `repo` (GitHub), to write (`write`) or to read (`read`).
+    pub fn invite_account(&self, id: u64, repo: &str, by: &str, permissions: &str, expired: bool) {
+        self.lock()
+            .received
+            .push(json!({"id": id, "repository": {"full_name": repo}, "inviter": {"login": by}, "permissions": permissions, "expired": expired}));
+    }
+
+    /// The invitations the account answered: the repository, and whether it accepted.
+    pub fn answered(&self) -> Vec<(String, bool)> {
+        self.lock().answered.clone()
     }
 
     /// `login` accepts GitHub's invitation.
@@ -789,6 +805,16 @@ impl State {
         if request.url.starts_with("https://api.github.com/user/repos?") {
             let all: Vec<Value> = self.listed.iter().filter(|l| l.member).map(github_repo).collect();
             return self.page(request, all);
+        }
+        const INVITATIONS: &str = "https://api.github.com/user/repository_invitations";
+        if request.method == "GET" && request.url.starts_with(&format!("{INVITATIONS}?")) {
+            return self.page(request, self.received.clone());
+        }
+        if let Some(id) = request.url.strip_prefix(&format!("{INVITATIONS}/")).and_then(|id| id.parse::<u64>().ok()) {
+            let Some(at) = self.received.iter().position(|i| i["id"] == id) else { return message(404, "Not Found") };
+            let repo = self.received.remove(at)["repository"]["full_name"].as_str().unwrap_or_default().to_owned();
+            self.answered.push((repo, request.method == "PATCH"));
+            return Response { status: 204, ..Default::default() };
         }
         if request.url.starts_with("https://api.github.com/search/repositories?") {
             return self.github_search(request);

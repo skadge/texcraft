@@ -23,6 +23,7 @@ mod gitea;
 mod github;
 mod gitlab;
 mod http;
+pub mod invitations;
 pub mod listing;
 pub mod members;
 pub mod merge;

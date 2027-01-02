@@ -113,12 +113,17 @@ fn note(ui: &mut egui::Ui, t: &Tokens, text: &str, color: egui::Color32) -> egui
 /// else a free one named after the project), or in the browser opened from its forge. Its card
 /// shows on the start page while it comes. Whether it started.
 pub(crate) fn join_link(app: &mut App, link: &str) -> bool {
+    crate::invitations::first(app, link, false) || join_link_now(app, link)
+}
+
+/// [`join_link`], without looking for an invitation to the project first.
+pub(crate) fn join_link_now(app: &mut App, link: &str) -> bool {
     let Some(name) = texcraft_engine::live_link_name(link) else {
         app.view.status = Some((tl!("This is not a project link from TeXCraft: it starts with texcraft://join#.").to_owned(), true));
         return false;
     };
     let Some(parent) = parent(app) else {
-        let started = crate::live::open_given_link(app, link);
+        let started = crate::live::open_given_link_now(app, link);
         if started {
             app.live.link.clear();
         }
@@ -186,6 +191,7 @@ pub(crate) fn section(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
     ui.scope_builder(region, |ui| {
         ui.horizontal(|ui| widgets::section_title(ui, t, tl!("Work with others")));
         ui.add_space(t.unit * 3.0);
+        crate::invitations::section(app, ui, t);
         card(app, ui, t);
     });
 }

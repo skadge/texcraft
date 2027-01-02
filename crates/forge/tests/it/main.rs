@@ -7,6 +7,7 @@ mod create;
 mod errors;
 mod gitea;
 mod github;
+mod invitations;
 mod listing;
 mod members;
 mod merge;

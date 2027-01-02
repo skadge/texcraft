@@ -1236,6 +1236,11 @@ fn send_button(ui: &mut egui::Ui, t: &Tokens, enabled: bool) -> egui::Response {
 /// signed in to it, else Import a Project at its forge's card, the address filled in, where one
 /// signs in or gives a token (the project joins its live session once open). Whether it started.
 pub(crate) fn open_given_link(app: &mut App, link: &str) -> bool {
+    crate::invitations::first(app, link, true) || open_given_link_now(app, link)
+}
+
+/// [`open_given_link`], without looking for an invitation to the project first.
+pub(crate) fn open_given_link_now(app: &mut App, link: &str) -> bool {
     let name = texcraft_engine::live_link_name(link).unwrap_or_default();
     match app.session.execute("live.open_link", &json!({"link": link, "background": true})) {
         Ok(v) if v["started"] == true => {

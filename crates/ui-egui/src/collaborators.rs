@@ -127,6 +127,7 @@ pub(crate) fn settings(app: &mut App, ui: &mut egui::Ui, t: &Tokens) {
         let note = tl!("The people you invite to, or meet in, shared projects are added by themselves. The list stays on this computer.");
         ui.add(egui::Label::new(RichText::new(note).font(t.small()).color(t.text_muted)).wrap());
     }
+    crate::invitations::setting(app, ui, t);
     if let Some(act) = act {
         perform(app, &people, act);
     }

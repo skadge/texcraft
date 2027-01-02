@@ -345,6 +345,7 @@ fn after(app: &mut App, outcome: Outcome, commit: bool) {
                     };
                     app.view.status = Some((said.to_owned(), false));
                 }
+                Some(_) if c.command == crate::invitations::ANSWER => crate::invitations::sent(app, c.params["id"].as_u64().unwrap_or_default()),
                 Some(done) if c.command == "git.remove_remote" => crate::import::link::unlinked(app, &done),
                 Some(done) if c.command == "project.replace" => {
                     let n = done["replaced"].as_u64().unwrap_or(0) as usize;
@@ -500,7 +501,8 @@ fn question(ctx: &egui::Context, dialog: &mut Dialog, project: &str, keeping: Ke
             Dialog::Confirm(c) => {
                 // Enter answers a question with its action, but not this one: it may open while the
                 // person types, and an agent can open it.
-                let role = if c.command == crate::programs::ALLOW { DialogRole::Other } else { DialogRole::Destructive };
+                let role =
+                    if c.command == crate::programs::ALLOW || crate::invitations::accepts(c) { DialogRole::Other } else { DialogRole::Destructive };
                 answers.push((FooterButton::new(c.action, role), Outcome::Run, false));
                 answers.push((FooterButton::new(tl!("Cancel"), DialogRole::Cancel), Outcome::Cancel, false));
                 Prompt::new(c.title.clone(), c.message.clone())
@@ -695,7 +697,7 @@ fn prompt(ui: &mut egui::Ui, t: &Tokens, p: &mut Prompt) -> Outcome {
 fn confirm(ui: &mut egui::Ui, t: &Tokens, c: &Confirm) -> Outcome {
     title(ui, t, &c.title);
     ui.label(c.message.as_str());
-    buttons(ui, t, c.action, true, true)
+    buttons(ui, t, c.action, true, !crate::invitations::accepts(c))
 }
 
 /// Whether the Keyboard Shortcuts dialog lists `b` while AI is not offered: not when it is AI's.

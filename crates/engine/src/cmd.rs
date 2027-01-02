@@ -30,6 +30,7 @@ mod grammar;
 pub(crate) mod history;
 pub mod identity;
 mod image;
+pub(crate) mod invitations;
 mod language;
 pub(crate) mod live;
 /// The repository's name a project's link names, when it reads as one.
@@ -131,6 +132,7 @@ pub fn all() -> &'static [CommandSpec] {
         v.extend(accounts::specs());
         v.extend(collaborators::specs());
         v.extend(forge_pick::specs());
+        v.extend(invitations::specs());
         v.extend(git::specs());
         v.extend(identity::specs());
         v.extend(clone::specs());

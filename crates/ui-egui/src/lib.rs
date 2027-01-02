@@ -54,6 +54,7 @@ mod goto_file;
 mod grammar;
 pub mod icons;
 mod insert_pick;
+mod invitations;
 mod join;
 mod keep_packages;
 mod keys;
@@ -429,6 +430,7 @@ pub struct App {
     /// Settings › AI's form, and the AI settings last kept in the preferences.
     ai: ai::AiView,
     live: live::State,
+    invitations: invitations::State,
     /// The symbol palette's search.
     symbols: symbols::Palette,
     /// The Tabular view of `.bib` files.
@@ -611,6 +613,7 @@ impl App {
             fields: fields::Fields::default(),
             ai: ai::AiView::default(),
             live: live::State::default(),
+            invitations: invitations::State::default(),
             symbols: symbols::Palette::default(),
             bib: bib_view::State::default(),
             autosave: autosave::Autosave::default(),
